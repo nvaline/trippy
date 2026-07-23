@@ -1,4 +1,4 @@
-# my-app
+# trippy
 
 Cross-platform mobile app targeting Google Play (Android) and the App Store (iOS), built with [NativeScript](https://nativescript.org/) + TypeScript.
 
@@ -7,7 +7,7 @@ App concept/features: **TBD** — this is a fresh scaffold, not yet scoped. Upda
 ## Stack
 
 - **Framework:** NativeScript 9 (native rendering, not WebView-based), TypeScript flavor (`--ts` template — no Angular/Vue layer)
-- **App ID:** `org.nickvaline.myapp`
+- **App ID:** `org.nickvaline.trippy`
 - **Entry point:** `app/app.ts`
 - **Config:** `nativescript.config.ts`
 - **Bundler:** `@nativescript/webpack`
@@ -24,8 +24,8 @@ App concept/features: **TBD** — this is a fresh scaffold, not yet scoped. Upda
 On this machine, Android commands need the `--gradlePath` workaround (see below):
 
 ```
-ns run android --gradlePath "C:\Users\Nick\projects\my-app\platforms\android\gradlew.bat"    # build + run on connected device/emulator
-ns build android --gradlePath "C:\Users\Nick\projects\my-app\platforms\android\gradlew.bat"   # produce an APK/AAB without running
+ns run android --gradlePath "C:\Users\Nick\projects\trippy\platforms\android\gradlew.bat"    # build + run on connected device/emulator
+ns build android --gradlePath "C:\Users\Nick\projects\trippy\platforms\android\gradlew.bat"   # produce an APK/AAB without running
 ns run ios               # build + run (macOS only, see iOS section)
 ns build ios             # produce an .ipa (macOS only)
 ns doctor android         # diagnose Android toolchain issues
@@ -56,8 +56,8 @@ To launch the emulator manually: `emulator -avd Pixel_API_35` (requires `%ANDROI
 - **Known machine-specific gotcha:** this machine has `NoDefaultCurrentDirectoryInExePath` set (a Windows security hardening setting that stops `cmd.exe` from resolving executables/batch files against the current directory). This breaks NativeScript's default Gradle invocation, which calls bare `gradlew.bat` relying on cwd search — it fails with `'gradlew.bat' is not recognized as an internal or external command` even though the file is right there. **Do not disable this env var** — it's a legitimate security setting (blocks current-directory hijacking) and disabling it system-wide isn't worth it for one tool.
   **Workaround:** always pass an absolute `--gradlePath`, e.g.:
   ```
-  ns build android --gradlePath "C:\Users\Nick\projects\my-app\platforms\android\gradlew.bat"
-  ns run android --gradlePath "C:\Users\Nick\projects\my-app\platforms\android\gradlew.bat"
+  ns build android --gradlePath "C:\Users\Nick\projects\trippy\platforms\android\gradlew.bat"
+  ns run android --gradlePath "C:\Users\Nick\projects\trippy\platforms\android\gradlew.bat"
   ```
   Verified working end-to-end this way — build output: `platforms/android/app/build/outputs/apk/debug/app-debug.apk`.
 
