@@ -9,7 +9,36 @@ export const routes: Routes = [
   { path: '', component: WelcomeComponent },
   { path: 'dashboard', component: DashboardComponent },
   { path: 'experiences/new', component: NewExperienceComponent },
-  { path: 'experiences/:id', component: ExperienceDetailComponent },
+  {
+    path: 'experiences/:id',
+    component: ExperienceDetailComponent,
+    children: [
+      { path: '', redirectTo: 'timeline', pathMatch: 'full' },
+      {
+        path: 'chat',
+        loadComponent: () => import('./experiences/tabs/chat-tab.component').then((m) => m.ChatTabComponent),
+      },
+      {
+        path: 'timeline',
+        loadComponent: () =>
+          import('./experiences/tabs/timeline-tab.component').then((m) => m.TimelineTabComponent),
+      },
+      {
+        path: 'itinerary',
+        loadComponent: () =>
+          import('./experiences/tabs/itinerary-tab.component').then((m) => m.ItineraryTabComponent),
+      },
+      {
+        path: 'ideas',
+        loadComponent: () => import('./experiences/tabs/ideas-tab.component').then((m) => m.IdeasTabComponent),
+      },
+      {
+        path: 'expenses',
+        loadComponent: () =>
+          import('./experiences/tabs/expenses-tab.component').then((m) => m.ExpensesTabComponent),
+      },
+    ],
+  },
   {
     path: 'calendar',
     component: ComingSoonComponent,

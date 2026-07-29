@@ -1,0 +1,57 @@
+<div class="flex flex-col h-[60vh]">
+  <div class="flex-1 overflow-y-auto space-y-3 pr-1">
+    @for (message of store.messages(); track message.id) {
+      <div class="flex" [class]="isMe(message.author) ? 'justify-end' : 'justify-start'">
+        <div class="flex items-end gap-2 max-w-[75%]" [class]="isMe(message.author) ? 'flex-row-reverse' : ''">
+          <div
+            class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ message.author.color }}"
+          >
+            {{ message.author.initials }}
+          </div>
+          <div>
+            <div
+              class="rounded-2xl px-3 py-2 text-sm"
+              [class]="isMe(message.author) ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white border border-gray-200 text-gray-800 rounded-bl-sm'"
+            >
+              {{ message.text }}
+            </div>
+            <p class="text-[11px] text-gray-400 mt-1" [class]="isMe(message.author) ? 'text-right' : ''">
+              {{ message.createdAt | date: 'shortTime' }}
+            </p>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+
+  <form
+    #messageForm="ngForm"
+    (ngSubmit)="sendMessage(); messageForm.resetForm()"
+    class="mt-3 flex items-center gap-2 border-t border-gray-200 pt-3"
+  >
+    <input
+      [(ngModel)]="draft"
+      name="draft"
+      type="text"
+      placeholder="Message this experience..."
+      class="flex-1 rounded-full border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+    />
+    <button
+      type="submit"
+      [disabled]="!draft?.trim()"
+      class="h-9 w-9 rounded-full bg-indigo-600 text-white flex items-center justify-center hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600 transition-colors shrink-0"
+      aria-label="Send message"
+    >
+      <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0l-6 6m6-6l6 6" />
+      </svg>
+    </button>
+  </form>
+
+  <p class="text-xs text-gray-400 mt-3 flex items-center justify-center gap-1.5">
+    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+    </svg>
+    Only people invited to this experience can see and post here.
+  </p>
+</div>

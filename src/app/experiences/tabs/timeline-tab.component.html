@@ -1,0 +1,25 @@
+@if (store.photos.length > 0) {
+  <div class="grid grid-cols-3 gap-2">
+    @for (photo of store.photos; track photo) {
+      <div class="aspect-square rounded-lg overflow-hidden bg-gray-100">
+        <img [src]="photo" alt="" class="w-full h-full object-cover" />
+      </div>
+    }
+  </div>
+} @else {
+  <div class="flex flex-col items-center justify-center text-center py-16">
+    <div class="h-14 w-14 rounded-full bg-indigo-50 text-indigo-500 flex items-center justify-center mb-4">
+      <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 17a4 4 0 100-8 4 4 0 000 8z" />
+      </svg>
+    </div>
+    <p class="text-gray-500 mb-4">No photos yet</p>
+    <button
+      (click)="addPhotos()"
+      class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors"
+    >
+      Add Photos
+    </button>
+  </div>
+}

@@ -1,5 +1,9 @@
 export const CURRENT_USER_INITIALS = 'NV';
 
+export function isMe(member: { initials: string }): boolean {
+  return member.initials === CURRENT_USER_INITIALS;
+}
+
 export interface ExperienceMember {
   initials: string;
   color: string;
