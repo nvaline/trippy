@@ -24,6 +24,15 @@ interface ItineraryDay {
   items: ItineraryItem[];
 }
 
+interface PendingItineraryItem {
+  date: string;
+  time: string;
+  title: string;
+  private: boolean;
+  sourceIdeaId?: string;
+  conflicts: ItineraryItem[];
+}
+
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
@@ -243,8 +252,71 @@ export class ExperienceDetailComponent {
       return;
     }
 
-    this.createItineraryItem(date, this.newItemTime || '08:00', title, this.newItemPrivate);
+    this.tryCreateItineraryItem(date, this.newItemTime || '08:00', title, this.newItemPrivate);
     this.addingForDate.set(null);
+  }
+
+  // Scheduling conflicts
+  private readonly CONFLICT_WINDOW_MINUTES = 60;
+  protected readonly pendingItem = signal<PendingItineraryItem | null>(null);
+
+  private toMinutes(time: string): number {
+    const [hour, minute] = time.split(':').map(Number);
+    return hour * 60 + minute;
+  }
+
+  private findConflicts(date: string, time: string): ItineraryItem[] {
+    return this.itinerary().filter(
+      (item) =>
+        item.date === date &&
+        item.attendees.includes(CURRENT_USER_INITIALS) &&
+        Math.abs(this.toMinutes(item.time) - this.toMinutes(time)) < this.CONFLICT_WINDOW_MINUTES,
+    );
+  }
+
+  private tryCreateItineraryItem(date: string, time: string, title: string, isPrivate: boolean, sourceIdeaId?: string) {
+    const conflicts = this.findConflicts(date, time);
+
+    if (conflicts.length === 0) {
+      this.finalizeCreateItineraryItem(date, time, title, isPrivate, sourceIdeaId);
+      return;
+    }
+
+    this.pendingItem.set({ date, time, title, private: isPrivate, sourceIdeaId, conflicts });
+  }
+
+  private finalizeCreateItineraryItem(
+    date: string,
+    time: string,
+    title: string,
+    isPrivate: boolean,
+    sourceIdeaId?: string,
+  ) {
+    const item = this.createItineraryItem(date, time, title, isPrivate);
+    if (item && sourceIdeaId) {
+      this.ideaItineraryItemIds.update((ids) => new Map(ids).set(sourceIdeaId, item.id));
+    }
+  }
+
+  cancelPendingItem() {
+    this.pendingItem.set(null);
+  }
+
+  resolvePendingItemByLeavingConflicts() {
+    const pending = this.pendingItem();
+    if (!pending) {
+      return;
+    }
+
+    const conflictIds = new Set(pending.conflicts.map((c) => c.id));
+    this.itinerary.update((items) =>
+      items.map((i) =>
+        conflictIds.has(i.id) ? { ...i, attendees: i.attendees.filter((a) => a !== CURRENT_USER_INITIALS) } : i,
+      ),
+    );
+
+    this.finalizeCreateItineraryItem(pending.date, pending.time, pending.title, pending.private, pending.sourceIdeaId);
+    this.pendingItem.set(null);
   }
 
   private createItineraryItem(date: string, time: string, title: string, isPrivate: boolean): ItineraryItem | null {
@@ -306,10 +378,7 @@ export class ExperienceDetailComponent {
       return;
     }
 
-    const item = this.createItineraryItem(date, this.ideaItemTime || '08:00', idea.text, this.ideaItemPrivate);
-    if (item) {
-      this.ideaItineraryItemIds.update((ids) => new Map(ids).set(idea.id, item.id));
-    }
+    this.tryCreateItineraryItem(date, this.ideaItemTime || '08:00', idea.text, this.ideaItemPrivate, idea.id);
     this.addingIdeaId.set(null);
   }
 
