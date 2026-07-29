@@ -28,13 +28,13 @@ export class NewExperienceComponent {
     }
 
     const { name, location, startDate, endDate } = this.form.getRawValue();
-    this.experienceService.addExperience({
+    const experience = this.experienceService.addExperience({
       name,
       location,
       startDate,
       endDate: endDate || startDate,
     });
 
-    this.router.navigate(['/dashboard']);
+    this.router.navigate(['/experiences', experience.id]);
   }
 }

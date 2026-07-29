@@ -37,6 +37,10 @@ export class ExperienceService {
   private readonly _experiences = signal<Experience[]>(MOCK_EXPERIENCES);
   readonly experiences = this._experiences.asReadonly();
 
+  getById(id: string): Experience | undefined {
+    return this._experiences().find((experience) => experience.id === id);
+  }
+
   addExperience(input: NewExperienceInput): Experience {
     const experience: Experience = {
       id: `${slugify(input.name)}-${Date.now()}`,

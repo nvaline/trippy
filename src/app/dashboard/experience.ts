@@ -19,6 +19,11 @@ export interface Experience {
   balance: Balance;
 }
 
+export function mockPhotoThumbnails(experience: Experience, max = 9): string[] {
+  const count = Math.min(experience.photoCount, max);
+  return Array.from({ length: count }, (_, i) => `https://picsum.photos/seed/${experience.id}-${i}/400/400`);
+}
+
 export const MOCK_EXPERIENCES: Experience[] = [
   {
     id: 'tahoe-2026',

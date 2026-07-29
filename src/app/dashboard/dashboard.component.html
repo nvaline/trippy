@@ -69,7 +69,10 @@
 
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
       @for (exp of experiences(); track exp.id) {
-        <div class="group bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow overflow-hidden cursor-pointer">
+        <a
+          [routerLink]="['/experiences', exp.id]"
+          class="group block bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow overflow-hidden"
+        >
           <div class="relative aspect-[4/3] bg-gray-100">
             <img [src]="exp.coverPhotoUrl" [alt]="exp.name" class="w-full h-full object-cover" />
             <div class="absolute bottom-2 right-2 bg-black/60 backdrop-blur-sm text-white text-xs font-medium rounded-full px-2 py-1 flex items-center gap-1">
@@ -109,7 +112,7 @@
               }
             </div>
           </div>
-        </div>
+        </a>
       }
 
       <button

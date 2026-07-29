@@ -3,11 +3,13 @@ import { WelcomeComponent } from './welcome/welcome.component';
 import { DashboardComponent } from './dashboard/dashboard.component';
 import { ComingSoonComponent } from './coming-soon/coming-soon.component';
 import { NewExperienceComponent } from './experiences/new-experience.component';
+import { ExperienceDetailComponent } from './experiences/experience-detail.component';
 
 export const routes: Routes = [
   { path: '', component: WelcomeComponent },
   { path: 'dashboard', component: DashboardComponent },
   { path: 'experiences/new', component: NewExperienceComponent },
+  { path: 'experiences/:id', component: ExperienceDetailComponent },
   {
     path: 'calendar',
     component: ComingSoonComponent,
