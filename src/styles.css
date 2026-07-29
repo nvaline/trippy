@@ -2,11 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
-.no-scrollbar {
+/* Phone/touch-first: content stays scrollable, scrollbar chrome is just hidden. */
+* {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
 
-.no-scrollbar::-webkit-scrollbar {
+*::-webkit-scrollbar {
   display: none;
 }
