@@ -2,13 +2,28 @@
 
 Cross-platform mobile app targeting Google Play (Android) and the App Store (iOS), built with [NativeScript](https://nativescript.org/) + TypeScript.
 
-App concept/features: **TBD** — this is a fresh scaffold, not yet scoped. Update this section once the app's purpose is decided.
+## App concept
+
+**trippy** is a shared "experience" hub for trips, events, and gatherings. A group creates an *Experience* (e.g. "Tahoe Trip 2026," "Sarah's Wedding"), invites members via a share link, and everything tied to that event lives in one place: a collaborative photo/video timeline, expense tracking with flexible splitting and payment links (Venmo/Cash App/PayPal), and shared documents (reservations, tickets, etc.).
+
+The differentiator vs. plain photo-sharing or expense-splitting apps: it unifies memories + money + logistics around a single shared event, rather than solving only one piece.
+
+### MVP scope
+
+1. Experience CRUD + invite link + membership
+2. Photo/video upload, shared chronological timeline, comments/reactions
+3. Expenses: manual entry, split evenly / by amount / by percentage, running balances
+4. Payment deep-links (Venmo/Cash App/PayPal) + mark-paid
+5. Documents: upload/store files per experience
+
+Deferred post-MVP: AI receipt scanning, AI captions/search/highlights, face grouping, maps, stories, memory books, trip planning tools.
 
 ## Stack
 
-- **Framework:** NativeScript 9 (native rendering, not WebView-based), TypeScript flavor (`--ts` template — no Angular/Vue layer)
+- **Framework:** NativeScript 9 (native rendering, not WebView-based), **Angular flavor** (`--ng` template)
+- **Backend:** Supabase (Postgres, auth, storage, realtime) — chosen over a custom ASP.NET Core API to avoid standing up auth/storage/realtime infra solo before any product work exists. A thin custom service (Edge Functions or a small sidecar) can be layered in later for AI features (receipt OCR, embeddings/search).
 - **App ID:** `org.nickvaline.trippy`
-- **Entry point:** `app/app.ts`
+- **Entry point:** `app/app.ts` (Angular bootstrap)
 - **Config:** `nativescript.config.ts`
 - **Bundler:** `@nativescript/webpack`
 
@@ -77,9 +92,9 @@ Repo was initialized automatically by `ns create` with an initial commit. Workin
 
 ## Open decisions
 
-- **App concept/features** — not yet defined.
-- **UI flavor** — plain TypeScript was chosen over Angular/Vue NativeScript flavors; revisit if the app grows complex enough to want a component framework.
 - **iOS build pipeline** — no Mac/CI wired up yet; pick one before iOS work starts.
+- **Payment provider integrations** — deep-link only for MVP (Venmo/Cash App/PayPal); no direct payment API integration yet, since each provider's policies/APIs vary.
+- **AI provider** — not yet chosen (OpenAI suggested in original planning) for post-MVP receipt scanning/search/highlights.
 
 ## Verified working
 

@@ -2,7 +2,7 @@ import { NativeScriptConfig } from '@nativescript/core';
 
 export default {
   id: 'org.nickvaline.trippy',
-  appPath: 'app',
+  appPath: 'src',
   appResourcesPath: 'App_Resources',
   android: {
     v8Flags: '--expose_gc',
