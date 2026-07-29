@@ -119,6 +119,79 @@ create table documents (
 );
 
 -- ============================================================
+-- chat (one running thread per experience)
+-- ============================================================
+create table chat_messages (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  author_id uuid not null references profiles (id),
+  body text not null,
+  created_at timestamptz not null default now()
+);
+
+-- ============================================================
+-- ideas (suggestion board with voting; a promoted idea becomes an
+-- itinerary_items row via source_idea_id below)
+-- ============================================================
+create table ideas (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  suggested_by uuid not null references profiles (id),
+  body text not null,
+  created_at timestamptz not null default now()
+);
+
+create table idea_votes (
+  id uuid primary key default gen_random_uuid(),
+  idea_id uuid not null references ideas (id) on delete cascade,
+  user_id uuid not null references profiles (id),
+  created_at timestamptz not null default now(),
+  unique (idea_id, user_id)
+);
+
+-- ============================================================
+-- itinerary (per-day calendar; items can be marked private to their
+-- creator, and attendance is opt-in per member rather than implied
+-- by experience membership)
+-- ============================================================
+create table itinerary_items (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  created_by uuid not null references profiles (id),
+  source_idea_id uuid references ideas (id) on delete set null,
+  title text not null,
+  item_date date not null,
+  start_time time not null,
+  end_time time not null,
+  is_private boolean not null default false,
+  created_at timestamptz not null default now(),
+  check (end_time > start_time)
+);
+
+create table itinerary_item_attendees (
+  id uuid primary key default gen_random_uuid(),
+  itinerary_item_id uuid not null references itinerary_items (id) on delete cascade,
+  user_id uuid not null references profiles (id),
+  joined_at timestamptz not null default now(),
+  unique (itinerary_item_id, user_id)
+);
+
+-- ============================================================
+-- notifications (e.g. "an itinerary item you joined was removed").
+-- Rows are written by a trusted server-side path (edge function or
+-- security-definer trigger on itinerary_items delete), not directly
+-- by clients — see the RLS section below.
+-- ============================================================
+create table notifications (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  recipient_id uuid not null references profiles (id),
+  body text not null,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- ============================================================
 -- Row Level Security
 -- Access model: a user can read/write experience-scoped data only if
 -- they're a member of that experience (via experience_members).
@@ -134,6 +207,12 @@ alter table reactions enable row level security;
 alter table expenses enable row level security;
 alter table expense_splits enable row level security;
 alter table documents enable row level security;
+alter table chat_messages enable row level security;
+alter table ideas enable row level security;
+alter table idea_votes enable row level security;
+alter table itinerary_items enable row level security;
+alter table itinerary_item_attendees enable row level security;
+alter table notifications enable row level security;
 
 create function is_experience_member(target_experience_id uuid)
 returns boolean
@@ -232,3 +311,63 @@ create policy "members can view documents" on documents for select to authentica
   using (is_experience_member(experience_id));
 create policy "members can upload documents" on documents for insert to authenticated
   with check (is_experience_member(experience_id) and uploaded_by = auth.uid());
+
+-- chat_messages: members can read the thread and post as themselves.
+create policy "members can view chat" on chat_messages for select to authenticated
+  using (is_experience_member(experience_id));
+create policy "members can post chat" on chat_messages for insert to authenticated
+  with check (is_experience_member(experience_id) and author_id = auth.uid());
+
+-- ideas: members can read/suggest; voting is a separate join table below.
+create policy "members can view ideas" on ideas for select to authenticated
+  using (is_experience_member(experience_id));
+create policy "members can suggest ideas" on ideas for insert to authenticated
+  with check (is_experience_member(experience_id) and suggested_by = auth.uid());
+
+create policy "members can view idea votes" on idea_votes for select to authenticated
+  using (exists (
+    select 1 from ideas where ideas.id = idea_votes.idea_id
+    and is_experience_member(ideas.experience_id)
+  ));
+create policy "members can cast their own vote" on idea_votes for insert to authenticated
+  with check (user_id = auth.uid() and exists (
+    select 1 from ideas where ideas.id = idea_votes.idea_id
+    and is_experience_member(ideas.experience_id)
+  ));
+create policy "members can remove their own vote" on idea_votes for delete to authenticated
+  using (user_id = auth.uid());
+
+-- itinerary_items: members can view public items; private items are
+-- only visible to their creator. Only the creator can delete their item.
+create policy "members can view visible itinerary items" on itinerary_items for select to authenticated
+  using (is_experience_member(experience_id) and (not is_private or created_by = auth.uid()));
+create policy "members can create itinerary items" on itinerary_items for insert to authenticated
+  with check (is_experience_member(experience_id) and created_by = auth.uid());
+create policy "creator can delete their itinerary item" on itinerary_items for delete to authenticated
+  using (created_by = auth.uid());
+
+-- itinerary_item_attendees: visibility follows the parent item's privacy
+-- rule; joining/leaving only affects the caller's own attendance row.
+create policy "members can view attendees of visible items" on itinerary_item_attendees for select to authenticated
+  using (exists (
+    select 1 from itinerary_items
+    where itinerary_items.id = itinerary_item_attendees.itinerary_item_id
+      and is_experience_member(itinerary_items.experience_id)
+      and (not itinerary_items.is_private or itinerary_items.created_by = auth.uid())
+  ));
+create policy "members can join itinerary items" on itinerary_item_attendees for insert to authenticated
+  with check (user_id = auth.uid() and exists (
+    select 1 from itinerary_items
+    where itinerary_items.id = itinerary_item_attendees.itinerary_item_id
+      and is_experience_member(itinerary_items.experience_id)
+  ));
+create policy "members can leave itinerary items" on itinerary_item_attendees for delete to authenticated
+  using (user_id = auth.uid());
+
+-- notifications: strictly per-recipient; no direct client insert policy
+-- is defined, since rows should be written by a trusted server-side
+-- path (see the table comment above), not by arbitrary experience members.
+create policy "recipients can view their own notifications" on notifications for select to authenticated
+  using (recipient_id = auth.uid());
+create policy "recipients can mark their own notifications read" on notifications for update to authenticated
+  using (recipient_id = auth.uid());
