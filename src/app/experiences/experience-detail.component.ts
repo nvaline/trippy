@@ -89,7 +89,7 @@ export class ExperienceDetailComponent {
   protected readonly ideas = signal<Idea[]>(this.experience ? mockIdeas(this.experience) : []);
   protected newIdeaText: string | null = '';
   protected readonly addingIdeaId = signal<string | null>(null);
-  protected readonly addedIdeaIds = signal<Set<string>>(new Set());
+  protected readonly ideaItineraryItemIds = signal<Map<string, string>>(new Map());
   protected ideaItemDate: string | null = '';
   protected ideaItemTime: string | null = '08:00';
   protected ideaItemPrivate = false;
@@ -247,27 +247,27 @@ export class ExperienceDetailComponent {
     this.addingForDate.set(null);
   }
 
-  private createItineraryItem(date: string, time: string, title: string, isPrivate: boolean) {
+  private createItineraryItem(date: string, time: string, title: string, isPrivate: boolean): ItineraryItem | null {
     if (!this.experience) {
-      return;
+      return null;
     }
 
     const me =
       this.experience.members.find((m) => m.initials === CURRENT_USER_INITIALS) ??
       this.experience.members[0];
 
-    this.itinerary.update((items) => [
-      ...items,
-      {
-        id: `${this.experience!.id}-itin-${Date.now()}`,
-        date,
-        time,
-        title,
-        owner: me,
-        private: isPrivate,
-        attendees: [me.initials],
-      },
-    ]);
+    const item: ItineraryItem = {
+      id: `${this.experience.id}-itin-${Date.now()}`,
+      date,
+      time,
+      title,
+      owner: me,
+      private: isPrivate,
+      attendees: [me.initials],
+    };
+
+    this.itinerary.update((items) => [...items, item]);
+    return item;
   }
 
   hasVoted(idea: Idea): boolean {
@@ -306,9 +306,22 @@ export class ExperienceDetailComponent {
       return;
     }
 
-    this.createItineraryItem(date, this.ideaItemTime || '08:00', idea.text, this.ideaItemPrivate);
-    this.addedIdeaIds.update((ids) => new Set(ids).add(idea.id));
+    const item = this.createItineraryItem(date, this.ideaItemTime || '08:00', idea.text, this.ideaItemPrivate);
+    if (item) {
+      this.ideaItineraryItemIds.update((ids) => new Map(ids).set(idea.id, item.id));
+    }
     this.addingIdeaId.set(null);
+  }
+
+  viewItineraryItem(ideaId: string) {
+    const itemId = this.ideaItineraryItemIds().get(ideaId);
+    if (!itemId) {
+      return;
+    }
+
+    this.activeTab.set('itinerary');
+    this.selectedItemId.set(itemId);
+    this.confirmingDelete.set(false);
   }
 
   addIdea() {
