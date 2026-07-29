@@ -72,6 +72,19 @@ export class ExperienceDetailComponent {
     }));
   });
 
+  protected readonly ROW_HEIGHT = 48;
+  protected readonly EVENT_HEIGHT = 40;
+
+  protected readonly hours = computed<number[]>(() => {
+    const items = this.itineraryDays().flatMap((d) => d.items);
+    const itemHours = items.map((item) => Number(item.time.split(':')[0]));
+
+    const start = Math.max(0, Math.min(8, ...itemHours) - 1);
+    const end = Math.min(23, Math.max(20, ...itemHours) + 1);
+
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  });
+
   // Ideas
   protected readonly ideas = signal<Idea[]>(this.experience ? mockIdeas(this.experience) : []);
   protected newIdeaText: string | null = '';
@@ -97,6 +110,102 @@ export class ExperienceDetailComponent {
 
   time(time: string): string {
     return formatTime(time);
+  }
+
+  hourLabel(hour: number): string {
+    const period = hour < 12 ? 'AM' : 'PM';
+    const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+    return `${displayHour} ${period}`;
+  }
+
+  weekdayLabel(date: string): string {
+    return new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' });
+  }
+
+  dayNumber(date: string): number {
+    return new Date(date + 'T00:00:00').getDate();
+  }
+
+  eventTop(item: ItineraryItem): number {
+    const [hour, minute] = item.time.split(':').map(Number);
+    return (hour + minute / 60 - this.hours()[0]) * this.ROW_HEIGHT;
+  }
+
+  // Itinerary item modal
+  protected readonly selectedItemId = signal<string | null>(null);
+  protected readonly confirmingDelete = signal(false);
+  protected readonly notifications = signal<{ id: string; text: string }[]>([]);
+
+  protected readonly selectedItem = computed(
+    () => this.itinerary().find((item) => item.id === this.selectedItemId()) ?? null,
+  );
+
+  openItem(item: ItineraryItem) {
+    this.selectedItemId.set(item.id);
+    this.confirmingDelete.set(false);
+  }
+
+  closeItemModal() {
+    this.selectedItemId.set(null);
+    this.confirmingDelete.set(false);
+  }
+
+  isAttending(item: ItineraryItem, member: { initials: string }): boolean {
+    return item.attendees.includes(member.initials);
+  }
+
+  hasJoined(item: ItineraryItem): boolean {
+    return item.attendees.includes(CURRENT_USER_INITIALS);
+  }
+
+  joinSelectedItem() {
+    const item = this.selectedItem();
+    if (!item) {
+      return;
+    }
+
+    this.itinerary.update((items) =>
+      items.map((i) => (i.id === item.id ? { ...i, attendees: [...new Set([...i.attendees, CURRENT_USER_INITIALS])] } : i)),
+    );
+  }
+
+  leaveSelectedItem() {
+    const item = this.selectedItem();
+    if (!item) {
+      return;
+    }
+
+    this.itinerary.update((items) =>
+      items.map((i) =>
+        i.id === item.id ? { ...i, attendees: i.attendees.filter((a) => a !== CURRENT_USER_INITIALS) } : i,
+      ),
+    );
+  }
+
+  deleteSelectedItem() {
+    const item = this.selectedItem();
+    if (!item) {
+      return;
+    }
+
+    const others = item.attendees.filter((a) => a !== item.owner.initials);
+
+    this.itinerary.update((items) => items.filter((i) => i.id !== item.id));
+
+    if (others.length > 0) {
+      const names = others.join(', ');
+      const verb = others.length === 1 ? 'was' : 'were';
+      this.notifications.update((list) => [
+        ...list,
+        { id: `notif-${Date.now()}`, text: `"${item.title}" was removed from the calendar — ${names} ${verb} notified.` },
+      ]);
+    }
+
+    this.closeItemModal();
+  }
+
+  dismissNotification(id: string) {
+    this.notifications.update((list) => list.filter((n) => n.id !== id));
   }
 
   sendMessage() {
@@ -156,6 +265,7 @@ export class ExperienceDetailComponent {
         title,
         owner: me,
         private: isPrivate,
+        attendees: [me.initials],
       },
     ]);
   }

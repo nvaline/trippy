@@ -108,6 +108,7 @@ export interface ItineraryItem {
   title: string;
   owner: ExperienceMember;
   private: boolean;
+  attendees: string[];
 }
 
 const SAMPLE_ITINERARY_TITLES = [
@@ -124,14 +125,28 @@ const SAMPLE_ITINERARY_TIMES = ['08:00', '10:30', '13:00', '16:00', '19:00'];
 export function mockItinerary(experience: Experience): ItineraryItem[] {
   const days = experienceDays(experience).slice(0, 6);
 
-  return days.map((date, i) => ({
-    id: `${experience.id}-itin-${i}`,
-    date,
-    time: SAMPLE_ITINERARY_TIMES[i % SAMPLE_ITINERARY_TIMES.length],
-    title: SAMPLE_ITINERARY_TITLES[i % SAMPLE_ITINERARY_TITLES.length],
-    owner: experience.members[i % experience.members.length],
-    private: i % 3 === 2,
-  }));
+  return days.map((date, i) => {
+    const owner = experience.members[i % experience.members.length];
+    const isPrivate = i % 3 === 2;
+    const attendees = [owner.initials];
+
+    if (!isPrivate && experience.members.length > 1) {
+      const other = experience.members[(i + 1) % experience.members.length];
+      if (other.initials !== owner.initials) {
+        attendees.push(other.initials);
+      }
+    }
+
+    return {
+      id: `${experience.id}-itin-${i}`,
+      date,
+      time: SAMPLE_ITINERARY_TIMES[i % SAMPLE_ITINERARY_TIMES.length],
+      title: SAMPLE_ITINERARY_TITLES[i % SAMPLE_ITINERARY_TITLES.length],
+      owner,
+      private: isPrivate,
+      attendees,
+    };
+  });
 }
 
 export interface Idea {
