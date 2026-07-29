@@ -8,6 +8,7 @@ import {
   CURRENT_USER_INITIALS,
   Idea,
   ItineraryItem,
+  addMinutesToTime,
   experienceDays,
   formatDayHeader,
   formatTime,
@@ -15,6 +16,7 @@ import {
   mockIdeas,
   mockItinerary,
   mockPhotoThumbnails,
+  timeToMinutes,
 } from '../dashboard/experience';
 
 type Tab = 'chat' | 'timeline' | 'itinerary' | 'ideas' | 'expenses';
@@ -24,14 +26,20 @@ interface ItineraryDay {
   items: ItineraryItem[];
 }
 
-interface PendingItineraryItem {
-  date: string;
-  time: string;
-  title: string;
-  private: boolean;
-  sourceIdeaId?: string;
-  conflicts: ItineraryItem[];
-}
+type PendingConflict =
+  | {
+      kind: 'create';
+      date: string;
+      startTime: string;
+      endTime: string;
+      title: string;
+      private: boolean;
+      sourceIdeaId?: string;
+      conflicts: ItineraryItem[];
+    }
+  | { kind: 'join'; itemId: string; conflicts: ItineraryItem[] };
+
+const DEFAULT_DURATION_MINUTES = 60;
 
 @Component({
   selector: 'app-experience-detail',
@@ -61,7 +69,8 @@ export class ExperienceDetailComponent {
   protected readonly itinerary = signal<ItineraryItem[]>(this.experience ? mockItinerary(this.experience) : []);
   protected readonly addingForDate = signal<string | null>(null);
   protected newItemTitle: string | null = '';
-  protected newItemTime: string | null = '08:00';
+  protected newItemStartTime: string | null = '08:00';
+  protected newItemEndTime: string | null = '09:00';
   protected newItemPrivate = false;
 
   protected readonly days = computed(() => (this.experience ? experienceDays(this.experience) : []));
@@ -77,19 +86,23 @@ export class ExperienceDetailComponent {
 
     return experienceDays(this.experience).map((date) => ({
       date,
-      items: visible.filter((item) => item.date === date).sort((a, b) => a.time.localeCompare(b.time)),
+      items: visible.filter((item) => item.date === date).sort((a, b) => a.startTime.localeCompare(b.startTime)),
     }));
   });
 
   protected readonly ROW_HEIGHT = 48;
-  protected readonly EVENT_HEIGHT = 40;
+  protected readonly MIN_EVENT_HEIGHT = 24;
 
   protected readonly hours = computed<number[]>(() => {
     const items = this.itineraryDays().flatMap((d) => d.items);
-    const itemHours = items.map((item) => Number(item.time.split(':')[0]));
+    const startHours = items.map((item) => Number(item.startTime.split(':')[0]));
+    const endHours = items.map((item) => {
+      const [h, m] = item.endTime.split(':').map(Number);
+      return m > 0 ? h + 1 : h;
+    });
 
-    const start = Math.max(0, Math.min(8, ...itemHours) - 1);
-    const end = Math.min(23, Math.max(20, ...itemHours) + 1);
+    const start = Math.max(0, Math.min(8, ...startHours) - 1);
+    const end = Math.min(23, Math.max(20, ...endHours) + 1);
 
     return Array.from({ length: end - start + 1 }, (_, i) => start + i);
   });
@@ -100,7 +113,8 @@ export class ExperienceDetailComponent {
   protected readonly addingIdeaId = signal<string | null>(null);
   protected readonly ideaItineraryItemIds = signal<Map<string, string>>(new Map());
   protected ideaItemDate: string | null = '';
-  protected ideaItemTime: string | null = '08:00';
+  protected ideaItemStartTime: string | null = '08:00';
+  protected ideaItemEndTime: string | null = '09:00';
   protected ideaItemPrivate = false;
 
   protected readonly sortedIdeas = computed(() => [...this.ideas()].sort((a, b) => b.votes.length - a.votes.length));
@@ -136,8 +150,13 @@ export class ExperienceDetailComponent {
   }
 
   eventTop(item: ItineraryItem): number {
-    const [hour, minute] = item.time.split(':').map(Number);
+    const [hour, minute] = item.startTime.split(':').map(Number);
     return (hour + minute / 60 - this.hours()[0]) * this.ROW_HEIGHT;
+  }
+
+  eventHeight(item: ItineraryItem): number {
+    const durationMinutes = timeToMinutes(item.endTime) - timeToMinutes(item.startTime);
+    return Math.max(this.MIN_EVENT_HEIGHT, (durationMinutes / 60) * this.ROW_HEIGHT);
   }
 
   // Itinerary item modal
@@ -173,8 +192,18 @@ export class ExperienceDetailComponent {
       return;
     }
 
+    const conflicts = this.findConflicts(item.date, item.startTime, item.endTime);
+    if (conflicts.length > 0) {
+      this.pendingConflict.set({ kind: 'join', itemId: item.id, conflicts });
+      return;
+    }
+
+    this.addAttendee(item.id);
+  }
+
+  private addAttendee(itemId: string) {
     this.itinerary.update((items) =>
-      items.map((i) => (i.id === item.id ? { ...i, attendees: [...new Set([...i.attendees, CURRENT_USER_INITIALS])] } : i)),
+      items.map((i) => (i.id === itemId ? { ...i, attendees: [...new Set([...i.attendees, CURRENT_USER_INITIALS])] } : i)),
     );
   }
 
@@ -236,7 +265,8 @@ export class ExperienceDetailComponent {
 
   startAddItem(date: string) {
     this.newItemTitle = '';
-    this.newItemTime = '08:00';
+    this.newItemStartTime = '08:00';
+    this.newItemEndTime = '09:00';
     this.newItemPrivate = false;
     this.addingForDate.set(date);
   }
@@ -252,58 +282,91 @@ export class ExperienceDetailComponent {
       return;
     }
 
-    this.tryCreateItineraryItem(date, this.newItemTime || '08:00', title, this.newItemPrivate);
+    this.tryCreateItineraryItem(date, this.newItemStartTime || '08:00', this.newItemEndTime, title, this.newItemPrivate);
     this.addingForDate.set(null);
   }
 
   // Scheduling conflicts
-  private readonly CONFLICT_WINDOW_MINUTES = 60;
-  protected readonly pendingItem = signal<PendingItineraryItem | null>(null);
+  protected readonly pendingConflict = signal<PendingConflict | null>(null);
 
-  private toMinutes(time: string): number {
-    const [hour, minute] = time.split(':').map(Number);
-    return hour * 60 + minute;
-  }
-
-  private findConflicts(date: string, time: string): ItineraryItem[] {
-    return this.itinerary().filter(
-      (item) =>
-        item.date === date &&
-        item.attendees.includes(CURRENT_USER_INITIALS) &&
-        Math.abs(this.toMinutes(item.time) - this.toMinutes(time)) < this.CONFLICT_WINDOW_MINUTES,
-    );
-  }
-
-  private tryCreateItineraryItem(date: string, time: string, title: string, isPrivate: boolean, sourceIdeaId?: string) {
-    const conflicts = this.findConflicts(date, time);
-
-    if (conflicts.length === 0) {
-      this.finalizeCreateItineraryItem(date, time, title, isPrivate, sourceIdeaId);
-      return;
+  protected readonly pendingTarget = computed(() => {
+    const pending = this.pendingConflict();
+    if (!pending) {
+      return null;
     }
+    if (pending.kind === 'create') {
+      return { title: pending.title, date: pending.date, startTime: pending.startTime, endTime: pending.endTime };
+    }
+    const item = this.itinerary().find((i) => i.id === pending.itemId);
+    return item ? { title: item.title, date: item.date, startTime: item.startTime, endTime: item.endTime } : null;
+  });
 
-    this.pendingItem.set({ date, time, title, private: isPrivate, sourceIdeaId, conflicts });
+  private findConflicts(date: string, startTime: string, endTime: string): ItineraryItem[] {
+    const start = timeToMinutes(startTime);
+    const end = timeToMinutes(endTime);
+
+    return this.itinerary().filter((item) => {
+      if (item.date !== date || !item.attendees.includes(CURRENT_USER_INITIALS)) {
+        return false;
+      }
+      const itemStart = timeToMinutes(item.startTime);
+      const itemEnd = timeToMinutes(item.endTime);
+      return start < itemEnd && itemStart < end;
+    });
   }
 
-  private finalizeCreateItineraryItem(
+  private tryCreateItineraryItem(
     date: string,
-    time: string,
+    startTime: string,
+    endTime: string | null,
     title: string,
     isPrivate: boolean,
     sourceIdeaId?: string,
   ) {
-    const item = this.createItineraryItem(date, time, title, isPrivate);
+    const resolvedEndTime =
+      endTime && timeToMinutes(endTime) > timeToMinutes(startTime)
+        ? endTime
+        : addMinutesToTime(startTime, DEFAULT_DURATION_MINUTES);
+
+    const conflicts = this.findConflicts(date, startTime, resolvedEndTime);
+
+    if (conflicts.length === 0) {
+      this.finalizeCreateItineraryItem(date, startTime, resolvedEndTime, title, isPrivate, sourceIdeaId);
+      return;
+    }
+
+    this.pendingConflict.set({
+      kind: 'create',
+      date,
+      startTime,
+      endTime: resolvedEndTime,
+      title,
+      private: isPrivate,
+      sourceIdeaId,
+      conflicts,
+    });
+  }
+
+  private finalizeCreateItineraryItem(
+    date: string,
+    startTime: string,
+    endTime: string,
+    title: string,
+    isPrivate: boolean,
+    sourceIdeaId?: string,
+  ) {
+    const item = this.createItineraryItem(date, startTime, endTime, title, isPrivate);
     if (item && sourceIdeaId) {
       this.ideaItineraryItemIds.update((ids) => new Map(ids).set(sourceIdeaId, item.id));
     }
   }
 
-  cancelPendingItem() {
-    this.pendingItem.set(null);
+  cancelPendingConflict() {
+    this.pendingConflict.set(null);
   }
 
-  resolvePendingItemByLeavingConflicts() {
-    const pending = this.pendingItem();
+  resolvePendingConflictByLeavingConflicts() {
+    const pending = this.pendingConflict();
     if (!pending) {
       return;
     }
@@ -315,11 +378,29 @@ export class ExperienceDetailComponent {
       ),
     );
 
-    this.finalizeCreateItineraryItem(pending.date, pending.time, pending.title, pending.private, pending.sourceIdeaId);
-    this.pendingItem.set(null);
+    if (pending.kind === 'create') {
+      this.finalizeCreateItineraryItem(
+        pending.date,
+        pending.startTime,
+        pending.endTime,
+        pending.title,
+        pending.private,
+        pending.sourceIdeaId,
+      );
+    } else {
+      this.addAttendee(pending.itemId);
+    }
+
+    this.pendingConflict.set(null);
   }
 
-  private createItineraryItem(date: string, time: string, title: string, isPrivate: boolean): ItineraryItem | null {
+  private createItineraryItem(
+    date: string,
+    startTime: string,
+    endTime: string,
+    title: string,
+    isPrivate: boolean,
+  ): ItineraryItem | null {
     if (!this.experience) {
       return null;
     }
@@ -331,7 +412,8 @@ export class ExperienceDetailComponent {
     const item: ItineraryItem = {
       id: `${this.experience.id}-itin-${Date.now()}`,
       date,
-      time,
+      startTime,
+      endTime,
       title,
       owner: me,
       private: isPrivate,
@@ -363,7 +445,8 @@ export class ExperienceDetailComponent {
 
   startAddIdeaToItinerary(idea: Idea) {
     this.ideaItemDate = this.days()[0] ?? '';
-    this.ideaItemTime = '08:00';
+    this.ideaItemStartTime = '08:00';
+    this.ideaItemEndTime = '09:00';
     this.ideaItemPrivate = false;
     this.addingIdeaId.set(idea.id);
   }
@@ -378,7 +461,14 @@ export class ExperienceDetailComponent {
       return;
     }
 
-    this.tryCreateItineraryItem(date, this.ideaItemTime || '08:00', idea.text, this.ideaItemPrivate, idea.id);
+    this.tryCreateItineraryItem(
+      date,
+      this.ideaItemStartTime || '08:00',
+      this.ideaItemEndTime,
+      idea.text,
+      this.ideaItemPrivate,
+      idea.id,
+    );
     this.addingIdeaId.set(null);
   }
 

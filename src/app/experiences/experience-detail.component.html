@@ -248,7 +248,7 @@
                           (click)="openItem(item)"
                           class="absolute left-0.5 right-0.5 rounded-md px-1.5 py-1 text-white overflow-hidden text-left hover:brightness-110 transition-[filter] {{ item.owner.color }}"
                           [style.top.px]="eventTop(item)"
-                          [style.height.px]="EVENT_HEIGHT"
+                          [style.height.px]="eventHeight(item)"
                         >
                           <p class="text-[10px] font-semibold leading-tight truncate flex items-center gap-1">
                             @if (item.private) {
@@ -258,7 +258,9 @@
                             }
                             <span class="truncate">{{ item.title }}</span>
                           </p>
-                          <p class="text-[9px] leading-tight text-white/80 truncate">{{ time(item.time) }}</p>
+                          <p class="text-[9px] leading-tight text-white/80 truncate">
+                            {{ time(item.startTime) }} &ndash; {{ time(item.endTime) }}
+                          </p>
                         </button>
                       }
                     </div>
@@ -293,21 +295,28 @@
               />
               <div class="flex items-center gap-3">
                 <input
-                  [(ngModel)]="newItemTime"
-                  name="time"
+                  [(ngModel)]="newItemStartTime"
+                  name="startTime"
                   type="time"
                   class="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
-                <label class="flex items-center gap-1.5 text-xs text-gray-500">
-                  <input
-                    [(ngModel)]="newItemPrivate"
-                    name="private"
-                    type="checkbox"
-                    class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  Only you can see this
-                </label>
+                <span class="text-xs text-gray-400">to</span>
+                <input
+                  [(ngModel)]="newItemEndTime"
+                  name="endTime"
+                  type="time"
+                  class="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
               </div>
+              <label class="flex items-center gap-1.5 text-xs text-gray-500">
+                <input
+                  [(ngModel)]="newItemPrivate"
+                  name="private"
+                  type="checkbox"
+                  class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                Only you can see this
+              </label>
               <div class="flex items-center gap-2 pt-1">
                 <button
                   type="submit"
@@ -343,7 +352,9 @@
                     </svg>
                   </button>
                 </div>
-                <p class="text-sm text-gray-500 mb-4">{{ dayHeader(item.date) }} &middot; {{ time(item.time) }}</p>
+                <p class="text-sm text-gray-500 mb-4">
+                  {{ dayHeader(item.date) }} &middot; {{ time(item.startTime) }} &ndash; {{ time(item.endTime) }}
+                </p>
 
                 @if (item.private) {
                   <p class="text-xs text-gray-400 flex items-center gap-1.5 mb-4 bg-gray-50 rounded-lg px-3 py-2">
@@ -472,8 +483,15 @@
                         }
                       </select>
                       <input
-                        [(ngModel)]="ideaItemTime"
-                        name="time"
+                        [(ngModel)]="ideaItemStartTime"
+                        name="startTime"
+                        type="time"
+                        class="rounded-lg border border-gray-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                      <span class="text-xs text-gray-400">to</span>
+                      <input
+                        [(ngModel)]="ideaItemEndTime"
+                        name="endTime"
                         type="time"
                         class="rounded-lg border border-gray-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
@@ -558,35 +576,38 @@
       }
     </main>
 
-    @if (pendingItem(); as pending) {
-      <div class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4">
-        <div class="bg-white rounded-2xl w-full sm:max-w-sm p-5">
-          <h3 class="text-lg font-bold text-gray-900 mb-1">Scheduling conflict</h3>
-          <p class="text-sm text-gray-600 mb-4">
-            You're already going to
-            @for (c of pending.conflicts; track c.id; let last = $last) {
-              <strong>{{ c.title }}</strong>
-              ({{ time(c.time) }})@if (!last) {<span>, </span>}
-            }
-            on {{ dayHeader(pending.date) }}, which overlaps with
-            <strong>{{ pending.title }}</strong> at {{ time(pending.time) }}.
-          </p>
-          <div class="flex flex-col gap-2">
-            <button
-              (click)="resolvePendingItemByLeavingConflicts()"
-              class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors"
-            >
-              Leave conflicting event{{ pending.conflicts.length > 1 ? 's' : '' }} &amp; continue
-            </button>
-            <button
-              (click)="cancelPendingItem()"
-              class="w-full text-sm font-medium text-gray-500 hover:text-gray-700 py-2"
-            >
-              Cancel
-            </button>
+    @if (pendingConflict(); as pending) {
+      @if (pendingTarget(); as target) {
+        <div class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4">
+          <div class="bg-white rounded-2xl w-full sm:max-w-sm p-5">
+            <h3 class="text-lg font-bold text-gray-900 mb-1">Scheduling conflict</h3>
+            <p class="text-sm text-gray-600 mb-4">
+              You're already going to
+              @for (c of pending.conflicts; track c.id; let last = $last) {
+                <strong>{{ c.title }}</strong>
+                ({{ time(c.startTime) }}&ndash;{{ time(c.endTime) }})@if (!last) {<span>, </span>}
+              }
+              on {{ dayHeader(target.date) }}, which overlaps with
+              <strong>{{ target.title }}</strong> at {{ time(target.startTime) }}&ndash;{{ time(target.endTime) }}.
+            </p>
+            <div class="flex flex-col gap-2">
+              <button
+                (click)="resolvePendingConflictByLeavingConflicts()"
+                class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors"
+              >
+                Leave conflicting event{{ pending.conflicts.length > 1 ? 's' : '' }} &amp;
+                {{ pending.kind === 'join' ? 'join' : 'continue' }}
+              </button>
+              <button
+                (click)="cancelPendingConflict()"
+                class="w-full text-sm font-medium text-gray-500 hover:text-gray-700 py-2"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      }
     }
   </div>
 }

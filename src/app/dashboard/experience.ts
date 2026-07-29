@@ -65,6 +65,20 @@ export function formatTime(time: string): string {
   return new Date(`2000-01-01T${time}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
+export function timeToMinutes(time: string): number {
+  const [hour, minute] = time.split(':').map(Number);
+  return hour * 60 + minute;
+}
+
+export function addMinutesToTime(time: string, minutes: number): string {
+  const total = (timeToMinutes(time) + minutes + 24 * 60) % (24 * 60);
+  const hour = Math.floor(total / 60)
+    .toString()
+    .padStart(2, '0');
+  const minute = (total % 60).toString().padStart(2, '0');
+  return `${hour}:${minute}`;
+}
+
 export function mockPhotoThumbnails(experience: Experience, max = 9): string[] {
   const count = Math.min(experience.photoCount, max);
   return Array.from({ length: count }, (_, i) => `https://picsum.photos/seed/${experience.id}-${i}/400/400`);
@@ -104,7 +118,8 @@ export function mockChatMessages(experience: Experience): ChatMessage[] {
 export interface ItineraryItem {
   id: string;
   date: string;
-  time: string;
+  startTime: string;
+  endTime: string;
   title: string;
   owner: ExperienceMember;
   private: boolean;
@@ -121,6 +136,7 @@ const SAMPLE_ITINERARY_TITLES = [
 ];
 
 const SAMPLE_ITINERARY_TIMES = ['08:00', '10:30', '13:00', '16:00', '19:00'];
+const SAMPLE_ITINERARY_DURATIONS = [60, 120, 90, 90, 180, 60];
 
 export function mockItinerary(experience: Experience): ItineraryItem[] {
   const days = experienceDays(experience).slice(0, 6);
@@ -137,10 +153,14 @@ export function mockItinerary(experience: Experience): ItineraryItem[] {
       }
     }
 
+    const startTime = SAMPLE_ITINERARY_TIMES[i % SAMPLE_ITINERARY_TIMES.length];
+    const duration = SAMPLE_ITINERARY_DURATIONS[i % SAMPLE_ITINERARY_DURATIONS.length];
+
     return {
       id: `${experience.id}-itin-${i}`,
       date,
-      time: SAMPLE_ITINERARY_TIMES[i % SAMPLE_ITINERARY_TIMES.length],
+      startTime,
+      endTime: addMinutesToTime(startTime, duration),
       title: SAMPLE_ITINERARY_TITLES[i % SAMPLE_ITINERARY_TITLES.length],
       owner,
       private: isPrivate,
