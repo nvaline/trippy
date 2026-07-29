@@ -1,22 +1,6 @@
-import {
-  bootstrapApplication,
-  provideNativeScriptHttpClient,
-  provideNativeScriptRouter,
-  runNativeScriptAngularApp,
-} from '@nativescript/angular';
-import { provideZonelessChangeDetection } from '@angular/core';
-import { withInterceptorsFromDi } from '@angular/common/http';
-import { routes } from './app/app.routes';
+import { bootstrapApplication } from '@angular/platform-browser';
+import { appConfig } from './app/app.config';
 import { AppComponent } from './app/app.component';
 
-runNativeScriptAngularApp({
-  appModuleBootstrap: () => {
-    return bootstrapApplication(AppComponent, {
-      providers: [
-        provideNativeScriptHttpClient(withInterceptorsFromDi()),
-        provideNativeScriptRouter(routes),
-        provideZonelessChangeDetection(),
-      ],
-    });
-  },
-});
+bootstrapApplication(AppComponent, appConfig)
+  .catch((err) => console.error(err));

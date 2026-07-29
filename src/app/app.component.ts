@@ -1,10 +1,9 @@
-import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
-import { PageRouterOutlet } from '@nativescript/angular';
+import { Component } from '@angular/core';
+import { RouterOutlet } from '@angular/router';
 
 @Component({
-  selector: 'ns-app',
+  selector: 'app-root',
   templateUrl: './app.component.html',
-  imports: [PageRouterOutlet],
-  schemas: [NO_ERRORS_SCHEMA],
+  imports: [RouterOutlet],
 })
 export class AppComponent {}
