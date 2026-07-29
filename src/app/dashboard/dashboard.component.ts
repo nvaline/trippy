@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { MOCK_EXPERIENCES } from './experience';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { ExperienceService } from './experience.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -9,9 +9,12 @@ import { MOCK_EXPERIENCES } from './experience';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardComponent {
-  protected readonly experiences = MOCK_EXPERIENCES;
+  private readonly router = inject(Router);
+  private readonly experienceService = inject(ExperienceService);
+
+  protected readonly experiences = this.experienceService.experiences;
 
   createExperience() {
-    window.alert('Creating a new experience is coming soon.');
+    this.router.navigate(['/experiences/new']);
   }
 }

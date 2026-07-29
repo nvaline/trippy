@@ -2,10 +2,12 @@ import { Routes } from '@angular/router';
 import { WelcomeComponent } from './welcome/welcome.component';
 import { DashboardComponent } from './dashboard/dashboard.component';
 import { ComingSoonComponent } from './coming-soon/coming-soon.component';
+import { NewExperienceComponent } from './experiences/new-experience.component';
 
 export const routes: Routes = [
   { path: '', component: WelcomeComponent },
   { path: 'dashboard', component: DashboardComponent },
+  { path: 'experiences/new', component: NewExperienceComponent },
   {
     path: 'calendar',
     component: ComingSoonComponent,

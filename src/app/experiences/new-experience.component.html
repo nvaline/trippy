@@ -1,0 +1,77 @@
+<div class="min-h-screen bg-gray-50">
+  <header class="sticky top-0 z-10 bg-white border-b border-gray-200">
+    <div class="max-w-lg mx-auto px-6 h-16 flex items-center gap-3">
+      <a routerLink="/dashboard" class="text-gray-400 hover:text-gray-600" aria-label="Back to dashboard">
+        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+      </a>
+      <h1 class="text-lg font-bold text-gray-900">New Experience</h1>
+    </div>
+  </header>
+
+  <main class="max-w-lg mx-auto px-6 py-8">
+    <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-5">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1.5" for="name">Name</label>
+        <input
+          id="name"
+          type="text"
+          formControlName="name"
+          placeholder="Tahoe Trip 2026"
+          class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+        />
+        @if (form.controls.name.invalid && form.controls.name.touched) {
+          <p class="text-xs text-rose-600 mt-1">Give your experience a name.</p>
+        }
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1.5" for="location">Location</label>
+        <input
+          id="location"
+          type="text"
+          formControlName="location"
+          placeholder="Lake Tahoe, CA"
+          class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+        />
+      </div>
+
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1.5" for="startDate">Start date</label>
+          <input
+            id="startDate"
+            type="date"
+            formControlName="startDate"
+            class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          @if (form.controls.startDate.invalid && form.controls.startDate.touched) {
+            <p class="text-xs text-rose-600 mt-1">Required.</p>
+          }
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1.5" for="endDate">End date</label>
+          <input
+            id="endDate"
+            type="date"
+            formControlName="endDate"
+            class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 pt-2">
+        <button
+          type="submit"
+          class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2.5 hover:bg-indigo-700 transition-colors"
+        >
+          Create Experience
+        </button>
+        <a routerLink="/dashboard" class="text-sm font-medium text-gray-500 hover:text-gray-700 px-4 py-2.5">
+          Cancel
+        </a>
+      </div>
+    </form>
+  </main>
+</div>
