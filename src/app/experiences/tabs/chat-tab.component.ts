@@ -18,8 +18,13 @@ export class ChatTabComponent {
     return this.store.isMe(member);
   }
 
-  sendMessage() {
-    this.store.sendMessage(this.draft ?? '');
+  async sendMessage(): Promise<void> {
+    const text = this.draft ?? '';
     this.draft = '';
+
+    const sent = await this.store.sendMessage(text);
+    if (!sent) {
+      this.draft = text;
+    }
   }
 }

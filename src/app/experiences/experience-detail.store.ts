@@ -1,14 +1,16 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { AuthService } from '../core/auth.service';
+import { SupabaseService } from '../core/supabase.service';
 import { ExperienceService } from '../dashboard/experience.service';
 import {
   ChatMessage,
+  ExperienceMember,
   Idea,
   ItineraryItem,
   addMinutesToTime,
   experienceDays,
-  mockChatMessages,
   mockIdeas,
   mockItinerary,
   mockPhotoThumbnails,
@@ -41,15 +43,27 @@ const DEFAULT_DURATION_MINUTES = 60;
  * ExperienceDetailComponent instance, so it's scoped to one experience.
  */
 @Injectable()
-export class ExperienceDetailStore {
+export class ExperienceDetailStore implements OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly experienceService = inject(ExperienceService);
   private readonly authService = inject(AuthService);
+  private readonly supabase = inject(SupabaseService);
 
   readonly experience = this.experienceService.getById(this.route.snapshot.paramMap.get('id')!);
   readonly photos = this.experience ? mockPhotoThumbnails(this.experience) : [];
   readonly days = computed(() => (this.experience ? experienceDays(this.experience) : []));
+
+  constructor() {
+    if (this.experience) {
+      this.loadChatMessages();
+      this.subscribeToChatMessages();
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.chatChannel?.unsubscribe();
+  }
 
   isMe(member: { id: string }): boolean {
     return member.id === this.authService.userId();
@@ -121,18 +135,93 @@ export class ExperienceDetailStore {
   }
 
   // Chat
-  readonly messages = signal<ChatMessage[]>(this.experience ? mockChatMessages(this.experience) : []);
+  readonly messages = signal<ChatMessage[]>([]);
+  readonly chatError = signal<string | null>(null);
+  private chatChannel: RealtimeChannel | null = null;
 
-  sendMessage(text: string) {
-    const trimmed = text.trim();
-    if (!trimmed || !this.experience) {
+  private resolveAuthor(authorId: string): ExperienceMember {
+    return (
+      this.experience?.members.find((m) => m.id === authorId) ?? {
+        id: authorId,
+        initials: '?',
+        color: 'bg-gray-400',
+      }
+    );
+  }
+
+  private async loadChatMessages(): Promise<void> {
+    if (!this.experience) {
       return;
     }
 
-    this.messages.update((messages) => [
-      ...messages,
-      { id: `${this.experience!.id}-msg-${Date.now()}`, author: this.me(), text: trimmed, createdAt: new Date() },
-    ]);
+    const { data, error } = await this.supabase.client
+      .from('chat_messages')
+      .select('id, body, author_id, created_at')
+      .eq('experience_id', this.experience.id)
+      .order('created_at', { ascending: true });
+
+    if (error || !data) {
+      return;
+    }
+
+    this.messages.set(
+      data.map((row) => ({
+        id: row.id,
+        author: this.resolveAuthor(row.author_id),
+        text: row.body,
+        createdAt: new Date(row.created_at),
+      })),
+    );
+  }
+
+  private subscribeToChatMessages(): void {
+    if (!this.experience) {
+      return;
+    }
+
+    this.chatChannel = this.supabase.client
+      .channel(`chat:${this.experience.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'chat_messages',
+          filter: `experience_id=eq.${this.experience.id}`,
+        },
+        (payload) => {
+          const row = payload.new as { id: string; body: string; author_id: string; created_at: string };
+          this.messages.update((messages) =>
+            messages.some((m) => m.id === row.id)
+              ? messages
+              : [
+                  ...messages,
+                  { id: row.id, author: this.resolveAuthor(row.author_id), text: row.body, createdAt: new Date(row.created_at) },
+                ],
+          );
+        },
+      )
+      .subscribe();
+  }
+
+  async sendMessage(text: string): Promise<boolean> {
+    const trimmed = text.trim();
+    const userId = this.authService.userId();
+    if (!trimmed || !this.experience || !userId) {
+      return false;
+    }
+
+    this.chatError.set(null);
+    const { error } = await this.supabase.client
+      .from('chat_messages')
+      .insert({ experience_id: this.experience.id, author_id: userId, body: trimmed });
+
+    if (error) {
+      this.chatError.set("Couldn't send your message. Try again.");
+      return false;
+    }
+
+    return true;
   }
 
   // Itinerary

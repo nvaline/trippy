@@ -441,6 +441,11 @@ create policy "members can view chat" on chat_messages for select to authenticat
 create policy "members can post chat" on chat_messages for insert to authenticated
   with check (is_experience_member(experience_id) and author_id = auth.uid());
 
+-- enable realtime (live-updating chat) for this table. Row-level security
+-- still applies to realtime subscriptions, so this doesn't broaden access
+-- beyond the policies above.
+alter publication supabase_realtime add table chat_messages;
+
 -- ideas: members can read/suggest; voting is a separate join table below.
 create policy "members can view ideas" on ideas for select to authenticated
   using (is_experience_member(experience_id));

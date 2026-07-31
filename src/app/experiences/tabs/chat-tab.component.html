@@ -24,6 +24,10 @@
     }
   </div>
 
+  @if (store.chatError(); as error) {
+    <p class="text-xs text-rose-600 dark:text-rose-400 mt-3 text-center">{{ error }}</p>
+  }
+
   <form
     #messageForm="ngForm"
     (ngSubmit)="sendMessage(); messageForm.resetForm()"

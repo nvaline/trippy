@@ -116,30 +116,6 @@ export interface ChatMessage {
   createdAt: Date;
 }
 
-const SAMPLE_CHAT_LINES = [
-  "Can't wait for this one!",
-  "Count me in 🙌",
-  "I'll bring the extra chairs.",
-  'Anyone have a packing list already?',
-  "Just booked my flight, see y'all there!",
-];
-
-export function mockChatMessages(experience: Experience): ChatMessage[] {
-  if (experience.members.length === 0) {
-    return [];
-  }
-
-  const lineCount = Math.min(experience.members.length + 1, SAMPLE_CHAT_LINES.length);
-  const now = Date.now();
-
-  return Array.from({ length: lineCount }, (_, i) => ({
-    id: `${experience.id}-msg-${i}`,
-    author: experience.members[i % experience.members.length],
-    text: SAMPLE_CHAT_LINES[i],
-    createdAt: new Date(now - (lineCount - i) * 1000 * 60 * 45),
-  }));
-}
-
 export interface ItineraryItem {
   id: string;
   date: string;
