@@ -14,6 +14,7 @@ export class ExperienceDetailComponent {
   protected readonly store = inject(ExperienceDetailStore);
 
   protected readonly experience = this.store.experience;
+  protected readonly isCreator = this.store.isCreator;
 
   protected readonly extraMembers = computed(() => {
     const members = this.experience?.members ?? [];

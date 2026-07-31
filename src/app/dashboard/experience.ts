@@ -45,6 +45,7 @@ export interface Experience {
   photoCount: number;
   members: ExperienceMember[];
   balance: Balance;
+  createdBy: string;
 }
 
 export function formatDateRange(startDate: string, endDate: string): string {

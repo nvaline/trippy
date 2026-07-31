@@ -16,6 +16,7 @@ interface ExperienceRow {
   start_date: string | null;
   end_date: string | null;
   cover_photo_url: string | null;
+  created_by: string;
   experience_members: {
     user_id: string;
     role: string;
@@ -24,7 +25,7 @@ interface ExperienceRow {
 }
 
 const EXPERIENCE_SELECT = `
-  id, name, location, start_date, end_date, cover_photo_url,
+  id, name, location, start_date, end_date, cover_photo_url, created_by,
   experience_members ( user_id, role, profiles ( id, display_name, avatar_url ) )
 `;
 
@@ -48,6 +49,7 @@ function toExperience(row: ExperienceRow): Experience {
     photoCount: 0,
     members,
     balance: { status: 'settled' },
+    createdBy: row.created_by,
   };
 }
 
@@ -119,5 +121,15 @@ export class ExperienceService {
     const experience = toExperience(data as unknown as ExperienceRow);
     this._experiences.update((experiences) => [experience, ...experiences]);
     return experience;
+  }
+
+  async deleteExperience(id: string): Promise<void> {
+    const { error } = await this.supabase.client.from('experiences').delete().eq('id', id);
+
+    if (error) {
+      throw error;
+    }
+
+    this._experiences.update((experiences) => experiences.filter((experience) => experience.id !== id));
   }
 }

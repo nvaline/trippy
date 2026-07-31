@@ -219,15 +219,44 @@ create table itinerary_item_attendees (
 -- Rows are written by a trusted server-side path (edge function or
 -- security-definer trigger on itinerary_items delete), not directly
 -- by clients — see the RLS section below.
+--
+-- experience_id is nullable with ON DELETE SET NULL (not CASCADE):
+-- a deleted experience's notifications (e.g. "this experience was
+-- deleted") need to survive the delete instead of vanishing with it.
+-- The notification body is self-contained text so it stays meaningful
+-- once experience_id is nulled out.
 -- ============================================================
 create table notifications (
   id uuid primary key default gen_random_uuid(),
-  experience_id uuid not null references experiences (id) on delete cascade,
+  experience_id uuid references experiences (id) on delete set null,
   recipient_id uuid not null references profiles (id),
   body text not null,
   read_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+-- notify every other member before the experience (and its
+-- experience_members rows) are gone; BEFORE DELETE so the member list
+-- is still readable and the FK on the notification we're inserting can
+-- still resolve to the (about to be deleted) experience row.
+create function public.notify_members_of_experience_deletion()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.notifications (experience_id, recipient_id, body)
+  select old.id, user_id, 'The experience "' || old.name || '" was deleted and is no longer available.'
+  from public.experience_members
+  where experience_id = old.id
+    and user_id <> auth.uid();
+  return old;
+end;
+$$;
+
+create trigger on_experience_deleted
+  before delete on public.experiences
+  for each row execute procedure public.notify_members_of_experience_deletion();
 
 -- ============================================================
 -- Row Level Security
@@ -304,10 +333,10 @@ create policy "authenticated users can create experiences"
   on experiences for insert to authenticated with check (created_by = auth.uid());
 create policy "owners/admins can update experiences"
   on experiences for update to authenticated
-  using (exists (
-    select 1 from experience_members
-    where experience_id = id and user_id = auth.uid() and role in ('owner', 'admin')
-  ));
+  using (is_experience_admin(id));
+create policy "creator can delete their experience"
+  on experiences for delete to authenticated
+  using (created_by = auth.uid());
 
 -- experience_members: members can view the roster; owners/admins can manage it.
 create policy "members can view roster"

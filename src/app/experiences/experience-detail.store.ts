@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { ExperienceService } from '../dashboard/experience.service';
 import {
@@ -43,6 +43,7 @@ const DEFAULT_DURATION_MINUTES = 60;
 @Injectable()
 export class ExperienceDetailStore {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly experienceService = inject(ExperienceService);
   private readonly authService = inject(AuthService);
 
@@ -52,6 +53,29 @@ export class ExperienceDetailStore {
 
   isMe(member: { id: string }): boolean {
     return member.id === this.authService.userId();
+  }
+
+  // Delete experience (creator-only)
+  readonly isCreator = computed(() => !!this.experience && this.experience.createdBy === this.authService.userId());
+  readonly confirmingExperienceDelete = signal(false);
+  readonly deletingExperience = signal(false);
+  readonly deleteExperienceError = signal<string | null>(null);
+
+  async deleteExperience(): Promise<void> {
+    if (!this.experience || !this.isCreator()) {
+      return;
+    }
+
+    this.deletingExperience.set(true);
+    this.deleteExperienceError.set(null);
+
+    try {
+      await this.experienceService.deleteExperience(this.experience.id);
+      this.router.navigate(['/dashboard']);
+    } catch {
+      this.deleteExperienceError.set('Failed to delete experience. Please try again.');
+      this.deletingExperience.set(false);
+    }
   }
 
   private me() {
