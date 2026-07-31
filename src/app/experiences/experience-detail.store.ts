@@ -78,6 +78,44 @@ export class ExperienceDetailStore {
     }
   }
 
+  // Invite people
+  readonly invitingOpen = signal(false);
+  readonly inviteLink = signal<string | null>(null);
+  readonly inviteLoading = signal(false);
+  readonly inviteError = signal<string | null>(null);
+  readonly inviteCopied = signal(false);
+
+  async openInviteModal(): Promise<void> {
+    this.invitingOpen.set(true);
+    this.inviteCopied.set(false);
+    if (this.inviteLink() || !this.experience) {
+      return;
+    }
+
+    this.inviteLoading.set(true);
+    this.inviteError.set(null);
+    try {
+      this.inviteLink.set(await this.experienceService.getOrCreateInviteLink(this.experience.id));
+    } catch {
+      this.inviteError.set('Could not create an invite link. Please try again.');
+    } finally {
+      this.inviteLoading.set(false);
+    }
+  }
+
+  closeInviteModal(): void {
+    this.invitingOpen.set(false);
+  }
+
+  async copyInviteLink(): Promise<void> {
+    const link = this.inviteLink();
+    if (!link) {
+      return;
+    }
+    await navigator.clipboard.writeText(link);
+    this.inviteCopied.set(true);
+  }
+
   private me() {
     return this.experience?.members.find((m) => this.isMe(m)) ?? this.experience!.members[0];
   }

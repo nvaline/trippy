@@ -7,12 +7,14 @@ import { ExperienceDetailComponent } from './experiences/experience-detail.compo
 import { LoginComponent } from './auth/login.component';
 import { authGuard, guestGuard } from './auth/auth.guard';
 import { ProfileComponent } from './profile/profile.component';
+import { JoinComponent } from './join/join.component';
 
 export const routes: Routes = [
   { path: '', component: WelcomeComponent, canActivate: [guestGuard] },
   { path: 'login', component: LoginComponent, canActivate: [guestGuard] },
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard] },
   { path: 'profile', component: ProfileComponent, canActivate: [authGuard] },
+  { path: 'join/:token', component: JoinComponent, canActivate: [authGuard] },
   { path: 'experiences/new', component: NewExperienceComponent, canActivate: [authGuard] },
   {
     path: 'experiences/:id',

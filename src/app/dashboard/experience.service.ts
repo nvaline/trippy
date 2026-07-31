@@ -132,4 +132,70 @@ export class ExperienceService {
 
     this._experiences.update((experiences) => experiences.filter((experience) => experience.id !== id));
   }
+
+  async getOrCreateInviteLink(experienceId: string): Promise<string> {
+    const { data: existing, error: selectError } = await this.supabase.client
+      .from('experience_invites')
+      .select('token')
+      .eq('experience_id', experienceId)
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (selectError) {
+      throw selectError;
+    }
+
+    let token = existing?.token;
+
+    if (!token) {
+      const { data: userData } = await this.supabase.client.auth.getUser();
+      const userId = userData.user?.id;
+      if (!userId) {
+        throw new Error('Not signed in');
+      }
+
+      const { data: inserted, error: insertError } = await this.supabase.client
+        .from('experience_invites')
+        .insert({ experience_id: experienceId, created_by: userId })
+        .select('token')
+        .single();
+
+      if (insertError || !inserted) {
+        throw insertError ?? new Error('Failed to create invite link');
+      }
+
+      token = inserted.token;
+    }
+
+    return `${location.origin}/join/${token}`;
+  }
+
+  async joinByToken(token: string): Promise<Experience> {
+    const { data: experienceId, error: rpcError } = await this.supabase.client.rpc('join_experience_by_token', {
+      p_token: token,
+    });
+
+    if (rpcError || !experienceId) {
+      throw rpcError ?? new Error('Invalid or expired invite');
+    }
+
+    // Same insert/mutate-then-separate-re-fetch pattern as addExperience():
+    // the RPC only returns an id, and the new member needs the full
+    // members-embedded row to render the experience detail page.
+    const { data, error } = await this.supabase.client
+      .from('experiences')
+      .select(EXPERIENCE_SELECT)
+      .eq('id', experienceId as string)
+      .single();
+
+    if (error || !data) {
+      throw error ?? new Error('Failed to load joined experience');
+    }
+
+    const experience = toExperience(data as unknown as ExperienceRow);
+    this._experiences.update((experiences) => [experience, ...experiences.filter((e) => e.id !== experience.id)]);
+    return experience;
+  }
 }

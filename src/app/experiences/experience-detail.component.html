@@ -40,7 +40,7 @@
       </div>
     </div>
 
-    <div class="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-6 py-4 flex items-center shrink-0">
+    <div class="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-6 py-4 flex items-center justify-between shrink-0">
       <div class="flex -space-x-2">
         @for (m of experience.members.slice(0, 6); track m.id) {
           <div
@@ -55,6 +55,16 @@
           </div>
         }
       </div>
+
+      <button
+        (click)="store.openInviteModal()"
+        class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1.5 shrink-0"
+      >
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+        </svg>
+        Invite
+      </button>
     </div>
 
     <div class="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-6 shrink-0">
@@ -208,6 +218,48 @@
               </button>
             }
           </div>
+        </div>
+      </div>
+    }
+
+    @if (store.invitingOpen()) {
+      <div
+        class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4"
+        (click)="store.closeInviteModal()"
+      >
+        <div class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5" (click)="$event.stopPropagation()">
+          <h3 class="text-lg font-bold text-gray-900 dark:text-gray-100 mb-1">Invite people</h3>
+          <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
+            Anyone with this link can join "{{ experience.name }}".
+          </p>
+
+          @if (store.inviteLoading()) {
+            <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Generating link…</p>
+          } @else if (store.inviteError(); as error) {
+            <p class="text-xs text-rose-600 dark:text-rose-400 mb-4">{{ error }}</p>
+          } @else if (store.inviteLink(); as link) {
+            <div class="flex items-center gap-2 mb-4">
+              <input
+                type="text"
+                readonly
+                [value]="link"
+                class="flex-1 min-w-0 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm rounded-lg px-3 py-2 truncate"
+              />
+              <button
+                (click)="store.copyInviteLink()"
+                class="shrink-0 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-3 py-2 hover:bg-indigo-700 transition-colors"
+              >
+                {{ store.inviteCopied() ? 'Copied!' : 'Copy' }}
+              </button>
+            </div>
+          }
+
+          <button
+            (click)="store.closeInviteModal()"
+            class="w-full text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2"
+          >
+            Close
+          </button>
         </div>
       </div>
     }

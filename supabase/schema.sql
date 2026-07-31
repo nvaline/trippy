@@ -352,6 +352,44 @@ create policy "members manage invites"
   on experience_invites for all to authenticated
   using (is_experience_member(experience_id));
 
+-- join_experience_by_token: lets a non-member join an experience via an
+-- invite link. SECURITY DEFINER because the caller isn't a member yet and
+-- so can't SELECT experience_invites under the "members manage invites"
+-- policy above — this function is the only way a non-member can consume
+-- an invite, and it deliberately doesn't expose the invites table itself
+-- (no broad "select using (true)" policy), just the resulting membership.
+create function public.join_experience_by_token(p_token text)
+returns uuid
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_experience_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  select experience_id into v_experience_id
+  from experience_invites
+  where token = p_token
+    and (expires_at is null or expires_at > now());
+
+  if v_experience_id is null then
+    raise exception 'Invalid or expired invite';
+  end if;
+
+  insert into experience_members (experience_id, user_id, role)
+  values (v_experience_id, auth.uid(), 'member')
+  on conflict (experience_id, user_id) do nothing;
+
+  return v_experience_id;
+end;
+$$;
+
+revoke execute on function public.join_experience_by_token(text) from public;
+grant execute on function public.join_experience_by_token(text) to authenticated;
+
 -- media, comments, reactions, expenses, expense_splits, documents:
 -- standard "members can read/write" pattern.
 create policy "members can view media" on media for select to authenticated
