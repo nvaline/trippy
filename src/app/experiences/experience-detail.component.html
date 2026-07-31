@@ -40,7 +40,7 @@
       </div>
     </div>
 
-    <div class="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+    <div class="bg-white border-b border-gray-200 px-6 py-4 flex items-center">
       <div class="flex -space-x-2">
         @for (m of experience.members.slice(0, 6); track m.id) {
           <div
@@ -55,18 +55,6 @@
           </div>
         }
       </div>
-
-      @switch (experience.balance.status) {
-        @case ('owed') {
-          <span class="text-sm font-semibold text-emerald-600">You're owed ${{ experience.balance.amount }}</span>
-        }
-        @case ('owes') {
-          <span class="text-sm font-semibold text-rose-600">You owe ${{ experience.balance.amount }}</span>
-        }
-        @case ('settled') {
-          <span class="text-sm font-medium text-gray-400">Settled up</span>
-        }
-      }
     </div>
 
     <div class="bg-white border-b border-gray-200 px-6">
@@ -111,10 +99,17 @@
           routerLink="expenses"
           routerLinkActive
           #expensesActive="routerLinkActive"
-          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
+          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5"
           [class]="expensesActive.isActive ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
         >
           Expenses
+          @if (experience.balance.status !== 'settled') {
+            <span
+              class="h-1.5 w-1.5 rounded-full"
+              [class]="experience.balance.status === 'owed' ? 'bg-emerald-500' : 'bg-rose-500'"
+              [attr.aria-label]="experience.balance.status === 'owed' ? 'Money owed to you' : 'You owe money'"
+            ></span>
+          }
         </a>
       </nav>
     </div>

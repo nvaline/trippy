@@ -97,27 +97,13 @@
             <h2 class="font-semibold text-gray-900 truncate">{{ exp.name }}</h2>
             <p class="text-sm text-gray-500 mb-3 truncate">{{ exp.location }} &middot; {{ exp.dateRange }}</p>
 
-            <div class="flex items-center justify-between">
-              <div class="flex -space-x-2">
-                @for (m of exp.members.slice(0, 4); track m.initials) {
-                  <div
-                    class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center ring-2 ring-white {{ m.color }}"
-                  >
-                    {{ m.initials }}
-                  </div>
-                }
-              </div>
-
-              @switch (exp.balance.status) {
-                @case ('owed') {
-                  <span class="text-xs font-semibold text-emerald-600">You're owed ${{ exp.balance.amount }}</span>
-                }
-                @case ('owes') {
-                  <span class="text-xs font-semibold text-rose-600">You owe ${{ exp.balance.amount }}</span>
-                }
-                @case ('settled') {
-                  <span class="text-xs font-medium text-gray-400">Settled up</span>
-                }
+            <div class="flex -space-x-2">
+              @for (m of exp.members.slice(0, 4); track m.id) {
+                <div
+                  class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center ring-2 ring-white {{ m.color }}"
+                >
+                  {{ m.initials }}
+                </div>
               }
             </div>
           </div>
