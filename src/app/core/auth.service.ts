@@ -18,6 +18,10 @@ export interface ProfileUpdate {
   paypal_handle: string | null;
 }
 
+const PROFILE_SELECT = 'id, display_name, avatar_url, venmo_handle, cashapp_handle, paypal_handle';
+
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly supabase = inject(SupabaseService);
@@ -51,7 +55,7 @@ export class AuthService {
 
     const { data } = await this.supabase.client
       .from('profiles')
-      .select('id, display_name, avatar_url, venmo_handle, cashapp_handle, paypal_handle')
+      .select(PROFILE_SELECT)
       .eq('id', session.user.id)
       .single();
 
@@ -68,11 +72,53 @@ export class AuthService {
       .from('profiles')
       .update(patch)
       .eq('id', userId)
-      .select('id, display_name, avatar_url, venmo_handle, cashapp_handle, paypal_handle')
+      .select(PROFILE_SELECT)
       .single();
 
     if (error || !data) {
       throw error ?? new Error('Failed to update profile');
+    }
+
+    this._profile.set(data);
+  }
+
+  async uploadAvatar(file: File): Promise<void> {
+    const userId = this.userId();
+    if (!userId) {
+      throw new Error('Not signed in');
+    }
+    if (!file.type.startsWith('image/')) {
+      throw new Error('Please choose an image file.');
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      throw new Error('Image is too large (max 5MB).');
+    }
+
+    const path = `${userId}/avatar`;
+    const { error: uploadError } = await this.supabase.client.storage
+      .from('avatars')
+      .upload(path, file, { upsert: true, contentType: file.type });
+
+    if (uploadError) {
+      throw uploadError;
+    }
+
+    const {
+      data: { publicUrl },
+    } = this.supabase.client.storage.from('avatars').getPublicUrl(path);
+    // Cache-bust: the path is stable across re-uploads, so without this the
+    // browser (or a CDN) may keep serving the previous image.
+    const avatarUrl = `${publicUrl}?t=${Date.now()}`;
+
+    const { data, error } = await this.supabase.client
+      .from('profiles')
+      .update({ avatar_url: avatarUrl })
+      .eq('id', userId)
+      .select(PROFILE_SELECT)
+      .single();
+
+    if (error || !data) {
+      throw error ?? new Error('Failed to save avatar');
     }
 
     this._profile.set(data);

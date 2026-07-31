@@ -455,3 +455,30 @@ create policy "recipients can view their own notifications" on notifications for
   using (recipient_id = auth.uid());
 create policy "recipients can mark their own notifications read" on notifications for update to authenticated
   using (recipient_id = auth.uid());
+
+-- ============================================================
+-- storage: avatars bucket. Files are stored at "<user_id>/avatar"
+-- (no extension - contentType is set on upload) so re-uploading
+-- always overwrites in place instead of accumulating orphaned files.
+-- Public bucket: avatars are visible app-wide (member lists, etc.),
+-- same visibility as the display_name they're paired with.
+-- ============================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', true, 5242880, array['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+on conflict (id) do nothing;
+
+create policy "avatar images are publicly readable"
+  on storage.objects for select
+  using (bucket_id = 'avatars');
+
+create policy "users can upload their own avatar"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+create policy "users can update their own avatar"
+  on storage.objects for update to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+create policy "users can delete their own avatar"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);

@@ -24,12 +24,14 @@
         >
           + New Experience
         </button>
-        <a
-          routerLink="/profile"
-          title="Your profile"
-          class="h-9 w-9 rounded-full bg-indigo-500 text-white flex items-center justify-center text-sm font-semibold hover:bg-indigo-600 transition-colors"
-        >
-          {{ myInitials() }}
+        <a routerLink="/profile" title="Your profile" class="h-9 w-9 rounded-full shrink-0 hover:opacity-90 transition-opacity">
+          @if (myAvatarUrl(); as url) {
+            <img [src]="url" alt="" class="h-9 w-9 rounded-full object-cover" />
+          } @else {
+            <div class="h-9 w-9 rounded-full bg-indigo-500 text-white flex items-center justify-center text-sm font-semibold">
+              {{ myInitials() }}
+            </div>
+          }
         </a>
       </div>
     </div>

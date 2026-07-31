@@ -17,10 +17,15 @@ export class ProfileComponent {
 
   protected readonly email = this.authService.session()?.user.email ?? '';
 
+  protected readonly avatarUrl = computed(() => this.authService.profile()?.avatar_url ?? null);
+
   protected readonly initials = computed(() => {
     const displayName = this.authService.profile()?.display_name;
     return displayName ? initialsForName(displayName) : '';
   });
+
+  protected readonly uploadingAvatar = signal(false);
+  protected readonly avatarError = signal<string | null>(null);
 
   protected readonly form = this.fb.nonNullable.group({
     displayName: [this.authService.profile()?.display_name ?? '', Validators.required],
@@ -58,6 +63,26 @@ export class ProfileComponent {
       this.error.set("Couldn't save your profile. Try again.");
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  async onAvatarSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+
+    this.uploadingAvatar.set(true);
+    this.avatarError.set(null);
+
+    try {
+      await this.authService.uploadAvatar(file);
+    } catch (err) {
+      this.avatarError.set(err instanceof Error ? err.message : "Couldn't upload that image. Try again.");
+    } finally {
+      this.uploadingAvatar.set(false);
     }
   }
 

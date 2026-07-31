@@ -22,6 +22,8 @@ export class DashboardComponent {
     return displayName ? initialsForName(displayName) : '';
   });
 
+  protected readonly myAvatarUrl = computed(() => this.authService.profile()?.avatar_url ?? null);
+
   createExperience() {
     this.router.navigate(['/experiences/new']);
   }
