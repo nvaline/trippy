@@ -12,6 +12,7 @@ create table profiles (
   venmo_handle text,
   cashapp_handle text,
   paypal_handle text,
+  theme_preference text not null default 'system' check (theme_preference in ('light', 'dark', 'system')),
   created_at timestamptz not null default now()
 );
 

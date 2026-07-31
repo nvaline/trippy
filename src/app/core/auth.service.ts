@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { Session } from '@supabase/supabase-js';
 import { SupabaseService } from './supabase.service';
+import type { ThemePreference } from './theme.service';
 
 export interface Profile {
   id: string;
@@ -9,6 +10,7 @@ export interface Profile {
   venmo_handle: string | null;
   cashapp_handle: string | null;
   paypal_handle: string | null;
+  theme_preference: ThemePreference;
 }
 
 export interface ProfileUpdate {
@@ -18,7 +20,8 @@ export interface ProfileUpdate {
   paypal_handle: string | null;
 }
 
-const PROFILE_SELECT = 'id, display_name, avatar_url, venmo_handle, cashapp_handle, paypal_handle';
+const PROFILE_SELECT =
+  'id, display_name, avatar_url, venmo_handle, cashapp_handle, paypal_handle, theme_preference';
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
@@ -119,6 +122,26 @@ export class AuthService {
 
     if (error || !data) {
       throw error ?? new Error('Failed to save avatar');
+    }
+
+    this._profile.set(data);
+  }
+
+  async updateThemePreference(preference: ThemePreference): Promise<void> {
+    const userId = this.userId();
+    if (!userId) {
+      return;
+    }
+
+    const { data, error } = await this.supabase.client
+      .from('profiles')
+      .update({ theme_preference: preference })
+      .eq('id', userId)
+      .select(PROFILE_SELECT)
+      .single();
+
+    if (error || !data) {
+      throw error ?? new Error('Failed to save theme preference');
     }
 
     this._profile.set(data);

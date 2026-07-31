@@ -1,4 +1,5 @@
-import { Injectable, computed, effect, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { AuthService } from './auth.service';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -11,6 +12,7 @@ function readStoredPreference(): ThemePreference {
 
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
+  private readonly authService = inject(AuthService);
   private readonly media = window.matchMedia('(prefers-color-scheme: dark)');
 
   private readonly _preference = signal<ThemePreference>(readStoredPreference());
@@ -26,10 +28,25 @@ export class ThemeService {
   constructor() {
     this.media.addEventListener('change', (event) => this._systemPrefersDark.set(event.matches));
     effect(() => document.documentElement.classList.toggle('dark', this.isDark()));
+
+    // The account's stored preference is the source of truth once it loads;
+    // localStorage is just the pre-load/pre-auth fast path (it's also what
+    // the FOUC-prevention inline script in index.html reads, since that runs
+    // before any network request could resolve).
+    effect(() => {
+      const preference = this.authService.profile()?.theme_preference;
+      if (preference) {
+        this._preference.set(preference);
+        localStorage.setItem(STORAGE_KEY, preference);
+      }
+    });
   }
 
   setPreference(preference: ThemePreference): void {
     this._preference.set(preference);
     localStorage.setItem(STORAGE_KEY, preference);
+    this.authService.updateThemePreference(preference).catch((err) => {
+      console.error('Failed to save theme preference', err);
+    });
   }
 }
