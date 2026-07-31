@@ -7,8 +7,8 @@
     </a>
   </div>
 } @else {
-  <div class="min-h-screen bg-gray-50">
-    <div class="relative w-full aspect-[16/9] sm:aspect-[21/9] bg-gray-200">
+  <div class="h-screen bg-gray-50 flex flex-col overflow-hidden">
+    <div class="relative w-full aspect-[16/9] sm:aspect-[21/9] bg-gray-200 shrink-0">
       <img [src]="experience.coverPhotoUrl" [alt]="experience.name" class="w-full h-full object-cover" />
       <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent"></div>
 
@@ -40,7 +40,7 @@
       </div>
     </div>
 
-    <div class="bg-white border-b border-gray-200 px-6 py-4 flex items-center">
+    <div class="bg-white border-b border-gray-200 px-6 py-4 flex items-center shrink-0">
       <div class="flex -space-x-2">
         @for (m of experience.members.slice(0, 6); track m.id) {
           <div
@@ -57,7 +57,7 @@
       </div>
     </div>
 
-    <div class="bg-white border-b border-gray-200 px-6">
+    <div class="bg-white border-b border-gray-200 px-6 shrink-0">
       <nav class="max-w-3xl mx-auto flex gap-6 overflow-x-auto">
         <a
           routerLink="chat"
@@ -114,7 +114,7 @@
       </nav>
     </div>
 
-    <main class="max-w-3xl mx-auto px-6 py-8">
+    <main class="max-w-3xl mx-auto px-6 py-8 w-full flex-1 min-h-0 overflow-y-auto">
       <router-outlet></router-outlet>
     </main>
 

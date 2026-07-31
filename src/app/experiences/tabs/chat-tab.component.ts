@@ -8,6 +8,7 @@ import { ExperienceDetailStore } from '../experience-detail.store';
   templateUrl: './chat-tab.component.html',
   imports: [FormsModule, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block h-full min-h-0' },
 })
 export class ChatTabComponent {
   protected readonly store = inject(ExperienceDetailStore);
