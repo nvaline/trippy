@@ -6,6 +6,16 @@ export interface Profile {
   id: string;
   display_name: string;
   avatar_url: string | null;
+  venmo_handle: string | null;
+  cashapp_handle: string | null;
+  paypal_handle: string | null;
+}
+
+export interface ProfileUpdate {
+  display_name: string;
+  venmo_handle: string | null;
+  cashapp_handle: string | null;
+  paypal_handle: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -41,9 +51,29 @@ export class AuthService {
 
     const { data } = await this.supabase.client
       .from('profiles')
-      .select('id, display_name, avatar_url')
+      .select('id, display_name, avatar_url, venmo_handle, cashapp_handle, paypal_handle')
       .eq('id', session.user.id)
       .single();
+
+    this._profile.set(data);
+  }
+
+  async updateProfile(patch: ProfileUpdate): Promise<void> {
+    const userId = this.userId();
+    if (!userId) {
+      throw new Error('Not signed in');
+    }
+
+    const { data, error } = await this.supabase.client
+      .from('profiles')
+      .update(patch)
+      .eq('id', userId)
+      .select('id, display_name, avatar_url, venmo_handle, cashapp_handle, paypal_handle')
+      .single();
+
+    if (error || !data) {
+      throw error ?? new Error('Failed to update profile');
+    }
 
     this._profile.set(data);
   }

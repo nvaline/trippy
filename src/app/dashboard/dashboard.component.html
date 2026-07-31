@@ -24,13 +24,13 @@
         >
           + New Experience
         </button>
-        <button
-          (click)="signOut()"
-          title="Sign out"
+        <a
+          routerLink="/profile"
+          title="Your profile"
           class="h-9 w-9 rounded-full bg-indigo-500 text-white flex items-center justify-center text-sm font-semibold hover:bg-indigo-600 transition-colors"
         >
           {{ myInitials() }}
-        </button>
+        </a>
       </div>
     </div>
   </header>

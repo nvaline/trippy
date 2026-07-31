@@ -25,9 +25,4 @@ export class DashboardComponent {
   createExperience() {
     this.router.navigate(['/experiences/new']);
   }
-
-  async signOut() {
-    await this.authService.signOut();
-    this.router.navigate(['/']);
-  }
 }
