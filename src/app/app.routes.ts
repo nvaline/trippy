@@ -4,14 +4,18 @@ import { DashboardComponent } from './dashboard/dashboard.component';
 import { ComingSoonComponent } from './coming-soon/coming-soon.component';
 import { NewExperienceComponent } from './experiences/new-experience.component';
 import { ExperienceDetailComponent } from './experiences/experience-detail.component';
+import { LoginComponent } from './auth/login.component';
+import { authGuard, guestGuard } from './auth/auth.guard';
 
 export const routes: Routes = [
-  { path: '', component: WelcomeComponent },
-  { path: 'dashboard', component: DashboardComponent },
-  { path: 'experiences/new', component: NewExperienceComponent },
+  { path: '', component: WelcomeComponent, canActivate: [guestGuard] },
+  { path: 'login', component: LoginComponent, canActivate: [guestGuard] },
+  { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard] },
+  { path: 'experiences/new', component: NewExperienceComponent, canActivate: [authGuard] },
   {
     path: 'experiences/:id',
     component: ExperienceDetailComponent,
+    canActivate: [authGuard],
     children: [
       { path: '', redirectTo: 'timeline', pathMatch: 'full' },
       {

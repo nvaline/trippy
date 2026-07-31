@@ -39,6 +39,44 @@ create table experience_members (
   unique (experience_id, user_id)
 );
 
+-- auto-create a profiles row for every new auth user, and auto-add the
+-- creator of an experience as its owner in experience_members.
+create function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.profiles (id, display_name, avatar_url)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data ->> 'display_name', new.email),
+    new.raw_user_meta_data ->> 'avatar_url'
+  );
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+create function public.handle_new_experience()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.experience_members (experience_id, user_id, role)
+  values (new.id, new.created_by, 'owner');
+  return new;
+end;
+$$;
+
+create trigger on_experience_created
+  after insert on public.experiences
+  for each row execute procedure public.handle_new_experience();
+
 create table experience_invites (
   id uuid primary key default gen_random_uuid(),
   experience_id uuid not null references experiences (id) on delete cascade,
@@ -237,7 +275,7 @@ create policy "users insert their own profile"
   on profiles for insert to authenticated with check (id = auth.uid());
 
 -- experiences: members can read; any authenticated user can create
--- (they become the owner via a trigger or app-side insert into experience_members).
+-- (the on_experience_created trigger above makes them the owner).
 create policy "members can view experiences"
   on experiences for select to authenticated
   using (is_experience_member(id));

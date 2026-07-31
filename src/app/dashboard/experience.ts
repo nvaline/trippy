@@ -1,12 +1,32 @@
-export const CURRENT_USER_INITIALS = 'NV';
-
-export function isMe(member: { initials: string }): boolean {
-  return member.initials === CURRENT_USER_INITIALS;
-}
-
 export interface ExperienceMember {
+  id: string;
   initials: string;
   color: string;
+}
+
+const MEMBER_COLOR_PALETTE = [
+  'bg-indigo-500',
+  'bg-emerald-500',
+  'bg-amber-500',
+  'bg-rose-500',
+  'bg-sky-500',
+  'bg-violet-500',
+  'bg-teal-500',
+  'bg-orange-500',
+];
+
+/** Deterministic per-user color so a member's avatar color stays stable across loads. */
+export function colorForId(id: string): string {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  }
+  return MEMBER_COLOR_PALETTE[hash % MEMBER_COLOR_PALETTE.length];
+}
+
+/** display_name is often just an email (magic-link sign-in never collects a real name). */
+export function initialsForName(displayName: string): string {
+  return displayName.trim().slice(0, 2).toUpperCase() || '?';
 }
 
 export type Balance =
@@ -148,12 +168,12 @@ export function mockItinerary(experience: Experience): ItineraryItem[] {
   return days.map((date, i) => {
     const owner = experience.members[i % experience.members.length];
     const isPrivate = i % 3 === 2;
-    const attendees = [owner.initials];
+    const attendees = [owner.id];
 
     if (!isPrivate && experience.members.length > 1) {
       const other = experience.members[(i + 1) % experience.members.length];
-      if (other.initials !== owner.initials) {
-        attendees.push(other.initials);
+      if (other.id !== owner.id) {
+        attendees.push(other.id);
       }
     }
 
@@ -203,108 +223,9 @@ export function mockIdeas(experience: Experience): Idea[] {
       suggestedBy: experience.members[i % experience.members.length],
       votes: Array.from(
         { length: voterCount },
-        (_, k) => experience.members[(i + k) % experience.members.length].initials,
+        (_, k) => experience.members[(i + k) % experience.members.length].id,
       ),
     };
   });
 }
 
-export const MOCK_EXPERIENCES: Experience[] = [
-  {
-    id: 'tahoe-2026',
-    name: 'Tahoe Trip 2026',
-    location: 'Lake Tahoe, CA',
-    dateRange: 'Jun 12 – 15',
-    startDate: '2026-06-12',
-    endDate: '2026-06-15',
-    coverPhotoUrl: 'https://picsum.photos/seed/tahoe-trip/600/450',
-    photoCount: 128,
-    members: [
-      { initials: 'NV', color: 'bg-indigo-500' },
-      { initials: 'JM', color: 'bg-emerald-500' },
-      { initials: 'AK', color: 'bg-amber-500' },
-      { initials: 'RS', color: 'bg-rose-500' },
-    ],
-    balance: { status: 'owed', amount: 42 },
-  },
-  {
-    id: 'sarahs-wedding',
-    name: "Sarah's Wedding",
-    location: 'Austin, TX',
-    dateRange: 'Jul 4',
-    startDate: '2026-07-04',
-    endDate: '2026-07-04',
-    coverPhotoUrl: 'https://picsum.photos/seed/sarahs-wedding/600/450',
-    photoCount: 342,
-    members: [
-      { initials: 'SP', color: 'bg-rose-500' },
-      { initials: 'DL', color: 'bg-sky-500' },
-      { initials: 'NV', color: 'bg-indigo-500' },
-    ],
-    balance: { status: 'settled' },
-  },
-  {
-    id: 'coachella-weekend',
-    name: 'Coachella Weekend',
-    location: 'Indio, CA',
-    dateRange: 'Apr 10 – 12',
-    startDate: '2026-04-10',
-    endDate: '2026-04-12',
-    coverPhotoUrl: 'https://picsum.photos/seed/coachella-weekend/600/450',
-    photoCount: 76,
-    members: [
-      { initials: 'NV', color: 'bg-indigo-500' },
-      { initials: 'TB', color: 'bg-amber-500' },
-    ],
-    balance: { status: 'owes', amount: 18 },
-  },
-  {
-    id: 'europe-backpacking',
-    name: 'Europe Backpacking',
-    location: 'Multiple cities',
-    dateRange: 'Sep 2 – 21',
-    startDate: '2025-09-02',
-    endDate: '2025-09-21',
-    coverPhotoUrl: 'https://picsum.photos/seed/europe-backpacking/600/450',
-    photoCount: 891,
-    members: [
-      { initials: 'NV', color: 'bg-indigo-500' },
-      { initials: 'JM', color: 'bg-emerald-500' },
-    ],
-    balance: { status: 'owed', amount: 215 },
-  },
-  {
-    id: 'friendsgiving-2025',
-    name: 'Friendsgiving 2025',
-    location: "Nick's Place",
-    dateRange: 'Nov 27',
-    startDate: '2025-11-27',
-    endDate: '2025-11-27',
-    coverPhotoUrl: 'https://picsum.photos/seed/friendsgiving/600/450',
-    photoCount: 54,
-    members: [
-      { initials: 'NV', color: 'bg-indigo-500' },
-      { initials: 'AK', color: 'bg-amber-500' },
-      { initials: 'RS', color: 'bg-rose-500' },
-      { initials: 'DL', color: 'bg-sky-500' },
-      { initials: 'TB', color: 'bg-amber-500' },
-    ],
-    balance: { status: 'settled' },
-  },
-  {
-    id: 'lake-house-july4',
-    name: 'Lake House July 4th',
-    location: 'Lake Winnipesaukee, NH',
-    dateRange: 'Jul 3 – 6',
-    startDate: '2026-07-03',
-    endDate: '2026-07-06',
-    coverPhotoUrl: 'https://picsum.photos/seed/lake-house/600/450',
-    photoCount: 203,
-    members: [
-      { initials: 'NV', color: 'bg-indigo-500' },
-      { initials: 'JM', color: 'bg-emerald-500' },
-      { initials: 'SP', color: 'bg-rose-500' },
-    ],
-    balance: { status: 'owed', amount: 76 },
-  },
-];

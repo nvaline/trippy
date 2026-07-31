@@ -1,5 +1,6 @@
-import { Injectable, signal } from '@angular/core';
-import { Experience, MOCK_EXPERIENCES, formatDateRange } from './experience';
+import { Injectable, inject, signal } from '@angular/core';
+import { SupabaseService } from '../core/supabase.service';
+import { Experience, ExperienceMember, colorForId, formatDateRange, initialsForName } from './experience';
 
 export interface NewExperienceInput {
   name: string;
@@ -8,36 +9,100 @@ export interface NewExperienceInput {
   endDate: string;
 }
 
-function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '');
+interface ExperienceRow {
+  id: string;
+  name: string;
+  location: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  cover_photo_url: string | null;
+  experience_members: {
+    user_id: string;
+    role: string;
+    profiles: { id: string; display_name: string; avatar_url: string | null } | null;
+  }[];
+}
+
+const EXPERIENCE_SELECT = `
+  id, name, location, start_date, end_date, cover_photo_url,
+  experience_members ( user_id, role, profiles ( id, display_name, avatar_url ) )
+`;
+
+function toExperience(row: ExperienceRow): Experience {
+  const members: ExperienceMember[] = row.experience_members
+    .map((m) => m.profiles)
+    .filter((p): p is { id: string; display_name: string; avatar_url: string | null } => !!p)
+    .map((p) => ({ id: p.id, initials: initialsForName(p.display_name), color: colorForId(p.id) }));
+
+  const startDate = row.start_date ?? '';
+  const endDate = row.end_date ?? startDate;
+
+  return {
+    id: row.id,
+    name: row.name,
+    location: row.location ?? '',
+    dateRange: startDate ? formatDateRange(startDate, endDate) : '',
+    startDate,
+    endDate,
+    coverPhotoUrl: row.cover_photo_url ?? `https://picsum.photos/seed/${row.id}/600/450`,
+    photoCount: 0,
+    members,
+    balance: { status: 'settled' },
+  };
 }
 
 @Injectable({ providedIn: 'root' })
 export class ExperienceService {
-  private readonly _experiences = signal<Experience[]>(MOCK_EXPERIENCES);
+  private readonly supabase = inject(SupabaseService);
+
+  private readonly _experiences = signal<Experience[]>([]);
   readonly experiences = this._experiences.asReadonly();
+
+  constructor() {
+    this.load();
+  }
+
+  async load(): Promise<void> {
+    const { data, error } = await this.supabase.client
+      .from('experiences')
+      .select(EXPERIENCE_SELECT)
+      .order('created_at', { ascending: false });
+
+    if (error || !data) {
+      return;
+    }
+
+    this._experiences.set((data as unknown as ExperienceRow[]).map(toExperience));
+  }
 
   getById(id: string): Experience | undefined {
     return this._experiences().find((experience) => experience.id === id);
   }
 
-  addExperience(input: NewExperienceInput): Experience {
-    const experience: Experience = {
-      id: `${slugify(input.name)}-${Date.now()}`,
-      name: input.name,
-      location: input.location,
-      dateRange: formatDateRange(input.startDate, input.endDate),
-      startDate: input.startDate,
-      endDate: input.endDate,
-      coverPhotoUrl: `https://picsum.photos/seed/${slugify(input.name)}/600/450`,
-      photoCount: 0,
-      members: [{ initials: 'NV', color: 'bg-indigo-500' }],
-      balance: { status: 'settled' },
-    };
+  async addExperience(input: NewExperienceInput): Promise<Experience> {
+    const { data: userData } = await this.supabase.client.auth.getUser();
+    const userId = userData.user?.id;
+    if (!userId) {
+      throw new Error('Not signed in');
+    }
 
+    const { data, error } = await this.supabase.client
+      .from('experiences')
+      .insert({
+        name: input.name,
+        location: input.location || null,
+        start_date: input.startDate,
+        end_date: input.endDate,
+        created_by: userId,
+      })
+      .select(EXPERIENCE_SELECT)
+      .single();
+
+    if (error || !data) {
+      throw error ?? new Error('Failed to create experience');
+    }
+
+    const experience = toExperience(data as unknown as ExperienceRow);
     this._experiences.update((experiences) => [experience, ...experiences]);
     return experience;
   }

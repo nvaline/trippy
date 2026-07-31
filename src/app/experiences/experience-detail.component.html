@@ -30,7 +30,7 @@
 
     <div class="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
       <div class="flex -space-x-2">
-        @for (m of experience.members.slice(0, 6); track m.initials) {
+        @for (m of experience.members.slice(0, 6); track m.id) {
           <div
             class="h-8 w-8 rounded-full text-white text-xs font-semibold flex items-center justify-center ring-2 ring-white {{ m.color }}"
           >
@@ -142,7 +142,7 @@
           } @else {
             <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Who's going</p>
             <div class="space-y-2 mb-4">
-              @for (m of experience.members; track m.initials) {
+              @for (m of experience.members; track m.id) {
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-2">
                     <div
@@ -151,7 +151,7 @@
                       {{ m.initials }}
                     </div>
                     <span class="text-sm text-gray-700">
-                      {{ m.initials }}{{ isMe(m) ? ' (you)' : '' }}{{ m.initials === item.owner.initials ? ' · host' : '' }}
+                      {{ m.initials }}{{ isMe(m) ? ' (you)' : '' }}{{ m.id === item.owner.id ? ' · host' : '' }}
                     </span>
                   </div>
                   @if (store.isAttending(item, m)) {

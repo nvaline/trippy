@@ -21,9 +21,13 @@
         >
           + New Experience
         </button>
-        <div class="h-9 w-9 rounded-full bg-indigo-500 text-white flex items-center justify-center text-sm font-semibold">
-          NV
-        </div>
+        <button
+          (click)="signOut()"
+          title="Sign out"
+          class="h-9 w-9 rounded-full bg-indigo-500 text-white flex items-center justify-center text-sm font-semibold hover:bg-indigo-600 transition-colors"
+        >
+          {{ myInitials() }}
+        </button>
       </div>
     </div>
   </header>

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { formatDayHeader, formatTime, isMe } from '../dashboard/experience';
+import { formatDayHeader, formatTime } from '../dashboard/experience';
 import { ExperienceDetailStore } from './experience-detail.store';
 
 @Component({
@@ -28,7 +28,7 @@ export class ExperienceDetailComponent {
     return formatTime(time);
   }
 
-  isMe(member: { initials: string }): boolean {
-    return isMe(member);
+  isMe(member: { id: string }): boolean {
+    return this.store.isMe(member);
   }
 }

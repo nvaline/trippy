@@ -30,14 +30,14 @@ export class NewExperienceComponent {
     { validators: dateRangeValidator },
   );
 
-  submit() {
+  async submit() {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
 
     const { name, location, startDate, endDate } = this.form.getRawValue();
-    const experience = this.experienceService.addExperience({
+    const experience = await this.experienceService.addExperience({
       name,
       location,
       startDate,

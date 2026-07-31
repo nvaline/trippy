@@ -10,10 +10,10 @@ export class WelcomeComponent {
   constructor(private readonly router: Router) {}
 
   getStarted() {
-    this.router.navigate(['/dashboard']);
+    this.router.navigate(['/login']);
   }
 
   signIn() {
-    this.router.navigate(['/dashboard']);
+    this.router.navigate(['/login']);
   }
 }

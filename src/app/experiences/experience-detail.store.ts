@@ -1,9 +1,9 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { AuthService } from '../core/auth.service';
 import { ExperienceService } from '../dashboard/experience.service';
 import {
   ChatMessage,
-  CURRENT_USER_INITIALS,
   Idea,
   ItineraryItem,
   addMinutesToTime,
@@ -44,15 +44,18 @@ const DEFAULT_DURATION_MINUTES = 60;
 export class ExperienceDetailStore {
   private readonly route = inject(ActivatedRoute);
   private readonly experienceService = inject(ExperienceService);
+  private readonly authService = inject(AuthService);
 
   readonly experience = this.experienceService.getById(this.route.snapshot.paramMap.get('id')!);
   readonly photos = this.experience ? mockPhotoThumbnails(this.experience) : [];
   readonly days = computed(() => (this.experience ? experienceDays(this.experience) : []));
 
+  isMe(member: { id: string }): boolean {
+    return member.id === this.authService.userId();
+  }
+
   private me() {
-    return (
-      this.experience?.members.find((m) => m.initials === CURRENT_USER_INITIALS) ?? this.experience!.members[0]
-    );
+    return this.experience?.members.find((m) => this.isMe(m)) ?? this.experience!.members[0];
   }
 
   // Chat
@@ -78,9 +81,7 @@ export class ExperienceDetailStore {
       return [];
     }
 
-    const visible = this.itinerary().filter(
-      (item) => !item.private || item.owner.initials === CURRENT_USER_INITIALS,
-    );
+    const visible = this.itinerary().filter((item) => !item.private || this.isMe(item.owner));
 
     return experienceDays(this.experience).map((date) => ({
       date,
@@ -116,12 +117,13 @@ export class ExperienceDetailStore {
     this.confirmingDelete.set(false);
   }
 
-  isAttending(item: ItineraryItem, member: { initials: string }): boolean {
-    return item.attendees.includes(member.initials);
+  isAttending(item: ItineraryItem, member: { id: string }): boolean {
+    return item.attendees.includes(member.id);
   }
 
   hasJoined(item: ItineraryItem): boolean {
-    return item.attendees.includes(CURRENT_USER_INITIALS);
+    const myId = this.authService.userId();
+    return !!myId && item.attendees.includes(myId);
   }
 
   joinSelectedItem() {
@@ -140,21 +142,25 @@ export class ExperienceDetailStore {
   }
 
   private addAttendee(itemId: string) {
+    const myId = this.authService.userId();
+    if (!myId) {
+      return;
+    }
+
     this.itinerary.update((items) =>
-      items.map((i) => (i.id === itemId ? { ...i, attendees: [...new Set([...i.attendees, CURRENT_USER_INITIALS])] } : i)),
+      items.map((i) => (i.id === itemId ? { ...i, attendees: [...new Set([...i.attendees, myId])] } : i)),
     );
   }
 
   leaveSelectedItem() {
     const item = this.selectedItem();
-    if (!item) {
+    const myId = this.authService.userId();
+    if (!item || !myId) {
       return;
     }
 
     this.itinerary.update((items) =>
-      items.map((i) =>
-        i.id === item.id ? { ...i, attendees: i.attendees.filter((a) => a !== CURRENT_USER_INITIALS) } : i,
-      ),
+      items.map((i) => (i.id === item.id ? { ...i, attendees: i.attendees.filter((a) => a !== myId) } : i)),
     );
   }
 
@@ -164,7 +170,10 @@ export class ExperienceDetailStore {
       return;
     }
 
-    const others = item.attendees.filter((a) => a !== item.owner.initials);
+    const otherIds = item.attendees.filter((a) => a !== item.owner.id);
+    const others = otherIds
+      .map((id) => this.experience?.members.find((m) => m.id === id)?.initials)
+      .filter((initials): initials is string => !!initials);
 
     this.itinerary.update((items) => items.filter((i) => i.id !== item.id));
 
@@ -202,9 +211,10 @@ export class ExperienceDetailStore {
   private findConflicts(date: string, startTime: string, endTime: string): ItineraryItem[] {
     const start = timeToMinutes(startTime);
     const end = timeToMinutes(endTime);
+    const myId = this.authService.userId();
 
     return this.itinerary().filter((item) => {
-      if (item.date !== date || !item.attendees.includes(CURRENT_USER_INITIALS)) {
+      if (item.date !== date || !myId || !item.attendees.includes(myId)) {
         return false;
       }
       const itemStart = timeToMinutes(item.startTime);
@@ -265,15 +275,14 @@ export class ExperienceDetailStore {
 
   resolvePendingConflictByLeavingConflicts() {
     const pending = this.pendingConflict();
-    if (!pending) {
+    const myId = this.authService.userId();
+    if (!pending || !myId) {
       return;
     }
 
     const conflictIds = new Set(pending.conflicts.map((c) => c.id));
     this.itinerary.update((items) =>
-      items.map((i) =>
-        conflictIds.has(i.id) ? { ...i, attendees: i.attendees.filter((a) => a !== CURRENT_USER_INITIALS) } : i,
-      ),
+      items.map((i) => (conflictIds.has(i.id) ? { ...i, attendees: i.attendees.filter((a) => a !== myId) } : i)),
     );
 
     if (pending.kind === 'create') {
@@ -303,15 +312,16 @@ export class ExperienceDetailStore {
       return null;
     }
 
+    const owner = this.me();
     const item: ItineraryItem = {
       id: `${this.experience.id}-itin-${Date.now()}`,
       date,
       startTime,
       endTime,
       title,
-      owner: this.me(),
+      owner,
       private: isPrivate,
-      attendees: [this.me().initials],
+      attendees: [owner.id],
     };
 
     this.itinerary.update((items) => [...items, item]);
@@ -325,19 +335,20 @@ export class ExperienceDetailStore {
   readonly sortedIdeas = computed(() => [...this.ideas()].sort((a, b) => b.votes.length - a.votes.length));
 
   hasVoted(idea: Idea): boolean {
-    return idea.votes.includes(CURRENT_USER_INITIALS);
+    const myId = this.authService.userId();
+    return !!myId && idea.votes.includes(myId);
   }
 
   toggleVote(idea: Idea) {
+    const myId = this.authService.userId();
+    if (!myId) {
+      return;
+    }
+
     this.ideas.update((ideas) =>
       ideas.map((i) =>
         i.id === idea.id
-          ? {
-              ...i,
-              votes: this.hasVoted(i)
-                ? i.votes.filter((v) => v !== CURRENT_USER_INITIALS)
-                : [...i.votes, CURRENT_USER_INITIALS],
-            }
+          ? { ...i, votes: this.hasVoted(i) ? i.votes.filter((v) => v !== myId) : [...i.votes, myId] }
           : i,
       ),
     );
