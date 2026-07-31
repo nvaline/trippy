@@ -8,6 +8,18 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="assets/images/favicon-64.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/images/favicon-180.png">
+  <script>
+    // Applied synchronously, before first paint, so there's no flash of the
+    // wrong theme while Angular bootstraps. Kept in sync with ThemeService's
+    // storage key/values.
+    (function () {
+      var stored = localStorage.getItem('trippy-theme');
+      var isDark = stored === 'dark' || ((stored === 'system' || !stored) && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      if (isDark) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
 </head>
 <body>
   <app-root></app-root>

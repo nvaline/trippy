@@ -1,29 +1,29 @@
-<div class="min-h-screen bg-white flex flex-col justify-center px-8">
+<div class="min-h-screen bg-white dark:bg-gray-950 flex flex-col justify-center px-8">
   <div class="max-w-sm mx-auto w-full">
     <img
       src="assets/images/trippy_logo_icon.png"
       alt="trippy"
       class="h-14 w-14 mb-4 rounded-xl"
     />
-    <h1 class="text-2xl font-bold text-gray-900 mb-1">Sign in to trippy</h1>
+    <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-1">Sign in to trippy</h1>
 
     @if (sent()) {
-      <p class="text-sm text-gray-600 mt-4">
+      <p class="text-sm text-gray-600 dark:text-gray-400 mt-4">
         Check <strong>{{ form.controls.email.value }}</strong> for a sign-in link. You can close this tab.
       </p>
     } @else {
-      <p class="text-sm text-gray-500 mb-6">Enter your email and we'll send you a link to sign in.</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Enter your email and we'll send you a link to sign in.</p>
 
       <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-4">
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1.5" for="email">Email</label>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="email">Email</label>
           <input
             id="email"
             type="email"
             autocomplete="email"
             formControlName="email"
             placeholder="you@example.com"
-            class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+            class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
           />
           @if (form.controls.email.invalid && form.controls.email.touched) {
             <p class="text-xs text-rose-600 mt-1">Enter a valid email address.</p>
@@ -44,7 +44,7 @@
       </form>
     }
 
-    <a routerLink="/" class="block text-center text-sm font-medium text-gray-500 hover:text-gray-700 mt-6">
+    <a routerLink="/" class="block text-center text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mt-6">
       &larr; Back
     </a>
   </div>
