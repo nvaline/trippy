@@ -163,6 +163,10 @@ const SAMPLE_ITINERARY_TIMES = ['08:00', '10:30', '13:00', '16:00', '19:00'];
 const SAMPLE_ITINERARY_DURATIONS = [60, 120, 90, 90, 180, 60];
 
 export function mockItinerary(experience: Experience): ItineraryItem[] {
+  if (experience.members.length === 0) {
+    return [];
+  }
+
   const days = experienceDays(experience).slice(0, 6);
 
   return days.map((date, i) => {

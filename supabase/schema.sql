@@ -293,9 +293,13 @@ create policy "users insert their own profile"
 
 -- experiences: members can read; any authenticated user can create
 -- (the on_experience_created trigger above makes them the owner).
+-- The "created_by = auth.uid()" clause lets the creator read back the row
+-- they just inserted for RETURNING purposes: the SELECT policy is checked
+-- before the on_experience_created AFTER trigger has added them to
+-- experience_members, so is_experience_member(id) alone isn't true yet.
 create policy "members can view experiences"
   on experiences for select to authenticated
-  using (is_experience_member(id));
+  using (is_experience_member(id) or created_by = auth.uid());
 create policy "authenticated users can create experiences"
   on experiences for insert to authenticated with check (created_by = auth.uid());
 create policy "owners/admins can update experiences"

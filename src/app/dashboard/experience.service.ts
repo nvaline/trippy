@@ -86,7 +86,7 @@ export class ExperienceService {
       throw new Error('Not signed in');
     }
 
-    const { data, error } = await this.supabase.client
+    const { data: inserted, error: insertError } = await this.supabase.client
       .from('experiences')
       .insert({
         name: input.name,
@@ -95,11 +95,25 @@ export class ExperienceService {
         end_date: input.endDate,
         created_by: userId,
       })
+      .select('id')
+      .single();
+
+    if (insertError || !inserted) {
+      throw insertError ?? new Error('Failed to create experience');
+    }
+
+    // Re-fetch rather than trusting the insert's own RETURNING: the
+    // on_experience_created trigger that adds the creator to
+    // experience_members runs after RETURNING is evaluated, so the row
+    // returned by the insert itself would have an empty member list.
+    const { data, error } = await this.supabase.client
+      .from('experiences')
       .select(EXPERIENCE_SELECT)
+      .eq('id', inserted.id)
       .single();
 
     if (error || !data) {
-      throw error ?? new Error('Failed to create experience');
+      throw error ?? new Error('Failed to load created experience');
     }
 
     const experience = toExperience(data as unknown as ExperienceRow);
