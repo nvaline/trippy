@@ -265,6 +265,23 @@ as $$
   );
 $$;
 
+-- security definer (like is_experience_member above) so this can be used
+-- inside an experience_members policy without the policy's own USING
+-- clause re-querying experience_members and triggering RLS recursion.
+create function is_experience_admin(target_experience_id uuid)
+returns boolean
+language sql
+security definer
+stable
+as $$
+  select exists (
+    select 1 from experience_members
+    where experience_id = target_experience_id
+      and user_id = auth.uid()
+      and role in ('owner', 'admin')
+  );
+$$;
+
 -- profiles: readable by anyone authenticated (needed to show names/avatars
 -- across shared experiences); writable only by the owning user.
 create policy "profiles are readable by authenticated users"
@@ -294,11 +311,7 @@ create policy "members can view roster"
   using (is_experience_member(experience_id));
 create policy "owners/admins can manage members"
   on experience_members for all to authenticated
-  using (exists (
-    select 1 from experience_members m
-    where m.experience_id = experience_members.experience_id
-      and m.user_id = auth.uid() and m.role in ('owner', 'admin')
-  ));
+  using (is_experience_admin(experience_id));
 
 -- experience_invites: members can view/create invites for their experience.
 create policy "members manage invites"
