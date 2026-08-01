@@ -12,7 +12,6 @@ import {
   ItineraryItem,
   addMinutesToTime,
   experienceDays,
-  mockIdeas,
   timeToMinutes,
 } from '../dashboard/experience';
 
@@ -57,11 +56,19 @@ interface ItineraryItemRow {
   end_time: string;
   is_private: boolean;
   created_by: string;
+  source_idea_id: string | null;
   itinerary_item_attendees: { id: string; user_id: string; status: 'pending' | 'accepted' }[];
 }
 
 const ITINERARY_ITEM_SELECT =
-  'id, title, item_date, start_time, end_time, is_private, created_by, itinerary_item_attendees ( id, user_id, status )';
+  'id, title, item_date, start_time, end_time, is_private, created_by, source_idea_id, itinerary_item_attendees ( id, user_id, status )';
+
+interface IdeaRow {
+  id: string;
+  body: string;
+  suggested_by: string;
+  idea_votes: { user_id: string }[];
+}
 
 /**
  * Holds state shared across an experience's tabs (Chat/Itinerary/Ideas/etc.),
@@ -85,6 +92,7 @@ export class ExperienceDetailStore implements OnDestroy {
       this.subscribeToChatMessages();
       this.loadPhotos();
       this.loadItinerary();
+      this.loadIdeas();
     }
   }
 
@@ -386,6 +394,7 @@ export class ExperienceDetailStore implements OnDestroy {
       title: row.title,
       owner: this.resolveAuthor(row.created_by),
       private: row.is_private,
+      sourceIdeaId: row.source_idea_id,
       attendees: row.itinerary_item_attendees.map((a) => ({
         id: a.id,
         member: this.resolveAuthor(a.user_id),
@@ -829,12 +838,8 @@ export class ExperienceDetailStore implements OnDestroy {
     sourceIdeaId?: string,
   ): Promise<void> {
     this.creatingItem.set(true);
-    const item = await this.createItineraryItem(date, startTime, endTime, title, isPrivate, inviteeIds);
+    await this.createItineraryItem(date, startTime, endTime, title, isPrivate, inviteeIds, sourceIdeaId ?? null);
     this.creatingItem.set(false);
-
-    if (item && sourceIdeaId) {
-      this.ideaItineraryItemIds.update((ids) => new Map(ids).set(sourceIdeaId, item.id));
-    }
   }
 
   cancelPendingConflict() {
@@ -889,6 +894,7 @@ export class ExperienceDetailStore implements OnDestroy {
     title: string,
     isPrivate: boolean,
     inviteeIds: string[],
+    sourceIdeaId: string | null = null,
   ): Promise<ItineraryItem | null> {
     const userId = this.authService.userId();
     if (!this.experience || !userId) {
@@ -905,6 +911,7 @@ export class ExperienceDetailStore implements OnDestroy {
         start_time: startTime,
         end_time: endTime,
         is_private: isPrivate,
+        source_idea_id: sourceIdeaId,
       })
       .select('id')
       .single();
@@ -942,44 +949,114 @@ export class ExperienceDetailStore implements OnDestroy {
   }
 
   // Ideas
-  readonly ideas = signal<Idea[]>(this.experience ? mockIdeas(this.experience) : []);
-  readonly ideaItineraryItemIds = signal<Map<string, string>>(new Map());
+  readonly ideas = signal<Idea[]>([]);
+  readonly ideasLoading = signal(false);
+  readonly ideasError = signal<string | null>(null);
+  readonly addingIdea = signal(false);
+  readonly votingIdeaIds = signal<Set<string>>(new Set());
 
   readonly sortedIdeas = computed(() => [...this.ideas()].sort((a, b) => b.votes.length - a.votes.length));
+
+  private async loadIdeas(): Promise<void> {
+    if (!this.experience) {
+      return;
+    }
+
+    this.ideasLoading.set(true);
+    const { data, error } = await this.supabase.client
+      .from('ideas')
+      .select('id, body, suggested_by, idea_votes ( user_id )')
+      .eq('experience_id', this.experience.id)
+      .order('created_at', { ascending: true });
+
+    this.ideasLoading.set(false);
+
+    if (error || !data) {
+      this.ideasError.set("Couldn't load ideas. Try again.");
+      return;
+    }
+
+    this.ideas.set(
+      (data as unknown as IdeaRow[]).map((row) => ({
+        id: row.id,
+        text: row.body,
+        suggestedBy: this.resolveAuthor(row.suggested_by),
+        votes: row.idea_votes.map((v) => v.user_id),
+      })),
+    );
+  }
 
   hasVoted(idea: Idea): boolean {
     const myId = this.authService.userId();
     return !!myId && idea.votes.includes(myId);
   }
 
-  toggleVote(idea: Idea) {
+  isVoting(ideaId: string): boolean {
+    return this.votingIdeaIds().has(ideaId);
+  }
+
+  async toggleVote(idea: Idea): Promise<void> {
     const myId = this.authService.userId();
-    if (!myId) {
+    if (!myId || this.isVoting(idea.id)) {
       return;
     }
 
-    this.ideas.update((ideas) =>
-      ideas.map((i) =>
-        i.id === idea.id
-          ? { ...i, votes: this.hasVoted(i) ? i.votes.filter((v) => v !== myId) : [...i.votes, myId] }
-          : i,
-      ),
-    );
+    this.votingIdeaIds.update((ids) => new Set(ids).add(idea.id));
+    const alreadyVoted = this.hasVoted(idea);
+
+    const { error } = alreadyVoted
+      ? await this.supabase.client.from('idea_votes').delete().eq('idea_id', idea.id).eq('user_id', myId)
+      : await this.supabase.client.from('idea_votes').insert({ idea_id: idea.id, user_id: myId });
+
+    if (!error) {
+      this.ideas.update((ideas) =>
+        ideas.map((i) =>
+          i.id === idea.id
+            ? { ...i, votes: alreadyVoted ? i.votes.filter((v) => v !== myId) : [...i.votes, myId] }
+            : i,
+        ),
+      );
+    }
+
+    this.votingIdeaIds.update((ids) => {
+      const next = new Set(ids);
+      next.delete(idea.id);
+      return next;
+    });
+  }
+
+  /** Derived from the real itinerary data's source_idea_id, rather than a local map, so it survives a reload. */
+  itineraryItemIdForIdea(ideaId: string): string | null {
+    return this.itinerary().find((item) => item.sourceIdeaId === ideaId)?.id ?? null;
   }
 
   addIdeaToItinerary(idea: Idea, date: string, startTime: string, endTime: string | null, isPrivate: boolean) {
     this.tryCreateItineraryItem(date, startTime, endTime, idea.text, isPrivate, [], idea.id);
   }
 
-  addIdea(text: string) {
+  async addIdea(text: string): Promise<void> {
     const trimmed = text.trim();
-    if (!trimmed || !this.experience) {
+    const userId = this.authService.userId();
+    if (!trimmed || !this.experience || !userId) {
       return;
     }
 
-    this.ideas.update((ideas) => [
-      ...ideas,
-      { id: `${this.experience!.id}-idea-${Date.now()}`, text: trimmed, suggestedBy: this.me(), votes: [] },
-    ]);
+    this.addingIdea.set(true);
+    this.ideasError.set(null);
+
+    const { data: inserted, error } = await this.supabase.client
+      .from('ideas')
+      .insert({ experience_id: this.experience.id, suggested_by: userId, body: trimmed })
+      .select('id')
+      .single();
+
+    this.addingIdea.set(false);
+
+    if (error || !inserted) {
+      this.ideasError.set("Couldn't add that idea. Try again.");
+      return;
+    }
+
+    this.ideas.update((ideas) => [...ideas, { id: inserted.id, text: trimmed, suggestedBy: this.me(), votes: [] }]);
   }
 }

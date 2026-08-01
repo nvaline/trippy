@@ -35,7 +35,7 @@ export class IdeasTabComponent {
   }
 
   hasItineraryItem(idea: Idea): boolean {
-    return this.store.ideaItineraryItemIds().has(idea.id);
+    return this.store.itineraryItemIdForIdea(idea.id) !== null;
   }
 
   startAddIdeaToItinerary(idea: Idea) {
@@ -61,7 +61,7 @@ export class IdeasTabComponent {
   }
 
   viewItineraryItem(ideaId: string) {
-    const itemId = this.store.ideaItineraryItemIds().get(ideaId);
+    const itemId = this.store.itineraryItemIdForIdea(ideaId);
     if (!itemId) {
       return;
     }
@@ -70,8 +70,9 @@ export class IdeasTabComponent {
     this.router.navigate(['../itinerary'], { relativeTo: this.route });
   }
 
-  addIdea() {
-    this.store.addIdea(this.newIdeaText ?? '');
+  async addIdea(): Promise<void> {
+    const text = this.newIdeaText ?? '';
     this.newIdeaText = '';
+    await this.store.addIdea(text);
   }
 }

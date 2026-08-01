@@ -1,10 +1,19 @@
 <div class="space-y-3">
+  @if (store.ideasError()) {
+    <p class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ store.ideasError() }}</p>
+  }
+
+  @if (store.ideasLoading()) {
+    <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-4">Loading ideas…</p>
+  }
+
   @for (idea of store.sortedIdeas(); track idea.id) {
     <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 shadow-sm px-4 py-3">
       <div class="flex items-center gap-3">
         <button
           (click)="toggleVote(idea)"
-          class="flex flex-col items-center justify-center w-10 shrink-0 transition-colors"
+          [disabled]="store.isVoting(idea.id)"
+          class="flex flex-col items-center justify-center w-10 shrink-0 transition-colors disabled:opacity-60"
           [class]="hasVoted(idea) ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300'"
         >
           <svg
@@ -117,10 +126,10 @@
     />
     <button
       type="submit"
-      [disabled]="!newIdeaText?.trim()"
+      [disabled]="!newIdeaText?.trim() || store.addingIdea()"
       class="bg-indigo-600 text-white text-sm font-semibold rounded-full px-4 py-2 hover:bg-indigo-700 disabled:opacity-40 transition-colors shrink-0"
     >
-      Add
+      {{ store.addingIdea() ? 'Adding…' : 'Add' }}
     </button>
   </form>
 </div>

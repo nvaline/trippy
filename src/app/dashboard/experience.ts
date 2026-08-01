@@ -148,6 +148,7 @@ export interface ItineraryItem {
   owner: ExperienceMember;
   private: boolean;
   attendees: ItineraryAttendee[];
+  sourceIdeaId: string | null;
 }
 
 export interface Idea {
@@ -155,34 +156,5 @@ export interface Idea {
   text: string;
   suggestedBy: ExperienceMember;
   votes: string[];
-}
-
-const SAMPLE_IDEAS = [
-  'Try the local taco spot',
-  'Sunset boat ride',
-  'Board game night',
-  'Group hike at sunrise',
-  'Rent bikes for the day',
-];
-
-export function mockIdeas(experience: Experience): Idea[] {
-  if (experience.members.length === 0) {
-    return [];
-  }
-
-  const count = Math.min(experience.members.length + 1, SAMPLE_IDEAS.length);
-
-  return Array.from({ length: count }, (_, i) => {
-    const voterCount = Math.max(0, experience.members.length - i);
-    return {
-      id: `${experience.id}-idea-${i}`,
-      text: SAMPLE_IDEAS[i],
-      suggestedBy: experience.members[i % experience.members.length],
-      votes: Array.from(
-        { length: voterCount },
-        (_, k) => experience.members[(i + k) % experience.members.length].id,
-      ),
-    };
-  });
 }
 
