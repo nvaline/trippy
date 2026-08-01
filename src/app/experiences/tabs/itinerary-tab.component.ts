@@ -17,6 +17,11 @@ export class ItineraryTabComponent {
   protected newItemStartTime: string | null = '08:00';
   protected newItemEndTime: string | null = '09:00';
   protected newItemPrivate = false;
+  protected readonly selectedInviteeIds = signal<Set<string>>(new Set());
+
+  protected readonly inviteCandidatesForNewItem = computed(() =>
+    (this.store.experience?.members ?? []).filter((m) => !this.store.isMe(m)),
+  );
 
   protected readonly ROW_HEIGHT = 48;
   protected readonly MIN_EVENT_HEIGHT = 24;
@@ -76,11 +81,28 @@ export class ItineraryTabComponent {
     this.newItemStartTime = '08:00';
     this.newItemEndTime = '09:00';
     this.newItemPrivate = false;
+    this.selectedInviteeIds.set(new Set());
     this.addingForDate.set(date);
   }
 
   cancelAddItem() {
     this.addingForDate.set(null);
+  }
+
+  isInvitee(memberId: string): boolean {
+    return this.selectedInviteeIds().has(memberId);
+  }
+
+  toggleInvitee(memberId: string): void {
+    this.selectedInviteeIds.update((ids) => {
+      const next = new Set(ids);
+      if (next.has(memberId)) {
+        next.delete(memberId);
+      } else {
+        next.add(memberId);
+      }
+      return next;
+    });
   }
 
   addItem() {
@@ -90,7 +112,8 @@ export class ItineraryTabComponent {
       return;
     }
 
-    this.store.addItem(date, this.newItemStartTime || '08:00', this.newItemEndTime, title, this.newItemPrivate);
+    const inviteeIds = this.newItemPrivate ? [] : Array.from(this.selectedInviteeIds());
+    this.store.addItem(date, this.newItemStartTime || '08:00', this.newItemEndTime, title, this.newItemPrivate, inviteeIds);
     this.addingForDate.set(null);
   }
 }

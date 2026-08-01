@@ -211,13 +211,40 @@ create table itinerary_items (
   check (end_time > start_time)
 );
 
+-- status/invited_by support inviting a member (creator-issued, 'pending'
+-- until the invitee accepts) as well as self-joining a public item
+-- directly as 'accepted' — see the RLS policies below. Declining an
+-- invite (or leaving an accepted item) is modeled as deleting the row,
+-- matching the friendships table's precedent, so a fresh invite can
+-- always be sent again with no stale-row conflict.
 create table itinerary_item_attendees (
   id uuid primary key default gen_random_uuid(),
   itinerary_item_id uuid not null references itinerary_items (id) on delete cascade,
   user_id uuid not null references profiles (id),
+  status text not null default 'accepted' check (status in ('pending', 'accepted')),
+  invited_by uuid not null references profiles (id),
   joined_at timestamptz not null default now(),
   unique (itinerary_item_id, user_id)
 );
+
+-- Auto-accepts the creator as an attendee of their own itinerary item,
+-- mirroring handle_new_experience()'s auto-add-owner-to-members pattern —
+-- the client never needs a second insert call after creating an item.
+create function public.handle_new_itinerary_item()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.itinerary_item_attendees (itinerary_item_id, user_id, status, invited_by)
+  values (new.id, new.created_by, 'accepted', new.created_by);
+  return new;
+end;
+$$;
+
+create trigger on_itinerary_item_created
+  after insert on public.itinerary_items
+  for each row execute procedure public.handle_new_itinerary_item();
 
 -- ============================================================
 -- notifications (e.g. "an itinerary item you joined was removed").
@@ -577,12 +604,48 @@ create policy "members can view attendees of visible items" on itinerary_item_at
       and is_experience_member(itinerary_items.experience_id)
       and (not itinerary_items.is_private or itinerary_items.created_by = auth.uid())
   ));
+-- Pins status/invited_by so a self-join can never masquerade as a
+-- creator-issued invite.
 create policy "members can join itinerary items" on itinerary_item_attendees for insert to authenticated
-  with check (user_id = auth.uid() and exists (
-    select 1 from itinerary_items
-    where itinerary_items.id = itinerary_item_attendees.itinerary_item_id
-      and is_experience_member(itinerary_items.experience_id)
-  ));
+  with check (
+    user_id = auth.uid()
+    and status = 'accepted'
+    and invited_by = auth.uid()
+    and exists (
+      select 1 from itinerary_items
+      where itinerary_items.id = itinerary_item_attendees.itinerary_item_id
+        and is_experience_member(itinerary_items.experience_id)
+    )
+  );
+
+-- Lets an item's creator insert a pending invite row for someone else.
+-- Scoped to the real creator, an actual experience member (never an
+-- arbitrary user), and a non-private item — a private item is only ever
+-- visible to its creator (see the select policy above), so inviting
+-- someone to one would create an invite its own recipient could never see.
+create policy "creator can invite members to itinerary items" on itinerary_item_attendees for insert to authenticated
+  with check (
+    status = 'pending'
+    and invited_by = auth.uid()
+    and user_id <> auth.uid()
+    and exists (
+      select 1
+      from itinerary_items
+      join experience_members on experience_members.experience_id = itinerary_items.experience_id
+      where itinerary_items.id = itinerary_item_attendees.itinerary_item_id
+        and itinerary_items.created_by = auth.uid()
+        and not itinerary_items.is_private
+        and experience_members.user_id = itinerary_item_attendees.user_id
+    )
+  );
+
+-- Lets an invitee accept their own pending invite. Declining reuses the
+-- delete policy below unchanged — decline/leave/re-invite are all
+-- "delete the row," same as friendships.
+create policy "invitee can accept their own pending invite" on itinerary_item_attendees for update to authenticated
+  using (user_id = auth.uid() and status = 'pending')
+  with check (status = 'accepted');
+
 create policy "members can leave itinerary items" on itinerary_item_attendees for delete to authenticated
   using (user_id = auth.uid());
 

@@ -133,6 +133,12 @@ export interface ChatMessage {
   createdAt: Date;
 }
 
+export interface ItineraryAttendee {
+  id: string; // itinerary_item_attendees.id — needed to target updates/deletes
+  member: ExperienceMember;
+  status: 'pending' | 'accepted';
+}
+
 export interface ItineraryItem {
   id: string;
   date: string;
@@ -141,54 +147,7 @@ export interface ItineraryItem {
   title: string;
   owner: ExperienceMember;
   private: boolean;
-  attendees: string[];
-}
-
-const SAMPLE_ITINERARY_TITLES = [
-  'Breakfast together',
-  'Explore downtown',
-  'Group activity',
-  'Dinner reservation',
-  'Free time / rest',
-  'Sunset walk',
-];
-
-const SAMPLE_ITINERARY_TIMES = ['08:00', '10:30', '13:00', '16:00', '19:00'];
-const SAMPLE_ITINERARY_DURATIONS = [60, 120, 90, 90, 180, 60];
-
-export function mockItinerary(experience: Experience): ItineraryItem[] {
-  if (experience.members.length === 0) {
-    return [];
-  }
-
-  const days = experienceDays(experience).slice(0, 6);
-
-  return days.map((date, i) => {
-    const owner = experience.members[i % experience.members.length];
-    const isPrivate = i % 3 === 2;
-    const attendees = [owner.id];
-
-    if (!isPrivate && experience.members.length > 1) {
-      const other = experience.members[(i + 1) % experience.members.length];
-      if (other.id !== owner.id) {
-        attendees.push(other.id);
-      }
-    }
-
-    const startTime = SAMPLE_ITINERARY_TIMES[i % SAMPLE_ITINERARY_TIMES.length];
-    const duration = SAMPLE_ITINERARY_DURATIONS[i % SAMPLE_ITINERARY_DURATIONS.length];
-
-    return {
-      id: `${experience.id}-itin-${i}`,
-      date,
-      startTime,
-      endTime: addMinutesToTime(startTime, duration),
-      title: SAMPLE_ITINERARY_TITLES[i % SAMPLE_ITINERARY_TITLES.length],
-      owner,
-      private: isPrivate,
-      attendees,
-    };
-  });
+  attendees: ItineraryAttendee[];
 }
 
 export interface Idea {

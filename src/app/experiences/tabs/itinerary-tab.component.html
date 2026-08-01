@@ -16,6 +16,47 @@
   </div>
 }
 
+@if (store.itineraryError()) {
+  <p class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ store.itineraryError() }}</p>
+}
+
+@if (store.itineraryLoading()) {
+  <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-4">Loading itinerary…</p>
+}
+
+@if (store.myPendingInvites().length > 0) {
+  <div class="mb-4 space-y-2">
+    <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Your invites</p>
+    @for (item of store.myPendingInvites(); track item.id) {
+      <div class="flex items-center gap-3 rounded-xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 p-3">
+        <div class="min-w-0 flex-1">
+          <p class="font-semibold text-gray-900 dark:text-gray-100 truncate">{{ item.title }}</p>
+          <p class="text-xs text-gray-500 dark:text-gray-400">
+            {{ dayHeader(item.date) }} &middot; {{ time(item.startTime) }} &ndash; {{ time(item.endTime) }}
+          </p>
+        </div>
+        @let invite = store.myPendingAttendee(item);
+        @if (invite) {
+          <button
+            (click)="store.respondToInvite(item, invite.id, true)"
+            [disabled]="store.isResponding(invite.id)"
+            class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-60 shrink-0"
+          >
+            Accept
+          </button>
+          <button
+            (click)="store.respondToInvite(item, invite.id, false)"
+            [disabled]="store.isResponding(invite.id)"
+            class="text-sm font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60 shrink-0"
+          >
+            Decline
+          </button>
+        }
+      </div>
+    }
+  </div>
+}
+
 <div class="flex flex-wrap items-center gap-4 mb-4 pb-4 border-b border-gray-100 dark:border-gray-800">
   @for (m of store.experience!.members; track m.id) {
     <div class="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400">
@@ -129,12 +170,37 @@
       />
       Only you can see this
     </label>
+    @if (!newItemPrivate && inviteCandidatesForNewItem().length > 0) {
+      <div>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mb-1.5">Invite others</p>
+        <div class="flex flex-wrap gap-2">
+          @for (m of inviteCandidatesForNewItem(); track m.id) {
+            <button
+              type="button"
+              (click)="toggleInvitee(m.id)"
+              class="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
+              [class]="
+                isInvitee(m.id)
+                  ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400'
+                  : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900'
+              "
+            >
+              <span class="h-4 w-4 rounded-full text-white text-[9px] font-semibold flex items-center justify-center {{ m.color }}">
+                {{ m.initials }}
+              </span>
+              {{ m.initials }}
+            </button>
+          }
+        </div>
+      </div>
+    }
     <div class="flex items-center gap-2 pt-1">
       <button
         type="submit"
-        class="bg-indigo-600 text-white text-xs font-semibold rounded-lg px-3 py-1.5 hover:bg-indigo-700 transition-colors"
+        [disabled]="store.creatingItem()"
+        class="bg-indigo-600 text-white text-xs font-semibold rounded-lg px-3 py-1.5 hover:bg-indigo-700 transition-colors disabled:opacity-60"
       >
-        Add
+        {{ store.creatingItem() ? 'Adding…' : 'Add' }}
       </button>
       <button
         type="button"

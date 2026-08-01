@@ -8,11 +8,11 @@ import {
   ChatMessage,
   ExperienceMember,
   Idea,
+  ItineraryAttendee,
   ItineraryItem,
   addMinutesToTime,
   experienceDays,
   mockIdeas,
-  mockItinerary,
   timeToMinutes,
 } from '../dashboard/experience';
 
@@ -40,12 +40,28 @@ export type PendingConflict =
       endTime: string;
       title: string;
       private: boolean;
+      inviteeIds: string[];
       sourceIdeaId?: string;
       conflicts: ItineraryItem[];
     }
-  | { kind: 'join'; itemId: string; conflicts: ItineraryItem[] };
+  | { kind: 'join'; itemId: string; conflicts: ItineraryItem[] }
+  | { kind: 'acceptInvite'; itemId: string; attendeeId: string; conflicts: ItineraryItem[] };
 
 const DEFAULT_DURATION_MINUTES = 60;
+
+interface ItineraryItemRow {
+  id: string;
+  title: string;
+  item_date: string;
+  start_time: string;
+  end_time: string;
+  is_private: boolean;
+  created_by: string;
+  itinerary_item_attendees: { id: string; user_id: string; status: 'pending' | 'accepted' }[];
+}
+
+const ITINERARY_ITEM_SELECT =
+  'id, title, item_date, start_time, end_time, is_private, created_by, itinerary_item_attendees ( id, user_id, status )';
 
 /**
  * Holds state shared across an experience's tabs (Chat/Itinerary/Ideas/etc.),
@@ -68,6 +84,7 @@ export class ExperienceDetailStore implements OnDestroy {
       this.loadChatMessages();
       this.subscribeToChatMessages();
       this.loadPhotos();
+      this.loadItinerary();
     }
   }
 
@@ -245,8 +262,20 @@ export class ExperienceDetailStore implements OnDestroy {
     }
   }
 
+  // Falls back to a member built from the real auth user id (never a
+  // different member) if the local members list hasn't caught up yet —
+  // `?? this.experience!.members[0]` used to substitute an arbitrary other
+  // member here, which silently made someone else the owner/attendee of
+  // whatever the current user created.
   private me() {
-    return this.experience?.members.find((m) => this.isMe(m)) ?? this.experience!.members[0];
+    const userId = this.authService.userId();
+    return (
+      this.experience?.members.find((m) => m.id === userId) ?? {
+        id: userId ?? '',
+        initials: '?',
+        color: 'bg-gray-400',
+      }
+    );
   }
 
   // Chat
@@ -340,7 +369,67 @@ export class ExperienceDetailStore implements OnDestroy {
   }
 
   // Itinerary
-  readonly itinerary = signal<ItineraryItem[]>(this.experience ? mockItinerary(this.experience) : []);
+  readonly itinerary = signal<ItineraryItem[]>([]);
+  readonly itineraryLoading = signal(false);
+  readonly itineraryError = signal<string | null>(null);
+  readonly creatingItem = signal(false);
+
+  private toItineraryItem(row: ItineraryItemRow): ItineraryItem {
+    return {
+      id: row.id,
+      date: row.item_date,
+      // Postgres `time` comes back as "HH:MM:SS" — slice to "HH:MM" to
+      // match every helper below (timeToMinutes, formatTime, the
+      // itineraryDays sort) which all assume that shape.
+      startTime: row.start_time.slice(0, 5),
+      endTime: row.end_time.slice(0, 5),
+      title: row.title,
+      owner: this.resolveAuthor(row.created_by),
+      private: row.is_private,
+      attendees: row.itinerary_item_attendees.map((a) => ({
+        id: a.id,
+        member: this.resolveAuthor(a.user_id),
+        status: a.status,
+      })),
+    };
+  }
+
+  private async loadItinerary(): Promise<void> {
+    if (!this.experience) {
+      return;
+    }
+
+    this.itineraryLoading.set(true);
+    const { data, error } = await this.supabase.client
+      .from('itinerary_items')
+      .select(ITINERARY_ITEM_SELECT)
+      .eq('experience_id', this.experience.id)
+      .order('item_date', { ascending: true })
+      .order('start_time', { ascending: true });
+
+    this.itineraryLoading.set(false);
+
+    if (error || !data) {
+      this.itineraryError.set("Couldn't load the itinerary. Try again.");
+      return;
+    }
+
+    this.itinerary.set((data as unknown as ItineraryItemRow[]).map((row) => this.toItineraryItem(row)));
+  }
+
+  private async fetchItineraryItem(id: string): Promise<ItineraryItem | null> {
+    const { data, error } = await this.supabase.client
+      .from('itinerary_items')
+      .select(ITINERARY_ITEM_SELECT)
+      .eq('id', id)
+      .single();
+
+    if (error || !data) {
+      return null;
+    }
+
+    return this.toItineraryItem(data as unknown as ItineraryItemRow);
+  }
 
   readonly itineraryDays = computed<ItineraryDay[]>(() => {
     if (!this.experience) {
@@ -376,21 +465,39 @@ export class ExperienceDetailStore implements OnDestroy {
   selectItineraryItem(itemId: string) {
     this.selectedItemId.set(itemId);
     this.confirmingDelete.set(false);
+    this.invitingToItemId.set(null);
   }
 
   closeItemModal() {
     this.selectedItemId.set(null);
     this.confirmingDelete.set(false);
-  }
-
-  isAttending(item: ItineraryItem, member: { id: string }): boolean {
-    return item.attendees.includes(member.id);
+    this.invitingToItemId.set(null);
   }
 
   hasJoined(item: ItineraryItem): boolean {
     const myId = this.authService.userId();
-    return !!myId && item.attendees.includes(myId);
+    return !!myId && item.attendees.some((a) => a.member.id === myId && a.status === 'accepted');
   }
+
+  attendingMembers(item: ItineraryItem): ExperienceMember[] {
+    return item.attendees.filter((a) => a.status === 'accepted').map((a) => a.member);
+  }
+
+  pendingAttendees(item: ItineraryItem): ExperienceMember[] {
+    return item.attendees.filter((a) => a.status === 'pending').map((a) => a.member);
+  }
+
+  inviteCandidates(item: ItineraryItem): ExperienceMember[] {
+    const existingIds = new Set(item.attendees.map((a) => a.member.id));
+    return (this.experience?.members ?? []).filter((m) => !existingIds.has(m.id));
+  }
+
+  myPendingAttendee(item: ItineraryItem): ItineraryAttendee | null {
+    const myId = this.authService.userId();
+    return item.attendees.find((a) => a.member.id === myId && a.status === 'pending') ?? null;
+  }
+
+  readonly myPendingInvites = computed(() => this.itinerary().filter((item) => this.myPendingAttendee(item) !== null));
 
   joinSelectedItem() {
     const item = this.selectedItem();
@@ -404,59 +511,247 @@ export class ExperienceDetailStore implements OnDestroy {
       return;
     }
 
-    this.addAttendee(item.id);
+    void this.addAttendee(item.id);
   }
 
-  private addAttendee(itemId: string) {
-    const myId = this.authService.userId();
-    if (!myId) {
+  private async addAttendee(itemId: string): Promise<void> {
+    const userId = this.authService.userId();
+    if (!userId) {
+      return;
+    }
+
+    const { data: inserted, error } = await this.supabase.client
+      .from('itinerary_item_attendees')
+      .insert({ itinerary_item_id: itemId, user_id: userId, status: 'accepted', invited_by: userId })
+      .select('id')
+      .single();
+
+    if (error || !inserted) {
       return;
     }
 
     this.itinerary.update((items) =>
-      items.map((i) => (i.id === itemId ? { ...i, attendees: [...new Set([...i.attendees, myId])] } : i)),
+      items.map((i) =>
+        i.id === itemId
+          ? { ...i, attendees: [...i.attendees, { id: inserted.id, member: this.me(), status: 'accepted' as const }] }
+          : i,
+      ),
     );
   }
 
-  leaveSelectedItem() {
+  async leaveSelectedItem(): Promise<void> {
     const item = this.selectedItem();
     const myId = this.authService.userId();
     if (!item || !myId) {
       return;
     }
 
+    const attendee = item.attendees.find((a) => a.member.id === myId);
+    if (!attendee) {
+      return;
+    }
+
+    await this.deleteAttendeeRow(item.id, attendee.id);
+  }
+
+  /** Shared delete-by-id used by leave / decline / conflict-resolution. */
+  private async deleteAttendeeRow(itemId: string, attendeeId: string): Promise<void> {
+    const { error } = await this.supabase.client.from('itinerary_item_attendees').delete().eq('id', attendeeId);
+    if (error) {
+      return;
+    }
+
     this.itinerary.update((items) =>
-      items.map((i) => (i.id === item.id ? { ...i, attendees: i.attendees.filter((a) => a !== myId) } : i)),
+      items.map((i) => (i.id === itemId ? { ...i, attendees: i.attendees.filter((a) => a.id !== attendeeId) } : i)),
     );
   }
 
-  deleteSelectedItem() {
+  async deleteSelectedItem(): Promise<void> {
     const item = this.selectedItem();
     if (!item) {
       return;
     }
 
-    const otherIds = item.attendees.filter((a) => a !== item.owner.id);
-    const others = otherIds
-      .map((id) => this.experience?.members.find((m) => m.id === id)?.initials)
-      .filter((initials): initials is string => !!initials);
+    await this.removeItineraryItem(item);
+    this.closeItemModal();
+  }
+
+  /** Deletes an itinerary item outright (cascades its attendee rows) and notifies any other attendees it had. */
+  private async removeItineraryItem(item: ItineraryItem): Promise<void> {
+    const otherNames = item.attendees
+      .filter((a) => a.member.id !== item.owner.id)
+      .map((a) => a.member.initials);
+
+    const { error } = await this.supabase.client.from('itinerary_items').delete().eq('id', item.id);
+    if (error) {
+      this.itineraryError.set("Couldn't delete that event. Try again.");
+      return;
+    }
 
     this.itinerary.update((items) => items.filter((i) => i.id !== item.id));
 
-    if (others.length > 0) {
-      const names = others.join(', ');
-      const verb = others.length === 1 ? 'was' : 'were';
+    if (otherNames.length > 0) {
+      const names = otherNames.join(', ');
+      const verb = otherNames.length === 1 ? 'was' : 'were';
       this.notifications.update((list) => [
         ...list,
         { id: `notif-${Date.now()}`, text: `"${item.title}" was removed from the calendar — ${names} ${verb} notified.` },
       ]);
     }
-
-    this.closeItemModal();
   }
 
-  addItem(date: string, startTime: string, endTime: string | null, title: string, isPrivate: boolean) {
-    this.tryCreateItineraryItem(date, startTime, endTime, title, isPrivate);
+  addItem(
+    date: string,
+    startTime: string,
+    endTime: string | null,
+    title: string,
+    isPrivate: boolean,
+    inviteeIds: string[] = [],
+  ) {
+    this.tryCreateItineraryItem(date, startTime, endTime, title, isPrivate, inviteeIds);
+  }
+
+  // Invites
+  readonly respondingAttendeeIds = signal<Set<string>>(new Set());
+  readonly invitingToItemId = signal<string | null>(null);
+  readonly selectedInviteCandidateIds = signal<Set<string>>(new Set());
+  readonly invitingMembers = signal(false);
+  readonly inviteMembersError = signal<string | null>(null);
+
+  isResponding(attendeeId: string): boolean {
+    return this.respondingAttendeeIds().has(attendeeId);
+  }
+
+  async respondToInvite(item: ItineraryItem, attendeeId: string, accept: boolean): Promise<void> {
+    if (this.isResponding(attendeeId)) {
+      return;
+    }
+
+    if (!accept) {
+      this.respondingAttendeeIds.update((ids) => new Set(ids).add(attendeeId));
+      await this.deleteAttendeeRow(item.id, attendeeId);
+      this.respondingAttendeeIds.update((ids) => {
+        const next = new Set(ids);
+        next.delete(attendeeId);
+        return next;
+      });
+      return;
+    }
+
+    const conflicts = this.findConflicts(item.date, item.startTime, item.endTime);
+    if (conflicts.length > 0) {
+      this.pendingConflict.set({ kind: 'acceptInvite', itemId: item.id, attendeeId, conflicts });
+      return;
+    }
+
+    this.respondingAttendeeIds.update((ids) => new Set(ids).add(attendeeId));
+    await this.finalizeAcceptInvite(item.id, attendeeId);
+    this.respondingAttendeeIds.update((ids) => {
+      const next = new Set(ids);
+      next.delete(attendeeId);
+      return next;
+    });
+  }
+
+  private async finalizeAcceptInvite(itemId: string, attendeeId: string): Promise<void> {
+    const { error } = await this.supabase.client
+      .from('itinerary_item_attendees')
+      .update({ status: 'accepted' })
+      .eq('id', attendeeId);
+
+    if (error) {
+      return;
+    }
+
+    this.itinerary.update((items) =>
+      items.map((i) =>
+        i.id === itemId
+          ? { ...i, attendees: i.attendees.map((a) => (a.id === attendeeId ? { ...a, status: 'accepted' as const } : a)) }
+          : i,
+      ),
+    );
+  }
+
+  openInviteMembersPicker(itemId: string): void {
+    this.invitingToItemId.set(itemId);
+    this.selectedInviteCandidateIds.set(new Set());
+    this.inviteMembersError.set(null);
+  }
+
+  closeInviteMembersPicker(): void {
+    this.invitingToItemId.set(null);
+  }
+
+  toggleInviteCandidate(memberId: string): void {
+    this.selectedInviteCandidateIds.update((ids) => {
+      const next = new Set(ids);
+      if (next.has(memberId)) {
+        next.delete(memberId);
+      } else {
+        next.add(memberId);
+      }
+      return next;
+    });
+  }
+
+  async sendSelectedInvites(): Promise<void> {
+    const itemId = this.invitingToItemId();
+    const memberIds = Array.from(this.selectedInviteCandidateIds());
+    if (!itemId || memberIds.length === 0) {
+      return;
+    }
+
+    await this.inviteMembers(itemId, memberIds);
+    if (!this.inviteMembersError()) {
+      this.closeInviteMembersPicker();
+    }
+  }
+
+  private async inviteMembers(itemId: string, memberIds: string[]): Promise<void> {
+    const myId = this.authService.userId();
+    if (!myId) {
+      return;
+    }
+
+    this.invitingMembers.set(true);
+    this.inviteMembersError.set(null);
+
+    const { data: inserted, error } = await this.supabase.client
+      .from('itinerary_item_attendees')
+      .insert(
+        memberIds.map((memberId) => ({
+          itinerary_item_id: itemId,
+          user_id: memberId,
+          status: 'pending',
+          invited_by: myId,
+        })),
+      )
+      .select('id, user_id');
+
+    this.invitingMembers.set(false);
+
+    if (error || !inserted) {
+      this.inviteMembersError.set("Couldn't send invites. Try again.");
+      return;
+    }
+
+    this.itinerary.update((items) =>
+      items.map((i) =>
+        i.id === itemId
+          ? {
+              ...i,
+              attendees: [
+                ...i.attendees,
+                ...inserted.map((row) => ({
+                  id: row.id,
+                  member: this.resolveAuthor(row.user_id),
+                  status: 'pending' as const,
+                })),
+              ],
+            }
+          : i,
+      ),
+    );
   }
 
   // Scheduling conflicts
@@ -480,7 +775,8 @@ export class ExperienceDetailStore implements OnDestroy {
     const myId = this.authService.userId();
 
     return this.itinerary().filter((item) => {
-      if (item.date !== date || !myId || !item.attendees.includes(myId)) {
+      const amAttending = item.attendees.some((a) => a.member.id === myId && a.status === 'accepted');
+      if (item.date !== date || !myId || !amAttending) {
         return false;
       }
       const itemStart = timeToMinutes(item.startTime);
@@ -495,6 +791,7 @@ export class ExperienceDetailStore implements OnDestroy {
     endTime: string | null,
     title: string,
     isPrivate: boolean,
+    inviteeIds: string[] = [],
     sourceIdeaId?: string,
   ) {
     const resolvedEndTime =
@@ -505,7 +802,7 @@ export class ExperienceDetailStore implements OnDestroy {
     const conflicts = this.findConflicts(date, startTime, resolvedEndTime);
 
     if (conflicts.length === 0) {
-      this.finalizeCreateItineraryItem(date, startTime, resolvedEndTime, title, isPrivate, sourceIdeaId);
+      void this.finalizeCreateItineraryItem(date, startTime, resolvedEndTime, title, isPrivate, inviteeIds, sourceIdeaId);
       return;
     }
 
@@ -516,20 +813,25 @@ export class ExperienceDetailStore implements OnDestroy {
       endTime: resolvedEndTime,
       title,
       private: isPrivate,
+      inviteeIds,
       sourceIdeaId,
       conflicts,
     });
   }
 
-  private finalizeCreateItineraryItem(
+  private async finalizeCreateItineraryItem(
     date: string,
     startTime: string,
     endTime: string,
     title: string,
     isPrivate: boolean,
+    inviteeIds: string[],
     sourceIdeaId?: string,
-  ) {
-    const item = this.createItineraryItem(date, startTime, endTime, title, isPrivate);
+  ): Promise<void> {
+    this.creatingItem.set(true);
+    const item = await this.createItineraryItem(date, startTime, endTime, title, isPrivate, inviteeIds);
+    this.creatingItem.set(false);
+
     if (item && sourceIdeaId) {
       this.ideaItineraryItemIds.update((ids) => new Map(ids).set(sourceIdeaId, item.id));
     }
@@ -539,58 +841,103 @@ export class ExperienceDetailStore implements OnDestroy {
     this.pendingConflict.set(null);
   }
 
-  resolvePendingConflictByLeavingConflicts() {
+  async resolvePendingConflictByRemovingConflicts(): Promise<void> {
     const pending = this.pendingConflict();
     const myId = this.authService.userId();
     if (!pending || !myId) {
       return;
     }
 
-    const conflictIds = new Set(pending.conflicts.map((c) => c.id));
-    this.itinerary.update((items) =>
-      items.map((i) => (conflictIds.has(i.id) ? { ...i, attendees: i.attendees.filter((a) => a !== myId) } : i)),
-    );
+    for (const conflict of pending.conflicts) {
+      if (conflict.owner.id === myId) {
+        // I own this conflicting item — "leaving" it wouldn't actually hide
+        // it (itineraryDays always shows an item to its owner regardless of
+        // attendance), so the only way to genuinely remove it is deleting
+        // it outright, same as the item-detail modal's delete action.
+        await this.removeItineraryItem(conflict);
+      } else {
+        const attendee = conflict.attendees.find((a) => a.member.id === myId);
+        if (attendee) {
+          await this.deleteAttendeeRow(conflict.id, attendee.id);
+        }
+      }
+    }
 
     if (pending.kind === 'create') {
-      this.finalizeCreateItineraryItem(
+      await this.finalizeCreateItineraryItem(
         pending.date,
         pending.startTime,
         pending.endTime,
         pending.title,
         pending.private,
+        pending.inviteeIds,
         pending.sourceIdeaId,
       );
+    } else if (pending.kind === 'join') {
+      await this.addAttendee(pending.itemId);
     } else {
-      this.addAttendee(pending.itemId);
+      await this.finalizeAcceptInvite(pending.itemId, pending.attendeeId);
     }
 
     this.pendingConflict.set(null);
   }
 
-  private createItineraryItem(
+  private async createItineraryItem(
     date: string,
     startTime: string,
     endTime: string,
     title: string,
     isPrivate: boolean,
-  ): ItineraryItem | null {
-    if (!this.experience) {
+    inviteeIds: string[],
+  ): Promise<ItineraryItem | null> {
+    const userId = this.authService.userId();
+    if (!this.experience || !userId) {
       return null;
     }
 
-    const owner = this.me();
-    const item: ItineraryItem = {
-      id: `${this.experience.id}-itin-${Date.now()}`,
-      date,
-      startTime,
-      endTime,
-      title,
-      owner,
-      private: isPrivate,
-      attendees: [owner.id],
-    };
+    const { data: inserted, error: insertError } = await this.supabase.client
+      .from('itinerary_items')
+      .insert({
+        experience_id: this.experience.id,
+        created_by: userId,
+        title,
+        item_date: date,
+        start_time: startTime,
+        end_time: endTime,
+        is_private: isPrivate,
+      })
+      .select('id')
+      .single();
 
-    this.itinerary.update((items) => [...items, item]);
+    if (insertError || !inserted) {
+      this.itineraryError.set("Couldn't create that event. Try again.");
+      return null;
+    }
+
+    if (!isPrivate && inviteeIds.length > 0) {
+      const { error: inviteError } = await this.supabase.client.from('itinerary_item_attendees').insert(
+        inviteeIds.map((inviteeId) => ({
+          itinerary_item_id: inserted.id,
+          user_id: inviteeId,
+          status: 'pending',
+          invited_by: userId,
+        })),
+      );
+
+      if (inviteError) {
+        this.itineraryError.set('Event created, but some invites failed to send.');
+      }
+    }
+
+    // Re-fetch rather than trusting the insert's own RETURNING: the
+    // on_itinerary_item_created trigger that auto-accepts the creator as
+    // an attendee runs after RETURNING is evaluated (same reasoning as
+    // ExperienceService.addExperience()), so the row from the insert
+    // itself wouldn't yet include that attendee.
+    const item = await this.fetchItineraryItem(inserted.id);
+    if (item) {
+      this.itinerary.update((items) => [...items, item]);
+    }
     return item;
   }
 
@@ -621,7 +968,7 @@ export class ExperienceDetailStore implements OnDestroy {
   }
 
   addIdeaToItinerary(idea: Idea, date: string, startTime: string, endTime: string | null, isPrivate: boolean) {
-    this.tryCreateItineraryItem(date, startTime, endTime, idea.text, isPrivate, idea.id);
+    this.tryCreateItineraryItem(date, startTime, endTime, idea.text, isPrivate, [], idea.id);
   }
 
   addIdea(text: string) {
