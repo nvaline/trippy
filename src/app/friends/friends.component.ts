@@ -4,6 +4,13 @@ import { RouterLink } from '@angular/router';
 import { FriendsService } from './friends.service';
 import { UserSearchResult } from './friends';
 
+// Deliberately simple/permissive: this only gates when the app bothers to
+// call search_users, not a full RFC 5322 validator. The RPC itself requires
+// an exact email match, which is the actual anti-fishing enforcement — this
+// regex just avoids firing a request (and showing a confusing "no users
+// found") for obviously-not-an-email input.
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 @Component({
   selector: 'app-friends',
   templateUrl: './friends.component.html',
@@ -21,14 +28,19 @@ export class FriendsComponent {
   protected readonly pendingActionIds = signal<Set<string>>(new Set());
   protected readonly actionError = signal<string | null>(null);
 
+  protected isQueryValidEmail(): boolean {
+    return EMAIL_PATTERN.test(this.query.trim());
+  }
+
   async search(): Promise<void> {
     const query = this.query.trim();
-    if (!query || this.searching()) {
+    if (!EMAIL_PATTERN.test(query) || this.searching()) {
       return;
     }
 
     this.searching.set(true);
     this.searchError.set(null);
+    this.searchResults.set(null);
 
     try {
       const results = await this.friendsService.searchUsers(query);

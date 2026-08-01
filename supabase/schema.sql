@@ -587,13 +587,35 @@ create policy "either party can remove a friendship"
   on friendships for delete to authenticated
   using (user_id_1 = auth.uid() or user_id_2 = auth.uid());
 
--- search_users: lets a signed-in user find other users by email or
--- display name to send a friend request. SECURITY DEFINER because
--- auth.users isn't readable by the authenticated role directly (same
--- reason handle_new_user() needs elevated access to read new.email).
--- Deliberately returns only id/display_name/avatar_url — never the
--- matched email — so a search can't be used to harvest other users'
--- email addresses.
+-- Normalizes an email's local part (before the @) by lowercasing and
+-- stripping non-alphanumeric characters (dots, plus-tags, hyphens,
+-- underscores), so e.g. "nick.imbach@gmail.com" and
+-- "nickimbach@gmail.com" normalize to the same value. Used only for the
+-- search_users lookup below — mirrors how Gmail (and several other
+-- providers) treat those characters as insignificant in addressing, so a
+-- friend can be found even if the searcher mistypes/omits punctuation
+-- they don't remember. Immutable (pure function of its input, no table
+-- access) so it doesn't need security definer itself.
+create function public.normalize_search_email(email text)
+returns text
+language sql
+immutable
+as $$
+  select regexp_replace(split_part(lower(email), '@', 1), '[^a-z0-9]', '', 'g')
+    || '@' || split_part(lower(email), '@', 2);
+$$;
+
+-- search_users: lets a signed-in user find another user by their exact
+-- email address to send a friend request. Requires an exact match (after
+-- the punctuation-insensitive normalization above) rather than a
+-- partial/name search, so a user can only look someone up if they
+-- already know that person's email — this is what keeps the feature
+-- from being usable to browse or fish for arbitrary users by typing
+-- partial names. SECURITY DEFINER because auth.users isn't readable by
+-- the authenticated role directly (same reason handle_new_user() needs
+-- elevated access to read new.email). Deliberately returns only
+-- id/display_name/avatar_url — never the matched email — so the result
+-- itself can't be used to harvest other users' email addresses.
 create function public.search_users(p_query text)
 returns table (id uuid, display_name text, avatar_url text)
 language sql
@@ -602,9 +624,9 @@ as $$
   select p.id, p.display_name, p.avatar_url
   from auth.users u
   join public.profiles p on p.id = u.id
-  where (u.email ilike '%' || p_query || '%' or p.display_name ilike '%' || p_query || '%')
+  where public.normalize_search_email(u.email) = public.normalize_search_email(p_query)
     and u.id <> auth.uid()
-  limit 20;
+  limit 1;
 $$;
 
 revoke execute on function public.search_users(text) from public;
