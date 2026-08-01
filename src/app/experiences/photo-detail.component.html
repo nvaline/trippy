@@ -30,8 +30,32 @@
       </div>
     </header>
 
-    <div class="shrink-0 bg-black/5 dark:bg-black/40 flex items-center justify-center max-h-[45vh] overflow-hidden">
+    <div class="relative shrink-0 bg-black/5 dark:bg-black/40 flex items-center justify-center max-h-[45vh] overflow-hidden">
       <img [src]="photo.url" alt="" class="max-w-full max-h-[45vh] object-contain" />
+
+      @if (prevPhotoId(); as prevId) {
+        <a
+          [routerLink]="['/experiences', experience.id, 'photos', prevId]"
+          class="absolute left-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
+          aria-label="Previous photo"
+        >
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </a>
+      }
+
+      @if (nextPhotoId(); as nextId) {
+        <a
+          [routerLink]="['/experiences', experience.id, 'photos', nextId]"
+          class="absolute right-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
+          aria-label="Next photo"
+        >
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </a>
+      }
     </div>
 
     <div class="shrink-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-3">

@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import type { Subscription } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceService } from '../dashboard/experience.service';
@@ -30,21 +31,29 @@ interface PhotoComment {
   imports: [RouterLink, FormsModule, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PhotoDetailComponent implements OnInit {
+export class PhotoDetailComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly experienceService = inject(ExperienceService);
   private readonly authService = inject(AuthService);
   private readonly supabase = inject(SupabaseService);
 
-  private readonly experienceId = this.route.snapshot.paramMap.get('id')!;
-  private readonly photoId = this.route.snapshot.paramMap.get('photoId')!;
+  // Navigating between two photos (Next/Previous) matches the same route
+  // config with only :photoId changing, so Angular reuses this component
+  // instance instead of destroying/recreating it — params must be read
+  // reactively, not just once at construction, or Next/Previous would show
+  // stale data.
+  private experienceId = '';
+  private photoId = '';
+  private paramsSubscription: Subscription | null = null;
 
-  protected readonly experience: Experience | undefined = this.experienceService.getById(this.experienceId);
+  protected experience: Experience | undefined;
 
   protected readonly loading = signal(true);
   protected readonly photo = signal<PhotoDetail | null>(null);
   protected readonly comments = signal<PhotoComment[]>([]);
+  protected readonly prevPhotoId = signal<string | null>(null);
+  protected readonly nextPhotoId = signal<string | null>(null);
 
   protected readonly downloadLoading = signal(false);
   protected readonly photoDownloadError = signal<string | null>(null);
@@ -56,13 +65,36 @@ export class PhotoDetailComponent implements OnInit {
   protected readonly commentError = signal<string | null>(null);
   protected draft: string | null = '';
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
+    this.paramsSubscription = this.route.paramMap.subscribe((params) => {
+      this.experienceId = params.get('id')!;
+      this.photoId = params.get('photoId')!;
+      this.experience = this.experienceService.getById(this.experienceId);
+      this.loadForCurrentParams();
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.paramsSubscription?.unsubscribe();
+  }
+
+  private async loadForCurrentParams(): Promise<void> {
+    this.loading.set(true);
+    this.photo.set(null);
+    this.comments.set([]);
+    this.prevPhotoId.set(null);
+    this.nextPhotoId.set(null);
+    this.photoDownloadError.set(null);
+    this.deletePhotoError.set(null);
+    this.commentError.set(null);
+    this.confirmingPhotoDelete.set(false);
+
     if (!this.experience) {
       this.loading.set(false);
       return;
     }
 
-    await Promise.all([this.loadPhoto(), this.loadComments()]);
+    await Promise.all([this.loadPhoto(), this.loadComments(), this.loadAdjacentPhotoIds()]);
     this.loading.set(false);
   }
 
@@ -99,6 +131,30 @@ export class PhotoDetailComponent implements OnInit {
       storagePath: data.storage_path,
       uploadedBy: data.uploaded_by,
     });
+  }
+
+  private async loadAdjacentPhotoIds(): Promise<void> {
+    // Same ordering as the Timeline grid (ExperienceDetailStore.loadPhotos):
+    // newest first. Only ids are needed here, not signed URLs.
+    const { data, error } = await this.supabase.client
+      .from('media')
+      .select('id')
+      .eq('experience_id', this.experienceId)
+      .eq('media_type', 'photo')
+      .order('created_at', { ascending: false });
+
+    if (error || !data) {
+      return;
+    }
+
+    const ids = data.map((row) => row.id);
+    const index = ids.indexOf(this.photoId);
+    if (index === -1) {
+      return;
+    }
+
+    this.prevPhotoId.set(index > 0 ? ids[index - 1] : null);
+    this.nextPhotoId.set(index < ids.length - 1 ? ids[index + 1] : null);
   }
 
   private resolveAuthor(authorId: string): ExperienceMember {
