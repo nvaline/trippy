@@ -61,3 +61,11 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 ## Verified working
 
 `npm install`, `ng build`, and `ng serve` all run cleanly; the Welcome screen renders correctly (verified in-browser) with Tailwind styling applied.
+
+## Giving SQL migrations to the user
+
+There's no Supabase CLI linked in this project, so schema/RLS changes are applied by hand in the Supabase SQL editor. When a change needs a migration:
+
+- Give the SQL as a plain markdown code block in the chat response — never via the Bash tool (e.g. `cat <<'EOF' ... EOF`), since the tool-call wrapper can get copy-pasted along with the actual command and produce a confusing syntax error.
+- Present the complete statement in its own fenced block, not interleaved with explanation or split across multiple partial snippets, and only ask the user to run it after that block.
+- Every time you ask the user to run a migration — including a repeat ask later in the same conversation — reprint the full SQL again. Never say "run the SQL above" or "the command I gave earlier."

@@ -26,6 +26,7 @@ export interface TimelinePhoto {
   url: string;
   caption: string | null;
   storagePath: string;
+  uploadedBy: string;
 }
 
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
@@ -154,7 +155,7 @@ export class ExperienceDetailStore implements OnDestroy {
 
     const { data, error } = await this.supabase.client
       .from('media')
-      .select('id, storage_path, caption')
+      .select('id, storage_path, caption, uploaded_by')
       .eq('experience_id', this.experience.id)
       .eq('media_type', 'photo')
       .order('created_at', { ascending: false });
@@ -185,6 +186,7 @@ export class ExperienceDetailStore implements OnDestroy {
           url: signedUrls[i]?.signedUrl ?? '',
           caption: row.caption,
           storagePath: row.storage_path,
+          uploadedBy: row.uploaded_by,
         }))
         .filter((photo): photo is TimelinePhoto => !!photo.url),
     );
@@ -247,16 +249,26 @@ export class ExperienceDetailStore implements OnDestroy {
   readonly viewingPhotoId = signal<string | null>(null);
   readonly downloadLoading = signal(false);
   readonly photoDownloadError = signal<string | null>(null);
+  readonly confirmingPhotoDelete = signal(false);
+  readonly deletingPhoto = signal(false);
+  readonly deletePhotoError = signal<string | null>(null);
 
   readonly viewingPhoto = computed(() => this.photos().find((p) => p.id === this.viewingPhotoId()) ?? null);
 
   openPhotoViewer(photoId: string): void {
     this.viewingPhotoId.set(photoId);
     this.photoDownloadError.set(null);
+    this.confirmingPhotoDelete.set(false);
+    this.deletePhotoError.set(null);
   }
 
   closePhotoViewer(): void {
     this.viewingPhotoId.set(null);
+    this.confirmingPhotoDelete.set(false);
+  }
+
+  canDeletePhoto(photo: TimelinePhoto): boolean {
+    return photo.uploadedBy === this.authService.userId();
   }
 
   async downloadViewingPhoto(): Promise<void> {
@@ -282,6 +294,39 @@ export class ExperienceDetailStore implements OnDestroy {
     const link = document.createElement('a');
     link.href = data.signedUrl;
     link.click();
+  }
+
+  async deleteViewingPhoto(): Promise<void> {
+    const photo = this.viewingPhoto();
+    if (!photo || !this.canDeletePhoto(photo) || this.deletingPhoto()) {
+      return;
+    }
+
+    this.deletingPhoto.set(true);
+    this.deletePhotoError.set(null);
+
+    try {
+      // Storage object first, then the media row: the storage delete
+      // policy is keyed off media.uploaded_by via storage_path, so it
+      // needs that row to still exist when it runs.
+      const { error: storageError } = await this.supabase.client.storage.from('media').remove([photo.storagePath]);
+      if (storageError) {
+        throw storageError;
+      }
+
+      const { error: dbError } = await this.supabase.client.from('media').delete().eq('id', photo.id);
+      if (dbError) {
+        throw dbError;
+      }
+
+      this.photos.update((photos) => photos.filter((p) => p.id !== photo.id));
+      this.closePhotoViewer();
+    } catch {
+      this.deletePhotoError.set("Couldn't delete this photo. Try again.");
+    } finally {
+      this.deletingPhoto.set(false);
+      this.confirmingPhotoDelete.set(false);
+    }
   }
 
   private me() {

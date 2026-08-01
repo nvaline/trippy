@@ -396,6 +396,8 @@ create policy "members can view media" on media for select to authenticated
   using (is_experience_member(experience_id));
 create policy "members can upload media" on media for insert to authenticated
   with check (is_experience_member(experience_id) and uploaded_by = auth.uid());
+create policy "uploader can delete their media" on media for delete to authenticated
+  using (uploaded_by = auth.uid());
 
 create policy "members can view comments" on comments for select to authenticated
   using (is_experience_member(experience_id));
@@ -546,3 +548,20 @@ create policy "members can view experience media files"
 create policy "members can upload experience media files"
   on storage.objects for insert to authenticated
   with check (bucket_id = 'media' and is_experience_member((storage.foldername(name))[1]::uuid));
+
+-- Keyed off media.uploaded_by (via storage_path) rather than
+-- storage.objects' own owner/owner_id column, since this app already
+-- has an authoritative uploader record and doesn't need to depend on
+-- exactly how Supabase Storage's ownership column is named/populated.
+-- The app must delete the storage object before the media row (not
+-- after), since this policy's subquery needs that row to still exist.
+create policy "uploader can delete their media file"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'media'
+    and exists (
+      select 1 from public.media
+      where media.storage_path = storage.objects.name
+        and media.uploaded_by = auth.uid()
+    )
+  );

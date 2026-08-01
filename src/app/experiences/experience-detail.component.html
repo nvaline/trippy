@@ -361,14 +361,46 @@
           </div>
 
           <div class="p-4 pt-3 shrink-0 border-t border-gray-100 dark:border-gray-800">
-            <button
-              (click)="store.downloadViewingPhoto()"
-              [disabled]="store.downloadLoading()"
-              class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors disabled:opacity-60"
-            >
-              {{ store.downloadLoading() ? 'Preparing…' : 'Download' }}
-            </button>
+            <div class="flex items-center gap-2">
+              <button
+                (click)="store.downloadViewingPhoto()"
+                [disabled]="store.downloadLoading()"
+                class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+              >
+                {{ store.downloadLoading() ? 'Preparing…' : 'Download' }}
+              </button>
+
+              @if (store.canDeletePhoto(photo)) {
+                @if (store.confirmingPhotoDelete()) {
+                  <button
+                    (click)="store.deleteViewingPhoto()"
+                    [disabled]="store.deletingPhoto()"
+                    class="flex-1 bg-rose-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-700 transition-colors disabled:opacity-60"
+                  >
+                    {{ store.deletingPhoto() ? 'Deleting…' : 'Confirm delete' }}
+                  </button>
+                  <button
+                    (click)="store.confirmingPhotoDelete.set(false)"
+                    [disabled]="store.deletingPhoto()"
+                    class="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 px-3 disabled:opacity-60"
+                  >
+                    Cancel
+                  </button>
+                } @else {
+                  <button
+                    (click)="store.confirmingPhotoDelete.set(true)"
+                    class="shrink-0 bg-white dark:bg-gray-900 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                  >
+                    Delete
+                  </button>
+                }
+              }
+            </div>
+
             @if (store.photoDownloadError(); as error) {
+              <p class="text-xs text-rose-600 dark:text-rose-400 mt-2 text-center">{{ error }}</p>
+            }
+            @if (store.deletePhotoError(); as error) {
               <p class="text-xs text-rose-600 dark:text-rose-400 mt-2 text-center">{{ error }}</p>
             }
           </div>
