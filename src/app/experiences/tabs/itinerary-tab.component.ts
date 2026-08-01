@@ -3,6 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { ItineraryItem, formatDayHeader, formatTime, timeToMinutes } from '../../dashboard/experience';
 import { ExperienceDetailStore } from '../experience-detail.store';
 
+interface ItineraryLayoutEntry {
+  item: ItineraryItem;
+  left: string;
+  width: string;
+}
+
 @Component({
   selector: 'app-itinerary-tab',
   templateUrl: './itinerary-tab.component.html',
@@ -33,12 +39,70 @@ export class ItineraryTabComponent {
     const visible = this.visibleMemberIds();
     return this.store.itineraryDays().map((day) => ({
       date: day.date,
-      items: day.items.filter((item) => visible.has(item.owner.id)),
+      items: this.layoutDayItems(day.items.filter((item) => visible.has(item.owner.id))),
     }));
   });
 
+  // Lays out a day's items so overlapping ones sit side by side instead of
+  // fully covering each other. Events are chained into overlap groups (A
+  // overlaps B, B overlaps C, ...) and each group gets its own column count,
+  // so a busy afternoon doesn't narrow an unrelated morning event.
+  private layoutDayItems(items: ItineraryItem[]): ItineraryLayoutEntry[] {
+    const sorted = [...items].sort(
+      (a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime) || timeToMinutes(a.endTime) - timeToMinutes(b.endTime),
+    );
+
+    const groups: ItineraryItem[][] = [];
+    let group: ItineraryItem[] = [];
+    let groupEnd = -Infinity;
+    for (const item of sorted) {
+      const start = timeToMinutes(item.startTime);
+      if (group.length > 0 && start >= groupEnd) {
+        groups.push(group);
+        group = [];
+        groupEnd = -Infinity;
+      }
+      group.push(item);
+      groupEnd = Math.max(groupEnd, timeToMinutes(item.endTime));
+    }
+    if (group.length > 0) {
+      groups.push(group);
+    }
+
+    const result: ItineraryLayoutEntry[] = [];
+    for (const g of groups) {
+      // Greedy column assignment: reuse the first column whose previous
+      // occupant has already ended by this item's start time.
+      const columnEnds: number[] = [];
+      const columnByItemId = new Map<string, number>();
+      for (const item of g) {
+        const start = timeToMinutes(item.startTime);
+        const end = timeToMinutes(item.endTime);
+        let column = columnEnds.findIndex((colEnd) => colEnd <= start);
+        if (column === -1) {
+          column = columnEnds.length;
+          columnEnds.push(end);
+        } else {
+          columnEnds[column] = end;
+        }
+        columnByItemId.set(item.id, column);
+      }
+
+      const columns = columnEnds.length;
+      for (const item of g) {
+        const column = columnByItemId.get(item.id)!;
+        result.push({
+          item,
+          left: `calc(${(column / columns) * 100}% + 2px)`,
+          width: `calc(${100 / columns}% - 4px)`,
+        });
+      }
+    }
+    return result;
+  }
+
   protected readonly hours = computed<number[]>(() => {
-    const items = this.filteredItineraryDays().flatMap((d) => d.items);
+    const items = this.filteredItineraryDays().flatMap((d) => d.items.map((entry) => entry.item));
     const startHours = items.map((item) => Number(item.startTime.split(':')[0]));
     const endHours = items.map((item) => {
       const [h, m] = item.endTime.split(':').map(Number);
