@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ExperienceDetailStore } from '../experience-detail.store';
 
 @Component({
@@ -12,10 +13,17 @@ import { ExperienceDetailStore } from '../experience-detail.store';
 })
 export class ChatTabComponent {
   protected readonly store = inject(ExperienceDetailStore);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   protected draft: string | null = '';
 
   protected isMe(member: { id: string }): boolean {
     return this.store.isMe(member);
+  }
+
+  protected openItineraryItem(itemId: string) {
+    this.store.selectItineraryItem(itemId);
+    this.router.navigate(['../itinerary'], { relativeTo: this.route });
   }
 
   async sendMessage(): Promise<void> {

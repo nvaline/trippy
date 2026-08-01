@@ -313,7 +313,7 @@ export class ExperienceDetailStore implements OnDestroy {
 
     const { data, error } = await this.supabase.client
       .from('chat_messages')
-      .select('id, body, author_id, created_at')
+      .select('id, body, author_id, created_at, itinerary_item_id')
       .eq('experience_id', this.experience.id)
       .order('created_at', { ascending: true });
 
@@ -327,6 +327,7 @@ export class ExperienceDetailStore implements OnDestroy {
         author: this.resolveAuthorOrNull(row.author_id),
         text: row.body,
         createdAt: new Date(row.created_at),
+        itineraryItemId: row.itinerary_item_id,
       })),
     );
   }
@@ -347,7 +348,13 @@ export class ExperienceDetailStore implements OnDestroy {
           filter: `experience_id=eq.${this.experience.id}`,
         },
         (payload) => {
-          const row = payload.new as { id: string; body: string; author_id: string | null; created_at: string };
+          const row = payload.new as {
+            id: string;
+            body: string;
+            author_id: string | null;
+            created_at: string;
+            itinerary_item_id: string | null;
+          };
           this.messages.update((messages) =>
             messages.some((m) => m.id === row.id)
               ? messages
@@ -358,6 +365,7 @@ export class ExperienceDetailStore implements OnDestroy {
                     author: this.resolveAuthorOrNull(row.author_id),
                     text: row.body,
                     createdAt: new Date(row.created_at),
+                    itineraryItemId: row.itinerary_item_id,
                   },
                 ],
           );

@@ -248,6 +248,13 @@ create trigger on_itinerary_item_created
   after insert on public.itinerary_items
   for each row execute procedure public.handle_new_itinerary_item();
 
+-- itinerary_item_id lets a system chat message (below) link back to the
+-- item it summarizes so the client can open it on click. on delete set
+-- null (not cascade) since the message text is self-contained and
+-- should survive the item being deleted later.
+alter table chat_messages
+  add column itinerary_item_id uuid references itinerary_items (id) on delete set null;
+
 -- Posts a centered, author-less system message to the experience chat
 -- summarizing a newly created itinerary item. Skipped for private items,
 -- since those aren't visible to the rest of the experience. security
@@ -260,14 +267,15 @@ security definer set search_path = public
 as $$
 begin
   if not new.is_private then
-    insert into public.chat_messages (experience_id, author_id, body)
+    insert into public.chat_messages (experience_id, author_id, body, itinerary_item_id)
     values (
       new.experience_id,
       null,
       new.title || ' added to the itinerary for ' ||
         to_char(new.item_date, 'FMDy, FMMon FMDD') || ', ' ||
         to_char(new.start_time, 'FMHH12:MI AM') || ' – ' ||
-        to_char(new.end_time, 'FMHH12:MI AM')
+        to_char(new.end_time, 'FMHH12:MI AM'),
+      new.id
     );
   end if;
   return new;

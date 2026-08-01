@@ -24,9 +24,19 @@
         </div>
       } @else {
         <div class="flex justify-center">
-          <p class="max-w-[85%] text-center text-xs text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-800/60 rounded-full px-3 py-1">
-            {{ message.text }}
-          </p>
+          @if (message.itineraryItemId; as itemId) {
+            <button
+              type="button"
+              (click)="openItineraryItem(itemId)"
+              class="max-w-[85%] text-center text-xs text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-800/60 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-full px-3 py-1 transition-colors"
+            >
+              {{ message.text }}
+            </button>
+          } @else {
+            <p class="max-w-[85%] text-center text-xs text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-800/60 rounded-full px-3 py-1">
+              {{ message.text }}
+            </p>
+          }
         </div>
       }
     }

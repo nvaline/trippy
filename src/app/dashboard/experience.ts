@@ -131,6 +131,7 @@ export interface ChatMessage {
   author: ExperienceMember | null; // null for system messages (e.g. "new event added"), not attached to any user
   text: string;
   createdAt: Date;
+  itineraryItemId: string | null; // set on system messages that summarize an itinerary item, so it can be opened on click
 }
 
 export interface ItineraryAttendee {
