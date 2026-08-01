@@ -135,7 +135,7 @@
 </div>
 
 @if (addingForDate(); as date) {
-  <div class="fixed inset-0 z-30 bg-black/40 flex items-center justify-center p-4" (click)="cancelAddItem()">
+  <div class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4" (click)="cancelAddItem()">
     <div class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5" (click)="$event.stopPropagation()">
       <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Add event</h3>
       <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">{{ dayHeader(date) }}</p>
