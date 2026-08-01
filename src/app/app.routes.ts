@@ -9,6 +9,7 @@ import { authGuard, guestGuard } from './auth/auth.guard';
 import { ProfileComponent } from './profile/profile.component';
 import { JoinComponent } from './join/join.component';
 import { PhotoDetailComponent } from './experiences/photo-detail.component';
+import { FriendsComponent } from './friends/friends.component';
 
 export const routes: Routes = [
   { path: '', component: WelcomeComponent, canActivate: [guestGuard] },
@@ -65,12 +66,5 @@ export const routes: Routes = [
       description: 'Discover public experiences happening around you, even ones you\'re not part of.',
     },
   },
-  {
-    path: 'friends',
-    component: ComingSoonComponent,
-    data: {
-      title: 'Find Friends',
-      description: 'Search for friends and invite them to your next experience.',
-    },
-  },
+  { path: 'friends', component: FriendsComponent, canActivate: [authGuard] },
 ];

@@ -260,6 +260,66 @@ create trigger on_experience_deleted
   for each row execute procedure public.notify_members_of_experience_deletion();
 
 -- ============================================================
+-- friendships (persistent social graph, independent of any
+-- experience — distinct from experience_invites / join_experience_by_token,
+-- which only grant membership in one specific experience).
+--
+-- Canonical ordering: user_id_1 is always the smaller of the pair's two
+-- uuids. This is enforced by the check constraint below and maintained
+-- by the normalize_friendship_pair trigger — NOT by the client — so
+-- callers can insert (me, them) in either order and never need to
+-- replicate Postgres's uuid ordering rules themselves. Combined with the
+-- unique constraint, this guarantees exactly one row per pair instead of
+-- risking both an A/B and a B/A row for the same two people.
+--
+-- status has no 'declined'/'rejected' value: declining a pending
+-- request, cancelling one's own outgoing request, and unfriending an
+-- accepted connection are all modeled as deleting the row (see the
+-- single combined delete policy below), so a fresh request can always
+-- be sent afterwards with no stale row in the way.
+-- ============================================================
+create table friendships (
+  id uuid primary key default gen_random_uuid(),
+  user_id_1 uuid not null references profiles (id),
+  user_id_2 uuid not null references profiles (id),
+  status text not null default 'pending' check (status in ('pending', 'accepted')),
+  requested_by uuid not null references profiles (id),
+  created_at timestamptz not null default now(),
+  responded_at timestamptz,
+  check (user_id_1 < user_id_2),
+  check (requested_by = user_id_1 or requested_by = user_id_2),
+  unique (user_id_1, user_id_2)
+);
+
+-- Normalizes (user_id_1, user_id_2) into canonical order server-side, so
+-- neither the client nor any policy needs to replicate Postgres's uuid
+-- ordering rules. BEFORE ROW triggers run before CHECK constraints and
+-- RLS's WITH CHECK are evaluated, so this is the single source of truth
+-- for pair ordering. Not security definer: it only reads/writes NEW, so
+-- it needs no elevated privilege (unlike the RLS-helper and RPC
+-- functions elsewhere in this file).
+create function public.normalize_friendship_pair()
+returns trigger
+language plpgsql
+as $$
+declare
+  a uuid := new.user_id_1;
+  b uuid := new.user_id_2;
+begin
+  if a = b then
+    raise exception 'Cannot send a friend request to yourself';
+  end if;
+  new.user_id_1 := least(a, b);
+  new.user_id_2 := greatest(a, b);
+  return new;
+end;
+$$;
+
+create trigger normalize_friendship_pair_trigger
+  before insert on public.friendships
+  for each row execute procedure public.normalize_friendship_pair();
+
+-- ============================================================
 -- Row Level Security
 -- Access model: a user can read/write experience-scoped data only if
 -- they're a member of that experience (via experience_members).
@@ -281,6 +341,7 @@ alter table idea_votes enable row level security;
 alter table itinerary_items enable row level security;
 alter table itinerary_item_attendees enable row level security;
 alter table notifications enable row level security;
+alter table friendships enable row level security;
 
 create function is_experience_member(target_experience_id uuid)
 returns boolean
@@ -501,6 +562,53 @@ create policy "recipients can view their own notifications" on notifications for
   using (recipient_id = auth.uid());
 create policy "recipients can mark their own notifications read" on notifications for update to authenticated
   using (recipient_id = auth.uid());
+
+-- friendships: each party can see their own friendships; either party
+-- can send/delete, only the non-requesting party can accept. The
+-- delete policy deliberately covers three different UI actions
+-- (decline a pending incoming request, cancel a pending outgoing
+-- request, unfriend an accepted connection) with one policy — they're
+-- all "delete the row," just with different button labels depending
+-- on the row's current status/requested_by relative to the viewer.
+create policy "users can view their own friendships"
+  on friendships for select to authenticated
+  using (user_id_1 = auth.uid() or user_id_2 = auth.uid());
+
+create policy "users can send a friend request"
+  on friendships for insert to authenticated
+  with check (requested_by = auth.uid() and (user_id_1 = auth.uid() or user_id_2 = auth.uid()));
+
+create policy "recipient can accept a pending request"
+  on friendships for update to authenticated
+  using ((user_id_1 = auth.uid() or user_id_2 = auth.uid()) and requested_by <> auth.uid() and status = 'pending')
+  with check (status = 'accepted');
+
+create policy "either party can remove a friendship"
+  on friendships for delete to authenticated
+  using (user_id_1 = auth.uid() or user_id_2 = auth.uid());
+
+-- search_users: lets a signed-in user find other users by email or
+-- display name to send a friend request. SECURITY DEFINER because
+-- auth.users isn't readable by the authenticated role directly (same
+-- reason handle_new_user() needs elevated access to read new.email).
+-- Deliberately returns only id/display_name/avatar_url — never the
+-- matched email — so a search can't be used to harvest other users'
+-- email addresses.
+create function public.search_users(p_query text)
+returns table (id uuid, display_name text, avatar_url text)
+language sql
+security definer set search_path = public
+as $$
+  select p.id, p.display_name, p.avatar_url
+  from auth.users u
+  join public.profiles p on p.id = u.id
+  where (u.email ilike '%' || p_query || '%' or p.display_name ilike '%' || p_query || '%')
+    and u.id <> auth.uid()
+  limit 20;
+$$;
+
+revoke execute on function public.search_users(text) from public;
+grant execute on function public.search_users(text) to authenticated;
 
 -- ============================================================
 -- storage: avatars bucket. Files are stored at "<user_id>/avatar"
