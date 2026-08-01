@@ -8,6 +8,7 @@ import { LoginComponent } from './auth/login.component';
 import { authGuard, guestGuard } from './auth/auth.guard';
 import { ProfileComponent } from './profile/profile.component';
 import { JoinComponent } from './join/join.component';
+import { PhotoDetailComponent } from './experiences/photo-detail.component';
 
 export const routes: Routes = [
   { path: '', component: WelcomeComponent, canActivate: [guestGuard] },
@@ -16,6 +17,7 @@ export const routes: Routes = [
   { path: 'profile', component: ProfileComponent, canActivate: [authGuard] },
   { path: 'join/:token', component: JoinComponent, canActivate: [authGuard] },
   { path: 'experiences/new', component: NewExperienceComponent, canActivate: [authGuard] },
+  { path: 'experiences/:id/photos/:photoId', component: PhotoDetailComponent, canActivate: [authGuard] },
   {
     path: 'experiences/:id',
     component: ExperienceDetailComponent,

@@ -1,0 +1,136 @@
+@if (!experience) {
+  <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center px-8 text-center">
+    <h1 class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">Experience not found</h1>
+    <p class="text-gray-500 dark:text-gray-400 mb-6">It may have been removed, or the link is incorrect.</p>
+    <a routerLink="/dashboard" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
+      &larr; Back to dashboard
+    </a>
+  </div>
+} @else if (loading()) {
+  <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center px-8 text-center">
+    <p class="text-gray-500 dark:text-gray-400">Loading photo…</p>
+  </div>
+} @else if (photo(); as photo) {
+  <div class="h-screen flex flex-col overflow-hidden bg-gray-50 dark:bg-gray-950">
+    <header class="shrink-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-3 flex items-center gap-3">
+      <a
+        [routerLink]="['/experiences', experience.id, 'timeline']"
+        class="h-9 w-9 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
+        aria-label="Back to timeline"
+      >
+        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+      </a>
+      <div class="min-w-0">
+        <h1 class="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">{{ experience.name }}</h1>
+        @if (photo.caption) {
+          <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ photo.caption }}</p>
+        }
+      </div>
+    </header>
+
+    <div class="shrink-0 bg-black/5 dark:bg-black/40 flex items-center justify-center max-h-[45vh] overflow-hidden">
+      <img [src]="photo.url" alt="" class="max-w-full max-h-[45vh] object-contain" />
+    </div>
+
+    <div class="shrink-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-3">
+      <div class="flex items-center gap-2">
+        <button
+          (click)="downloadPhoto()"
+          [disabled]="downloadLoading()"
+          class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+        >
+          {{ downloadLoading() ? 'Preparing…' : 'Download' }}
+        </button>
+
+        @if (canDeletePhoto()) {
+          @if (confirmingPhotoDelete()) {
+            <button
+              (click)="deletePhoto()"
+              [disabled]="deletingPhoto()"
+              class="flex-1 bg-rose-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-700 transition-colors disabled:opacity-60"
+            >
+              {{ deletingPhoto() ? 'Deleting…' : 'Confirm delete' }}
+            </button>
+            <button
+              (click)="confirmingPhotoDelete.set(false)"
+              [disabled]="deletingPhoto()"
+              class="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 px-3 disabled:opacity-60"
+            >
+              Cancel
+            </button>
+          } @else {
+            <button
+              (click)="confirmingPhotoDelete.set(true)"
+              class="shrink-0 bg-white dark:bg-gray-900 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+            >
+              Delete
+            </button>
+          }
+        }
+      </div>
+
+      @if (photoDownloadError(); as error) {
+        <p class="text-xs text-rose-600 dark:text-rose-400 mt-2 text-center">{{ error }}</p>
+      }
+      @if (deletePhotoError(); as error) {
+        <p class="text-xs text-rose-600 dark:text-rose-400 mt-2 text-center">{{ error }}</p>
+      }
+    </div>
+
+    <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4">
+      @if (comments().length === 0) {
+        <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-8">No comments yet — be the first to say something.</p>
+      } @else {
+        @for (comment of comments(); track comment.id) {
+          <div class="flex items-start gap-2.5">
+            <div class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ comment.author.color }}">
+              {{ comment.author.initials }}
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">{{ comment.body }}</p>
+              <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">{{ comment.createdAt | date: 'shortTime' }}</p>
+            </div>
+          </div>
+        }
+      }
+    </div>
+
+    @if (commentError(); as error) {
+      <p class="text-xs text-rose-600 dark:text-rose-400 px-4 pb-2 text-center shrink-0">{{ error }}</p>
+    }
+
+    <form
+      #commentForm="ngForm"
+      (ngSubmit)="addComment(); commentForm.resetForm()"
+      class="shrink-0 flex items-center gap-2 border-t border-gray-200 dark:border-gray-800 px-4 py-3 bg-white dark:bg-gray-900"
+    >
+      <input
+        [(ngModel)]="draft"
+        name="draft"
+        type="text"
+        placeholder="Add a comment..."
+        class="flex-1 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+      />
+      <button
+        type="submit"
+        [disabled]="!draft?.trim()"
+        class="h-9 w-9 rounded-full bg-indigo-600 text-white flex items-center justify-center hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600 transition-colors shrink-0"
+        aria-label="Post comment"
+      >
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0l-6 6m6-6l6 6" />
+        </svg>
+      </button>
+    </form>
+  </div>
+} @else {
+  <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center px-8 text-center">
+    <h1 class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">Photo not found</h1>
+    <p class="text-gray-500 dark:text-gray-400 mb-6">It may have been deleted, or the link is incorrect.</p>
+    <a [routerLink]="['/experiences', experience.id, 'timeline']" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
+      &larr; Back to timeline
+    </a>
+  </div>
+}
