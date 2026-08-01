@@ -83,13 +83,13 @@
       </button>
     </div>
 
-    <div class="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-6 shrink-0">
-      <nav class="max-w-3xl mx-auto flex gap-6 overflow-x-auto">
+    <div class="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-3 sm:px-6 shrink-0">
+      <nav class="max-w-3xl mx-auto flex justify-between overflow-x-auto">
         <a
           routerLink="chat"
           routerLinkActive
           #chatActive="routerLinkActive"
-          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
+          class="py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
           [class]="chatActive.isActive ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           Chat
@@ -98,7 +98,7 @@
           routerLink="timeline"
           routerLinkActive
           #timelineActive="routerLinkActive"
-          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
+          class="py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
           [class]="timelineActive.isActive ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           Timeline
@@ -107,7 +107,7 @@
           routerLink="itinerary"
           routerLinkActive
           #itineraryActive="routerLinkActive"
-          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
+          class="py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
           [class]="itineraryActive.isActive ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           Itinerary
@@ -116,7 +116,7 @@
           routerLink="ideas"
           routerLinkActive
           #ideasActive="routerLinkActive"
-          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
+          class="py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
           [class]="ideasActive.isActive ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           Ideas
@@ -125,7 +125,7 @@
           routerLink="expenses"
           routerLinkActive
           #expensesActive="routerLinkActive"
-          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5"
+          class="py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5"
           [class]="expensesActive.isActive ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           Expenses
