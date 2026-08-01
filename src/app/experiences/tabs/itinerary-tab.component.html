@@ -87,9 +87,9 @@
   </div>
 
   <div class="flex-1 overflow-x-auto">
-    <div class="flex" style="width: max-content">
+    <div class="flex min-w-full">
       @for (day of filteredItineraryDays(); track day.date) {
-        <div class="w-28 shrink-0 border-r border-gray-100 dark:border-gray-800 last:border-r-0">
+        <div class="flex-1 min-w-28 border-r border-gray-100 dark:border-gray-800 last:border-r-0">
           <div class="h-11 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between pl-2 pr-1.5">
             <div class="flex flex-col leading-tight">
               <span class="text-[10px] font-medium text-gray-400 dark:text-gray-500 uppercase">{{ weekdayLabel(day.date) }}</span>
