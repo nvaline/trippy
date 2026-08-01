@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
 import { ExperienceDetailStore } from '../experience-detail.store';
 
 @Component({
@@ -17,13 +18,27 @@ export class ChatTabComponent {
   private readonly route = inject(ActivatedRoute);
   protected draft: string | null = '';
 
+  protected readonly removedEventInfo = signal<{ deletedBy: ExperienceMember | null; deletedAt: Date } | null>(null);
+
   protected isMe(member: { id: string }): boolean {
     return this.store.isMe(member);
   }
 
-  protected openItineraryItem(itemId: string) {
-    this.store.selectItineraryItem(itemId);
+  protected openItineraryItem(message: ChatMessage) {
+    if (message.itineraryItemDeletedAt) {
+      this.removedEventInfo.set({ deletedBy: message.itineraryItemDeletedBy, deletedAt: message.itineraryItemDeletedAt });
+      return;
+    }
+    if (!message.itineraryItemId) {
+      return;
+    }
+
+    this.store.selectItineraryItem(message.itineraryItemId);
     this.router.navigate(['../itinerary'], { relativeTo: this.route });
+  }
+
+  protected closeRemovedEventInfo() {
+    this.removedEventInfo.set(null);
   }
 
   async sendMessage(): Promise<void> {

@@ -249,11 +249,16 @@ create trigger on_itinerary_item_created
   for each row execute procedure public.handle_new_itinerary_item();
 
 -- itinerary_item_id lets a system chat message (below) link back to the
--- item it summarizes so the client can open it on click. on delete set
--- null (not cascade) since the message text is self-contained and
--- should survive the item being deleted later.
+-- item it summarizes so the client can open it on click. It's a plain
+-- uuid with no foreign key: once the item is deleted the id deliberately
+-- keeps pointing at a now-missing row (a tombstone) so the client can
+-- still tell "this used to link somewhere" apart from "never linked to
+-- anything" — see itinerary_item_deleted_by/at and the trigger below,
+-- which populate those columns instead of nulling this one out.
 alter table chat_messages
-  add column itinerary_item_id uuid references itinerary_items (id) on delete set null;
+  add column itinerary_item_id uuid,
+  add column itinerary_item_deleted_by uuid references profiles (id),
+  add column itinerary_item_deleted_at timestamptz;
 
 -- Posts a centered, author-less system message to the experience chat
 -- summarizing a newly created itinerary item. Skipped for private items,
@@ -285,6 +290,29 @@ $$;
 create trigger on_itinerary_item_created_chat_message
   after insert on public.itinerary_items
   for each row execute procedure public.notify_chat_of_new_itinerary_item();
+
+-- Tombstones any chat message(s) referencing an item right before it's
+-- deleted (before insert, so old.id can still be matched), recording who
+-- deleted it and when. Lets the client tell a clicked-but-since-deleted
+-- event apart from one that still exists, and show who/when it was
+-- removed, without needing the (now-gone) itinerary_items row.
+create function public.mark_itinerary_item_deleted_in_chat()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  update public.chat_messages
+  set itinerary_item_deleted_by = auth.uid(),
+      itinerary_item_deleted_at = now()
+  where itinerary_item_id = old.id;
+  return old;
+end;
+$$;
+
+create trigger on_itinerary_item_deleted_chat_message
+  before delete on public.itinerary_items
+  for each row execute procedure public.mark_itinerary_item_deleted_in_chat();
 
 -- ============================================================
 -- notifications (e.g. "an itinerary item you joined was removed").

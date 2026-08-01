@@ -132,6 +132,8 @@ export interface ChatMessage {
   text: string;
   createdAt: Date;
   itineraryItemId: string | null; // set on system messages that summarize an itinerary item, so it can be opened on click
+  itineraryItemDeletedBy: ExperienceMember | null; // set once the referenced item is deleted; null if it still exists
+  itineraryItemDeletedAt: Date | null;
 }
 
 export interface ItineraryAttendee {

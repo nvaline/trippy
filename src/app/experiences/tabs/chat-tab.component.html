@@ -24,10 +24,10 @@
         </div>
       } @else {
         <div class="flex justify-center">
-          @if (message.itineraryItemId; as itemId) {
+          @if (message.itineraryItemId) {
             <button
               type="button"
-              (click)="openItineraryItem(itemId)"
+              (click)="openItineraryItem(message)"
               class="max-w-[85%] text-center text-xs text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-800/60 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-full px-3 py-1 transition-colors"
             >
               {{ message.text }}
@@ -77,3 +77,25 @@
     Only people invited to this experience can see and post here.
   </p>
 </div>
+
+@if (removedEventInfo(); as info) {
+  <div class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4" (click)="closeRemovedEventInfo()">
+    <div class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5" (click)="$event.stopPropagation()">
+      <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Event removed</h3>
+      <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
+        This itinerary event was deleted
+        @if (info.deletedBy; as deletedBy) {
+          by {{ deletedBy.initials }}
+        }
+        on {{ info.deletedAt | date: 'medium' }}.
+      </p>
+      <button
+        type="button"
+        (click)="closeRemovedEventInfo()"
+        class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors"
+      >
+        OK
+      </button>
+    </div>
+  </div>
+}

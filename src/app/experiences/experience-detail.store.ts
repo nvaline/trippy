@@ -313,7 +313,7 @@ export class ExperienceDetailStore implements OnDestroy {
 
     const { data, error } = await this.supabase.client
       .from('chat_messages')
-      .select('id, body, author_id, created_at, itinerary_item_id')
+      .select('id, body, author_id, created_at, itinerary_item_id, itinerary_item_deleted_by, itinerary_item_deleted_at')
       .eq('experience_id', this.experience.id)
       .order('created_at', { ascending: true });
 
@@ -328,6 +328,8 @@ export class ExperienceDetailStore implements OnDestroy {
         text: row.body,
         createdAt: new Date(row.created_at),
         itineraryItemId: row.itinerary_item_id,
+        itineraryItemDeletedBy: this.resolveAuthorOrNull(row.itinerary_item_deleted_by),
+        itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
       })),
     );
   }
@@ -336,6 +338,16 @@ export class ExperienceDetailStore implements OnDestroy {
     if (!this.experience) {
       return;
     }
+
+    type ChatMessageRow = {
+      id: string;
+      body: string;
+      author_id: string | null;
+      created_at: string;
+      itinerary_item_id: string | null;
+      itinerary_item_deleted_by: string | null;
+      itinerary_item_deleted_at: string | null;
+    };
 
     this.chatChannel = this.supabase.client
       .channel(`chat:${this.experience.id}`)
@@ -348,13 +360,7 @@ export class ExperienceDetailStore implements OnDestroy {
           filter: `experience_id=eq.${this.experience.id}`,
         },
         (payload) => {
-          const row = payload.new as {
-            id: string;
-            body: string;
-            author_id: string | null;
-            created_at: string;
-            itinerary_item_id: string | null;
-          };
+          const row = payload.new as ChatMessageRow;
           this.messages.update((messages) =>
             messages.some((m) => m.id === row.id)
               ? messages
@@ -366,8 +372,36 @@ export class ExperienceDetailStore implements OnDestroy {
                     text: row.body,
                     createdAt: new Date(row.created_at),
                     itineraryItemId: row.itinerary_item_id,
+                    itineraryItemDeletedBy: this.resolveAuthorOrNull(row.itinerary_item_deleted_by),
+                    itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
                   },
                 ],
+          );
+        },
+      )
+      .on(
+        // Fires when notify_chat_of_new_itinerary_item's tombstone trigger marks
+        // a message's referenced event as deleted, so an already-open chat tab
+        // (this tab or another member's) reflects it without a reload.
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'chat_messages',
+          filter: `experience_id=eq.${this.experience.id}`,
+        },
+        (payload) => {
+          const row = payload.new as ChatMessageRow;
+          this.messages.update((messages) =>
+            messages.map((m) =>
+              m.id === row.id
+                ? {
+                    ...m,
+                    itineraryItemDeletedBy: this.resolveAuthorOrNull(row.itinerary_item_deleted_by),
+                    itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
+                  }
+                : m,
+            ),
           );
         },
       )
