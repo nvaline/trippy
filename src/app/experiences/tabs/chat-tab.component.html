@@ -87,7 +87,7 @@
         @if (info.deletedBy; as deletedBy) {
           by {{ deletedBy.initials }}
         }
-        on {{ info.deletedAt | date: 'medium' }}.
+        on {{ info.deletedAt | date: 'MMM d, y, h:mm a' }}.
       </p>
       <button
         type="button"
