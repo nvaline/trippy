@@ -167,7 +167,9 @@ create table documents (
 create table chat_messages (
   id uuid primary key default gen_random_uuid(),
   experience_id uuid not null references experiences (id) on delete cascade,
-  author_id uuid not null references profiles (id),
+  -- null author_id means a system message (e.g. "new event added"), not
+  -- attached to any user; see notify_chat_of_new_itinerary_item() below.
+  author_id uuid references profiles (id),
   body text not null,
   created_at timestamptz not null default now()
 );
@@ -245,6 +247,36 @@ $$;
 create trigger on_itinerary_item_created
   after insert on public.itinerary_items
   for each row execute procedure public.handle_new_itinerary_item();
+
+-- Posts a centered, author-less system message to the experience chat
+-- summarizing a newly created itinerary item. Skipped for private items,
+-- since those aren't visible to the rest of the experience. security
+-- definer because the message is posted with author_id = null, which
+-- the normal "post as yourself" chat RLS policy would never allow.
+create function public.notify_chat_of_new_itinerary_item()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if not new.is_private then
+    insert into public.chat_messages (experience_id, author_id, body)
+    values (
+      new.experience_id,
+      null,
+      new.title || ' added to the itinerary for ' ||
+        to_char(new.item_date, 'FMDy, FMMon FMDD') || ', ' ||
+        to_char(new.start_time, 'FMHH12:MI AM') || ' – ' ||
+        to_char(new.end_time, 'FMHH12:MI AM')
+    );
+  end if;
+  return new;
+end;
+$$;
+
+create trigger on_itinerary_item_created_chat_message
+  after insert on public.itinerary_items
+  for each row execute procedure public.notify_chat_of_new_itinerary_item();
 
 -- ============================================================
 -- notifications (e.g. "an itinerary item you joined was removed").

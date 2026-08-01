@@ -301,6 +301,11 @@ export class ExperienceDetailStore implements OnDestroy {
     );
   }
 
+  /** Null author_id means a system message (e.g. "new event added"), not attached to any user. */
+  private resolveAuthorOrNull(authorId: string | null): ExperienceMember | null {
+    return authorId ? this.resolveAuthor(authorId) : null;
+  }
+
   private async loadChatMessages(): Promise<void> {
     if (!this.experience) {
       return;
@@ -319,7 +324,7 @@ export class ExperienceDetailStore implements OnDestroy {
     this.messages.set(
       data.map((row) => ({
         id: row.id,
-        author: this.resolveAuthor(row.author_id),
+        author: this.resolveAuthorOrNull(row.author_id),
         text: row.body,
         createdAt: new Date(row.created_at),
       })),
@@ -342,13 +347,18 @@ export class ExperienceDetailStore implements OnDestroy {
           filter: `experience_id=eq.${this.experience.id}`,
         },
         (payload) => {
-          const row = payload.new as { id: string; body: string; author_id: string; created_at: string };
+          const row = payload.new as { id: string; body: string; author_id: string | null; created_at: string };
           this.messages.update((messages) =>
             messages.some((m) => m.id === row.id)
               ? messages
               : [
                   ...messages,
-                  { id: row.id, author: this.resolveAuthor(row.author_id), text: row.body, createdAt: new Date(row.created_at) },
+                  {
+                    id: row.id,
+                    author: this.resolveAuthorOrNull(row.author_id),
+                    text: row.body,
+                    createdAt: new Date(row.created_at),
+                  },
                 ],
           );
         },

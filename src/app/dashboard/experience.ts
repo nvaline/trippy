@@ -128,7 +128,7 @@ export function addMinutesToTime(time: string, minutes: number): string {
 
 export interface ChatMessage {
   id: string;
-  author: ExperienceMember;
+  author: ExperienceMember | null; // null for system messages (e.g. "new event added"), not attached to any user
   text: string;
   createdAt: Date;
 }

@@ -1,26 +1,34 @@
 <div class="flex flex-col h-full min-h-0">
   <div class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
     @for (message of store.messages(); track message.id) {
-      <div class="flex" [class]="isMe(message.author) ? 'justify-end' : 'justify-start'">
-        <div class="flex items-end gap-2 max-w-[75%]" [class]="isMe(message.author) ? 'flex-row-reverse' : ''">
-          <div
-            class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ message.author.color }}"
-          >
-            {{ message.author.initials }}
-          </div>
-          <div>
+      @if (message.author; as author) {
+        <div class="flex" [class]="isMe(author) ? 'justify-end' : 'justify-start'">
+          <div class="flex items-end gap-2 max-w-[75%]" [class]="isMe(author) ? 'flex-row-reverse' : ''">
             <div
-              class="rounded-2xl px-3 py-2 text-sm"
-              [class]="isMe(message.author) ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-sm'"
+              class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ author.color }}"
             >
-              {{ message.text }}
+              {{ author.initials }}
             </div>
-            <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-1" [class]="isMe(message.author) ? 'text-right' : ''">
-              {{ message.createdAt | date: 'shortTime' }}
-            </p>
+            <div>
+              <div
+                class="rounded-2xl px-3 py-2 text-sm"
+                [class]="isMe(author) ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-sm'"
+              >
+                {{ message.text }}
+              </div>
+              <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-1" [class]="isMe(author) ? 'text-right' : ''">
+                {{ message.createdAt | date: 'shortTime' }}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
+      } @else {
+        <div class="flex justify-center">
+          <p class="max-w-[85%] text-center text-xs text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-800/60 rounded-full px-3 py-1">
+            {{ message.text }}
+          </p>
+        </div>
+      }
     }
   </div>
 
