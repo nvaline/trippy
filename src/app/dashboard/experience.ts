@@ -48,6 +48,11 @@ export interface Experience {
   createdBy: string;
 }
 
+/** Ascending by start date — startDate is always an ISO 'YYYY-MM-DD' string, so a plain string compare is chronologically correct. */
+export function sortByStartDate(experiences: Experience[]): Experience[] {
+  return [...experiences].sort((a, b) => a.startDate.localeCompare(b.startDate));
+}
+
 export function formatDateRange(startDate: string, endDate: string): string {
   const start = new Date(startDate + 'T00:00:00');
   const end = endDate ? new Date(endDate + 'T00:00:00') : null;

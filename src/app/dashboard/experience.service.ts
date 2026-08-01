@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
-import { Experience, ExperienceMember, colorForId, formatDateRange, initialsForName } from './experience';
+import { Experience, ExperienceMember, colorForId, formatDateRange, initialsForName, sortByStartDate } from './experience';
 
 export interface NewExperienceInput {
   name: string;
@@ -71,13 +71,13 @@ export class ExperienceService {
       .from('experiences')
       .select(EXPERIENCE_SELECT)
       .eq('media.media_type', 'photo')
-      .order('created_at', { ascending: false });
+      .order('start_date', { ascending: true });
 
     if (error || !data) {
       return;
     }
 
-    this._experiences.set((data as unknown as ExperienceRow[]).map(toExperience));
+    this._experiences.set(sortByStartDate((data as unknown as ExperienceRow[]).map(toExperience)));
   }
 
   getById(id: string): Experience | undefined {
@@ -123,7 +123,7 @@ export class ExperienceService {
     }
 
     const experience = toExperience(data as unknown as ExperienceRow);
-    this._experiences.update((experiences) => [experience, ...experiences]);
+    this._experiences.update((experiences) => sortByStartDate([experience, ...experiences]));
     return experience;
   }
 
@@ -200,7 +200,9 @@ export class ExperienceService {
     }
 
     const experience = toExperience(data as unknown as ExperienceRow);
-    this._experiences.update((experiences) => [experience, ...experiences.filter((e) => e.id !== experience.id)]);
+    this._experiences.update((experiences) =>
+      sortByStartDate([experience, ...experiences.filter((e) => e.id !== experience.id)]),
+    );
     return experience;
   }
 }
