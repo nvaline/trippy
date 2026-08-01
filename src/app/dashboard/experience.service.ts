@@ -22,11 +22,13 @@ interface ExperienceRow {
     role: string;
     profiles: { id: string; display_name: string; avatar_url: string | null } | null;
   }[];
+  media: { count: number }[];
 }
 
 const EXPERIENCE_SELECT = `
   id, name, location, start_date, end_date, cover_photo_url, created_by,
-  experience_members ( user_id, role, profiles ( id, display_name, avatar_url ) )
+  experience_members ( user_id, role, profiles ( id, display_name, avatar_url ) ),
+  media ( count )
 `;
 
 function toExperience(row: ExperienceRow): Experience {
@@ -46,7 +48,7 @@ function toExperience(row: ExperienceRow): Experience {
     startDate,
     endDate,
     coverPhotoUrl: row.cover_photo_url ?? `https://picsum.photos/seed/${row.id}/600/450`,
-    photoCount: 0,
+    photoCount: row.media?.[0]?.count ?? 0,
     members,
     balance: { status: 'settled' },
     createdBy: row.created_by,
@@ -68,6 +70,7 @@ export class ExperienceService {
     const { data, error } = await this.supabase.client
       .from('experiences')
       .select(EXPERIENCE_SELECT)
+      .eq('media.media_type', 'photo')
       .order('created_at', { ascending: false });
 
     if (error || !data) {
@@ -112,6 +115,7 @@ export class ExperienceService {
       .from('experiences')
       .select(EXPERIENCE_SELECT)
       .eq('id', inserted.id)
+      .eq('media.media_type', 'photo')
       .single();
 
     if (error || !data) {
@@ -188,6 +192,7 @@ export class ExperienceService {
       .from('experiences')
       .select(EXPERIENCE_SELECT)
       .eq('id', experienceId as string)
+      .eq('media.media_type', 'photo')
       .single();
 
     if (error || !data) {
