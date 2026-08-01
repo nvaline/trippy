@@ -1,0 +1,52 @@
+<div class="min-h-screen bg-gray-50 dark:bg-gray-950">
+  <header class="sticky top-0 z-10 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+    <div class="max-w-2xl mx-auto px-6 h-16 flex items-center gap-3">
+      <a routerLink="/dashboard" class="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300" aria-label="Back to dashboard">
+        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+      </a>
+      <h1 class="text-lg font-bold text-gray-900 dark:text-gray-100">Calendar</h1>
+    </div>
+  </header>
+
+  <main class="max-w-2xl mx-auto px-6 py-8">
+    @if (groups().length === 0) {
+      <div class="flex flex-col items-center justify-center text-center py-16">
+        <div class="h-14 w-14 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-500 dark:text-indigo-400 flex items-center justify-center mb-4">
+          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <p class="text-gray-500 dark:text-gray-400">No upcoming experiences yet</p>
+      </div>
+    } @else {
+      @for (group of groups(); track group.label) {
+        <section class="mb-8">
+          <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">{{ group.label }}</p>
+          <div class="space-y-3">
+            @for (exp of group.experiences; track exp.id) {
+              <a
+                [routerLink]="['/experiences', exp.id]"
+                class="flex items-center gap-3 rounded-xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 p-3 hover:shadow-sm transition-shadow"
+              >
+                <img [src]="exp.coverPhotoUrl" [alt]="exp.name" class="h-14 w-14 rounded-lg object-cover shrink-0" />
+                <div class="min-w-0 flex-1">
+                  <p class="font-semibold text-gray-900 dark:text-gray-100 truncate">{{ exp.name }}</p>
+                  <p class="text-sm text-gray-500 dark:text-gray-400 truncate">{{ exp.location }} &middot; {{ exp.dateRange }}</p>
+                </div>
+                <div class="flex -space-x-2 shrink-0">
+                  @for (m of exp.members.slice(0, 3); track m.id) {
+                    <div class="h-6 w-6 rounded-full text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900 {{ m.color }}">
+                      {{ m.initials }}
+                    </div>
+                  }
+                </div>
+              </a>
+            }
+          </div>
+        </section>
+      }
+    }
+  </main>
+</div>

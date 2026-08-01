@@ -10,6 +10,7 @@ import { ProfileComponent } from './profile/profile.component';
 import { JoinComponent } from './join/join.component';
 import { PhotoDetailComponent } from './experiences/photo-detail.component';
 import { FriendsComponent } from './friends/friends.component';
+import { CalendarComponent } from './calendar/calendar.component';
 
 export const routes: Routes = [
   { path: '', component: WelcomeComponent, canActivate: [guestGuard] },
@@ -50,14 +51,7 @@ export const routes: Routes = [
       },
     ],
   },
-  {
-    path: 'calendar',
-    component: ComingSoonComponent,
-    data: {
-      title: 'Calendar',
-      description: 'See all your upcoming experiences laid out on a calendar.',
-    },
-  },
+  { path: 'calendar', component: CalendarComponent, canActivate: [authGuard] },
   {
     path: 'map',
     component: ComingSoonComponent,

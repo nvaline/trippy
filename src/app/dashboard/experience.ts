@@ -91,6 +91,16 @@ export function formatDayHeader(date: string): string {
   });
 }
 
+export function formatMonthYear(date: string): string {
+  return new Date(date + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+/** An experience counts as "upcoming" until its last day has fully passed, so a trip currently in progress still shows. */
+export function isUpcoming(experience: Experience): boolean {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  return experience.endDate >= todayIso;
+}
+
 export function formatTime(time: string): string {
   return new Date(`2000-01-01T${time}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
