@@ -1,7 +1,6 @@
 import { Routes } from '@angular/router';
 import { WelcomeComponent } from './welcome/welcome.component';
 import { DashboardComponent } from './dashboard/dashboard.component';
-import { ComingSoonComponent } from './coming-soon/coming-soon.component';
 import { NewExperienceComponent } from './experiences/new-experience.component';
 import { ExperienceDetailComponent } from './experiences/experience-detail.component';
 import { LoginComponent } from './auth/login.component';
@@ -11,6 +10,7 @@ import { JoinComponent } from './join/join.component';
 import { PhotoDetailComponent } from './experiences/photo-detail.component';
 import { FriendsComponent } from './friends/friends.component';
 import { CalendarComponent } from './calendar/calendar.component';
+import { MapComponent } from './map/map.component';
 
 export const routes: Routes = [
   { path: '', component: WelcomeComponent, canActivate: [guestGuard] },
@@ -52,13 +52,6 @@ export const routes: Routes = [
     ],
   },
   { path: 'calendar', component: CalendarComponent, canActivate: [authGuard] },
-  {
-    path: 'map',
-    component: ComingSoonComponent,
-    data: {
-      title: 'Map',
-      description: 'Discover public experiences happening around you, even ones you\'re not part of.',
-    },
-  },
+  { path: 'map', component: MapComponent, canActivate: [authGuard] },
   { path: 'friends', component: FriendsComponent, canActivate: [authGuard] },
 ];

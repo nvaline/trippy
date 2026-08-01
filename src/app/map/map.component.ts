@@ -1,0 +1,142 @@
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, effect, inject, viewChild } from '@angular/core';
+import * as L from 'leaflet';
+import { Router, RouterLink } from '@angular/router';
+import { Experience, isCompleted } from '../dashboard/experience';
+import { ExperienceService } from '../dashboard/experience.service';
+import { GeocodingService } from './geocoding.service';
+
+const NOMINATIM_DELAY_MS = 1100;
+const DEFAULT_CENTER: L.LatLngTuple = [39.8, -98.6];
+const DEFAULT_ZOOM = 4;
+const SINGLE_PIN_ZOOM = 10;
+
+@Component({
+  selector: 'app-map',
+  templateUrl: './map.component.html',
+  imports: [RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class MapComponent implements OnDestroy {
+  private readonly experienceService = inject(ExperienceService);
+  private readonly geocodingService = inject(GeocodingService);
+  private readonly router = inject(Router);
+
+  private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapContainer');
+
+  protected readonly completed = computed(() => this.experienceService.experiences().filter(isCompleted));
+
+  private map: L.Map | null = null;
+  private readonly markers = new Map<string, L.Marker>();
+  private initialized = false;
+
+  constructor() {
+    // ExperienceService loads its data asynchronously, so `completed()` is
+    // still empty on the very first render — a one-time ngAfterViewInit
+    // pass would run before that data (and the #mapContainer div, which is
+    // only in the DOM once completed().length > 0) actually exist. This
+    // effect re-runs whenever either completed() or the view-child element
+    // changes, so it naturally waits for both to be ready instead of racing
+    // the async load.
+    effect(() => {
+      if (this.initialized) {
+        return;
+      }
+
+      const experiences = this.completed();
+      if (experiences.length === 0) {
+        return;
+      }
+
+      const el = this.mapContainer()?.nativeElement;
+      if (!el) {
+        return;
+      }
+
+      this.initialized = true;
+      this.initializeMap(el, experiences);
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.map?.remove();
+  }
+
+  private initializeMap(el: HTMLDivElement, experiences: Experience[]): void {
+    this.map = L.map(el).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 18,
+    }).addTo(this.map);
+
+    void this.populateMarkers(experiences);
+  }
+
+  private async populateMarkers(experiences: Experience[]): Promise<void> {
+    const withCoords = experiences.filter((e) => e.latitude != null && e.longitude != null);
+    const withoutCoords = experiences.filter((e) => e.latitude == null || e.longitude == null);
+
+    for (const experience of withCoords) {
+      this.addMarker(experience);
+    }
+    this.fitToMarkers();
+
+    for (const experience of withoutCoords) {
+      if (!experience.location.trim()) {
+        continue;
+      }
+
+      const result = await this.geocodingService.geocode(experience.location);
+      if (!result) {
+        await this.delay();
+        continue;
+      }
+
+      try {
+        await this.geocodingService.persistCoordinates(experience.id, result.lat, result.lng);
+      } catch {
+        await this.delay();
+        continue;
+      }
+
+      this.experienceService.updateExperienceCoordinates(experience.id, result.lat, result.lng);
+      this.addMarker({ ...experience, latitude: result.lat, longitude: result.lng });
+      this.fitToMarkers();
+
+      await this.delay();
+    }
+  }
+
+  private delay(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, NOMINATIM_DELAY_MS));
+  }
+
+  private addMarker(experience: Experience): void {
+    if (!this.map || this.markers.has(experience.id) || experience.latitude == null || experience.longitude == null) {
+      return;
+    }
+
+    const marker = L.marker([experience.latitude, experience.longitude])
+      .addTo(this.map)
+      .bindTooltip(experience.name);
+    marker.on('click', () => this.router.navigate(['/experiences', experience.id]));
+    this.markers.set(experience.id, marker);
+  }
+
+  private fitToMarkers(): void {
+    if (!this.map) {
+      return;
+    }
+
+    const markers = Array.from(this.markers.values());
+    if (markers.length === 0) {
+      return;
+    }
+
+    if (markers.length === 1) {
+      this.map.setView(markers[0].getLatLng(), SINGLE_PIN_ZOOM);
+      return;
+    }
+
+    this.map.fitBounds(L.latLngBounds(markers.map((m) => m.getLatLng())), { padding: [40, 40] });
+  }
+}

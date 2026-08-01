@@ -13,6 +13,8 @@ interface ExperienceRow {
   id: string;
   name: string;
   location: string | null;
+  latitude: number | null;
+  longitude: number | null;
   start_date: string | null;
   end_date: string | null;
   cover_photo_url: string | null;
@@ -26,7 +28,7 @@ interface ExperienceRow {
 }
 
 const EXPERIENCE_SELECT = `
-  id, name, location, start_date, end_date, cover_photo_url, created_by,
+  id, name, location, latitude, longitude, start_date, end_date, cover_photo_url, created_by,
   experience_members ( user_id, role, profiles ( id, display_name, avatar_url ) ),
   media ( count )
 `;
@@ -52,6 +54,8 @@ function toExperience(row: ExperienceRow): Experience {
     members,
     balance: { status: 'settled' },
     createdBy: row.created_by,
+    latitude: row.latitude,
+    longitude: row.longitude,
   };
 }
 
@@ -125,6 +129,13 @@ export class ExperienceService {
     const experience = toExperience(data as unknown as ExperienceRow);
     this._experiences.update((experiences) => sortByStartDate([experience, ...experiences]));
     return experience;
+  }
+
+  /** Patches local state after GeocodingService has already persisted the coordinates via RPC — no network call here. */
+  updateExperienceCoordinates(id: string, latitude: number, longitude: number): void {
+    this._experiences.update((experiences) =>
+      experiences.map((experience) => (experience.id === id ? { ...experience, latitude, longitude } : experience)),
+    );
   }
 
   async deleteExperience(id: string): Promise<void> {

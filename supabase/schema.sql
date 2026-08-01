@@ -25,6 +25,10 @@ create table experiences (
   description text,
   cover_photo_url text,
   location text,
+  -- Geocoded from `location` lazily (see set_experience_coordinates below)
+  -- and cached here rather than re-geocoded on every page load.
+  latitude double precision,
+  longitude double precision,
   start_date date,
   end_date date,
   created_by uuid not null references profiles (id),
@@ -399,6 +403,33 @@ create policy "owners/admins can update experiences"
 create policy "creator can delete their experience"
   on experiences for delete to authenticated
   using (created_by = auth.uid());
+
+-- set_experience_coordinates: lets any member (not just owners/admins) cache
+-- a geocoded lat/lng for an experience's free-text location. Deliberately
+-- narrower than the admin-gated "owners/admins can update experiences"
+-- policy would allow via a plain update — this function only ever writes
+-- latitude/longitude (never name/dates/etc), so it can't be used as a
+-- backdoor around that policy for anything sensitive. Any member can call
+-- it because caching a geocode result is a harmless, idempotent, purely
+-- derived-from-existing-data operation, not a real edit.
+create function public.set_experience_coordinates(p_experience_id uuid, p_latitude double precision, p_longitude double precision)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if not is_experience_member(p_experience_id) then
+    raise exception 'Not a member of this experience';
+  end if;
+
+  update experiences
+  set latitude = p_latitude, longitude = p_longitude
+  where id = p_experience_id;
+end;
+$$;
+
+revoke execute on function public.set_experience_coordinates(uuid, double precision, double precision) from public;
+grant execute on function public.set_experience_coordinates(uuid, double precision, double precision) to authenticated;
 
 -- experience_members: members can view the roster; owners/admins can manage it.
 create policy "members can view roster"

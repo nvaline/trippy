@@ -46,6 +46,8 @@ export interface Experience {
   members: ExperienceMember[];
   balance: Balance;
   createdBy: string;
+  latitude: number | null;
+  longitude: number | null;
 }
 
 /** Ascending by start date — startDate is always an ISO 'YYYY-MM-DD' string, so a plain string compare is chronologically correct. */
@@ -99,6 +101,11 @@ export function formatMonthYear(date: string): string {
 export function isUpcoming(experience: Experience): boolean {
   const todayIso = new Date().toISOString().slice(0, 10);
   return experience.endDate >= todayIso;
+}
+
+/** The inverse of isUpcoming — a trip counts as completed once its last day has fully passed. */
+export function isCompleted(experience: Experience): boolean {
+  return !isUpcoming(experience);
 }
 
 export function formatTime(time: string): string {
