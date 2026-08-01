@@ -13,7 +13,6 @@ import {
   experienceDays,
   mockIdeas,
   mockItinerary,
-  mockPhotoThumbnails,
   timeToMinutes,
 } from '../dashboard/experience';
 
@@ -21,6 +20,15 @@ export interface ItineraryDay {
   date: string;
   items: ItineraryItem[];
 }
+
+export interface TimelinePhoto {
+  id: string;
+  url: string;
+  caption: string | null;
+}
+
+const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
+const SIGNED_URL_TTL_SECONDS = 60 * 60;
 
 export type PendingConflict =
   | {
@@ -51,13 +59,13 @@ export class ExperienceDetailStore implements OnDestroy {
   private readonly supabase = inject(SupabaseService);
 
   readonly experience = this.experienceService.getById(this.route.snapshot.paramMap.get('id')!);
-  readonly photos = this.experience ? mockPhotoThumbnails(this.experience) : [];
   readonly days = computed(() => (this.experience ? experienceDays(this.experience) : []));
 
   constructor() {
     if (this.experience) {
       this.loadChatMessages();
       this.subscribeToChatMessages();
+      this.loadPhotos();
     }
   }
 
@@ -128,6 +136,105 @@ export class ExperienceDetailStore implements OnDestroy {
     }
     await navigator.clipboard.writeText(link);
     this.inviteCopied.set(true);
+  }
+
+  // Photos (timeline)
+  readonly photos = signal<TimelinePhoto[]>([]);
+  readonly photosLoading = signal(false);
+  readonly uploadingPhotos = signal(false);
+  readonly photoError = signal<string | null>(null);
+
+  private async loadPhotos(): Promise<void> {
+    if (!this.experience) {
+      return;
+    }
+
+    this.photosLoading.set(true);
+
+    const { data, error } = await this.supabase.client
+      .from('media')
+      .select('id, storage_path, caption')
+      .eq('experience_id', this.experience.id)
+      .eq('media_type', 'photo')
+      .order('created_at', { ascending: false });
+
+    if (error || !data || data.length === 0) {
+      this.photos.set([]);
+      this.photosLoading.set(false);
+      return;
+    }
+
+    const { data: signedUrls, error: signError } = await this.supabase.client.storage
+      .from('media')
+      .createSignedUrls(
+        data.map((row) => row.storage_path),
+        SIGNED_URL_TTL_SECONDS,
+      );
+
+    if (signError || !signedUrls) {
+      this.photos.set([]);
+      this.photosLoading.set(false);
+      return;
+    }
+
+    this.photos.set(
+      data
+        .map((row, i) => ({ id: row.id, url: signedUrls[i]?.signedUrl ?? '', caption: row.caption }))
+        .filter((photo): photo is TimelinePhoto => !!photo.url),
+    );
+    this.photosLoading.set(false);
+  }
+
+  async uploadPhotos(files: File[]): Promise<void> {
+    const userId = this.authService.userId();
+    if (!this.experience || !userId || files.length === 0) {
+      return;
+    }
+
+    this.uploadingPhotos.set(true);
+    this.photoError.set(null);
+    let skipped = false;
+
+    try {
+      for (const file of files) {
+        if (!file.type.startsWith('image/') || file.size > MAX_PHOTO_BYTES) {
+          skipped = true;
+          continue;
+        }
+
+        const ext = file.name.includes('.') ? file.name.split('.').pop() : 'jpg';
+        const path = `${this.experience.id}/${crypto.randomUUID()}.${ext}`;
+
+        const { error: uploadError } = await this.supabase.client.storage
+          .from('media')
+          .upload(path, file, { contentType: file.type });
+
+        if (uploadError) {
+          throw uploadError;
+        }
+
+        const { error: insertError } = await this.supabase.client.from('media').insert({
+          experience_id: this.experience.id,
+          uploaded_by: userId,
+          storage_path: path,
+          media_type: 'photo',
+        });
+
+        if (insertError) {
+          throw insertError;
+        }
+      }
+
+      if (skipped) {
+        this.photoError.set('Some files were skipped (not an image, or over 15MB).');
+      }
+
+      await this.loadPhotos();
+    } catch {
+      this.photoError.set("Couldn't upload one or more photos. Try again.");
+    } finally {
+      this.uploadingPhotos.set(false);
+    }
   }
 
   private me() {

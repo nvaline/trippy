@@ -9,7 +9,13 @@ import { ExperienceDetailStore } from '../experience-detail.store';
 export class TimelineTabComponent {
   protected readonly store = inject(ExperienceDetailStore);
 
-  addPhotos() {
-    window.alert('Uploading photos is coming soon.');
+  onFilesSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = input.files ? Array.from(input.files) : [];
+    input.value = '';
+
+    if (files.length > 0) {
+      this.store.uploadPhotos(files);
+    }
   }
 }

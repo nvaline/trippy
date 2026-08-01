@@ -526,3 +526,23 @@ create policy "users can update their own avatar"
 create policy "users can delete their own avatar"
   on storage.objects for delete to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ============================================================
+-- storage: media bucket (experience photos/videos). Files are stored
+-- at "<experience_id>/<uuid>.<ext>", so RLS can check membership from
+-- the path alone via storage.foldername(name)[1]. Private bucket
+-- (unlike avatars): photos are only visible to the experience's
+-- members, not the world, so the app reads them via signed URLs
+-- rather than public ones.
+-- ============================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('media', 'media', false, 15728640, array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/gif'])
+on conflict (id) do nothing;
+
+create policy "members can view experience media files"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'media' and is_experience_member((storage.foldername(name))[1]::uuid));
+
+create policy "members can upload experience media files"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'media' and is_experience_member((storage.foldername(name))[1]::uuid));

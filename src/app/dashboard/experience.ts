@@ -104,11 +104,6 @@ export function addMinutesToTime(time: string, minutes: number): string {
   return `${hour}:${minute}`;
 }
 
-export function mockPhotoThumbnails(experience: Experience, max = 9): string[] {
-  const count = Math.min(experience.photoCount, max);
-  return Array.from({ length: count }, (_, i) => `https://picsum.photos/seed/${experience.id}-${i}/400/400`);
-}
-
 export interface ChatMessage {
   id: string;
   author: ExperienceMember;
