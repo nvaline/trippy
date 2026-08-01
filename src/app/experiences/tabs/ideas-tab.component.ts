@@ -17,6 +17,7 @@ export class IdeasTabComponent {
 
   protected newIdeaText: string | null = '';
   protected readonly addingIdeaId = signal<string | null>(null);
+  protected readonly confirmingDeleteIdeaId = signal<string | null>(null);
   protected ideaItemDate: string | null = '';
   protected ideaItemStartTime: string | null = '08:00';
   protected ideaItemEndTime: string | null = '09:00';
@@ -74,5 +75,10 @@ export class IdeasTabComponent {
     const text = this.newIdeaText ?? '';
     this.newIdeaText = '';
     await this.store.addIdea(text);
+  }
+
+  async deleteIdea(idea: Idea): Promise<void> {
+    await this.store.deleteIdea(idea.id);
+    this.confirmingDeleteIdeaId.set(null);
   }
 }

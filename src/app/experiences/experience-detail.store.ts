@@ -954,6 +954,8 @@ export class ExperienceDetailStore implements OnDestroy {
   readonly ideasError = signal<string | null>(null);
   readonly addingIdea = signal(false);
   readonly votingIdeaIds = signal<Set<string>>(new Set());
+  readonly deletingIdeaIds = signal<Set<string>>(new Set());
+  readonly deleteIdeaError = signal<string | null>(null);
 
   readonly sortedIdeas = computed(() => [...this.ideas()].sort((a, b) => b.votes.length - a.votes.length));
 
@@ -1058,5 +1060,32 @@ export class ExperienceDetailStore implements OnDestroy {
     }
 
     this.ideas.update((ideas) => [...ideas, { id: inserted.id, text: trimmed, suggestedBy: this.me(), votes: [] }]);
+  }
+
+  isDeletingIdea(ideaId: string): boolean {
+    return this.deletingIdeaIds().has(ideaId);
+  }
+
+  async deleteIdea(ideaId: string): Promise<void> {
+    if (this.isDeletingIdea(ideaId)) {
+      return;
+    }
+
+    this.deletingIdeaIds.update((ids) => new Set(ids).add(ideaId));
+    this.deleteIdeaError.set(null);
+
+    const { error } = await this.supabase.client.from('ideas').delete().eq('id', ideaId);
+
+    if (error) {
+      this.deleteIdeaError.set("Couldn't delete that idea. Try again.");
+    } else {
+      this.ideas.update((ideas) => ideas.filter((i) => i.id !== ideaId));
+    }
+
+    this.deletingIdeaIds.update((ids) => {
+      const next = new Set(ids);
+      next.delete(ideaId);
+      return next;
+    });
   }
 }

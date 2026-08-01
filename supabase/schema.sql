@@ -568,10 +568,17 @@ create policy "members can post chat" on chat_messages for insert to authenticat
 alter publication supabase_realtime add table chat_messages;
 
 -- ideas: members can read/suggest; voting is a separate join table below.
+-- Only the suggester can delete their own idea — deleting cascades its
+-- votes (idea_votes.idea_id on delete cascade) but only nulls out
+-- source_idea_id on any itinerary item already promoted from it (see
+-- that column's "on delete set null"), since the planned event should
+-- survive even if the original suggestion is removed.
 create policy "members can view ideas" on ideas for select to authenticated
   using (is_experience_member(experience_id));
 create policy "members can suggest ideas" on ideas for insert to authenticated
   with check (is_experience_member(experience_id) and suggested_by = auth.uid());
+create policy "creator can delete their own idea" on ideas for delete to authenticated
+  using (suggested_by = auth.uid());
 
 create policy "members can view idea votes" on idea_votes for select to authenticated
   using (exists (
