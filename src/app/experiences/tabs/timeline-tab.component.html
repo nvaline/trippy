@@ -5,9 +5,13 @@
 @if (store.photos().length > 0) {
   <div class="grid grid-cols-3 gap-2 mb-4">
     @for (photo of store.photos(); track photo.id) {
-      <div class="aspect-square rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800">
+      <button
+        type="button"
+        (click)="store.openPhotoViewer(photo.id)"
+        class="aspect-square rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800"
+      >
         <img [src]="photo.url" alt="" class="w-full h-full object-cover" />
-      </div>
+      </button>
     }
   </div>
 

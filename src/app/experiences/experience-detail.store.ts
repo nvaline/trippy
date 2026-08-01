@@ -25,6 +25,7 @@ export interface TimelinePhoto {
   id: string;
   url: string;
   caption: string | null;
+  storagePath: string;
 }
 
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
@@ -179,7 +180,12 @@ export class ExperienceDetailStore implements OnDestroy {
 
     this.photos.set(
       data
-        .map((row, i) => ({ id: row.id, url: signedUrls[i]?.signedUrl ?? '', caption: row.caption }))
+        .map((row, i) => ({
+          id: row.id,
+          url: signedUrls[i]?.signedUrl ?? '',
+          caption: row.caption,
+          storagePath: row.storage_path,
+        }))
         .filter((photo): photo is TimelinePhoto => !!photo.url),
     );
     this.photosLoading.set(false);
@@ -235,6 +241,47 @@ export class ExperienceDetailStore implements OnDestroy {
     } finally {
       this.uploadingPhotos.set(false);
     }
+  }
+
+  // Photo viewer modal
+  readonly viewingPhotoId = signal<string | null>(null);
+  readonly downloadLoading = signal(false);
+  readonly photoDownloadError = signal<string | null>(null);
+
+  readonly viewingPhoto = computed(() => this.photos().find((p) => p.id === this.viewingPhotoId()) ?? null);
+
+  openPhotoViewer(photoId: string): void {
+    this.viewingPhotoId.set(photoId);
+    this.photoDownloadError.set(null);
+  }
+
+  closePhotoViewer(): void {
+    this.viewingPhotoId.set(null);
+  }
+
+  async downloadViewingPhoto(): Promise<void> {
+    const photo = this.viewingPhoto();
+    if (!photo || this.downloadLoading()) {
+      return;
+    }
+
+    this.downloadLoading.set(true);
+    this.photoDownloadError.set(null);
+
+    const { data, error } = await this.supabase.client.storage
+      .from('media')
+      .createSignedUrl(photo.storagePath, SIGNED_URL_TTL_SECONDS, { download: true });
+
+    this.downloadLoading.set(false);
+
+    if (error || !data) {
+      this.photoDownloadError.set("Couldn't prepare the download. Try again.");
+      return;
+    }
+
+    const link = document.createElement('a');
+    link.href = data.signedUrl;
+    link.click();
   }
 
   private me() {
