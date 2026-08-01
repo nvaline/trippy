@@ -26,8 +26,19 @@ export class ItineraryTabComponent {
   protected readonly ROW_HEIGHT = 48;
   protected readonly MIN_EVENT_HEIGHT = 24;
 
+  private readonly memberFilterStorageKey = `trippy-itinerary-filter:${this.store.experience?.id ?? ''}`;
+  protected readonly visibleMemberIds = signal<Set<string>>(this.loadVisibleMemberIds());
+
+  protected readonly filteredItineraryDays = computed(() => {
+    const visible = this.visibleMemberIds();
+    return this.store.itineraryDays().map((day) => ({
+      date: day.date,
+      items: day.items.filter((item) => visible.has(item.owner.id)),
+    }));
+  });
+
   protected readonly hours = computed<number[]>(() => {
-    const items = this.store.itineraryDays().flatMap((d) => d.items);
+    const items = this.filteredItineraryDays().flatMap((d) => d.items);
     const startHours = items.map((item) => Number(item.startTime.split(':')[0]));
     const endHours = items.map((item) => {
       const [h, m] = item.endTime.split(':').map(Number);
@@ -74,6 +85,45 @@ export class ItineraryTabComponent {
 
   openItem(item: ItineraryItem) {
     this.store.openItem(item);
+  }
+
+  isMemberVisible(memberId: string): boolean {
+    return this.visibleMemberIds().has(memberId);
+  }
+
+  toggleMemberFilter(memberId: string): void {
+    this.visibleMemberIds.update((ids) => {
+      const next = new Set(ids);
+      if (next.has(memberId)) {
+        next.delete(memberId);
+      } else {
+        next.add(memberId);
+      }
+      this.saveVisibleMemberIds(next);
+      return next;
+    });
+  }
+
+  // A missing storage key means "never customized" (show everyone). A present
+  // key with an empty array is a deliberate "show no one" choice and must be
+  // respected, not treated as unset.
+  private loadVisibleMemberIds(): Set<string> {
+    const allIds = (this.store.experience?.members ?? []).map((m) => m.id);
+    const raw = localStorage.getItem(this.memberFilterStorageKey);
+    if (raw === null) {
+      return new Set(allIds);
+    }
+
+    try {
+      const stored: string[] = JSON.parse(raw);
+      return new Set(stored.filter((id) => allIds.includes(id)));
+    } catch {
+      return new Set(allIds);
+    }
+  }
+
+  private saveVisibleMemberIds(ids: Set<string>): void {
+    localStorage.setItem(this.memberFilterStorageKey, JSON.stringify([...ids]));
   }
 
   startAddItem(date: string) {

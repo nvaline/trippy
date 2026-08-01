@@ -59,10 +59,17 @@
 
 <div class="flex flex-wrap items-center gap-4 mb-4 pb-4 border-b border-gray-100 dark:border-gray-800">
   @for (m of store.experience!.members; track m.id) {
-    <div class="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400">
+    <button
+      type="button"
+      (click)="toggleMemberFilter(m.id)"
+      [attr.aria-pressed]="isMemberVisible(m.id)"
+      [title]="(isMemberVisible(m.id) ? 'Hide' : 'Show') + ' ' + m.initials + '\'s events'"
+      class="flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 transition-opacity"
+      [class.opacity-35]="!isMemberVisible(m.id)"
+    >
       <span class="h-2.5 w-2.5 rounded-full {{ m.color }}"></span>
       {{ m.initials }}
-    </div>
+    </button>
   }
 </div>
 
@@ -81,7 +88,7 @@
 
   <div class="flex-1 overflow-x-auto">
     <div class="flex" style="width: max-content">
-      @for (day of store.itineraryDays(); track day.date) {
+      @for (day of filteredItineraryDays(); track day.date) {
         <div class="w-28 shrink-0 border-r border-gray-100 dark:border-gray-800 last:border-r-0">
           <div class="h-11 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between pl-2 pr-1.5">
             <div class="flex flex-col leading-tight">
