@@ -29,7 +29,12 @@ export interface TimelinePhoto {
 }
 
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
-const SIGNED_URL_TTL_SECONDS = 60 * 60;
+// Comfortably longer than any plausible session. The store lives as long as
+// ExperienceDetailComponent, which is the shell for all five tabs and is not
+// destroyed by switching between them — at the previous one-hour TTL, leaving
+// the app open on a trip page (the exact thing it's for) turned every timeline
+// thumbnail into a broken image until a full reload.
+const SIGNED_URL_TTL_SECONDS = 60 * 60 * 12;
 
 export type PendingConflict =
   | {
@@ -88,8 +93,13 @@ export class ExperienceDetailStore implements OnDestroy {
 
   constructor() {
     if (this.experience) {
-      this.loadChatMessages();
+      // Subscribe before fetching, not after: a message inserted between the
+      // select executing on the server and the channel finishing its join
+      // would otherwise be in neither the snapshot nor the stream, and simply
+      // never appear. loadChatMessages merges rather than overwrites, so an
+      // insert delivered while the fetch is still in flight survives too.
       this.subscribeToChatMessages();
+      this.loadChatMessages();
       this.loadPhotos();
       this.loadItinerary();
       this.loadIdeas();
@@ -191,6 +201,12 @@ export class ExperienceDetailStore implements OnDestroy {
   readonly photosLoading = signal(false);
   readonly uploadingPhotos = signal(false);
   readonly photoError = signal<string | null>(null);
+  /**
+   * Set when the fetch itself failed, so the timeline can say "couldn't load"
+   * instead of rendering its "No photos yet" empty state — which tells the user
+   * their photos don't exist when the truth is we never managed to ask.
+   */
+  readonly photosLoadFailed = signal(false);
 
   private async loadPhotos(): Promise<void> {
     if (!this.experience) {
@@ -198,6 +214,7 @@ export class ExperienceDetailStore implements OnDestroy {
     }
 
     this.photosLoading.set(true);
+    this.photosLoadFailed.set(false);
 
     const { data, error } = await this.supabase.client
       .from('media')
@@ -206,7 +223,14 @@ export class ExperienceDetailStore implements OnDestroy {
       .eq('media_type', 'photo')
       .order('created_at', { ascending: false });
 
-    if (error || !data || data.length === 0) {
+    if (error || !data) {
+      this.photos.set([]);
+      this.photosLoadFailed.set(true);
+      this.photosLoading.set(false);
+      return;
+    }
+
+    if (data.length === 0) {
       this.photos.set([]);
       this.photosLoading.set(false);
       return;
@@ -221,6 +245,7 @@ export class ExperienceDetailStore implements OnDestroy {
 
     if (signError || !signedUrls) {
       this.photos.set([]);
+      this.photosLoadFailed.set(true);
       this.photosLoading.set(false);
       return;
     }
@@ -339,20 +364,33 @@ export class ExperienceDetailStore implements OnDestroy {
       .order('created_at', { ascending: true });
 
     if (error || !data) {
+      this.chatError.set("Couldn't load the conversation. Reload to try again.");
       return;
     }
 
-    this.messages.set(
-      data.map((row) => ({
-        id: row.id,
-        author: this.resolveAuthorOrNull(row.author_id),
-        text: row.body,
-        createdAt: new Date(row.created_at),
-        itineraryItemId: row.itinerary_item_id,
-        itineraryItemDeletedBy: this.resolveAuthorOrNull(row.itinerary_item_deleted_by),
-        itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
-      })),
-    );
+    this.chatError.set(null);
+
+    const fetched: ChatMessage[] = data.map((row) => ({
+      id: row.id,
+      author: this.resolveAuthorOrNull(row.author_id),
+      text: row.body,
+      createdAt: new Date(row.created_at),
+      itineraryItemId: row.itinerary_item_id,
+      itineraryItemDeletedBy: this.resolveAuthorOrNull(row.itinerary_item_deleted_by),
+      itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
+    }));
+
+    // Merge, don't overwrite: anything the realtime channel delivered while
+    // this fetch was in flight is newer than the snapshot and would be thrown
+    // away by a plain .set(). Fetched rows win on id collision since they carry
+    // resolved deletion metadata the realtime payload may predate.
+    this.messages.update((existing) => {
+      const byId = new Map(existing.map((message) => [message.id, message]));
+      for (const message of fetched) {
+        byId.set(message.id, message);
+      }
+      return [...byId.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    });
   }
 
   private subscribeToChatMessages(): void {
@@ -609,9 +647,11 @@ export class ExperienceDetailStore implements OnDestroy {
       .single();
 
     if (error || !inserted) {
+      this.itineraryError.set("Couldn't join that event. Try again.");
       return;
     }
 
+    this.itineraryError.set(null);
     this.itinerary.update((items) =>
       items.map((i) =>
         i.id === itemId
@@ -640,9 +680,13 @@ export class ExperienceDetailStore implements OnDestroy {
   private async deleteAttendeeRow(itemId: string, attendeeId: string): Promise<void> {
     const { error } = await this.supabase.client.from('itinerary_item_attendees').delete().eq('id', attendeeId);
     if (error) {
+      // Without this the button appears to do nothing and the list still shows
+      // you attending, until a reload contradicts what you just saw.
+      this.itineraryError.set("Couldn't update that event. Try again.");
       return;
     }
 
+    this.itineraryError.set(null);
     this.itinerary.update((items) =>
       items.map((i) => (i.id === itemId ? { ...i, attendees: i.attendees.filter((a) => a.id !== attendeeId) } : i)),
     );
@@ -742,9 +786,11 @@ export class ExperienceDetailStore implements OnDestroy {
       .eq('id', attendeeId);
 
     if (error) {
+      this.itineraryError.set("Couldn't accept that invite. Try again.");
       return;
     }
 
+    this.itineraryError.set(null);
     this.itinerary.update((items) =>
       items.map((i) =>
         i.id === itemId
@@ -1083,7 +1129,10 @@ export class ExperienceDetailStore implements OnDestroy {
       ? await this.supabase.client.from('idea_votes').delete().eq('idea_id', idea.id).eq('user_id', myId)
       : await this.supabase.client.from('idea_votes').insert({ idea_id: idea.id, user_id: myId });
 
-    if (!error) {
+    if (error) {
+      this.ideasError.set("Couldn't save your vote. Try again.");
+    } else {
+      this.ideasError.set(null);
       this.ideas.update((ideas) =>
         ideas.map((i) =>
           i.id === idea.id

@@ -28,6 +28,11 @@
       (change)="onFilesSelected($event)"
     />
   </label>
+} @else if (store.photosLoadFailed()) {
+  <div class="flex flex-col items-center justify-center text-center py-16">
+    <p class="text-gray-500 dark:text-gray-400 mb-1">Couldn't load photos</p>
+    <p class="text-xs text-gray-400 dark:text-gray-500">Check your connection and reload the page.</p>
+  </div>
 } @else if (!store.photosLoading()) {
   <div class="flex flex-col items-center justify-center text-center py-16">
     <div class="h-14 w-14 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-500 dark:text-indigo-400 flex items-center justify-center mb-4">
