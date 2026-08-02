@@ -7,14 +7,19 @@ Each entry records what was decided, why, and the condition that should make us 
 entry's "revisit when" condition has come true, the auditor *may* raise it — but it must say the item
 is on this ledger and name what changed.
 
-Seeded 2026-08-02, mostly from reasoning already written into `supabase/schema.sql`'s comments.
+**Scope matters.** An entry can accept an *omission* without accepting its *consequence*. Where that
+applies the entry says so explicitly, and the auditor should still report the consequence. A ledger
+that silences real findings is worse than no ledger.
+
+Seeded 2026-08-02 from reasoning already written into `supabase/schema.sql`'s comments. Reviewed and
+extended the same day, after the first round of audit fixes.
 
 ---
 
-## Supabase publishable key is committed to the repo
+## Supabase publishable keys are committed to the repo
 
-**What:** `src/environments/environment.ts` contains the live project URL and the
-`sb_publishable_…` key in plain text, in git.
+**What:** `src/environments/environment.ts` and `environment.development.ts` contain their project
+URLs and `sb_publishable_…` keys in plain text, in git — production and dev respectively.
 
 **Why:** That's what a publishable key is for. It identifies the project; it grants nothing on its
 own. Every access decision is an RLS policy, and the key carries no privileges past the
@@ -37,7 +42,9 @@ display-facing by nature.
 
 **Revisit when:** `profiles` gains a column that isn't display-facing — a phone number, an address,
 anything a stranger shouldn't read. Payment handles (`venmo_handle` etc.) are the closest call
-already on the table; if they ever become sensitive, this policy needs splitting by column.
+already on the table; if they ever become sensitive, this policy needs splitting by column. **Watch
+this one:** MVP item 4 (payment deep-links) is the next feature likely to make those handles
+load-bearing.
 
 ---
 
@@ -66,8 +73,9 @@ appears. The fix then is rate-limiting per caller, not changing the match semant
 honest about where the number will go.
 
 **Revisit when:** expenses ship — at which point this stops being a placeholder and becomes wrong.
-(The auditor should still report *missing expense functionality* under dimension 5; this entry only
-covers the mock balance value itself, not the absent feature.)
+
+**Scope:** covers the mock balance *value* only. The auditor should still report missing expense
+functionality under dimension 5.
 
 ---
 
@@ -84,7 +92,8 @@ whole server tier yet.
 
 **Revisit when:** the app gets a server tier for any other reason (move the call behind it), traffic
 grows past hobby scale, or `index.html` gains a stricter referrer policy — which would silently
-remove the only identification we send. The service's own comment is the tripwire for that last one.
+remove the only identification we send. **Watch this one:** adding a CSP is an open item (audit I3),
+and doing so is exactly the change that would trip this without anyone noticing.
 
 ---
 
@@ -98,3 +107,96 @@ policies allow.
 **Revisit when:** another table joins the publication. Each addition needs the same "does RLS
 actually scope this?" check, and the answer isn't automatically yes for tables whose policies lean on
 subqueries.
+
+---
+
+## `anyComponentStyle` budget raised to 12/16 kB
+
+**What:** `angular.json` moved that budget from 4 kB warn / 8 kB error to 12/16.
+
+**Why:** Leaflet's stylesheet moved out of global `styles` into `MapComponent` so it stops being
+render-blocking on every route (audit M6). At 11 kB it's over the old ceiling and broke the
+production build. The budget exists to catch bloated *application* component CSS, and this app writes
+none — everything is Tailwind utilities in templates — so it was guarding nothing.
+
+**Known residual:** it is a genuine loosening, and it now applies to every component, not just the
+one with a vendored stylesheet.
+
+**Revisit when:** the app starts writing its own component styles. At that point the right fix is
+probably a stricter budget plus an exemption for the vendored file, not this blanket raise.
+
+---
+
+## No `revoke`/`grant` pair on `is_experience_member` / `is_experience_admin`
+
+**What:** Audit L4 pinned `search_path` on both, but deliberately did not add the
+`revoke execute … from public` / `grant execute … to authenticated` pair that the three
+client-facing RPCs carry.
+
+**Why:** These two are evaluated inside nearly every policy in the schema. A wrong grant breaks the
+entire app's read path at once, and unlike the RPCs there is no exploit path behind the change — the
+`search_path` pin was the part Supabase's linter actually flags.
+
+**Revisit when:** doing it as part of a change that can be tested against the dev project first, now
+that one exists. The reasoning here was "not worth the blast radius blind", not "never".
+
+---
+
+## `NgOptimizedImage` is not used
+
+**What:** Audit L6 added `loading="lazy"` and intrinsic `width`/`height` to the timeline grid,
+dashboard cards, calendar and map rows, but did not adopt `NgOptimizedImage`.
+
+**Why:** It wants a stable loader and a predictable URL shape. These are one-off Supabase Storage
+signed URLs that expire, plus `picsum.photos` fallbacks — the directive's benefits don't apply and
+its constraints do.
+
+**Revisit when:** images move to a CDN, a public bucket, or any stable-URL scheme.
+
+---
+
+## `ItineraryStore` is deliberately still 665 lines
+
+**What:** Audit M10 split a 1,213-line store into six files and stopped with itinerary as one unit.
+
+**Why:** Conflict detection spans items *and* attendee status, and the item detail modal drives
+joining, leaving, deleting and inviting from the same shared state. Splitting further means inventing
+a mediator between the halves rather than following a seam that's actually there — more structure
+than the problem justifies.
+
+**Revisit when:** a genuine seam appears — most likely if item editing lands (audit I2) and brings
+its own modal state, or if attendee management grows past what the item modal covers.
+
+---
+
+## `expense_splits` has no INSERT policy
+
+**What:** The audit's M8 fix dropped the dangerous unpinned UPDATE policy but deliberately did not add
+the INSERT policy that would make the table writable.
+
+**Why:** Write policies for an unbuilt feature are attack surface with no user behind them. The
+policy should land in the same change as the expenses UI, where it can be checked against real call
+sites rather than guessed at.
+
+**Scope:** covers the *omission* only. The auditor should still report that expenses cannot be built
+as designed — that consequence is a real finding, not an accepted state.
+
+**Revisit when:** the expenses UI is built. This is a prerequisite, not an afterthought.
+
+---
+
+## The baseline migration was edited after being marked applied
+
+**What:** `20260802202451_baseline_deployed_schema.sql` was recorded as applied on production via
+`migration repair`, then later edited to declare `pgcrypto` and schema-qualify `gen_random_bytes`.
+
+**Why:** Editing an applied migration is normally wrong. It was correct here because this one has
+never executed anywhere: production has it marked applied without running it, so the edit only
+affects databases built from zero — of which there were none until the dev project was provisioned,
+which is what surfaced the missing extension in the first place.
+
+**Scope:** covers this specific edit. Editing any migration that has genuinely run somewhere is still
+wrong and should be reported.
+
+**Revisit when:** never, for this file — but the same reasoning does not extend to any other
+migration.
