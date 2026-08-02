@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, effect, inject, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnDestroy,
+  ViewEncapsulation,
+  computed,
+  effect,
+  inject,
+  viewChild,
+} from '@angular/core';
 import * as L from 'leaflet';
 import { Router, RouterLink } from '@angular/router';
 import { Experience, isCompleted } from '../dashboard/experience';
@@ -13,6 +23,12 @@ const SINGLE_PIN_ZOOM = 10;
 @Component({
   selector: 'app-map',
   templateUrl: './map.component.html',
+  // Leaflet's stylesheet is scoped to this component rather than listed in
+  // angular.json's global styles, so it isn't render-blocking on every other
+  // route. Angular's default emulated encapsulation would rewrite these
+  // selectors and break the plugin's own markup, hence None.
+  styleUrls: ['../../../node_modules/leaflet/dist/leaflet.css'],
+  encapsulation: ViewEncapsulation.None,
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

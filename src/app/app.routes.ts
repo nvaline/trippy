@@ -1,64 +1,113 @@
 import { Routes } from '@angular/router';
-import { WelcomeComponent } from './welcome/welcome.component';
-import { DashboardComponent } from './dashboard/dashboard.component';
-import { NewExperienceComponent } from './experiences/new-experience.component';
-import { ExperienceDetailComponent } from './experiences/experience-detail.component';
-import { LoginComponent } from './auth/login.component';
 import { authGuard, guestGuard } from './auth/auth.guard';
-import { ProfileComponent } from './profile/profile.component';
-import { JoinComponent } from './join/join.component';
-import { PhotoDetailComponent } from './experiences/photo-detail.component';
-import { FriendsComponent } from './friends/friends.component';
-import { CalendarComponent } from './calendar/calendar.component';
-import { MapComponent } from './map/map.component';
 import { experiencesLoaded } from './experiences/experiences-loaded.resolver';
 
+// Every top-level route is lazy. Eagerly importing them put all seven page
+// components — and, via MapComponent, the whole of Leaflet — into the initial
+// bundle, so the login screen paid for the map. The experience tabs were
+// already lazy and are the pattern the rest now follows.
 export const routes: Routes = [
-  { path: '', component: WelcomeComponent, canActivate: [guestGuard] },
-  { path: 'login', component: LoginComponent, canActivate: [guestGuard] },
-  { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard] },
-  { path: 'profile', component: ProfileComponent, canActivate: [authGuard] },
-  { path: 'join/:token', component: JoinComponent, canActivate: [authGuard] },
-  { path: 'experiences/new', component: NewExperienceComponent, canActivate: [authGuard] },
+  {
+    path: '',
+    title: 'trippy',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./welcome/welcome.component').then((m) => m.WelcomeComponent),
+  },
+  {
+    path: 'login',
+    title: 'Sign in · trippy',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./auth/login.component').then((m) => m.LoginComponent),
+  },
+  {
+    path: 'dashboard',
+    title: 'Your experiences · trippy',
+    canActivate: [authGuard],
+    loadComponent: () => import('./dashboard/dashboard.component').then((m) => m.DashboardComponent),
+  },
+  {
+    path: 'profile',
+    title: 'Profile · trippy',
+    canActivate: [authGuard],
+    loadComponent: () => import('./profile/profile.component').then((m) => m.ProfileComponent),
+  },
+  {
+    path: 'join/:token',
+    title: 'Joining · trippy',
+    canActivate: [authGuard],
+    loadComponent: () => import('./join/join.component').then((m) => m.JoinComponent),
+  },
+  {
+    path: 'experiences/new',
+    title: 'New experience · trippy',
+    canActivate: [authGuard],
+    loadComponent: () => import('./experiences/new-experience.component').then((m) => m.NewExperienceComponent),
+  },
   {
     path: 'experiences/:id/photos/:photoId',
-    component: PhotoDetailComponent,
+    title: 'Photo · trippy',
     canActivate: [authGuard],
     resolve: { experiencesLoaded },
+    loadComponent: () => import('./experiences/photo-detail.component').then((m) => m.PhotoDetailComponent),
   },
   {
     path: 'experiences/:id',
-    component: ExperienceDetailComponent,
     canActivate: [authGuard],
     resolve: { experiencesLoaded },
+    loadComponent: () => import('./experiences/experience-detail.component').then((m) => m.ExperienceDetailComponent),
     children: [
       { path: '', redirectTo: 'timeline', pathMatch: 'full' },
       {
         path: 'chat',
+        title: 'Chat · trippy',
         loadComponent: () => import('./experiences/tabs/chat-tab.component').then((m) => m.ChatTabComponent),
       },
       {
         path: 'timeline',
+        title: 'Timeline · trippy',
         loadComponent: () =>
           import('./experiences/tabs/timeline-tab.component').then((m) => m.TimelineTabComponent),
       },
       {
         path: 'itinerary',
+        title: 'Itinerary · trippy',
         loadComponent: () =>
           import('./experiences/tabs/itinerary-tab.component').then((m) => m.ItineraryTabComponent),
       },
       {
         path: 'ideas',
+        title: 'Ideas · trippy',
         loadComponent: () => import('./experiences/tabs/ideas-tab.component').then((m) => m.IdeasTabComponent),
       },
       {
         path: 'expenses',
+        title: 'Expenses · trippy',
         loadComponent: () =>
           import('./experiences/tabs/expenses-tab.component').then((m) => m.ExpensesTabComponent),
       },
     ],
   },
-  { path: 'calendar', component: CalendarComponent, canActivate: [authGuard] },
-  { path: 'map', component: MapComponent, canActivate: [authGuard] },
-  { path: 'friends', component: FriendsComponent, canActivate: [authGuard] },
+  {
+    path: 'calendar',
+    title: 'Calendar · trippy',
+    canActivate: [authGuard],
+    loadComponent: () => import('./calendar/calendar.component').then((m) => m.CalendarComponent),
+  },
+  {
+    path: 'map',
+    title: 'Map · trippy',
+    canActivate: [authGuard],
+    loadComponent: () => import('./map/map.component').then((m) => m.MapComponent),
+  },
+  {
+    path: 'friends',
+    title: 'Friends · trippy',
+    canActivate: [authGuard],
+    loadComponent: () => import('./friends/friends.component').then((m) => m.FriendsComponent),
+  },
+  // Anything unmatched — a typo, a stale link, a host rewrite miss — used to
+  // render an empty router-outlet: a blank page with no way out. Redirecting to
+  // '' sends signed-in users on to the dashboard via guestGuard and everyone
+  // else to the welcome screen.
+  { path: '**', redirectTo: '' },
 ];
