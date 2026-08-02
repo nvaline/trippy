@@ -2,6 +2,7 @@ import {
   Experience,
   defaultEndTime,
   experienceDays,
+  filterExperiences,
   formatDateRange,
   isCompleted,
   isUpcoming,
@@ -168,5 +169,50 @@ describe('formatDateRange', () => {
 
   it('shows a single date when there is no end date', () => {
     expect(formatDateRange('2026-08-05', '')).toBe('Aug 5');
+  });
+});
+
+describe('filterExperiences', () => {
+  function named(name: string, location: string): Experience {
+    return { ...experience('2026-08-10', '2026-08-12'), id: name, name, location };
+  }
+
+  const all = [
+    named('Family Tahoe 2026', 'Lake Tahoe, CA'),
+    named('Tony Fam Trip', 'Puerto Vallarta'),
+    named("Sarah's Wedding", 'Austin, TX'),
+  ];
+
+  it('returns everything for an empty or blank query', () => {
+    // Clearing the box has to restore the full list, not empty it.
+    expect(filterExperiences(all, '')).toEqual(all);
+    expect(filterExperiences(all, '   ')).toEqual(all);
+  });
+
+  it('matches on name, case-insensitively', () => {
+    expect(filterExperiences(all, 'tahoe').map((e) => e.name)).toEqual(['Family Tahoe 2026']);
+    expect(filterExperiences(all, 'TAHOE').map((e) => e.name)).toEqual(['Family Tahoe 2026']);
+  });
+
+  it('matches on location as well as name', () => {
+    expect(filterExperiences(all, 'austin').map((e) => e.name)).toEqual(["Sarah's Wedding"]);
+  });
+
+  it('matches a substring, not just a prefix', () => {
+    expect(filterExperiences(all, 'fam').map((e) => e.name)).toEqual(['Family Tahoe 2026', 'Tony Fam Trip']);
+  });
+
+  it('ignores surrounding whitespace', () => {
+    expect(filterExperiences(all, '  tahoe  ').map((e) => e.name)).toEqual(['Family Tahoe 2026']);
+  });
+
+  it('returns nothing when there is no match', () => {
+    expect(filterExperiences(all, 'reykjavik')).toEqual([]);
+  });
+
+  it('does not mutate the input array', () => {
+    const before = [...all];
+    filterExperiences(all, 'tahoe');
+    expect(all).toEqual(before);
   });
 });

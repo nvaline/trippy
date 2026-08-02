@@ -11,7 +11,10 @@
           <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.35-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
         </svg>
         <input
-          type="text"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          type="search"
+          maxlength="100"
           placeholder="Search experiences"
           aria-label="Search experiences"
           class="w-full bg-gray-100 dark:bg-gray-800 rounded-full pl-10 pr-4 py-2 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -82,6 +85,12 @@
 
     <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-6">Your Experiences</h1>
 
+    @if (hasExperiences() && experiences().length === 0) {
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
+        No experiences match "{{ searchQuery() }}".
+      </p>
+    }
+
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
       @for (exp of experiences(); track exp.id) {
         <a
@@ -89,7 +98,7 @@
           class="group block bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm hover:shadow-md transition-shadow overflow-hidden"
         >
           <div class="relative aspect-[4/3] bg-gray-100 dark:bg-gray-800">
-            <img [src]="exp.coverPhotoUrl" [alt]="exp.name" class="w-full h-full object-cover" />
+            <img [src]="exp.coverPhotoUrl" [alt]="exp.name" loading="lazy" decoding="async" width="600" height="450" class="w-full h-full object-cover" />
             <div class="absolute bottom-2 right-2 bg-black/60 backdrop-blur-sm text-white text-xs font-medium rounded-full px-2 py-1 flex items-center gap-1">
               <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />

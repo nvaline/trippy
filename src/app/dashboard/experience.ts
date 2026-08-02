@@ -50,6 +50,25 @@ export interface Experience {
   longitude: number | null;
 }
 
+/**
+ * Filters experiences by a free-text query against name and location.
+ *
+ * Case- and whitespace-insensitive; an empty or blank query returns everything
+ * rather than nothing, so clearing the box restores the full list. Substring
+ * matching rather than prefix, since "tahoe" should find "Family Tahoe 2026".
+ */
+export function filterExperiences(experiences: Experience[], query: string): Experience[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) {
+    return experiences;
+  }
+
+  return experiences.filter(
+    (experience) =>
+      experience.name.toLowerCase().includes(needle) || experience.location.toLowerCase().includes(needle),
+  );
+}
+
 /** Ascending by start date — startDate is always an ISO 'YYYY-MM-DD' string, so a plain string compare is chronologically correct. */
 export function sortByStartDate(experiences: Experience[]): Experience[] {
   return [...experiences].sort((a, b) => a.startDate.localeCompare(b.startDate));
