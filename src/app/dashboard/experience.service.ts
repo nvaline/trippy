@@ -2,14 +2,6 @@ import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { Experience, ExperienceMember, colorForId, formatDateRange, initialsForName, sortByStartDate } from './experience';
 
-/**
- * How long a freshly minted invite link stays valid. Invite links were
- * previously immortal — expires_at was nullable and nothing ever set it — so
- * anyone who ever saw a link (a forwarded message, a screenshot, a former
- * member) could join at any point in the future, with no way to stop them.
- */
-const INVITE_LIFETIME_DAYS = 7;
-
 export interface NewExperienceInput {
   name: string;
   location: string;
@@ -197,12 +189,13 @@ export class ExperienceService {
         throw new Error('Not signed in');
       }
 
-      const expiresAt = new Date();
-      expiresAt.setDate(expiresAt.getDate() + INVITE_LIFETIME_DAYS);
-
+      // expires_at is deliberately not sent: the column's default supplies it,
+      // and the RLS check that caps it at 7 days compares against the server's
+      // now(). Computing it here from the browser clock made the insert fail on
+      // any machine running even slightly fast.
       const { data: inserted, error: insertError } = await this.supabase.client
         .from('experience_invites')
-        .insert({ experience_id: experienceId, created_by: userId, expires_at: expiresAt.toISOString() })
+        .insert({ experience_id: experienceId, created_by: userId })
         .select('token')
         .single();
 

@@ -88,11 +88,16 @@ create trigger on_experience_created
   after insert on public.experiences
   for each row execute procedure public.handle_new_experience();
 
--- expires_at is NOT NULL with a default: an invite link that never expires is
--- permanently valid for anyone who ever sees it (a forwarded message, a
--- screenshot, a former member), and the owner has no way to take it back.
--- Enforced here rather than in the client, since the client is only a
--- suggestion — a raw PostgREST insert would otherwise mint an immortal token.
+-- expires_at is NOT NULL with a default so an invite link can't be immortal:
+-- one that never expires is permanently valid for anyone who ever sees it (a
+-- forwarded message, a screenshot, a former member), with no way to take it
+-- back.
+--
+-- The default alone does NOT enforce the 7-day bound — it only covers a client
+-- that omits the column, and an earlier version of this comment wrongly claimed
+-- otherwise. The bound is enforced by the WITH CHECK on "members can create
+-- bounded invites" further down. The default and that check are a pair; changing
+-- one without the other either breaks inserts or reopens the hole.
 create table experience_invites (
   id uuid primary key default gen_random_uuid(),
   experience_id uuid not null references experiences (id) on delete cascade,
@@ -549,9 +554,25 @@ create policy "owners/admins can manage members"
   on experience_members for all to authenticated
   using (is_experience_admin(experience_id));
 
--- experience_invites: members can view/create invites for their experience.
-create policy "members manage invites"
-  on experience_invites for all to authenticated
+-- experience_invites: members can view, create and revoke invites for their
+-- experience. Split into three policies rather than one FOR ALL, because FOR ALL
+-- with no WITH CHECK reuses USING for writes, and USING pins no column — which
+-- let any member insert an invite attributed to someone else with an arbitrary
+-- expiry, defeating the 7-day bound entirely.
+--
+-- No update policy, deliberately: nothing updates invites, and one would allow
+-- extending expires_at after the fact.
+create policy "members can view invites" on experience_invites for select to authenticated
+  using (is_experience_member(experience_id));
+
+create policy "members can create bounded invites" on experience_invites for insert to authenticated
+  with check (
+    is_experience_member(experience_id)
+    and created_by = auth.uid()
+    and expires_at <= now() + interval '7 days'
+  );
+
+create policy "members can revoke invites" on experience_invites for delete to authenticated
   using (is_experience_member(experience_id));
 
 -- join_experience_by_token: lets a non-member join an experience via an
