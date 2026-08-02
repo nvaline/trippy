@@ -15,6 +15,7 @@ import type { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { formatDayHeader, formatTime } from '../dashboard/experience';
 import { ExperienceService } from '../dashboard/experience.service';
+import { ExperienceChatStore } from './experience-chat.store';
 import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
@@ -38,7 +39,7 @@ const HEADER_CHROME_FADE_FRACTION = 0.4;
   templateUrl: './experience-detail.component.html',
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
   // ExperienceContext must be listed before the stores that inject it.
-  providers: [ExperienceContext, ExperienceDetailStore, TimelinePhotoStore],
+  providers: [ExperienceContext, ExperienceDetailStore, TimelinePhotoStore, ExperienceChatStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestroy {

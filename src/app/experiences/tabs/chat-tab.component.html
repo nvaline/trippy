@@ -1,6 +1,6 @@
 <div class="flex flex-col h-full min-h-0">
   <div class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
-    @for (message of store.messages(); track message.id) {
+    @for (message of chat.messages(); track message.id) {
       @if (message.author; as author) {
         <div class="flex" [class]="isMe(author) ? 'justify-end' : 'justify-start'">
           <div class="flex items-end gap-2 max-w-[75%]" [class]="isMe(author) ? 'flex-row-reverse' : ''">
@@ -42,7 +42,7 @@
     }
   </div>
 
-  @if (store.chatError(); as error) {
+  @if (chat.chatError(); as error) {
     <p class="text-xs text-rose-600 dark:text-rose-400 mt-3 text-center">{{ error }}</p>
   }
 
