@@ -17,6 +17,7 @@ import { formatDayHeader, formatTime } from '../dashboard/experience';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
+import { TimelinePhotoStore } from './timeline-photo.store';
 
 // How much of a wheel/touch scroll's delta (in px) it takes to fully
 // collapse the header — tunable "animation distance," not a real
@@ -37,7 +38,7 @@ const HEADER_CHROME_FADE_FRACTION = 0.4;
   templateUrl: './experience-detail.component.html',
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
   // ExperienceContext must be listed before the stores that inject it.
-  providers: [ExperienceContext, ExperienceDetailStore],
+  providers: [ExperienceContext, ExperienceDetailStore, TimelinePhotoStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestroy {

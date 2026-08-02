@@ -7,8 +7,10 @@ import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceService } from '../dashboard/experience.service';
 import { Experience, ExperienceMember } from '../dashboard/experience';
+// Shared with the timeline grid so the two signed-URL paths can't drift apart —
+// this page had its own copy still set to one hour after the grid's was raised.
+import { SIGNED_URL_TTL_SECONDS } from './timeline-photo.store';
 
-const SIGNED_URL_TTL_SECONDS = 60 * 60;
 
 interface PhotoDetail {
   id: string;
