@@ -1,9 +1,10 @@
 import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Router } from '@angular/router';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceService } from '../dashboard/experience.service';
+import { ExperienceContext } from './experience-context';
 import {
   ChatMessage,
   ExperienceMember,
@@ -11,7 +12,6 @@ import {
   ItineraryAttendee,
   ItineraryItem,
   defaultEndTime,
-  experienceDays,
   timeToMinutes,
 } from '../dashboard/experience';
 
@@ -82,14 +82,18 @@ interface IdeaRow {
  */
 @Injectable()
 export class ExperienceDetailStore implements OnDestroy {
-  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly experienceService = inject(ExperienceService);
   private readonly authService = inject(AuthService);
   private readonly supabase = inject(SupabaseService);
+  private readonly context = inject(ExperienceContext);
 
-  readonly experience = this.experienceService.getById(this.route.snapshot.paramMap.get('id')!);
-  readonly days = computed(() => (this.experience ? experienceDays(this.experience) : []));
+  // Delegated from ExperienceContext rather than re-derived. Kept on the store
+  // so the templates already binding to store.experience / store.days /
+  // store.isMe don't have to change while itinerary and ideas still live here;
+  // they go away when those move out too.
+  readonly experience = this.context.experience;
+  readonly days = this.context.days;
 
   constructor() {
     if (this.experience) {
@@ -111,7 +115,7 @@ export class ExperienceDetailStore implements OnDestroy {
   }
 
   isMe(member: { id: string }): boolean {
-    return member.id === this.authService.userId();
+    return this.context.isMe(member);
   }
 
   // Delete experience (creator-only)
@@ -316,41 +320,22 @@ export class ExperienceDetailStore implements OnDestroy {
     }
   }
 
-  // Falls back to a member built from the real auth user id (never a
-  // different member) if the local members list hasn't caught up yet —
-  // `?? this.experience!.members[0]` used to substitute an arbitrary other
-  // member here, which silently made someone else the owner/attendee of
-  // whatever the current user created.
-  private me() {
-    const userId = this.authService.userId();
-    return (
-      this.experience?.members.find((m) => m.id === userId) ?? {
-        id: userId ?? '',
-        initials: '?',
-        color: 'bg-gray-400',
-      }
-    );
+  private me(): ExperienceMember {
+    return this.context.me();
+  }
+
+  private resolveAuthor(authorId: string): ExperienceMember {
+    return this.context.resolveAuthor(authorId);
+  }
+
+  private resolveAuthorOrNull(authorId: string | null): ExperienceMember | null {
+    return this.context.resolveAuthorOrNull(authorId);
   }
 
   // Chat
   readonly messages = signal<ChatMessage[]>([]);
   readonly chatError = signal<string | null>(null);
   private chatChannel: RealtimeChannel | null = null;
-
-  private resolveAuthor(authorId: string): ExperienceMember {
-    return (
-      this.experience?.members.find((m) => m.id === authorId) ?? {
-        id: authorId,
-        initials: '?',
-        color: 'bg-gray-400',
-      }
-    );
-  }
-
-  /** Null author_id means a system message (e.g. "new event added"), not attached to any user. */
-  private resolveAuthorOrNull(authorId: string | null): ExperienceMember | null {
-    return authorId ? this.resolveAuthor(authorId) : null;
-  }
 
   private async loadChatMessages(): Promise<void> {
     if (!this.experience) {
@@ -558,7 +543,7 @@ export class ExperienceDetailStore implements OnDestroy {
 
     const visible = this.itinerary().filter((item) => !item.private || this.isMe(item.owner));
 
-    return experienceDays(this.experience).map((date) => ({
+    return this.days().map((date) => ({
       date,
       items: visible.filter((item) => item.date === date).sort((a, b) => a.startTime.localeCompare(b.startTime)),
     }));
