@@ -1,5 +1,5 @@
 <div class="flex flex-col h-full min-h-0">
-  <div class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+  <div #messageList class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
     @for (message of chat.messages(); track message.id) {
       @if (message.author; as author) {
         <div class="flex" [class]="isMe(author) ? 'justify-end' : 'justify-start'">

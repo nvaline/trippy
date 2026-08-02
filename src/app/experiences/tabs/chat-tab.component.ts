@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -26,6 +36,51 @@ export class ChatTabComponent {
   protected draft: string | null = '';
 
   protected readonly removedEventInfo = signal<{ deletedBy: ExperienceMember | null; deletedAt: Date } | null>(null);
+
+  private readonly messageList = viewChild<ElementRef<HTMLDivElement>>('messageList');
+  private readonly injector = inject(Injector);
+
+  /**
+   * How close to the bottom counts as "reading the end of the thread". A live
+   * message follows for someone there, and doesn't yank someone who has
+   * deliberately scrolled up into history.
+   */
+  private static readonly PINNED_TO_BOTTOM_PX = 50;
+
+  constructor() {
+    // Messages load oldest-first into a container that starts at scrollTop 0,
+    // so without this the tab opens on the first message the experience ever
+    // received. afterNextRender rather than an effect: the list has to exist.
+    afterNextRender(() => this.scrollToBottom());
+
+    effect(() => {
+      // Depend on the message list so this re-runs when one arrives — from the
+      // composer or from the realtime channel.
+      this.chat.messages();
+
+      const element = this.messageList()?.nativeElement;
+      if (!element || !this.isPinnedToBottom(element)) {
+        return;
+      }
+
+      // The new message isn't in the DOM yet when the effect runs; wait for the
+      // render that this signal read is about to trigger.
+      afterNextRender(() => this.scrollToBottom(), { injector: this.injector });
+    });
+  }
+
+  private isPinnedToBottom(element: HTMLElement): boolean {
+    return (
+      element.scrollHeight - element.scrollTop - element.clientHeight < ChatTabComponent.PINNED_TO_BOTTOM_PX
+    );
+  }
+
+  private scrollToBottom(): void {
+    const element = this.messageList()?.nativeElement;
+    if (element) {
+      element.scrollTop = element.scrollHeight;
+    }
+  }
 
   protected isMe(member: { id: string }): boolean {
     return this.context.isMe(member);
