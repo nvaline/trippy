@@ -95,7 +95,7 @@ export class ExperienceChatStore implements OnDestroy {
       return;
     }
 
-    type ChatMessageRow = {
+    interface ChatMessageRow {
       id: string;
       body: string;
       author_id: string | null;

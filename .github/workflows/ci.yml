@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Lint before build: it is the fastest of the three and the most likely to
+      # fail, so a broken push reports back sooner.
+      - run: npm run lint
+
+      # Type errors the build tolerates but tsc does not.
+      - run: npm run typecheck
+
+      - run: npm run build
+
+      # ChromeHeadless is preinstalled on ubuntu-latest runners.
+      - run: npm run test:ci
+
+  # The date helpers are timezone-dependent, and the suite otherwise only ever
+  # runs in whatever zone the developer happens to be in. This job re-runs the
+  # specs east of UTC, where the original off-by-one bug was visible and a
+  # US-based machine sees nothing wrong.
+  timezone-check:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Tokyo
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run test:ci
