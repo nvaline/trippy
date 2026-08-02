@@ -165,6 +165,27 @@ export class ExperienceDetailStore implements OnDestroy {
     this.inviteCopied.set(true);
   }
 
+  readonly revokingInvite = signal(false);
+
+  /** Invalidates the current link so a leaked one stops working. A new link is minted on next open. */
+  async revokeInviteLink(): Promise<void> {
+    if (!this.experience || this.revokingInvite()) {
+      return;
+    }
+
+    this.revokingInvite.set(true);
+    this.inviteError.set(null);
+    try {
+      await this.experienceService.revokeInviteLinks(this.experience.id);
+      this.inviteLink.set(null);
+      this.inviteCopied.set(false);
+    } catch {
+      this.inviteError.set('Could not revoke the link. Please try again.');
+    } finally {
+      this.revokingInvite.set(false);
+    }
+  }
+
   // Photos (timeline)
   readonly photos = signal<TimelinePhoto[]>([]);
   readonly photosLoading = signal(false);

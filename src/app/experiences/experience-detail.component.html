@@ -333,7 +333,7 @@
         <div class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5" (click)="$event.stopPropagation()">
           <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Invite people</h3>
           <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
-            Anyone with this link can join "{{ experience.name }}".
+            Anyone with this link can join "{{ experience.name }}". It expires in 7 days.
           </p>
 
           @if (store.inviteLoading()) {
@@ -341,11 +341,12 @@
           } @else if (store.inviteError(); as error) {
             <p class="text-xs text-rose-600 dark:text-rose-400 mb-4">{{ error }}</p>
           } @else if (store.inviteLink(); as link) {
-            <div class="flex items-center gap-2 mb-4">
+            <div class="flex items-center gap-2 mb-3">
               <input
                 type="text"
                 readonly
                 [value]="link"
+                aria-label="Invite link"
                 class="flex-1 min-w-0 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm rounded-lg px-3 py-2 truncate"
               />
               <button
@@ -355,6 +356,17 @@
                 {{ store.inviteCopied() ? 'Copied!' : 'Copy' }}
               </button>
             </div>
+            <button
+              (click)="store.revokeInviteLink()"
+              [disabled]="store.revokingInvite()"
+              class="text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60 mb-4"
+            >
+              {{ store.revokingInvite() ? 'Revoking…' : 'Revoke this link' }}
+            </button>
+          } @else {
+            <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">
+              The previous link was revoked. Close and reopen this to create a new one.
+            </p>
           }
 
           <button

@@ -2,6 +2,14 @@ import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { Experience, ExperienceMember, colorForId, formatDateRange, initialsForName, sortByStartDate } from './experience';
 
+/**
+ * How long a freshly minted invite link stays valid. Invite links were
+ * previously immortal — expires_at was nullable and nothing ever set it — so
+ * anyone who ever saw a link (a forwarded message, a screenshot, a former
+ * member) could join at any point in the future, with no way to stop them.
+ */
+const INVITE_LIFETIME_DAYS = 7;
+
 export interface NewExperienceInput {
   name: string;
   location: string;
@@ -168,7 +176,10 @@ export class ExperienceService {
       .from('experience_invites')
       .select('token')
       .eq('experience_id', experienceId)
-      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+      // Only ever reuse a token with a live expiry. A null expires_at (rows
+      // minted before invites had a lifetime) deliberately doesn't match, so
+      // an immortal leftover is replaced rather than handed out again.
+      .gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -186,9 +197,12 @@ export class ExperienceService {
         throw new Error('Not signed in');
       }
 
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + INVITE_LIFETIME_DAYS);
+
       const { data: inserted, error: insertError } = await this.supabase.client
         .from('experience_invites')
-        .insert({ experience_id: experienceId, created_by: userId })
+        .insert({ experience_id: experienceId, created_by: userId, expires_at: expiresAt.toISOString() })
         .select('token')
         .single();
 
@@ -200,6 +214,22 @@ export class ExperienceService {
     }
 
     return `${location.origin}/join/${token}`;
+  }
+
+  /**
+   * Invalidates every invite link for an experience. Deleting rather than
+   * expiring, so join_experience_by_token's lookup misses outright; the next
+   * call to getOrCreateInviteLink mints a fresh token.
+   */
+  async revokeInviteLinks(experienceId: string): Promise<void> {
+    const { error } = await this.supabase.client
+      .from('experience_invites')
+      .delete()
+      .eq('experience_id', experienceId);
+
+    if (error) {
+      throw error;
+    }
   }
 
   async joinByToken(token: string): Promise<Experience> {

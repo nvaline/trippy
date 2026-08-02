@@ -82,12 +82,17 @@ create trigger on_experience_created
   after insert on public.experiences
   for each row execute procedure public.handle_new_experience();
 
+-- expires_at is NOT NULL with a default: an invite link that never expires is
+-- permanently valid for anyone who ever sees it (a forwarded message, a
+-- screenshot, a former member), and the owner has no way to take it back.
+-- Enforced here rather than in the client, since the client is only a
+-- suggestion — a raw PostgREST insert would otherwise mint an immortal token.
 create table experience_invites (
   id uuid primary key default gen_random_uuid(),
   experience_id uuid not null references experiences (id) on delete cascade,
   token text not null unique default encode(gen_random_bytes(16), 'hex'),
   created_by uuid not null references profiles (id),
-  expires_at timestamptz,
+  expires_at timestamptz not null default (now() + interval '7 days'),
   created_at timestamptz not null default now()
 );
 
@@ -564,7 +569,7 @@ begin
   select experience_id into v_experience_id
   from experience_invites
   where token = p_token
-    and (expires_at is null or expires_at > now());
+    and expires_at > now();
 
   if v_experience_id is null then
     raise exception 'Invalid or expired invite';
