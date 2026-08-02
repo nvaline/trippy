@@ -62,9 +62,35 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 `npm install`, `ng build`, and `ng serve` all run cleanly; the Welcome screen renders correctly (verified in-browser) with Tailwind styling applied.
 
-## Giving SQL migrations to the user
+## Database migrations
 
-There's no Supabase CLI linked in this project, so schema/RLS changes are applied by hand in the Supabase SQL editor. When a change needs a migration:
+The Supabase CLI is a devDependency and the project is linked (`mbbgexgpxcljjukjkgav`). Schema/RLS
+changes go through versioned migrations in `supabase/migrations/`, **not** by pasting SQL into the
+dashboard:
+
+```
+npm run db:new -- <name>   # create supabase/migrations/<timestamp>_<name>.sql
+npm run db:status          # local vs remote migration history
+npm run db:push            # apply pending migrations to the linked project
+```
+
+Confirm with the user before `db:push` — it writes to the production database. `--dry-run` first
+shows what would be applied.
+
+Docker is **not** installed here. `db:new`, `db:push`, `db:status` and `migration repair` all connect
+straight to the remote and work fine. `db pull`, `db diff` and `db dump` need a shadow database and
+will fail — don't reach for them.
+
+`supabase/schema.sql` is no longer the source of truth. It's the annotated reference: one readable
+file with the reasoning behind every table and policy, which migrations don't preserve. Keep it in
+sync by hand when a migration changes something, but the migrations are what's real.
+
+Why this matters: before migrations existed, changes were hand-applied with no record. A block of
+policy fixes was handed over as SQL, believed applied, and silently wasn't — leaving the client
+calling an RPC that didn't exist. Nothing could have detected that. Don't go back to that workflow.
+
+If you ever do need the user to run SQL directly (something migrations can't express, or a one-off
+inspection query):
 
 - Give the SQL as a plain markdown code block in the chat response — never via the Bash tool (e.g. `cat <<'EOF' ... EOF`), since the tool-call wrapper can get copy-pasted along with the actual command and produce a confusing syntax error.
 - Present the complete statement in its own fenced block, not interleaved with explanation or split across multiple partial snippets, and only ask the user to run it after that block.

@@ -1,6 +1,12 @@
--- trippy MVP schema
--- Paste into the Supabase SQL editor for a new project, or apply via `supabase db push`
--- once the Supabase CLI is linked to a project.
+-- trippy MVP schema — ANNOTATED REFERENCE, NOT THE SOURCE OF TRUTH.
+--
+-- The deployed schema is defined by supabase/migrations/, applied with
+-- `npm run db:push`. This file exists because migrations are a pile of deltas
+-- and this is one readable document with the reasoning behind every table and
+-- policy — the kind of comment a generated migration would never carry.
+--
+-- Keep it in sync by hand when a migration changes something. When the two
+-- disagree, the migrations are what's real.
 
 -- ============================================================
 -- profiles (mirrors auth.users, holds app-specific profile data)
