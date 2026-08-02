@@ -10,7 +10,7 @@ import {
   Idea,
   ItineraryAttendee,
   ItineraryItem,
-  addMinutesToTime,
+  defaultEndTime,
   experienceDays,
   timeToMinutes,
 } from '../dashboard/experience';
@@ -858,7 +858,7 @@ export class ExperienceDetailStore implements OnDestroy {
     const resolvedEndTime =
       endTime && timeToMinutes(endTime) > timeToMinutes(startTime)
         ? endTime
-        : addMinutesToTime(startTime, DEFAULT_DURATION_MINUTES);
+        : defaultEndTime(startTime, DEFAULT_DURATION_MINUTES);
 
     const conflicts = this.findConflicts(date, startTime, resolvedEndTime);
 

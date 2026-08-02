@@ -1,0 +1,172 @@
+import {
+  Experience,
+  defaultEndTime,
+  experienceDays,
+  formatDateRange,
+  isCompleted,
+  isUpcoming,
+  timeToMinutes,
+  toLocalIsoDate,
+} from './experience';
+
+/**
+ * Pure-function specs — no TestBed, nothing Angular. These cover the date and
+ * time helpers, which is where the app's wall-calendar dates ('YYYY-MM-DD'
+ * strings from Postgres `date` columns) meet JavaScript's timezone-aware Date.
+ * Every bug this file guards against was a real one.
+ */
+
+function experience(startDate: string, endDate: string): Experience {
+  return {
+    id: 'e1',
+    name: 'Trip',
+    location: '',
+    dateRange: '',
+    startDate,
+    endDate,
+    coverPhotoUrl: '',
+    photoCount: 0,
+    members: [],
+    balance: { status: 'settled' },
+    createdBy: 'u1',
+    latitude: null,
+    longitude: null,
+  };
+}
+
+describe('toLocalIsoDate', () => {
+  it('formats a date from its local calendar fields', () => {
+    expect(toLocalIsoDate(new Date(2026, 7, 5))).toBe('2026-08-05');
+  });
+
+  it('zero-pads single-digit months and days', () => {
+    expect(toLocalIsoDate(new Date(2026, 0, 9))).toBe('2026-01-09');
+  });
+
+  it('does not shift across a UTC day boundary', () => {
+    // Local midnight is the previous day in UTC for any UTC+ zone, which is
+    // exactly what toISOString() used to get wrong here.
+    const localMidnight = new Date(2026, 7, 5, 0, 0, 0);
+    expect(toLocalIsoDate(localMidnight)).toBe('2026-08-05');
+
+    const lateEvening = new Date(2026, 7, 5, 23, 30, 0);
+    expect(toLocalIsoDate(lateEvening)).toBe('2026-08-05');
+  });
+
+  it('agrees with an independent local-date formatter at every hour of the day', () => {
+    // The regression this whole file exists for is timezone-dependent, and the
+    // suite normally runs in one timezone. Checking against toLocaleDateString('sv')
+    // — which emits ISO-shaped *local* dates — makes the guard bite in any zone
+    // that isn't UTC, rather than only in the UTC+ zones where the original bug
+    // was visible. A reintroduced toISOString() fails this somewhere in the sweep.
+    for (let hour = 0; hour < 24; hour++) {
+      const date = new Date(2026, 7, 5, hour, 30, 0);
+      expect(toLocalIsoDate(date)).toBe(date.toLocaleDateString('sv'));
+    }
+  });
+});
+
+describe('experienceDays', () => {
+  it('returns every day of the trip inclusive of both ends', () => {
+    expect(experienceDays(experience('2026-08-10', '2026-08-12'))).toEqual([
+      '2026-08-10',
+      '2026-08-11',
+      '2026-08-12',
+    ]);
+  });
+
+  it('starts on the trip start date, not the day before it', () => {
+    // The original bug: local-midnight parse + toISOString() serialization
+    // shifted the whole grid one day earlier in every UTC+ zone, so the first
+    // column was the day before the trip and the last day had no column.
+    const days = experienceDays(experience('2026-08-10', '2026-08-12'));
+    expect(days[0]).toBe('2026-08-10');
+    expect(days[days.length - 1]).toBe('2026-08-12');
+  });
+
+  it('handles a single-day trip', () => {
+    expect(experienceDays(experience('2026-08-10', '2026-08-10'))).toEqual(['2026-08-10']);
+  });
+
+  it('crosses a month boundary', () => {
+    expect(experienceDays(experience('2026-07-31', '2026-08-02'))).toEqual([
+      '2026-07-31',
+      '2026-08-01',
+      '2026-08-02',
+    ]);
+  });
+
+  it('crosses a daylight-saving transition without dropping or repeating a day', () => {
+    // US DST forward: 2026-03-08. A naive hour-arithmetic loop would produce
+    // a duplicate or missing day here; setDate() + local fields does not.
+    expect(experienceDays(experience('2026-03-07', '2026-03-09'))).toEqual([
+      '2026-03-07',
+      '2026-03-08',
+      '2026-03-09',
+    ]);
+  });
+});
+
+describe('isUpcoming / isCompleted', () => {
+  it('treats a trip whose last day is today as still upcoming', () => {
+    // The original bug compared a local endDate against a UTC "today", so west
+    // of UTC a trip in progress was classified completed from ~17:00 local.
+    const today = toLocalIsoDate(new Date());
+    expect(isUpcoming(experience(today, today))).toBe(true);
+    expect(isCompleted(experience(today, today))).toBe(false);
+  });
+
+  it('treats a trip that ended yesterday as completed', () => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const iso = toLocalIsoDate(yesterday);
+    expect(isUpcoming(experience(iso, iso))).toBe(false);
+    expect(isCompleted(experience(iso, iso))).toBe(true);
+  });
+
+  it('treats a future trip as upcoming', () => {
+    const nextWeek = new Date();
+    nextWeek.setDate(nextWeek.getDate() + 7);
+    const iso = toLocalIsoDate(nextWeek);
+    expect(isUpcoming(experience(iso, iso))).toBe(true);
+  });
+});
+
+describe('defaultEndTime', () => {
+  it('adds the duration to the start time', () => {
+    expect(defaultEndTime('09:00', 60)).toBe('10:00');
+    expect(defaultEndTime('14:30', 90)).toBe('16:00');
+  });
+
+  it('never wraps past midnight', () => {
+    // The original bug: a modulo-24h wrap turned 23:30 + 60m into 00:30, which
+    // violates itinerary_items' `check (end_time > start_time)` and made every
+    // late-evening event fail to save with a generic error.
+    expect(defaultEndTime('23:30', 60)).toBe('23:59');
+    expect(defaultEndTime('23:59', 60)).toBe('23:59');
+  });
+
+  it('always returns a time strictly after the start time', () => {
+    for (const start of ['00:00', '09:00', '22:59', '23:00', '23:30', '23:58']) {
+      expect(timeToMinutes(defaultEndTime(start, 60))).toBeGreaterThan(timeToMinutes(start));
+    }
+  });
+});
+
+describe('formatDateRange', () => {
+  it('collapses a same-month range to one month name', () => {
+    expect(formatDateRange('2026-08-05', '2026-08-09')).toBe('Aug 5 – 9');
+  });
+
+  it('spells out both months when the range crosses one', () => {
+    expect(formatDateRange('2026-07-30', '2026-08-02')).toBe('Jul 30 – Aug 2');
+  });
+
+  it('shows a single date when start and end match', () => {
+    expect(formatDateRange('2026-08-05', '2026-08-05')).toBe('Aug 5');
+  });
+
+  it('shows a single date when there is no end date', () => {
+    expect(formatDateRange('2026-08-05', '')).toBe('Aug 5');
+  });
+});

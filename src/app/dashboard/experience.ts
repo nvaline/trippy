@@ -72,13 +72,34 @@ export function formatDateRange(startDate: string, endDate: string): string {
   return `${startLabel} – ${endLabel}`;
 }
 
+/**
+ * Formats a Date as 'YYYY-MM-DD' using its *local* calendar fields.
+ *
+ * Deliberately not toISOString(): every date in this app is a wall-calendar
+ * date (Postgres `date` columns, 'YYYY-MM-DD' strings parsed as local midnight
+ * by the helpers above), and toISOString() converts to UTC first — which lands
+ * on the previous day for any UTC+ zone and produces day keys that no longer
+ * match the item_date values they're compared against.
+ */
+export function toLocalIsoDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/** Today as a 'YYYY-MM-DD' wall-calendar date in the user's own timezone. */
+export function todayLocalIsoDate(): string {
+  return toLocalIsoDate(new Date());
+}
+
 export function experienceDays(experience: Experience): string[] {
   const days: string[] = [];
   const cursor = new Date(experience.startDate + 'T00:00:00');
   const end = new Date(experience.endDate + 'T00:00:00');
 
   while (cursor.getTime() <= end.getTime()) {
-    days.push(cursor.toISOString().slice(0, 10));
+    days.push(toLocalIsoDate(cursor));
     cursor.setDate(cursor.getDate() + 1);
   }
 
@@ -99,8 +120,7 @@ export function formatMonthYear(date: string): string {
 
 /** An experience counts as "upcoming" until its last day has fully passed, so a trip currently in progress still shows. */
 export function isUpcoming(experience: Experience): boolean {
-  const todayIso = new Date().toISOString().slice(0, 10);
-  return experience.endDate >= todayIso;
+  return experience.endDate >= todayLocalIsoDate();
 }
 
 /** The inverse of isUpcoming — a trip counts as completed once its last day has fully passed. */
@@ -117,13 +137,27 @@ export function timeToMinutes(time: string): number {
   return hour * 60 + minute;
 }
 
-export function addMinutesToTime(time: string, minutes: number): string {
-  const total = (timeToMinutes(time) + minutes + 24 * 60) % (24 * 60);
+function minutesToTime(total: number): string {
   const hour = Math.floor(total / 60)
     .toString()
     .padStart(2, '0');
   const minute = (total % 60).toString().padStart(2, '0');
   return `${hour}:${minute}`;
+}
+
+const LAST_MINUTE_OF_DAY = 23 * 60 + 59;
+
+/**
+ * The end time to use when an event is created without one.
+ *
+ * Clamps to 23:59 rather than reusing addMinutesToTime, which wraps past
+ * midnight: a 23:30 start would produce 00:30, and itinerary_items'
+ * `check (end_time > start_time)` then rejects the insert with an error the
+ * user can't act on. Events that genuinely cross midnight need a schema change
+ * (an end date, not just an end time) and aren't expressible today.
+ */
+export function defaultEndTime(startTime: string, durationMinutes: number): string {
+  return minutesToTime(Math.min(timeToMinutes(startTime) + durationMinutes, LAST_MINUTE_OF_DAY));
 }
 
 export interface ChatMessage {
