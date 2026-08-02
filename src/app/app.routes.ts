@@ -11,6 +11,7 @@ import { PhotoDetailComponent } from './experiences/photo-detail.component';
 import { FriendsComponent } from './friends/friends.component';
 import { CalendarComponent } from './calendar/calendar.component';
 import { MapComponent } from './map/map.component';
+import { experiencesLoaded } from './experiences/experiences-loaded.resolver';
 
 export const routes: Routes = [
   { path: '', component: WelcomeComponent, canActivate: [guestGuard] },
@@ -19,11 +20,17 @@ export const routes: Routes = [
   { path: 'profile', component: ProfileComponent, canActivate: [authGuard] },
   { path: 'join/:token', component: JoinComponent, canActivate: [authGuard] },
   { path: 'experiences/new', component: NewExperienceComponent, canActivate: [authGuard] },
-  { path: 'experiences/:id/photos/:photoId', component: PhotoDetailComponent, canActivate: [authGuard] },
+  {
+    path: 'experiences/:id/photos/:photoId',
+    component: PhotoDetailComponent,
+    canActivate: [authGuard],
+    resolve: { experiencesLoaded },
+  },
   {
     path: 'experiences/:id',
     component: ExperienceDetailComponent,
     canActivate: [authGuard],
+    resolve: { experiencesLoaded },
     children: [
       { path: '', redirectTo: 'timeline', pathMatch: 'full' },
       {

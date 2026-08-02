@@ -66,8 +66,21 @@ export class ExperienceService {
   private readonly _experiences = signal<Experience[]>([]);
   readonly experiences = this._experiences.asReadonly();
 
+  private readonly _loadFailed = signal(false);
+  /** True when the initial fetch errored, so callers can tell "nothing here" apart from "couldn't ask." */
+  readonly loadFailed = this._loadFailed.asReadonly();
+
+  /**
+   * Resolves once the initial fetch has settled (successfully or not).
+   * getById() is a synchronous lookup into an in-memory cache, so anything
+   * that calls it during construction — the experience detail store, the
+   * photo detail page — has to wait for this first. The experiencesLoaded
+   * route resolver is what makes that wait happen.
+   */
+  readonly ready: Promise<void>;
+
   constructor() {
-    this.load();
+    this.ready = this.load();
   }
 
   async load(): Promise<void> {
@@ -78,9 +91,11 @@ export class ExperienceService {
       .order('start_date', { ascending: true });
 
     if (error || !data) {
+      this._loadFailed.set(true);
       return;
     }
 
+    this._loadFailed.set(false);
     this._experiences.set(sortByStartDate((data as unknown as ExperienceRow[]).map(toExperience)));
   }
 

@@ -48,6 +48,8 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   private paramsSubscription: Subscription | null = null;
 
   protected experience: Experience | undefined;
+  // See ExperienceDetailComponent: separates "no such experience" from "the fetch failed."
+  protected readonly loadFailed = this.experienceService.loadFailed;
 
   protected readonly loading = signal(true);
   protected readonly photo = signal<PhotoDetail | null>(null);

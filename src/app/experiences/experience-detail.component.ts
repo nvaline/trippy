@@ -14,6 +14,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import type { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { formatDayHeader, formatTime } from '../dashboard/experience';
+import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceDetailStore } from './experience-detail.store';
 
 // How much of a wheel/touch scroll's delta (in px) it takes to fully
@@ -40,6 +41,11 @@ const HEADER_CHROME_FADE_FRACTION = 0.4;
 export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestroy {
   protected readonly store = inject(ExperienceDetailStore);
   private readonly router = inject(Router);
+
+  // Distinguishes "this experience isn't yours / doesn't exist" from "we never
+  // managed to fetch your experiences at all" — both leave getById() returning
+  // undefined, but only one of them is the user's fault to act on.
+  protected readonly loadFailed = inject(ExperienceService).loadFailed;
 
   protected readonly experience = this.store.experience;
   protected readonly isCreator = this.store.isCreator;
