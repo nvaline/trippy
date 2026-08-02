@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Idea, formatDayHeader } from '../../dashboard/experience';
-import { ExperienceDetailStore } from '../experience-detail.store';
+import { ExperienceContext } from '../experience-context';
+import { IdeasStore } from '../ideas.store';
+import { ItineraryStore } from '../itinerary.store';
 
 @Component({
   selector: 'app-ideas-tab',
@@ -11,7 +13,11 @@ import { ExperienceDetailStore } from '../experience-detail.store';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IdeasTabComponent {
-  protected readonly store = inject(ExperienceDetailStore);
+  protected readonly ideas = inject(IdeasStore);
+  protected readonly context = inject(ExperienceContext);
+  // Only to open a scheduled idea's itinerary item; the component mediates so
+  // neither store reaches into the other's UI state.
+  private readonly itineraryStore = inject(ItineraryStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
@@ -28,19 +34,19 @@ export class IdeasTabComponent {
   }
 
   hasVoted(idea: Idea): boolean {
-    return this.store.hasVoted(idea);
+    return this.ideas.hasVoted(idea);
   }
 
   toggleVote(idea: Idea) {
-    this.store.toggleVote(idea);
+    this.ideas.toggleVote(idea);
   }
 
   hasItineraryItem(idea: Idea): boolean {
-    return this.store.itineraryItemIdForIdea(idea.id) !== null;
+    return this.ideas.itineraryItemIdForIdea(idea.id) !== null;
   }
 
   startAddIdeaToItinerary(idea: Idea) {
-    this.ideaItemDate = this.store.days()[0] ?? '';
+    this.ideaItemDate = this.context.days()[0] ?? '';
     this.ideaItemStartTime = '08:00';
     this.ideaItemEndTime = '09:00';
     this.ideaItemPrivate = false;
@@ -57,28 +63,28 @@ export class IdeasTabComponent {
       return;
     }
 
-    this.store.addIdeaToItinerary(idea, date, this.ideaItemStartTime || '08:00', this.ideaItemEndTime, this.ideaItemPrivate);
+    this.ideas.addIdeaToItinerary(idea, date, this.ideaItemStartTime || '08:00', this.ideaItemEndTime, this.ideaItemPrivate);
     this.addingIdeaId.set(null);
   }
 
   viewItineraryItem(ideaId: string) {
-    const itemId = this.store.itineraryItemIdForIdea(ideaId);
+    const itemId = this.ideas.itineraryItemIdForIdea(ideaId);
     if (!itemId) {
       return;
     }
 
-    this.store.selectItineraryItem(itemId);
+    this.itineraryStore.selectItineraryItem(itemId);
     this.router.navigate(['../itinerary'], { relativeTo: this.route });
   }
 
   async addIdea(): Promise<void> {
     const text = this.newIdeaText ?? '';
     this.newIdeaText = '';
-    await this.store.addIdea(text);
+    await this.ideas.addIdea(text);
   }
 
   async deleteIdea(idea: Idea): Promise<void> {
-    await this.store.deleteIdea(idea.id);
+    await this.ideas.deleteIdea(idea.id);
     this.confirmingDeleteIdeaId.set(null);
   }
 }

@@ -18,6 +18,8 @@ import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
+import { IdeasStore } from './ideas.store';
+import { ItineraryStore } from './itinerary.store';
 import { ModalDirective } from '../shared/modal.directive';
 import { TimelinePhotoStore } from './timeline-photo.store';
 
@@ -40,11 +42,23 @@ const HEADER_CHROME_FADE_FRACTION = 0.4;
   templateUrl: './experience-detail.component.html',
   imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective],
   // ExperienceContext must be listed before the stores that inject it.
-  providers: [ExperienceContext, ExperienceDetailStore, TimelinePhotoStore, ExperienceChatStore],
+  providers: [
+    ExperienceContext,
+    ExperienceDetailStore,
+    TimelinePhotoStore,
+    ExperienceChatStore,
+    ItineraryStore,
+    IdeasStore,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestroy {
   protected readonly store = inject(ExperienceDetailStore);
+  // The item detail, conflict and invite-picker modals render in this shell's
+  // own template rather than in the itinerary tab, which is why the store is
+  // provided here and reachable from here.
+  protected readonly itinerary = inject(ItineraryStore);
+  protected readonly context = inject(ExperienceContext);
   private readonly router = inject(Router);
 
   // Distinguishes "this experience isn't yours / doesn't exist" from "we never
@@ -52,7 +66,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   // undefined, but only one of them is the user's fault to act on.
   protected readonly loadFailed = inject(ExperienceService).loadFailed;
 
-  protected readonly experience = this.store.experience;
+  protected readonly experience = this.context.experience;
   protected readonly isCreator = this.store.isCreator;
 
   protected readonly extraMembers = computed(() => {
@@ -248,6 +262,6 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   }
 
   isMe(member: { id: string }): boolean {
-    return this.store.isMe(member);
+    return this.context.isMe(member);
   }
 }

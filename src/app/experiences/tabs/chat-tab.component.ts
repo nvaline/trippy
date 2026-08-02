@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
-import { ExperienceDetailStore } from '../experience-detail.store';
+import { ItineraryStore } from '../itinerary.store';
 import { ModalDirective } from '../../shared/modal.directive';
 
 @Component({
@@ -20,7 +20,7 @@ export class ChatTabComponent {
   private readonly context = inject(ExperienceContext);
   // Only for selectItineraryItem below. The component mediates the chat ->
   // itinerary click-through so neither store has to know the other exists.
-  private readonly itineraryStore = inject(ExperienceDetailStore);
+  private readonly itineraryStore = inject(ItineraryStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   protected draft: string | null = '';

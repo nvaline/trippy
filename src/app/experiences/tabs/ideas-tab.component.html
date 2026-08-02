@@ -1,21 +1,21 @@
 <div class="space-y-3">
-  @if (store.ideasError()) {
-    <p class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ store.ideasError() }}</p>
+  @if (ideas.ideasError()) {
+    <p class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ ideas.ideasError() }}</p>
   }
-  @if (store.deleteIdeaError()) {
-    <p class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ store.deleteIdeaError() }}</p>
+  @if (ideas.deleteIdeaError()) {
+    <p class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ ideas.deleteIdeaError() }}</p>
   }
 
-  @if (store.ideasLoading()) {
+  @if (ideas.ideasLoading()) {
     <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-4">Loading ideas…</p>
   }
 
-  @for (idea of store.sortedIdeas(); track idea.id) {
+  @for (idea of ideas.sortedIdeas(); track idea.id) {
     <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 shadow-sm px-4 py-3">
       <div class="flex items-center gap-3">
         <button
           (click)="toggleVote(idea)"
-          [disabled]="store.isVoting(idea.id)"
+          [disabled]="ideas.isVoting(idea.id)"
           class="flex flex-col items-center justify-center w-10 shrink-0 transition-colors disabled:opacity-60"
           [class]="hasVoted(idea) ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300'"
         >
@@ -35,19 +35,19 @@
           <p class="text-xs text-gray-500 dark:text-gray-400">Suggested by {{ idea.suggestedBy.initials }}</p>
         </div>
 
-        @if (store.isMe(idea.suggestedBy)) {
+        @if (context.isMe(idea.suggestedBy)) {
           @if (confirmingDeleteIdeaId() === idea.id) {
             <div class="flex items-center gap-2 shrink-0">
               <button
                 (click)="deleteIdea(idea)"
-                [disabled]="store.isDeletingIdea(idea.id)"
+                [disabled]="ideas.isDeletingIdea(idea.id)"
                 class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60"
               >
-                {{ store.isDeletingIdea(idea.id) ? 'Deleting…' : 'Confirm' }}
+                {{ ideas.isDeletingIdea(idea.id) ? 'Deleting…' : 'Confirm' }}
               </button>
               <button
                 (click)="confirmingDeleteIdeaId.set(null)"
-                [disabled]="store.isDeletingIdea(idea.id)"
+                [disabled]="ideas.isDeletingIdea(idea.id)"
                 class="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-60"
               >
                 Cancel
@@ -90,7 +90,7 @@
               aria-label="Day"
               class="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
-              @for (d of store.days(); track d) {
+              @for (d of context.days(); track d) {
                 <option [value]="d">{{ dayHeader(d) }}</option>
               }
             </select>
@@ -165,10 +165,10 @@
     />
     <button
       type="submit"
-      [disabled]="!newIdeaText?.trim() || store.addingIdea()"
+      [disabled]="!newIdeaText?.trim() || ideas.addingIdea()"
       class="bg-indigo-600 text-white text-sm font-semibold rounded-full px-4 py-2 hover:bg-indigo-700 disabled:opacity-40 transition-colors shrink-0"
     >
-      {{ store.addingIdea() ? 'Adding…' : 'Add' }}
+      {{ ideas.addingIdea() ? 'Adding…' : 'Add' }}
     </button>
   </form>
 </div>

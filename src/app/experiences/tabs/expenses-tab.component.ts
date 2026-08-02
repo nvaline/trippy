@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { ExperienceDetailStore } from '../experience-detail.store';
+import { ExperienceContext } from '../experience-context';
 
 @Component({
   selector: 'app-expenses-tab',
@@ -7,5 +7,5 @@ import { ExperienceDetailStore } from '../experience-detail.store';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExpensesTabComponent {
-  protected readonly store = inject(ExperienceDetailStore);
+  protected readonly context = inject(ExperienceContext);
 }

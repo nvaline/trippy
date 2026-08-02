@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ItineraryItem, formatDayHeader, formatTime, timeToMinutes } from '../../dashboard/experience';
-import { ExperienceDetailStore } from '../experience-detail.store';
+import { ExperienceContext } from '../experience-context';
+import { ItineraryStore } from '../itinerary.store';
 import { ModalDirective } from '../../shared/modal.directive';
 
 interface ItineraryLayoutEntry {
@@ -17,7 +18,8 @@ interface ItineraryLayoutEntry {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ItineraryTabComponent {
-  protected readonly store = inject(ExperienceDetailStore);
+  protected readonly itinerary = inject(ItineraryStore);
+  protected readonly context = inject(ExperienceContext);
 
   protected readonly addingForDate = signal<string | null>(null);
   protected newItemTitle: string | null = '';
@@ -27,18 +29,18 @@ export class ItineraryTabComponent {
   protected readonly selectedInviteeIds = signal<Set<string>>(new Set());
 
   protected readonly inviteCandidatesForNewItem = computed(() =>
-    (this.store.experience?.members ?? []).filter((m) => !this.store.isMe(m)),
+    (this.context.experience?.members ?? []).filter((m) => !this.context.isMe(m)),
   );
 
   protected readonly ROW_HEIGHT = 48;
   protected readonly MIN_EVENT_HEIGHT = 24;
 
-  private readonly memberFilterStorageKey = `trippy-itinerary-filter:${this.store.experience?.id ?? ''}`;
+  private readonly memberFilterStorageKey = `trippy-itinerary-filter:${this.context.experience?.id ?? ''}`;
   protected readonly visibleMemberIds = signal<Set<string>>(this.loadVisibleMemberIds());
 
   protected readonly filteredItineraryDays = computed(() => {
     const visible = this.visibleMemberIds();
-    return this.store.itineraryDays().map((day) => ({
+    return this.itinerary.itineraryDays().map((day) => ({
       date: day.date,
       items: this.layoutDayItems(day.items.filter((item) => visible.has(item.owner.id))),
     }));
@@ -149,7 +151,7 @@ export class ItineraryTabComponent {
   }
 
   openItem(item: ItineraryItem) {
-    this.store.openItem(item);
+    this.itinerary.openItem(item);
   }
 
   isMemberVisible(memberId: string): boolean {
@@ -173,7 +175,7 @@ export class ItineraryTabComponent {
   // key with an empty array is a deliberate "show no one" choice and must be
   // respected, not treated as unset.
   private loadVisibleMemberIds(): Set<string> {
-    const allIds = (this.store.experience?.members ?? []).map((m) => m.id);
+    const allIds = (this.context.experience?.members ?? []).map((m) => m.id);
     const raw = localStorage.getItem(this.memberFilterStorageKey);
     if (raw === null) {
       return new Set(allIds);
@@ -228,7 +230,7 @@ export class ItineraryTabComponent {
     }
 
     const inviteeIds = this.newItemPrivate ? [] : Array.from(this.selectedInviteeIds());
-    this.store.addItem(date, this.newItemStartTime || '08:00', this.newItemEndTime, title, this.newItemPrivate, inviteeIds);
+    this.itinerary.addItem(date, this.newItemStartTime || '08:00', this.newItemEndTime, title, this.newItemPrivate, inviteeIds);
     this.addingForDate.set(null);
   }
 }

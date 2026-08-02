@@ -1,10 +1,10 @@
 <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-6 text-center">
-  @switch (store.experience!.balance.status) {
+  @switch (context.experience!.balance.status) {
     @case ('owed') {
-      <p class="text-lg font-semibold text-emerald-600 dark:text-emerald-400 mb-1">You're owed ${{ store.experience!.balance.amount }}</p>
+      <p class="text-lg font-semibold text-emerald-600 dark:text-emerald-400 mb-1">You're owed ${{ context.experience!.balance.amount }}</p>
     }
     @case ('owes') {
-      <p class="text-lg font-semibold text-rose-600 dark:text-rose-400 mb-1">You owe ${{ store.experience!.balance.amount }}</p>
+      <p class="text-lg font-semibold text-rose-600 dark:text-rose-400 mb-1">You owe ${{ context.experience!.balance.amount }}</p>
     }
     @case ('settled') {
       <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-1">Everyone's settled up</p>
