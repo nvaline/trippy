@@ -2,6 +2,28 @@ import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { Experience, ExperienceMember, colorForId, formatDateRange, initialsForName, sortByStartDate } from './experience';
 
+/** Supabase Storage caps how many objects one remove() call may name. */
+const MEDIA_DELETE_CHUNK = 100;
+
+/** Supabase's stand-in object for an otherwise-empty folder. Not a real file. */
+const EMPTY_FOLDER_PLACEHOLDER = '.emptyFolderPlaceholder';
+
+/**
+ * Thrown when an experience's photo files could not all be removed, so the
+ * experience itself was deliberately left in place.
+ *
+ * Distinct from a generic failure because the consequence differs: the
+ * experience and everything else about it are untouched and retrying is safe.
+ * Note this does not promise that *no* file was removed — remove() deletes what
+ * it can before any problem surfaces — only that nothing beyond the photos was.
+ */
+export class ExperienceMediaDeleteError extends Error {
+  constructor() {
+    super('Could not delete this experience because some of its photos could not be removed.');
+    this.name = 'ExperienceMediaDeleteError';
+  }
+}
+
 export interface NewExperienceInput {
   name: string;
   location: string;
@@ -153,7 +175,23 @@ export class ExperienceService {
     );
   }
 
+  /**
+   * Deletes an experience and, first, every photo file belonging to it.
+   *
+   * Order is load-bearing. Deleting the experiences row cascades away the media
+   * rows and the experience_members rows, and both are what the storage
+   * policies read: without a members row nobody can see the files, and without
+   * a media row nobody can delete them. Sweeping afterwards is impossible, so
+   * the sweep happens first and the row delete only proceeds if it fully
+   * succeeded.
+   *
+   * Throws ExperienceMediaDeleteError if any file survives the sweep, leaving
+   * the experience itself intact to retry. That is the deliberate trade: one
+   * stubborn file blocks the delete rather than silently stranding the rest.
+   */
   async deleteExperience(id: string): Promise<void> {
+    await this.deleteExperienceMedia(id);
+
     const { error } = await this.supabase.client.from('experiences').delete().eq('id', id);
 
     if (error) {
@@ -161,6 +199,51 @@ export class ExperienceService {
     }
 
     this._experiences.update((experiences) => experiences.filter((experience) => experience.id !== id));
+  }
+
+  /**
+   * Empties the experience's storage folder, driven by what is actually in it
+   * rather than by the media table.
+   *
+   * The media rows are the obvious source of paths and the wrong one. uploadPhotos
+   * writes the object first and inserts the row second, so a failure between the
+   * two leaves a file no media row mentions — invisible to a media-driven sweep,
+   * and enough to make the experience permanently undeletable once the folder
+   * itself is checked. Listing the folder covers both, and needs no ordering
+   * assumption about which of the two writes survived.
+   *
+   * Loops because list() pages. Each pass must remove something; if a pass
+   * removes nothing while files remain, the caller can't delete them and
+   * retrying would spin forever.
+   */
+  private async deleteExperienceMedia(experienceId: string): Promise<void> {
+    for (;;) {
+      const { data: entries, error: listError } = await this.supabase.client.storage
+        .from('media')
+        .list(experienceId, { limit: MEDIA_DELETE_CHUNK });
+
+      if (listError) {
+        throw new ExperienceMediaDeleteError();
+      }
+
+      // Supabase materialises an empty folder as a placeholder object; it isn't
+      // a real file and never needs removing.
+      const names = (entries ?? []).map((entry) => entry.name).filter((name) => name !== EMPTY_FOLDER_PLACEHOLDER);
+
+      if (names.length === 0) {
+        return;
+      }
+
+      const { data: removed, error: removeError } = await this.supabase.client.storage
+        .from('media')
+        .remove(names.map((name) => `${experienceId}/${name}`));
+
+      // No progress with files still present means RLS is refusing them, and
+      // another pass would refuse them identically.
+      if (removeError || (removed?.length ?? 0) === 0) {
+        throw new ExperienceMediaDeleteError();
+      }
+    }
   }
 
   async getOrCreateInviteLink(experienceId: string): Promise<string> {

@@ -940,6 +940,24 @@ create policy "members can upload experience media files"
 -- exactly how Supabase Storage's ownership column is named/populated.
 -- The app must delete the storage object before the media row (not
 -- after), since this policy's subquery needs that row to still exist.
+-- The experience's creator can delete any file in its folder, which is what
+-- lets deleting an experience sweep photos uploaded by other members. Strictly
+-- less than they already have — they can delete the whole experience.
+--
+-- storage.objects.name is qualified deliberately: public.experiences has its own
+-- `name` column, and an unqualified reference resolves to that inside the
+-- subquery, silently making the policy match nothing.
+create policy "experience creator can delete its media files"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'media'
+    and exists (
+      select 1 from public.experiences e
+      where e.id = (storage.foldername(storage.objects.name))[1]::uuid
+        and e.created_by = auth.uid()
+    )
+  );
+
 create policy "uploader can delete their media file"
   on storage.objects for delete to authenticated
   using (

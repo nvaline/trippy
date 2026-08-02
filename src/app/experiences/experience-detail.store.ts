@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth.service';
-import { ExperienceService } from '../dashboard/experience.service';
+import { ExperienceMediaDeleteError, ExperienceService } from '../dashboard/experience.service';
 import { ExperienceContext } from './experience-context';
 
 /**
@@ -40,8 +40,14 @@ export class ExperienceDetailStore {
     try {
       await this.experienceService.deleteExperience(this.experience.id);
       this.router.navigate(['/dashboard']);
-    } catch {
-      this.deleteExperienceError.set('Failed to delete experience. Please try again.');
+    } catch (error) {
+      // Worth distinguishing: on a media failure nothing at all was deleted and
+      // retrying is safe, which a generic "failed, try again" doesn't convey.
+      this.deleteExperienceError.set(
+        error instanceof ExperienceMediaDeleteError
+          ? "Couldn't remove some of this experience's photos, so it wasn't deleted. Check your connection and try again."
+          : 'Failed to delete experience. Please try again.',
+      );
       this.deletingExperience.set(false);
     }
   }
