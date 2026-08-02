@@ -157,10 +157,12 @@ export class FriendsService {
   }
 
   async acceptRequest(friendshipId: string): Promise<void> {
-    const { error } = await this.supabase.client
-      .from('friendships')
-      .update({ status: 'accepted', responded_at: new Date().toISOString() })
-      .eq('id', friendshipId);
+    // Via RPC, not a direct update: friendships has no UPDATE policy, because
+    // a row-level one can't stop the recipient rewriting the pair columns while
+    // they're at it. See accept_friend_request in supabase/schema.sql.
+    const { error } = await this.supabase.client.rpc('accept_friend_request', {
+      p_friendship_id: friendshipId,
+    });
 
     if (error) {
       throw new Error("Couldn't accept friend request. Try again.");

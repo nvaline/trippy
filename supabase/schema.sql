@@ -445,7 +445,7 @@ alter table friendships enable row level security;
 create function is_experience_member(target_experience_id uuid)
 returns boolean
 language sql
-security definer
+security definer set search_path = public
 stable
 as $$
   select exists (
@@ -461,7 +461,7 @@ $$;
 create function is_experience_admin(target_experience_id uuid)
 returns boolean
 language sql
-security definer
+security definer set search_path = public
 stable
 as $$
   select exists (
@@ -492,9 +492,13 @@ create policy "members can view experiences"
   using (is_experience_member(id) or created_by = auth.uid());
 create policy "authenticated users can create experiences"
   on experiences for insert to authenticated with check (created_by = auth.uid());
-create policy "owners/admins can update experiences"
-  on experiences for update to authenticated
-  using (is_experience_admin(id));
+-- Deliberately no UPDATE policy. Nothing in the client updates an experience
+-- row directly (lat/lng goes through set_experience_coordinates below), and a
+-- row-level update policy permits writing *every* column in the row — an
+-- admin-gated one would have let an admin reassign created_by, which is what
+-- the delete policy keys off. When an edit-experience screen exists, give it a
+-- security-definer RPC that whitelists the editable columns, the way
+-- set_experience_coordinates already does.
 create policy "creator can delete their experience"
   on experiences for delete to authenticated
   using (created_by = auth.uid());
@@ -612,12 +616,14 @@ create policy "members can view splits" on expense_splits for select to authenti
     select 1 from expenses where expenses.id = expense_splits.expense_id
     and is_experience_member(expenses.experience_id)
   ));
-create policy "members involved can update split payment status" on expense_splits
-  for update to authenticated
-  using (user_id = auth.uid() or exists (
-    select 1 from expenses where expenses.id = expense_splits.expense_id
-    and expenses.paid_by = auth.uid()
-  ));
+-- Deliberately no INSERT or UPDATE policy on expense_splits yet. The expenses
+-- feature is unbuilt (the tab is a stub), and the previous UPDATE policy had
+-- USING but no WITH CHECK — which falls back to the USING expression and so
+-- pinned no columns, letting anyone who owes money set their own
+-- share_amount = 0 or is_paid = true. On the money table that is the one place
+-- not to have a row-level update policy. When expenses are built, add an INSERT
+-- policy scoped to the expense's paid_by, and do mark-as-paid through a
+-- security-definer RPC that writes only is_paid/paid_at.
 
 create policy "members can view documents" on documents for select to authenticated
   using (is_experience_member(experience_id));
@@ -717,9 +723,26 @@ create policy "creator can invite members to itinerary items" on itinerary_item_
 -- Lets an invitee accept their own pending invite. Declining reuses the
 -- delete policy below unchanged — decline/leave/re-invite are all
 -- "delete the row," same as friendships.
+--
+-- USING is checked against the old row and WITH CHECK against the new one, so
+-- WITH CHECK has to re-pin every column that must not move — otherwise holding
+-- one pending invite is a licence to rewrite that row into any other row the
+-- policy's status check still satisfies. user_id is the load-bearing pin (it
+-- stops marking *someone else* as an attendee); the itinerary_items EXISTS
+-- clause mirrors the insert policy above so redirecting the row at another item
+-- can't reach one the caller couldn't have self-joined anyway.
 create policy "invitee can accept their own pending invite" on itinerary_item_attendees for update to authenticated
   using (user_id = auth.uid() and status = 'pending')
-  with check (status = 'accepted');
+  with check (
+    user_id = auth.uid()
+    and status = 'accepted'
+    and invited_by <> auth.uid()
+    and exists (
+      select 1 from itinerary_items
+      where itinerary_items.id = itinerary_item_attendees.itinerary_item_id
+        and is_experience_member(itinerary_items.experience_id)
+    )
+  );
 
 create policy "members can leave itinerary items" on itinerary_item_attendees for delete to authenticated
   using (user_id = auth.uid());
@@ -747,14 +770,45 @@ create policy "users can send a friend request"
   on friendships for insert to authenticated
   with check (requested_by = auth.uid() and (user_id_1 = auth.uid() or user_id_2 = auth.uid()));
 
-create policy "recipient can accept a pending request"
-  on friendships for update to authenticated
-  using ((user_id_1 = auth.uid() or user_id_2 = auth.uid()) and requested_by <> auth.uid() and status = 'pending')
-  with check (status = 'accepted');
+-- Accepting goes through accept_friend_request() below rather than an UPDATE
+-- policy. A policy can't express "change status and nothing else": WITH CHECK
+-- sees only the new row, so pinning status still leaves the pair columns
+-- rewritable, and the recipient of any pending request could rewrite it into
+-- an accepted friendship with a third party who never saw a request. The
+-- pair-ordering trigger doesn't help — it's BEFORE INSERT only. A definer
+-- function that writes named columns by id is the only version of this that
+-- actually holds.
 
 create policy "either party can remove a friendship"
   on friendships for delete to authenticated
   using (user_id_1 = auth.uid() or user_id_2 = auth.uid());
+
+-- Accepts a pending friend request addressed to the caller. security definer
+-- because friendships has no UPDATE policy at all (see above) — this function
+-- is the only write path to `status`, and it touches only status/responded_at
+-- on a row identified by id, after checking the caller is the non-requesting
+-- party of a still-pending request.
+create function public.accept_friend_request(p_friendship_id uuid)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  update friendships
+  set status = 'accepted', responded_at = now()
+  where id = p_friendship_id
+    and status = 'pending'
+    and requested_by <> auth.uid()
+    and (user_id_1 = auth.uid() or user_id_2 = auth.uid());
+
+  if not found then
+    raise exception 'No pending friend request to accept';
+  end if;
+end;
+$$;
+
+revoke execute on function public.accept_friend_request(uuid) from public;
+grant execute on function public.accept_friend_request(uuid) to authenticated;
 
 -- Normalizes an email's local part (before the @) by lowercasing and
 -- stripping non-alphanumeric characters (dots, plus-tags, hyphens,
