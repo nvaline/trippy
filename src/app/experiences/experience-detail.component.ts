@@ -18,6 +18,7 @@ import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
+import { ModalDirective } from '../shared/modal.directive';
 import { TimelinePhotoStore } from './timeline-photo.store';
 
 // How much of a wheel/touch scroll's delta (in px) it takes to fully
@@ -37,7 +38,7 @@ const HEADER_CHROME_FADE_FRACTION = 0.4;
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective],
   // ExperienceContext must be listed before the stores that inject it.
   providers: [ExperienceContext, ExperienceDetailStore, TimelinePhotoStore, ExperienceChatStore],
   changeDetection: ChangeDetectionStrategy.OnPush,

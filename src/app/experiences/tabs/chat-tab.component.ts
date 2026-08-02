@@ -6,11 +6,12 @@ import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
 import { ExperienceDetailStore } from '../experience-detail.store';
+import { ModalDirective } from '../../shared/modal.directive';
 
 @Component({
   selector: 'app-chat-tab',
   templateUrl: './chat-tab.component.html',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, ModalDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block h-full min-h-0' },
 })

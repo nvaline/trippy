@@ -56,6 +56,7 @@
       name="draft"
       type="text"
       placeholder="Message this experience..."
+      aria-label="Message this experience"
       class="flex-1 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
     />
     <button
@@ -79,8 +80,18 @@
 </div>
 
 @if (removedEventInfo(); as info) {
-  <div class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4" (click)="closeRemovedEventInfo()">
-    <div class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5" (click)="$event.stopPropagation()">
+  <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+    <button
+      type="button"
+      class="absolute inset-0 bg-black/40 cursor-default"
+      aria-label="Close"
+      (click)="closeRemovedEventInfo()"
+    ></button>
+    <div
+      appModal
+      (dismiss)="closeRemovedEventInfo()"
+      class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
+    >
       <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Event removed</h3>
       <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
         This itinerary event was deleted

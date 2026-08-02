@@ -87,6 +87,7 @@
             <select
               [(ngModel)]="ideaItemDate"
               name="date"
+              aria-label="Day"
               class="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               @for (d of store.days(); track d) {
@@ -97,6 +98,7 @@
               [(ngModel)]="ideaItemStartTime"
               name="startTime"
               type="time"
+              aria-label="Start time"
               class="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             <span class="text-xs text-gray-400 dark:text-gray-500">to</span>
@@ -104,6 +106,7 @@
               [(ngModel)]="ideaItemEndTime"
               name="endTime"
               type="time"
+              aria-label="End time"
               class="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             <label class="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
@@ -156,6 +159,7 @@
       name="newIdeaText"
       type="text"
       placeholder="Suggest an idea..."
+      aria-label="Suggest an idea"
       class="flex-1 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
     />
     <button

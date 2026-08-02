@@ -144,8 +144,18 @@
 </div>
 
 @if (addingForDate(); as date) {
-  <div class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4" (click)="cancelAddItem()">
-    <div class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5" (click)="$event.stopPropagation()">
+  <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+    <button
+      type="button"
+      class="absolute inset-0 bg-black/40 cursor-default"
+      aria-label="Cancel"
+      (click)="cancelAddItem()"
+    ></button>
+    <div
+      appModal
+      (dismiss)="cancelAddItem()"
+      class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
+    >
       <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Add event</h3>
       <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">{{ dayHeader(date) }}</p>
 
@@ -155,6 +165,7 @@
           name="title"
           type="text"
           placeholder="Title"
+          aria-label="Event title"
           class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
         <div class="flex items-center gap-3">
@@ -162,6 +173,7 @@
             [(ngModel)]="newItemStartTime"
             name="startTime"
             type="time"
+            aria-label="Start time"
             class="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
           <span class="text-xs text-gray-400 dark:text-gray-500">to</span>
@@ -169,6 +181,7 @@
             [(ngModel)]="newItemEndTime"
             name="endTime"
             type="time"
+            aria-label="End time"
             class="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>

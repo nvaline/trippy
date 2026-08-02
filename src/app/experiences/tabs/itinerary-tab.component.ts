@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { ItineraryItem, formatDayHeader, formatTime, timeToMinutes } from '../../dashboard/experience';
 import { ExperienceDetailStore } from '../experience-detail.store';
+import { ModalDirective } from '../../shared/modal.directive';
 
 interface ItineraryLayoutEntry {
   item: ItineraryItem;
@@ -12,7 +13,7 @@ interface ItineraryLayoutEntry {
 @Component({
   selector: 'app-itinerary-tab',
   templateUrl: './itinerary-tab.component.html',
-  imports: [FormsModule],
+  imports: [FormsModule, ModalDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ItineraryTabComponent {
