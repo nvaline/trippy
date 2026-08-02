@@ -9,6 +9,15 @@
 -- SQL into the dashboard with no record of what ran or when. This file is where
 -- that stops.
 
+-- pgcrypto supplies gen_random_bytes(), used for invite tokens below. The
+-- production project had it enabled already — from the dashboard, or as a
+-- leftover default — so schema.sql never declared it and nobody noticed until
+-- this file was run against an empty database for the first time and failed on
+-- the experience_invites table. gen_random_uuid() is core Postgres 13+ and is
+-- unaffected, which is why every table before that one created fine.
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+
 -- trippy MVP schema
 -- Paste into the Supabase SQL editor for a new project, or apply via `supabase db push`
 -- once the Supabase CLI is linked to a project.
@@ -96,7 +105,7 @@ create trigger on_experience_created
 create table experience_invites (
   id uuid primary key default gen_random_uuid(),
   experience_id uuid not null references experiences (id) on delete cascade,
-  token text not null unique default encode(gen_random_bytes(16), 'hex'),
+  token text not null unique default encode(extensions.gen_random_bytes(16), 'hex'),
   created_by uuid not null references profiles (id),
   expires_at timestamptz,
   created_at timestamptz not null default now()

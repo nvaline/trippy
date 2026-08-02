@@ -1,0 +1,11 @@
+-- Removes the "M10 realtime check" message left in the Family Tahoe 2026 chat
+-- while verifying that the extracted ExperienceChatStore still received realtime
+-- inserts. It was written straight through PostgREST to bypass the app's own send
+-- path, and could not be cleaned up the same way: chat_messages has no DELETE
+-- policy, so RLS refused it and PostgREST reported 204 for zero rows affected.
+--
+-- A migration runs as the table owner and bypasses RLS, which is the only way to
+-- remove it short of adding a delete policy nothing else needs.
+--
+-- No-op on any database that never had the row (the dev project, a fresh clone).
+delete from chat_messages where body = 'M10 realtime check';

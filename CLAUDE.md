@@ -62,20 +62,39 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 `npm install`, `ng build`, and `ng serve` all run cleanly; the Welcome screen renders correctly (verified in-browser) with Tailwind styling applied.
 
+## Supabase projects
+
+Two projects. `ng serve` uses the dev one via `fileReplacements` in `angular.json`; a production
+build uses the other.
+
+| | ref | used by |
+|---|---|---|
+| **dev** | `iyajwrexifaeqqnkepvy` | `environment.development.ts`, i.e. `ng serve` and `npm test` |
+| **production** | `mbbgexgpxcljjukjkgav` | `environment.ts`, i.e. `ng build` |
+
+Real user data lives in production only. Dev starts empty and has its own auth users — signing in
+there means a magic link from the dev project, unrelated to any production account.
+
 ## Database migrations
 
-The Supabase CLI is a devDependency and the project is linked (`mbbgexgpxcljjukjkgav`). Schema/RLS
-changes go through versioned migrations in `supabase/migrations/`, **not** by pasting SQL into the
-dashboard:
+The Supabase CLI is a devDependency. Schema/RLS changes go through versioned migrations in
+`supabase/migrations/`, **not** by pasting SQL into the dashboard:
 
 ```
 npm run db:new -- <name>   # create supabase/migrations/<timestamp>_<name>.sql
+npm run db:which           # which project is currently linked
 npm run db:status          # local vs remote migration history
 npm run db:push            # apply pending migrations to the linked project
+npm run db:link:dev        # switch the link to dev
+npm run db:link:prod       # switch the link to production
 ```
 
-Confirm with the user before `db:push` — it writes to the production database. `--dry-run` first
-shows what would be applied.
+**The link is global state** in `supabase/.temp/project-ref` — there is no per-command target. So
+`db:push` applies to whatever was linked last, which is the one genuinely dangerous thing about this
+setup. `db:status` and `db:push` print the linked ref first for that reason. Apply to dev, verify,
+then switch and apply to production.
+
+Confirm with the user before pushing to production. `--dry-run` shows what would be applied.
 
 Docker is **not** installed here. `db:new`, `db:push`, `db:status` and `migration repair` all connect
 straight to the remote and work fine. `db pull`, `db diff` and `db dump` need a shadow database and

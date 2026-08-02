@@ -96,7 +96,7 @@ create trigger on_experience_created
 create table experience_invites (
   id uuid primary key default gen_random_uuid(),
   experience_id uuid not null references experiences (id) on delete cascade,
-  token text not null unique default encode(gen_random_bytes(16), 'hex'),
+  token text not null unique default encode(extensions.gen_random_bytes(16), 'hex'),
   created_by uuid not null references profiles (id),
   expires_at timestamptz not null default (now() + interval '7 days'),
   created_at timestamptz not null default now()

@@ -11,8 +11,11 @@
     "test:ci": "ng test --watch=false --browsers=ChromeHeadless",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "db:new": "supabase migration new",
-    "db:status": "supabase migration list --linked",
-    "db:push": "supabase db push --linked",
+    "db:which": "node -e \"console.log('linked to: ' + require('fs').readFileSync('supabase/.temp/project-ref','utf8').trim())\"",
+    "db:status": "npm run db:which && supabase migration list --linked",
+    "db:push": "npm run db:which && supabase db push --linked",
+    "db:link:dev": "supabase link --project-ref iyajwrexifaeqqnkepvy",
+    "db:link:prod": "supabase link --project-ref mbbgexgpxcljjukjkgav",
     "lint": "ng lint"
   },
   "dependencies": {
