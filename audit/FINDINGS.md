@@ -34,35 +34,35 @@ is worse than the original, because it was believed closed.
 
 | ID | Ref | Sev | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|
-| F-001 | C1 | CRITICAL | Refresh or deep-link of any experience/photo page shows "Experience not found" | `src/app/experiences/experiences-loaded.resolver.ts` | fixed | 2026-08-03 |
-| F-002 | H1 | HIGH | `itinerary_item_attendees` UPDATE policy pins only `status`, leaving the row rewritable | `supabase/schema.sql` (attendee update policy) | fixed | 2026-08-03 |
-| F-003 | H2 | HIGH | `experienceDays()` mixes local parsing with UTC serialization — grid off by one day east of UTC | `src/app/dashboard/experience.ts:103` | fixed | 2026-08-03 |
-| F-004 | H3 | HIGH | Invite links never expire and cannot be revoked | `supabase/schema.sql` (`experience_invites`) | fixed | 2026-08-03 |
-| F-005 | M1 | MEDIUM | `friendships` UPDATE policy has the same column-pinning gap as F-002 | `supabase/schema.sql` (friendships policies) | fixed | 2026-08-03 |
-| F-006 | M2 | MEDIUM | `isUpcoming`/`isCompleted` compare a local date against UTC "today" | `src/app/dashboard/experience.ts:141` | fixed | 2026-08-03 |
-| F-007 | M3 | MEDIUM | Any event starting at 23:00 or later fails to save with a generic error | `src/app/dashboard/experience.ts:178` | fixed | 2026-08-03 |
-| F-008 | M4 | MEDIUM | Chat subscribes to realtime after the initial fetch — a message in the gap is lost | `src/app/experiences/experience-chat.store.ts` | fixed | 2026-08-03 |
-| F-009 | M5 | MEDIUM | Photo signed URLs expire after an hour and are never refreshed | `src/app/experiences/timeline-photo.store.ts:23` | fixed | 2026-08-03 |
-| F-010 | M6 | MEDIUM | Leaflet JS and CSS ship in the initial bundle for one route | `angular.json`, `src/app/map/` | fixed | 2026-08-03 |
-| F-011 | M7 | MEDIUM | Angular 20.2.4 carries published XSS and DoS advisories | `package.json` | fixed | 2026-08-03 |
-| F-012 | M8 | MEDIUM | `expense_splits` has no INSERT policy, so MVP item 3 can't be built as designed | `supabase/schema.sql` | accepted | 2026-08-03 |
-| F-013 | M9 | MEDIUM | `experiences` UPDATE policy has no `WITH CHECK` — `created_by` reassignable | `supabase/schema.sql` | fixed | 2026-08-03 |
-| F-014 | M10 | MEDIUM | `ExperienceDetailStore` is 1,143 lines owning six concerns and all its data access | `src/app/experiences/` | fixed | 2026-08-03 |
-| F-015 | M11 | MEDIUM | Failures in six store operations are swallowed, leaving stale UI with no error | `src/app/experiences/*.store.ts` | fixed | 2026-08-03 |
-| F-016 | M12 | MEDIUM | Zero tests, no lint, no CI | `package.json`, `.github/workflows/` | fixed | 2026-08-03 |
-| F-017 | M13 | MEDIUM | `schema.sql` is a single mutable file with no migration history or drift detection | `supabase/` | fixed | 2026-08-03 |
-| F-018 | L1 | LOW | Modals have no dialog semantics, focus management, or Esc-to-close | `src/app/shared/modal.directive.ts` | fixed | 2026-08-03 |
-| F-019 | L2 | LOW | Six text inputs are named only by their placeholder | various templates | fixed | 2026-08-03 |
-| F-020 | L3 | LOW | No length limit on any user-entered text, client or database | `supabase/migrations/20260802213417_*` | fixed | 2026-08-03 |
-| F-021 | L4 | LOW | `is_experience_member`/`is_experience_admin` are definer without `set search_path` | `supabase/schema.sql` | fixed | 2026-08-03 |
-| F-022 | L5 | LOW | No wildcard route and no route titles | `src/app/app.routes.ts:112` | fixed | 2026-08-03 |
-| F-023 | L6 | LOW | Timeline images have no lazy-loading, intrinsic dimensions, or `NgOptimizedImage` | `src/app/experiences/tabs/timeline-tab.component.html:12` | fixed | 2026-08-03 |
-| F-024 | L7 | LOW | The dashboard search input does nothing | `src/app/dashboard/` | fixed | 2026-08-03 |
-| F-025 | L8 | LOW | Two Angular-practice outliers against an otherwise consistent codebase | `src/app/` | fixed | 2026-08-03 |
-| F-026 | L9 | LOW | Dev and production share one Supabase project; no host, no error monitoring | `src/environments/` | fixed | 2026-08-03 |
-| F-027 | I1 | INFO | Designed in the schema, absent from the app | `supabase/schema.sql` | open | 2026-08-03 |
-| F-028 | I2 | INFO | Operations with no policy, so the corresponding edit can never exist | `supabase/schema.sql` | open | 2026-08-03 |
-| F-029 | I3 | INFO | Smaller gaps the code implies but nobody has asked for | — | open | 2026-08-03 |
+| F-001 | C1 | CRITICAL | Refresh or deep-link of any experience/photo page shows "Experience not found" | `src/app/experiences/experiences-loaded.resolver.ts` | fixed | 2026-08-02 |
+| F-002 | H1 | HIGH | `itinerary_item_attendees` UPDATE policy pins only `status`, leaving the row rewritable | `supabase/schema.sql` (attendee update policy) | fixed | 2026-08-02 |
+| F-003 | H2 | HIGH | `experienceDays()` mixes local parsing with UTC serialization — grid off by one day east of UTC | `src/app/dashboard/experience.ts:103` | fixed | 2026-08-02 |
+| F-004 | H3 | HIGH | Invite links never expire and cannot be revoked | `supabase/schema.sql` (`experience_invites`) | fixed | 2026-08-02 |
+| F-005 | M1 | MEDIUM | `friendships` UPDATE policy has the same column-pinning gap as F-002 | `supabase/schema.sql` (friendships policies) | fixed | 2026-08-02 |
+| F-006 | M2 | MEDIUM | `isUpcoming`/`isCompleted` compare a local date against UTC "today" | `src/app/dashboard/experience.ts:141` | fixed | 2026-08-02 |
+| F-007 | M3 | MEDIUM | Any event starting at 23:00 or later fails to save with a generic error | `src/app/dashboard/experience.ts:178` | fixed | 2026-08-02 |
+| F-008 | M4 | MEDIUM | Chat subscribes to realtime after the initial fetch — a message in the gap is lost | `src/app/experiences/experience-chat.store.ts` | fixed | 2026-08-02 |
+| F-009 | M5 | MEDIUM | Photo signed URLs expire after an hour and are never refreshed | `src/app/experiences/timeline-photo.store.ts:23` | fixed | 2026-08-02 |
+| F-010 | M6 | MEDIUM | Leaflet JS and CSS ship in the initial bundle for one route | `angular.json`, `src/app/map/` | fixed | 2026-08-02 |
+| F-011 | M7 | MEDIUM | Angular 20.2.4 carries published XSS and DoS advisories | `package.json` | fixed | 2026-08-02 |
+| F-012 | M8 | MEDIUM | `expense_splits` has no INSERT policy, so MVP item 3 can't be built as designed | `supabase/schema.sql` | accepted | 2026-08-02 |
+| F-013 | M9 | MEDIUM | `experiences` UPDATE policy has no `WITH CHECK` — `created_by` reassignable | `supabase/schema.sql` | fixed | 2026-08-02 |
+| F-014 | M10 | MEDIUM | `ExperienceDetailStore` is 1,143 lines owning six concerns and all its data access | `src/app/experiences/` | fixed | 2026-08-02 |
+| F-015 | M11 | MEDIUM | Failures in six store operations are swallowed, leaving stale UI with no error | `src/app/experiences/*.store.ts` | fixed | 2026-08-02 |
+| F-016 | M12 | MEDIUM | Zero tests, no lint, no CI | `package.json`, `.github/workflows/` | fixed | 2026-08-02 |
+| F-017 | M13 | MEDIUM | `schema.sql` is a single mutable file with no migration history or drift detection | `supabase/` | fixed | 2026-08-02 |
+| F-018 | L1 | LOW | Modals have no dialog semantics, focus management, or Esc-to-close | `src/app/shared/modal.directive.ts` | fixed | 2026-08-02 |
+| F-019 | L2 | LOW | Six text inputs are named only by their placeholder | various templates | fixed | 2026-08-02 |
+| F-020 | L3 | LOW | No length limit on any user-entered text, client or database | `supabase/migrations/20260802213417_*` | fixed | 2026-08-02 |
+| F-021 | L4 | LOW | `is_experience_member`/`is_experience_admin` are definer without `set search_path` | `supabase/schema.sql` | fixed | 2026-08-02 |
+| F-022 | L5 | LOW | No wildcard route and no route titles | `src/app/app.routes.ts:112` | fixed | 2026-08-02 |
+| F-023 | L6 | LOW | Timeline images have no lazy-loading, intrinsic dimensions, or `NgOptimizedImage` | `src/app/experiences/tabs/timeline-tab.component.html:12` | fixed | 2026-08-02 |
+| F-024 | L7 | LOW | The dashboard search input does nothing | `src/app/dashboard/` | fixed | 2026-08-02 |
+| F-025 | L8 | LOW | Two Angular-practice outliers against an otherwise consistent codebase | `src/app/` | fixed | 2026-08-02 |
+| F-026 | L9 | LOW | Dev and production share one Supabase project; no host, no error monitoring | `src/environments/` | fixed | 2026-08-02 |
+| F-027 | I1 | INFO | Designed in the schema, absent from the app | `supabase/schema.sql` | open | 2026-08-02 |
+| F-028 | I2 | INFO | Operations with no policy, so the corresponding edit can never exist | `supabase/schema.sql` | open | 2026-08-02 |
+| F-029 | I3 | INFO | Smaller gaps the code implies but nobody has asked for | — | open | 2026-08-02 |
 
 `F-012` is on the ledger as `accepted` rather than `fixed` on purpose: `expense_splits` still has no
 INSERT policy, and that is now the deliberate answer — `create_expense` owns the write so the
@@ -76,41 +76,120 @@ monitoring half carried forward and is tracked as `F-045`.
 
 | ID | Ref | Sev | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|
-| F-030 | H1 | HIGH | Chat opens on the oldest message and never scrolls to new ones | `src/app/experiences/tabs/chat-tab.component.ts` | fixed | 2026-08-03 |
-| F-031 | M1 | MEDIUM | Deleting an experience orphans every photo file — unreadable and undeletable | `src/app/experiences/experience-detail.store.ts` | fixed | 2026-08-03 |
-| F-032 | M2 | MEDIUM | Invite expiry enforced by a column default, not RLS — a member can mint a long-lived token | `supabase/migrations/20260802233405_*` | fixed | 2026-08-03 |
-| F-033 | M3 | MEDIUM | Dashboard, Calendar and Map render "you have nothing" when the fetch failed | `src/app/shared/experience-load-state.component.ts` | fixed | 2026-08-03 |
-| F-034 | M4 | MEDIUM | Four inputs bind to length-constrained columns with no `maxlength` | various templates | fixed | 2026-08-03 |
-| F-035 | M5 | MEDIUM | `schema.sql` has already drifted from the migrations it claims to mirror | `scripts/check-schema-sync.mjs` | fixed | 2026-08-03 |
-| F-036 | M6 | MEDIUM | The magic-link redirect target is built from an unvalidated query parameter | `src/app/auth/return-url.ts` | fixed | 2026-08-03 |
-| F-037 | L1 | LOW | Two icon-only buttons still have no accessible name | various templates | fixed | 2026-08-03 |
-| F-038 | L2 | LOW | An end time that isn't after the start is silently replaced instead of rejected | `src/app/experiences/tabs/` | fixed | 2026-08-03 |
-| F-039 | L3 | LOW | The photo detail page swallows two load failures | `src/app/experiences/photo-detail.component.ts` | fixed | 2026-08-03 |
-| F-040 | L4 | LOW | The timeline renders a blank page while photos load | `src/app/experiences/tabs/timeline-tab.component.html` | fixed | 2026-08-03 |
-| F-041 | L5 | LOW | The itinerary member filter permanently hides anyone who joins later | `src/app/experiences/tabs/member-filter.ts` | fixed | 2026-08-03 |
-| F-042 | L6 | LOW | The invite modal always claims seven days, including for a reused token | `src/app/experiences/experience-detail.component.html` | fixed | 2026-08-03 |
-| F-043 | L7 | LOW | Zoneless is blocked by three plain fields | `src/app/app.config.ts:15` | open | 2026-08-03 |
-| F-044 | L8 | LOW | No host, no SPA rewrite rule, no CSP; error monitoring is a `console.error` | `src/app/core/app-error-handler.ts` | open | 2026-08-03 |
-| F-045 | I1 | INFO | What is still designed-but-unbuilt | `supabase/schema.sql` | open | 2026-08-03 |
-| F-046 | I2 | INFO | Operations with no policy, so the corresponding edit still cannot exist | `supabase/schema.sql` | open | 2026-08-03 |
-| F-047 | I3 | INFO | Smaller gaps the code implies | — | open | 2026-08-03 |
+| F-030 | H1 | HIGH | Chat opens on the oldest message and never scrolls to new ones | `src/app/experiences/tabs/chat-tab.component.ts` | fixed | 2026-08-02 |
+| F-031 | M1 | MEDIUM | Deleting an experience orphans every photo file — unreadable and undeletable | `src/app/experiences/experience-detail.store.ts` | fixed | 2026-08-02 |
+| F-032 | M2 | MEDIUM | Invite expiry enforced by a column default, not RLS — a member can mint a long-lived token | `supabase/migrations/20260802233405_*` | fixed | 2026-08-02 |
+| F-033 | M3 | MEDIUM | Dashboard, Calendar and Map render "you have nothing" when the fetch failed | `src/app/shared/experience-load-state.component.ts` | fixed | 2026-08-02 |
+| F-034 | M4 | MEDIUM | Four inputs bind to length-constrained columns with no `maxlength` | various templates | fixed | 2026-08-02 |
+| F-035 | M5 | MEDIUM | `schema.sql` has already drifted from the migrations it claims to mirror | `scripts/check-schema-sync.mjs` | fixed | 2026-08-02 |
+| F-036 | M6 | MEDIUM | The magic-link redirect target is built from an unvalidated query parameter | `src/app/auth/return-url.ts` | fixed | 2026-08-02 |
+| F-037 | L1 | LOW | Two icon-only buttons still have no accessible name | various templates | fixed | 2026-08-02 |
+| F-038 | L2 | LOW | An end time that isn't after the start is silently replaced instead of rejected | `src/app/experiences/tabs/` | fixed | 2026-08-02 |
+| F-039 | L3 | LOW | The photo detail page swallows two load failures | `src/app/experiences/photo-detail.component.ts` | fixed | 2026-08-02 |
+| F-040 | L4 | LOW | The timeline renders a blank page while photos load | `src/app/experiences/tabs/timeline-tab.component.html` | fixed | 2026-08-02 |
+| F-041 | L5 | LOW | The itinerary member filter permanently hides anyone who joins later | `src/app/experiences/tabs/member-filter.ts` | fixed | 2026-08-02 |
+| F-042 | L6 | LOW | The invite modal always claims seven days, including for a reused token | `src/app/experiences/experience-detail.component.html` | fixed | 2026-08-02 |
+| F-043 | L7 | LOW | Zoneless is blocked by three plain fields | `src/app/app.config.ts:15` | open | 2026-08-02 |
+| F-044 | L8 | LOW | No host, no SPA rewrite rule, no CSP; error monitoring is a `console.error` | `src/app/core/app-error-handler.ts` | open | 2026-08-02 |
+| F-045 | I1 | INFO | What is still designed-but-unbuilt | `supabase/schema.sql` | open | 2026-08-02 |
+| F-046 | I2 | INFO | Operations with no policy, so the corresponding edit still cannot exist | `supabase/schema.sql` | open | 2026-08-02 |
+| F-047 | I3 | INFO | Smaller gaps the code implies | — | open | 2026-08-02 |
 
 `F-043`'s blockers were removed (the three plain fields are signals now); what remains is the
 decision to call `provideZonelessChangeDetection()`, not work. `F-044` is partly closed — an
 `ErrorHandler` exists — and the rest waits on a host being chosen.
 
+## Round 3 — `2026-08-02-audit-3.md`
+
+Full run at `2ec3734`. Toolchain entirely green (lint, typecheck, 72 specs, build, `db:check-sync`,
+`npm audit`) and 36 probes passed across three suites. **No regressions** — all 44 `fixed` rows
+re-verified against current source.
+
+| ID | Ref | Sev | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|
+| F-048 | H1 | HIGH | `expenses` has a direct INSERT policy, so any member can bypass `create_expense` and plant a splitless expense nobody else can delete | `supabase/schema.sql:667` | fixed | 2026-08-02 |
+| F-049 | M1 | MEDIUM | `experience_members` is `FOR ALL` with no `WITH CHECK` — pins no column, and self-demotion is a one-way door | `supabase/schema.sql:577` | fixed | 2026-08-02 |
+| F-050 | M2 | MEDIUM | `error.message \|\|` short-circuits `describeWriteError`, so raw Postgres text (`numeric field overflow`) reaches the user | `src/app/experiences/expenses.store.ts:184` | fixed | 2026-08-02 |
+| F-051 | M3 | MEDIUM | The adjacent-photo query reports failure on the *comments* signal, and races `loadComments`'s reset | `src/app/experiences/photo-detail.component.ts:161` | fixed | 2026-08-02 |
+| F-052 | L1 | LOW | A failed friend search renders as "No users found."; the component's `searchError` branch is unreachable | `src/app/friends/friends.service.ts:117` | fixed | 2026-08-02 |
+| F-053 | L2 | LOW | The chat channel is `unsubscribe()`d but never `removeChannel`d, so `teardown()` never runs | `src/app/experiences/experience-chat.store.ts:45` | fixed | 2026-08-02 |
+| F-054 | L3 | LOW | `notifications` UPDATE policy is named "mark read" but pins only `recipient_id` | `supabase/schema.sql` (notifications update policy) | open | 2026-08-02 |
+| F-055 | L4 | LOW | Rendered balances drop non-member participants, so the displayed list need not sum to zero | `src/app/experiences/expenses.store.ts:132` | fixed | 2026-08-02 |
+| F-056 | I3 | INFO | `media.taken_at` is never written, so the "chronological" timeline is ordered by upload time | `src/app/experiences/timeline-photo.store.ts:143` | open | 2026-08-02 |
+
+Notes on round 3:
+
+- **F-048 is the one to fix**, and it is a one-line `drop policy`. `create_expense` is `SECURITY
+  DEFINER` and already writes `expense_splits`, which has no INSERT policy at all — so the RPC is
+  unaffected by dropping the `expenses` one. This is the mirror image of `F-012`/`ACCEPTED.md`:
+  that entry accepted *not adding* a write policy for an unbuilt feature; this is a write policy
+  that was left behind after the feature was built a different way.
+- **F-051 is not a regression of F-039.** F-039's swallowing is genuinely gone; the adjacency half
+  of its fix was wired to the wrong signal. Filed as new rather than `regressed` for that reason.
+- **F-054 is `PLAUSIBLE`, not `CONFIRMED`.** The probe exists
+  (`notification-body-is-rewritable-by-recipient`) and skipped: dev has no `notifications` rows,
+  because creating one needs an experience with a second member. Re-run once the dev seed grows one.
+- **F-055 is not reachable today** — it needs member removal or leave-experience (F-047) to exist.
+  Recorded now because both M1's fix and that feature land in the same area.
+- Two new probe suites are kept as regression tests the next round inherits:
+  `audit/probes/2026-08-02-round3.mjs` (expenses write path, error text, `documents`) and
+  `audit/probes/2026-08-02-round3-members.mjs` (the `experience_members` policy, run as an owner).
+
+### Fixes applied after round 3 (2026-08-02, branch `audit-fixes`)
+
+Seven of the nine round-3 findings were fixed the same day, per an approved plan:
+
+- **F-048** — the `expenses` INSERT policy dropped (`20260803034302_audit_round3_policy_fixes.sql`);
+  `expenses` now matches `expense_splits`, RPC-only. Proven by probe `direct-expense-insert-denied`
+  (now also in the baseline suite): `new row violates row-level security policy for table "expenses"`.
+- **F-049** — the `FOR ALL` policy split into pinned per-operation policies (same migration): INSERT
+  at `role = 'member'` only, DELETE of non-owners only, no UPDATE at all. All eight probes in the
+  updated `2026-08-02-round3-members.mjs` pass, including `owner-self-demotion-ineffective` — the
+  one-way door is closed.
+- **F-050** — `expenses.store.ts` now prefers `error.message` only for SQLSTATE `P0001` (the RPC's
+  own validation text); everything else routes through `describeWriteError`. The amount input also
+  gained `max` and a client-side bound with a human message.
+- **F-051** — the adjacency query got its own `adjacentLoadFailed` signal, reset per navigation and
+  rendered by the image rather than in the comments pane.
+- **F-052** — `searchUsers` throws on error; the component's existing `searchError` branch is now
+  reachable.
+- **F-053** — chat teardown uses `removeChannel` instead of bare `unsubscribe`.
+- **F-055** — the rendered balance list appends departed participants via the new pure
+  `balanceParticipants` (`expense-math.ts`), with specs asserting the *rendered* projection sums to
+  zero.
+
+Also in the same batch: the `documents` table was dropped outright
+(`20260803034303_drop_documents.sql`) — the feature was cut from scope, see `CLAUDE.md`. The
+round-3 probe suites were rewritten to post-fix expectations and verified against dev after the
+migrations applied: **39 passed, 0 failed, 1 skipped** (the F-054 probe, still waiting on a second
+dev member). Lint, typecheck, 74 specs, production build and `db:check-sync` all green.
+
+**F-054** and **F-056** remain open by design: the notifications policy fix belongs with the
+notifications UI, and capture-time ordering is a product decision.
+
+### Regression pass, round 3
+
+Every `fixed` row from rounds 1 and 2 was re-verified against current source; `last verified` above
+is refreshed to 2026-08-02 for all of them. **Nothing regressed.** Specifically re-proven by
+execution rather than reading: F-013 and F-032 (probes), F-011 (`npm audit`), F-010 (build output),
+F-035 (`db:check-sync`), F-016 (72 specs). Specifically re-proven by reading both halves: F-038,
+which is correctly validated on *both* creation paths (`itinerary-tab.component.ts:218`,
+`ideas-tab.component.ts:71`).
+
 ---
 
-## Open items carried into round 3
+## Open items carried into round 4
 
 | ID | Sev | Summary | Blocked on |
 |---|---|---|---|
+| F-054 | LOW | `notifications` UPDATE pins only `recipient_id` | the notifications UI |
 | F-043 | LOW | Zoneless flip not made | a decision, not work |
 | F-044 | LOW | No host, SPA rewrite rule, CSP; console-only monitoring | choosing a host |
-| F-027 / F-045 | INFO | `documents` (MVP 5), payment deep-links (MVP 4), `reactions`, `notifications` unbuilt | product sequencing |
-| F-028 / F-046 | INFO | Tables with operations no policy permits | intentional until a feature needs them |
+| F-027 / F-045 | INFO | Payment deep-links (MVP 4), `reactions`, `notifications` unbuilt. `documents` was cut from scope 2026-08-02 and its table dropped — no longer a gap | product sequencing |
+| F-028 / F-046 | INFO | Tables with operations no policy permits; `media.caption` is stranded unwritable | intentional until a feature needs them |
 | F-029 / F-047 | INFO | Member removal, leave-experience, itinerary item editing | nobody has asked |
+| F-056 | INFO | Timeline ordered by upload time, not capture time | nobody has asked |
 
 Also known and deliberately not re-litigated each round: the Supabase auth redirect allow-lists have
 no `/**` path wildcard and no production origin (documented in `CLAUDE.md`), and CI has never run on
-an actual runner despite the workflow passing locally for 30+ commits.
+an actual runner despite the workflow passing locally for 35+ commits.
