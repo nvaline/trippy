@@ -6,8 +6,11 @@
 // extension — which is what this script exists to stop.
 //
 // It compares object *names*: policies, functions, named constraints,
-// extensions and tables. Not a SQL parser, and it doesn't need to be — a name
-// appearing on one side and not the other is exactly the drift worth catching.
+// extensions, tables — and grant/revoke atoms, because column-level grants
+// became the only thing pinning six columns (F-059) and were the one
+// load-bearing statement this script couldn't see. Not a SQL parser, and it
+// doesn't need to be — a name appearing on one side and not the other is
+// exactly the drift worth catching.
 //
 // Chosen over "fail if a commit adds a migration without touching schema.sql":
 // data-only migrations legitimately change no schema, so that rule needs an
@@ -59,7 +62,41 @@ function objectsIn(sql) {
     }
     found[kind] = alive;
   }
+  found.grant = grantAtomsIn(sql);
   return found;
+}
+
+// grant/revoke on tables and functions. Each statement decomposes into one
+// atom per role — `revoke update on media from anon, authenticated` is two
+// atoms, so schema.sql may fold what separate migrations state one role at a
+// time. Privileges keep their column list (a column grant and a broad grant
+// are different things); function objects keep their argument signature.
+const GRANT_STATEMENT =
+  /\b(grant|revoke)\s+([a-z]+(?:\s*\([^)]*\))?(?:\s*,\s*[a-z]+(?:\s*\([^)]*\))?)*)\s+on\s+((?:table\s+|function\s+)?[\w.]+(?:\s*\([^)]*\))?)\s+(?:to|from)\s+([\w,\s]+?)\s*;/gi;
+
+const normalizeSpace = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Replays grant/revoke in statement order; a grant atom supersedes a prior
+ * revoke atom for the same (privilege, object, role) and vice versa, mirroring
+ * the create/drop replay above. Revokes are first-class atoms rather than
+ * deletions of tracked grants: most revokes here strip privileges Supabase
+ * granted outside these files (default table grants, the explicit anon EXECUTE
+ * on functions — F-057), so "revoke removes a grant" would make exactly those
+ * lines invisible to the comparison.
+ */
+function grantAtomsIn(sql) {
+  const alive = new Map();
+  for (const [, verb, privileges, object, roles] of stripComments(sql).matchAll(GRANT_STATEMENT)) {
+    const target = normalizeSpace(object.replace(/\b(table|function)\s+/i, '').replace(/\bpublic\./i, ''));
+    for (const privilege of privileges.split(/,(?![^(]*\))/)) {
+      for (const role of roles.split(',')) {
+        const key = `${normalizeSpace(privilege).replace(/\s*\(\s*/, '(').replace(/\s*\)\s*/, ')')} on ${target} :: ${normalizeSpace(role)}`;
+        alive.set(key, verb.toLowerCase());
+      }
+    }
+  }
+  return new Set([...alive].map(([key, verb]) => `${verb} ${key}`));
 }
 
 const migrationSql = readdirSync(MIGRATIONS_DIR)
@@ -72,7 +109,7 @@ const fromMigrations = objectsIn(migrationSql);
 const fromReference = objectsIn(readFileSync(REFERENCE, 'utf8'));
 
 const problems = [];
-for (const kind of Object.keys(PATTERNS)) {
+for (const kind of Object.keys(fromMigrations)) {
   for (const name of [...fromMigrations[kind]].sort()) {
     if (!fromReference[kind].has(name)) {
       problems.push(`  missing from ${REFERENCE}:  ${kind} ${name}`);
@@ -94,4 +131,6 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-console.log(`${REFERENCE} matches ${MIGRATIONS_DIR} (policies, functions, constraints, extensions, tables).`);
+console.log(
+  `${REFERENCE} matches ${MIGRATIONS_DIR} (policies, functions, constraints, extensions, tables, grants).`,
+);
