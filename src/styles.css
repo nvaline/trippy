@@ -28,8 +28,14 @@
      (border-indigo-600), selection fills (dark:bg-indigo-950/40), focus
      rings (focus:ring-indigo-500).
    - off-limits: member identity colors (they mean WHO someone is), all
-     photos/media (no filter on <img> or <html> — hue-rotate lives on chrome
-     elements only), and the rose destructive reds (danger stays danger).
+     photos/media, the rose destructive reds (danger stays danger), and the
+     expenses balance dot (emerald = owed to you, rose = you owe).
+
+   No CSS `filter` anywhere in this layer. A filter applies to the entire
+   subtree, so any of the off-limits colors that happen to sit inside a styled
+   ancestor get recolored with it — which is precisely how the balance dot
+   ended up pink (F-090). Colour changes here are background gradients on the
+   element itself, which descendants do not inherit.
 
    All animation is declared inside prefers-reduced-motion: no-preference,
    so reduced-motion users get the static gradients and nothing moves.
@@ -64,7 +70,8 @@ html.trippy .bg-indigo-600 {
 }
 
 /* hover:bg-indigo-700's color change is invisible under the gradient image;
-   glow instead. (Not a filter — the hue-rotate animation owns that property.) */
+   glow instead. Deliberately a box-shadow rather than a filter — see the
+   no-filter rule at the top of this section. */
 html.trippy .bg-indigo-600:hover {
   box-shadow: 0 0 16px rgba(236, 72, 153, 0.55);
 }
@@ -110,23 +117,24 @@ html.trippy .focus\:ring-indigo-500:focus {
     }
   }
 
-  @keyframes trippy-hue {
-    from {
-      filter: hue-rotate(0deg);
-    }
-    to {
-      filter: hue-rotate(360deg);
-    }
-  }
-
   html.trippy .dark\:bg-gray-950 {
     animation: trippy-drift 30s ease-in-out infinite;
   }
 
+  /*
+   * Drift only — deliberately no hue-rotate here.
+   *
+   * A CSS filter applies to the whole subtree, and .bg-indigo-600 is every
+   * primary button *and* the active tab pill, which contains the expenses
+   * balance dot. Rotating the hue turned an emerald "Money owed to you" dot
+   * pink for a good part of its cycle, and pushed the Download button past
+   * the rose used for Delete — inverting exactly the two meanings the theme's
+   * contract above promises to leave alone (F-090). The gradient's own stops
+   * already carry violet -> pink -> orange, so drifting through them keeps
+   * the movement without ever recoloring a child that means something.
+   */
   html.trippy .bg-indigo-600 {
-    animation:
-      trippy-drift 8s linear infinite,
-      trippy-hue 24s linear infinite;
+    animation: trippy-drift 8s linear infinite;
   }
 
   html.trippy .text-indigo-600,
