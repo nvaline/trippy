@@ -11,6 +11,7 @@
     "test:ci": "ng test --watch=false --browsers=ChromeHeadless",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "db:check-sync": "node scripts/check-schema-sync.mjs",
+    "audit:probe": "node scripts/audit-probe.mjs",
     "db:new": "supabase migration new",
     "db:which": "node -e \"console.log('linked to: ' + require('fs').readFileSync('supabase/.temp/project-ref','utf8').trim())\"",
     "db:status": "npm run db:which && supabase migration list --linked",

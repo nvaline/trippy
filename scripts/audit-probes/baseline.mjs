@@ -1,0 +1,285 @@
+// Baseline probe suite: the RLS invariants the audits have relied on so far.
+//
+// Every probe here encodes something a report has claimed ("direct writes to
+// expense_splits are denied", "invite expiry can't be extended") — running this
+// suite is what keeps those claims true over time instead of true-when-written.
+// Probes run in order and share ctx.state, so the expense lifecycle can build
+// on rows created earlier and clean up after itself.
+//
+// See scripts/audit-probe.mjs for the probe contract and the dev-only rules.
+
+// 1×1 transparent PNG, so storage probes fail on the *path policy* rather than
+// being rejected earlier by the bucket's MIME allow-list.
+const PNG_1PX = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+export default [
+  // ---- outsiders see nothing -------------------------------------------
+  {
+    name: 'anon-cannot-read-experiences',
+    expect: 'empty',
+    run: ({ anon }) => anon.from('experiences').select('id').limit(1),
+  },
+  {
+    name: 'anon-cannot-read-profiles',
+    expect: 'empty',
+    run: ({ anon }) => anon.from('profiles').select('id').limit(1),
+  },
+  {
+    name: 'anon-cannot-call-create-expense',
+    expect: 'deny',
+    run: ({ anon, experienceId }) =>
+      anon.rpc('create_expense', {
+        p_experience_id: experienceId ?? '00000000-0000-0000-0000-000000000000',
+        p_description: 'probe',
+        p_amount: 1,
+        p_expense_date: '2026-01-01',
+        p_split_method: 'even',
+        p_shares: [],
+      }),
+  },
+
+  // ---- create_expense validation ---------------------------------------
+  {
+    name: 'create-expense-rejects-mismatched-shares',
+    expect: 'deny',
+    run: ({ authed, userId, experienceId }) =>
+      experienceId
+        ? authed.rpc('create_expense', {
+            p_experience_id: experienceId,
+            p_description: 'probe',
+            p_amount: 100,
+            p_expense_date: '2026-01-01',
+            p_split_method: 'even',
+            p_shares: [{ user_id: userId, share_amount: 60 }],
+          })
+        : 'skip',
+  },
+  {
+    name: 'create-expense-rejects-non-member-participant',
+    expect: 'deny',
+    run: ({ authed, experienceId }) =>
+      experienceId
+        ? authed.rpc('create_expense', {
+            p_experience_id: experienceId,
+            p_description: 'probe',
+            p_amount: 100,
+            p_expense_date: '2026-01-01',
+            p_split_method: 'even',
+            p_shares: [{ user_id: '00000000-0000-0000-0000-000000000001', share_amount: 100 }],
+          })
+        : 'skip',
+  },
+  {
+    name: 'create-expense-rejects-zero-amount',
+    expect: 'deny',
+    run: ({ authed, userId, experienceId }) =>
+      experienceId
+        ? authed.rpc('create_expense', {
+            p_experience_id: experienceId,
+            p_description: 'probe',
+            p_amount: 0,
+            p_expense_date: '2026-01-01',
+            p_split_method: 'even',
+            p_shares: [{ user_id: userId, share_amount: 0 }],
+          })
+        : 'skip',
+  },
+  {
+    name: 'create-expense-rejects-empty-shares',
+    expect: 'deny',
+    run: ({ authed, experienceId }) =>
+      experienceId
+        ? authed.rpc('create_expense', {
+            p_experience_id: experienceId,
+            p_description: 'probe',
+            p_amount: 100,
+            p_expense_date: '2026-01-01',
+            p_split_method: 'even',
+            p_shares: [],
+          })
+        : 'skip',
+  },
+
+  // ---- expense lifecycle: create, attack the splits, settle, cascade ----
+  {
+    name: 'create-valid-expense',
+    expect: 'allow',
+    run: async ({ authed, userId, experienceId, state }) => {
+      if (!experienceId) return 'skip';
+      const { data, error } = await authed.rpc('create_expense', {
+        p_experience_id: experienceId,
+        p_description: 'audit probe expense',
+        p_amount: 1.23,
+        p_expense_date: '2026-01-01',
+        p_split_method: 'even',
+        p_shares: [{ user_id: userId, share_amount: 1.23 }],
+      });
+      if (error) return { verdict: 'deny', detail: error.message };
+      state.expenseId = data;
+      return 'allow';
+    },
+  },
+  {
+    name: 'splits-sum-to-expense-amount',
+    expect: 'allow',
+    run: async ({ authed, state }) => {
+      if (!state.expenseId) return 'skip';
+      const { data, error } = await authed
+        .from('expense_splits')
+        .select('id, share_amount')
+        .eq('expense_id', state.expenseId);
+      if (error || !data?.length) return { verdict: 'deny', detail: error?.message ?? 'no splits' };
+      state.splitId = data[0].id;
+      const sum = data.reduce((total, split) => total + Number(split.share_amount), 0);
+      return sum === 1.23
+        ? 'allow'
+        : { verdict: 'deny', detail: `splits sum to ${sum}, expense is 1.23` };
+    },
+  },
+  {
+    name: 'direct-split-insert-denied',
+    expect: 'deny',
+    run: ({ authed, userId, state }) =>
+      state.expenseId
+        ? authed.from('expense_splits').insert({
+            expense_id: state.expenseId,
+            user_id: userId,
+            share_amount: 0.01,
+          })
+        : 'skip',
+  },
+  {
+    name: 'direct-split-amount-update-ineffective',
+    expect: 'deny',
+    run: async ({ authed, state }) => {
+      if (!state.splitId) return 'skip';
+      // No UPDATE policy exists, so PostgREST reports success on zero rows —
+      // the re-read is what tells denial apart from a silent overwrite.
+      await authed.from('expense_splits').update({ share_amount: 0 }).eq('id', state.splitId);
+      const { data } = await authed.from('expense_splits').select('share_amount').eq('id', state.splitId).single();
+      return Number(data?.share_amount) === 1.23
+        ? { verdict: 'deny', detail: 'update matched no rows' }
+        : { verdict: 'allow', detail: `share_amount became ${data?.share_amount}` };
+    },
+  },
+  {
+    name: 'direct-split-ispaid-update-ineffective',
+    expect: 'deny',
+    run: async ({ authed, state }) => {
+      if (!state.splitId) return 'skip';
+      await authed.from('expense_splits').update({ is_paid: true }).eq('id', state.splitId);
+      const { data } = await authed.from('expense_splits').select('is_paid').eq('id', state.splitId).single();
+      return data?.is_paid === false
+        ? { verdict: 'deny', detail: 'update matched no rows' }
+        : { verdict: 'allow', detail: 'is_paid was set directly' };
+    },
+  },
+  {
+    name: 'mark-split-paid-allowed-for-payer',
+    expect: 'allow',
+    run: async ({ authed, state }) => {
+      if (!state.splitId) return 'skip';
+      const { error } = await authed.rpc('mark_split_paid', { p_split_id: state.splitId });
+      return error ? { verdict: 'deny', detail: error.message } : 'allow';
+    },
+  },
+  {
+    name: 'mark-split-paid-rejects-second-call',
+    expect: 'deny',
+    run: ({ authed, state }) =>
+      state.splitId ? authed.rpc('mark_split_paid', { p_split_id: state.splitId }) : 'skip',
+  },
+  {
+    name: 'delete-expense-cascades-splits',
+    expect: 'allow',
+    run: async ({ authed, state }) => {
+      if (!state.expenseId) return 'skip';
+      const { error } = await authed.from('expenses').delete().eq('id', state.expenseId);
+      if (error) return { verdict: 'deny', detail: error.message };
+      const { data } = await authed.from('expense_splits').select('id').eq('expense_id', state.expenseId);
+      return data?.length === 0
+        ? 'allow'
+        : { verdict: 'deny', detail: `${data?.length} orphan splits left behind` };
+    },
+  },
+
+  // ---- invites: expiry is bounded on insert and pinned after ------------
+  {
+    name: 'over-bound-invite-insert-denied',
+    expect: 'deny',
+    run: ({ authed, userId, experienceId }) =>
+      experienceId
+        ? authed.from('experience_invites').insert({
+            experience_id: experienceId,
+            created_by: userId,
+            expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+          })
+        : 'skip',
+  },
+  {
+    name: 'invite-expiry-update-ineffective',
+    expect: 'deny',
+    run: async ({ authed, state }) => {
+      const { data: invites } = await authed.from('experience_invites').select('id, expires_at').limit(1);
+      if (!invites?.length) return 'skip';
+      const invite = invites[0];
+      const farFuture = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+      await authed.from('experience_invites').update({ expires_at: farFuture }).eq('id', invite.id);
+      const { data } = await authed.from('experience_invites').select('expires_at').eq('id', invite.id).single();
+      if (new Date(data.expires_at).getTime() === new Date(invite.expires_at).getTime()) {
+        return { verdict: 'deny', detail: 'update matched no rows' };
+      }
+      // If it landed, put it back before failing — probes never leave dirt.
+      await authed.from('experience_invites').update({ expires_at: invite.expires_at }).eq('id', invite.id);
+      return { verdict: 'allow', detail: 'expires_at was extendable (restored)' };
+    },
+  },
+
+  // ---- storage: the path convention is the authorization ----------------
+  {
+    name: 'storage-foreign-path-upload-denied',
+    expect: 'deny',
+    run: ({ authed }) =>
+      authed.storage
+        .from('media')
+        .upload(`${crypto.randomUUID()}/audit-probe.png`, PNG_1PX, { contentType: 'image/png' }),
+  },
+
+  // ---- experiences: no update policy means fields are pinned ------------
+  {
+    name: 'experience-direct-update-ineffective',
+    expect: 'deny',
+    run: async ({ authed, experienceId }) => {
+      if (!experienceId) return 'skip';
+      const { data: before } = await authed.from('experiences').select('name').eq('id', experienceId).single();
+      await authed.from('experiences').update({ name: `${before.name} [probe]` }).eq('id', experienceId);
+      const { data: after } = await authed.from('experiences').select('name').eq('id', experienceId).single();
+      if (after.name === before.name) {
+        return { verdict: 'deny', detail: 'update matched no rows' };
+      }
+      await authed.from('experiences').update({ name: before.name }).eq('id', experienceId);
+      return { verdict: 'allow', detail: 'experience was renamed (restored)' };
+    },
+  },
+
+  // ---- profiles: only your own row is writable --------------------------
+  {
+    name: 'cannot-update-another-users-profile',
+    expect: 'deny',
+    run: async ({ authed, userId }) => {
+      const { data: others } = await authed.from('profiles').select('id, display_name').neq('id', userId).limit(1);
+      if (!others?.length) return 'skip';
+      const other = others[0];
+      await authed.from('profiles').update({ display_name: 'audit probe' }).eq('id', other.id);
+      const { data } = await authed.from('profiles').select('display_name').eq('id', other.id).single();
+      if (data.display_name === other.display_name) {
+        return { verdict: 'deny', detail: 'update matched no rows' };
+      }
+      await authed.from('profiles').update({ display_name: other.display_name }).eq('id', other.id);
+      return { verdict: 'allow', detail: "another user's profile was writable (restored)" };
+    },
+  },
+];
