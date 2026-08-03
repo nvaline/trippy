@@ -672,14 +672,122 @@ create policy "members can view splits" on expense_splits for select to authenti
     select 1 from expenses where expenses.id = expense_splits.expense_id
     and is_experience_member(expenses.experience_id)
   ));
--- Deliberately no INSERT or UPDATE policy on expense_splits yet. The expenses
--- feature is unbuilt (the tab is a stub), and the previous UPDATE policy had
--- USING but no WITH CHECK — which falls back to the USING expression and so
--- pinned no columns, letting anyone who owes money set their own
--- share_amount = 0 or is_paid = true. On the money table that is the one place
--- not to have a row-level update policy. When expenses are built, add an INSERT
--- policy scoped to the expense's paid_by, and do mark-as-paid through a
--- security-definer RPC that writes only is_paid/paid_at.
+-- Deleting an expense, so a mistake can be corrected. Splits cascade. No update
+-- policy, deliberately, matching itinerary_items: correcting an expense is
+-- delete-and-re-add. A row-level update on the money table would also let
+-- share_amount drift out of agreement with the total create_expense enforces.
+create policy "payer can delete their expense" on expenses for delete to authenticated
+  using (paid_by = auth.uid());
+
+-- expense_splits has NO insert or update policy, and needs none: both writes go
+-- through the security-definer functions below. An earlier UPDATE policy here
+-- had USING and no WITH CHECK, so it pinned no columns and let anyone who owed
+-- money set their own share_amount to zero — on the money table, the one place
+-- not to have a row-level update policy.
+
+-- create_expense: an expense and its splits, atomically.
+--
+-- security definer rather than an INSERT policy on expense_splits, for two
+-- reasons. Two client writes can fail between them, leaving an expense whose
+-- shares don't exist — a debt owed by nobody; this app has been bitten twice by
+-- that shape already. And the invariant that matters, "the shares sum to the
+-- amount", cannot be expressed row-by-row: every split looks valid alone. It
+-- has to be checked where the whole set is visible.
+create function public.create_expense(
+  p_experience_id uuid,
+  p_description text,
+  p_amount numeric,
+  p_expense_date date,
+  p_split_method text,
+  p_shares jsonb
+)
+returns uuid
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_expense_id uuid;
+  v_share_total numeric;
+  v_share_count int;
+  v_member_count int;
+begin
+  if not is_experience_member(p_experience_id) then
+    raise exception 'Not a member of this experience';
+  end if;
+
+  if p_amount is null or p_amount <= 0 then
+    raise exception 'Amount must be greater than zero';
+  end if;
+
+  select count(*), coalesce(sum((value ->> 'share_amount')::numeric), 0)
+    into v_share_count, v_share_total
+  from jsonb_array_elements(p_shares);
+
+  if v_share_count = 0 then
+    raise exception 'An expense needs at least one participant';
+  end if;
+
+  -- Rounded to cents on both sides: share_amount is numeric(10,2), so an
+  -- unrounded share would be adjusted on insert and stop matching the total.
+  if round(v_share_total, 2) <> round(p_amount, 2) then
+    raise exception 'Shares total %, but the expense is % — they must match', round(v_share_total, 2), round(p_amount, 2);
+  end if;
+
+  -- Without this a caller could attach a debt to an arbitrary user id.
+  select count(*) into v_member_count
+  from jsonb_array_elements(p_shares) s
+  join experience_members em
+    on em.user_id = (s.value ->> 'user_id')::uuid
+   and em.experience_id = p_experience_id;
+
+  if v_member_count <> v_share_count then
+    raise exception 'Every participant must be a member of this experience';
+  end if;
+
+  insert into expenses (experience_id, paid_by, description, amount, expense_date, split_method)
+  values (p_experience_id, auth.uid(), p_description, round(p_amount, 2), coalesce(p_expense_date, current_date), p_split_method)
+  returning id into v_expense_id;
+
+  insert into expense_splits (expense_id, user_id, share_amount)
+  select v_expense_id, (value ->> 'user_id')::uuid, round((value ->> 'share_amount')::numeric, 2)
+  from jsonb_array_elements(p_shares);
+
+  return v_expense_id;
+end;
+$$;
+
+revoke execute on function public.create_expense(uuid, text, numeric, date, text, jsonb) from public;
+grant execute on function public.create_expense(uuid, text, numeric, date, text, jsonb) to authenticated;
+
+-- mark_split_paid: settles one share and touches nothing else. Restricted to
+-- the expense's paid_by — the person owed is the one who can confirm the money
+-- arrived. Letting the debtor clear their own share would be friendlier and
+-- self-serving in equal measure; widen this check rather than adding an UPDATE
+-- policy if that trade is ever wanted.
+create function public.mark_split_paid(p_split_id uuid)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  update expense_splits s
+  set is_paid = true, paid_at = now()
+  where s.id = p_split_id
+    and not s.is_paid
+    and exists (
+      select 1 from expenses e
+      where e.id = s.expense_id
+        and e.paid_by = auth.uid()
+    );
+
+  if not found then
+    raise exception 'No unsettled share to mark paid';
+  end if;
+end;
+$$;
+
+revoke execute on function public.mark_split_paid(uuid) from public;
+grant execute on function public.mark_split_paid(uuid) to authenticated;
 
 create policy "members can view documents" on documents for select to authenticated
   using (is_experience_member(experience_id));
