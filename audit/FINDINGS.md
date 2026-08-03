@@ -191,5 +191,7 @@ which is correctly validated on *both* creation paths (`itinerary-tab.component.
 | F-056 | INFO | Timeline ordered by upload time, not capture time | nobody has asked |
 
 Also known and deliberately not re-litigated each round: the Supabase auth redirect allow-lists have
-no `/**` path wildcard and no production origin (documented in `CLAUDE.md`), and CI has never run on
-an actual runner despite the workflow passing locally for 35+ commits.
+no `/**` path wildcard and no production origin (documented in `CLAUDE.md`). The long-standing "CI
+has never run on an actual runner" caveat is retired: verified 2026-08-02 on PR #1, the workflow
+runs on GitHub Actions for both `push` and `pull_request` events, and both jobs (`verify`,
+`timezone-check`) pass.
