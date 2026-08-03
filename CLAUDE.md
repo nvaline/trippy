@@ -129,9 +129,10 @@ banner and `"dryRun": true`. If you don't see both, it wasn't one.
 
 **Never dry-run by forwarding the flag** (`npm run db:push -- --dry-run`). In PowerShell the `--`
 separator doesn't survive, and because `--dry-run` is also a valid *npm* flag, npm silently swallows
-it instead of erroring: the push then runs for real while reporting `"dryRun": false`. That is
-exactly how a production migration was applied on 2026-08-03 in the belief it was a preview. The
-same trap does not affect `db:new -- <name>`, whose argument is positional rather than a flag npm
+it instead of erroring — which once pushed a production migration for real (2026-08-03) in the
+belief it was a preview. The wrapper now detects the swallowed flag via `npm_config_dry_run` and
+**refuses with exit 1** instead of pushing, but treat that as a tripwire, not a workflow. The same
+trap does not affect `db:new -- <name>`, whose argument is positional rather than a flag npm
 recognises. `db:push` itself is a wrapper (`scripts/db-push.mjs`) that forwards flags explicitly, so
 invoking it directly — `node scripts/db-push.mjs --dry-run` — works from any shell.
 
