@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceContext } from './experience-context';
+import { RefreshGate } from './refresh-gate';
 
 export interface TimelinePhoto {
   id: string;
@@ -48,10 +49,21 @@ export class TimelinePhotoStore {
    */
   readonly photosLoadFailed = signal(false);
 
+  private readonly refreshGate = new RefreshGate(() => void this.loadPhotos());
+
   constructor() {
     if (this.context.experience) {
       this.loadPhotos();
+      this.refreshGate.markLoaded();
     }
+  }
+
+  /**
+   * Re-read on tab entry / regained visibility — see RefreshGate (F-113).
+   * Also re-signs the photo URLs, which matters here: they expire.
+   */
+  refresh(): void {
+    this.refreshGate.run();
   }
 
   private async loadPhotos(): Promise<void> {

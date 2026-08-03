@@ -6,6 +6,7 @@ import { ExperienceMember } from '../dashboard/experience';
 import { ExperienceContext } from './experience-context';
 import { Share, SplitMethod, balanceParticipants, netBalances, toCents } from './expense-math';
 import { PaymentHandles } from './payment-links';
+import { RefreshGate } from './refresh-gate';
 
 export interface ExpenseSplit {
   id: string;
@@ -67,10 +68,23 @@ export class ExpensesStore {
   readonly error = signal<string | null>(null);
   readonly saving = signal(false);
 
+  private readonly refreshGate = new RefreshGate(() => void this.load());
+
   constructor() {
     if (this.context.experience) {
       this.load();
+      this.refreshGate.markLoaded();
     }
+  }
+
+  /**
+   * Re-read, on tab entry and when the window regains visibility. This store is
+   * constructed once per entry into the experience route, so without this
+   * nothing re-reads and two members can hold different balances indefinitely
+   * (F-113). Rate-limited by the gate.
+   */
+  refresh(): void {
+    this.refreshGate.run();
   }
 
   private member(userId: string): ExperienceMember {

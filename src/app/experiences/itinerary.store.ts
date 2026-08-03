@@ -3,6 +3,7 @@ import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceContext } from './experience-context';
 import { ExperienceMember, ItineraryAttendee, ItineraryItem, defaultEndTime, timeToMinutes } from '../dashboard/experience';
+import { RefreshGate } from './refresh-gate';
 
 export interface ItineraryDay {
   date: string;
@@ -60,10 +61,18 @@ export class ItineraryStore {
   private readonly supabase = inject(SupabaseService);
   private readonly context = inject(ExperienceContext);
 
+  private readonly refreshGate = new RefreshGate(() => void this.loadItinerary());
+
   constructor() {
     if (this.context.experience) {
       this.loadItinerary();
+      this.refreshGate.markLoaded();
     }
+  }
+
+  /** Re-read on tab entry / regained visibility — see RefreshGate (F-113). */
+  refresh(): void {
+    this.refreshGate.run();
   }
 
   // Itinerary
@@ -256,6 +265,11 @@ export class ItineraryStore {
   }
 
   /** Shared delete-by-id used by leave / decline / conflict-resolution. */
+  /**
+   * No read-back here, unlike finalizeAcceptInvite (F-112) — deliberately. A
+   * zero-row delete and a successful delete leave the same truth: the attendee
+   * row is gone. There is nothing to warn the user about.
+   */
   private async deleteAttendeeRow(itemId: string, attendeeId: string): Promise<void> {
     const { error } = await this.supabase.client.from('itinerary_item_attendees').delete().eq('id', attendeeId);
     if (error) {
@@ -359,13 +373,19 @@ export class ItineraryStore {
   }
 
   private async finalizeAcceptInvite(itemId: string, attendeeId: string): Promise<void> {
-    const { error } = await this.supabase.client
+    const { data, error } = await this.supabase.client
       .from('itinerary_item_attendees')
       .update({ status: 'accepted' })
-      .eq('id', attendeeId);
+      .eq('id', attendeeId)
+      .select('id');
 
-    if (error) {
-      this.itineraryError.set("Couldn't accept that invite. Try again.");
+    // A zero-row update is a 200 with an empty body, not an error: the item and
+    // its attendee rows may have been deleted between opening the modal and
+    // clicking accept. Without the read-back the UI flipped to "Leave event"
+    // for an event that no longer exists, and that belief then drove hasJoined
+    // and findConflicts (F-112).
+    if (error || !data || data.length === 0) {
+      this.itineraryError.set("Couldn't accept that invite. It may have been deleted — reload to check.");
       return;
     }
 
