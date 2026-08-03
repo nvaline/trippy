@@ -262,9 +262,11 @@
       <p class="text-xs text-rose-600 dark:text-rose-400 px-4 pb-2 text-center shrink-0">{{ error }}</p>
     }
 
+    <!-- See the chat composer: resetForm() nulls the bound model, and the
+         disabled binding below would then call null.trim() inside change
+         detection. addComment() clears the draft itself. -->
     <form
-      #commentForm="ngForm"
-      (ngSubmit)="addComment(); commentForm.resetForm()"
+      (ngSubmit)="addComment()"
       class="shrink-0 flex items-center gap-2 border-t border-gray-200 dark:border-gray-800 px-4 py-3 bg-white dark:bg-gray-900"
     >
       <input
