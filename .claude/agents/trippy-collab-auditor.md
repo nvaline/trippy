@@ -34,9 +34,12 @@ The bugs you're hunting have a shape. In descending order of how much they hurt:
 
 ## Setup
 
-You need two signed-in identities. `CLAUDE.md` and the memory notes record that a second test
-account exists for exactly this; `.env.audit` holds the audit user's credentials, which the probe
-harness uses. Establish both:
+You need two signed-in identities. `.env.audit` (gitignored) holds the probe user's credentials —
+`SUPABASE_AUDIT_EMAIL` / `SUPABASE_AUDIT_PASSWORD`, the pair the probe harness signs in with. A
+**second** dev account exists whose credentials are only in the Supabase dashboard, not in the repo
+or in `.env.audit`; `CLAUDE.md`'s auditing section records that it exists and that `seed.sql` adds
+every other dev auth user to `[seed] Kyoto Autumn 2026`. If you need that second account's
+credentials and don't have them, ask for them rather than guessing. Establish both:
 
 - **Client A** — a browser tab signed in as the primary user.
 - **Client B** — either a second browser context, or a headless supabase-js client driven through

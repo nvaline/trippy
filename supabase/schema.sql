@@ -712,9 +712,9 @@ create policy "uploader can delete their media" on media for delete to authentic
 -- with "permission denied" before RLS is consulted, leaving the policy to
 -- answer only *whose rows*.
 --
--- NOTE: db:check-sync compares policies/functions/constraints/extensions/
--- tables, not grants — these grant lines are kept in sync with the migration
--- by same-commit discipline only.
+-- NOTE: db:check-sync compares these grant/revoke lines as per-role atoms
+-- (F-059), so drift between here and the migration fails CI. It still does not
+-- compare either file against the live database — only the probes do that.
 revoke update on table public.media from anon, authenticated;
 grant update (caption) on table public.media to authenticated;
 

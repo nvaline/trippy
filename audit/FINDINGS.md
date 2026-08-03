@@ -9,6 +9,11 @@ still refreshes *last verified*. IDs (`F-001`…) never change or get reused; a 
 keeps its ID and moves to `regressed`. Report-local IDs (`C1`, `M4`) are only unique within a report,
 which is why they're recorded as a reference rather than used as the key.
 
+**Citing `Where`.** For SQL, name the **object** — the policy, function, table or constraint — not a
+line number. `schema.sql` is annotated continuously and its line numbers rot within a day: four rows
+here cited lines that, one day later, pointed at unrelated SQL (F-079). Line numbers are fine for
+TypeScript, which moves less.
+
 **Status values**
 
 | status | meaning |
@@ -115,8 +120,8 @@ re-verified against current source.
 
 | ID | Ref | Sev | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|
-| F-048 | H1 | HIGH | `expenses` has a direct INSERT policy, so any member can bypass `create_expense` and plant a splitless expense nobody else can delete | `supabase/schema.sql:667` | fixed | 2026-08-02 |
-| F-049 | M1 | MEDIUM | `experience_members` is `FOR ALL` with no `WITH CHECK` — pins no column, and self-demotion is a one-way door | `supabase/schema.sql:577` | fixed | 2026-08-02 |
+| F-048 | H1 | HIGH | `expenses` has a direct INSERT policy, so any member can bypass `create_expense` and plant a splitless expense nobody else can delete | `supabase/schema.sql` (`expenses` insert policy) | fixed | 2026-08-02 |
+| F-049 | M1 | MEDIUM | `experience_members` is `FOR ALL` with no `WITH CHECK` — pins no column, and self-demotion is a one-way door | `supabase/schema.sql` (`experience_members` management policy) | fixed | 2026-08-02 |
 | F-050 | M2 | MEDIUM | `error.message \|\|` short-circuits `describeWriteError`, so raw Postgres text (`numeric field overflow`) reaches the user | `src/app/experiences/expenses.store.ts:184` | fixed | 2026-08-02 |
 | F-051 | M3 | MEDIUM | The adjacent-photo query reports failure on the *comments* signal, and races `loadComments`'s reset | `src/app/experiences/photo-detail.component.ts:161` | fixed | 2026-08-03 |
 | F-052 | L1 | LOW | A failed friend search renders as "No users found."; the component's `searchError` branch is unreachable | `src/app/friends/friends.service.ts:117` | fixed | 2026-08-02 |
@@ -192,9 +197,10 @@ The two strands of F-046 that stranded a feature were built, per an approved pla
 - **`media.caption` is writable by its uploader** — UPDATE policy plus a column-level grant
   (`grant update (caption)`) so every other column stays pinned; a caption edit UI shipped in
   `photo-detail.component.*`. RLS `WITH CHECK` can't compare old vs. new rows, so the grant is
-  what stops the uploader rewriting `storage_path` or re-pointing `experience_id` — note that
-  `db:check-sync` does **not** track grants, only same-commit discipline keeps `schema.sql` honest
-  about them.
+  what stops the uploader rewriting `storage_path` or re-pointing `experience_id`. *(Amended
+  2026-08-03: this originally said `db:check-sync` does not track grants and that only same-commit
+  discipline kept them honest. True when written; F-059 made grants tracked the same day — see
+  F-069.)*
 - **Comments are editable and deletable by their author** (author-only delete was an explicit
   product decision this round; moderation was considered and deferred). `body` is the only granted
   column; `edited_at` is stamped by the `comments_set_edited_at` BEFORE trigger — the client can
@@ -233,15 +239,15 @@ failed, 2 skipped** across three suites — the baseline plus two new ones writt
 
 | ID | Ref | Sev | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|
-| F-057 | M1 | MEDIUM | `revoke execute … from public` does not revoke `anon` — every client-callable RPC, including today's `delete_comment`, runs its body for an unauthenticated caller | `supabase/schema.sql:790-791` (+ 6 more pairs) | fixed | 2026-08-03 |
+| F-057 | M1 | MEDIUM | `revoke execute … from public` does not revoke `anon` — every client-callable RPC, including today's `delete_comment`, runs its body for an unauthenticated caller | `supabase/schema.sql` (the seven RPC revoke/grant pairs) | fixed | 2026-08-03 |
 | F-058 | M2 | MEDIUM | `npm run db:push -- --dry-run` still pushes for real; the wrapper ignores the `npm_config_dry_run` env var npm sets when it swallows the flag | `scripts/db-push.mjs:35-39` | fixed | 2026-08-03 |
 | F-059 | M3 | MEDIUM | `db:check-sync` compares no grants, and column grants are now the only thing pinning six columns on `media` and `comments` | `scripts/check-schema-sync.mjs:33-39` | fixed | 2026-08-03 |
-| F-060 | L1 | LOW | Archived comment text is erasable by nobody, pruned by nothing, and its `profiles` FK makes account deletion permanently unblockable | `supabase/schema.sql:167-186` | fixed | 2026-08-03 |
+| F-060 | L1 | LOW | Archived comment text is erasable by nobody, pruned by nothing, and its `profiles` FK makes account deletion permanently unblockable | `supabase/schema.sql` (`deleted_comments`) | fixed | 2026-08-03 |
 | F-061 | L2 | LOW | The three new photo-detail write paths bypass `describeWriteError` | `src/app/experiences/photo-detail.component.ts:279,322,358` | fixed | 2026-08-03 |
 | F-062 | L3 | LOW | Entering an inline caption/comment edit (or a delete confirm) destroys the focused button and moves focus nowhere | `src/app/experiences/photo-detail.component.html:36,179,218,234` | fixed | 2026-08-03 |
 | F-063 | L4 | LOW | A failed photo or signed-URL fetch renders "Photo not found — it may have been deleted" | `src/app/experiences/photo-detail.component.ts:152-164` | fixed | 2026-08-03 |
-| F-064 | L5 | LOW | The new comment/media UPDATE policies and `delete_comment` drop the membership check their INSERT counterparts carry | `supabase/schema.sql:717-719,703-705,763-767` | open | 2026-08-03 |
-| F-065 | I1 | INFO | A whitespace-only comment body is accepted by the database; the non-empty rule is client-side only | `supabase/schema.sql:163-164` | open | 2026-08-03 |
+| F-064 | L5 | LOW | The new comment/media UPDATE policies and `delete_comment` drop the membership check their INSERT counterparts carry | `supabase/schema.sql` (comments/media UPDATE policies, `delete_comment`) | open | 2026-08-03 |
+| F-065 | I1 | INFO | A whitespace-only comment body is accepted by the database; the non-empty rule is client-side only | `supabase/schema.sql` (`comments` constraints) | open | 2026-08-03 |
 | F-066 | I2 | INFO | Photo comments have no realtime channel, so an edit or a tombstone is invisible to anyone with the page already open | `src/app/experiences/photo-detail.component.ts:213-236` | open | 2026-08-03 |
 | F-067 | I3 | INFO | `media.caption` is selected by the timeline store and rendered nowhere but the photo's own page | `src/app/experiences/timeline-photo.store.ts:68,105` | open | 2026-08-03 |
 
@@ -354,10 +360,112 @@ round-3 probe suites `2026-08-02-round3.mjs` / `2026-08-02-round3-members.mjs`.
 
 ---
 
-## Open items carried into round 5
+## Round 5 — docs lane — `2026-08-03-docs.md`
+
+First run of `trippy-docs-auditor`, and the first round after the nine-lane split (`88d3242`). Full
+run at `90ae068`. Toolchain entirely green (lint, typecheck, 78 specs, production build,
+`db:check-sync`, `npm audit --omit=dev`) and **77 probes passed, 0 failed, 1 skipped** across the
+baseline plus all four archived suites — the skip is F-054's, still waiting on a seeded
+`notifications` row. Both PowerShell traps were executed in a real PowerShell process rather than
+reasoned about.
+
+Rows from here carry an **Auditor** column; rounds 1–4 predate the split and were all
+`trippy-auditor`.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-068 | M1 | MEDIUM | docs | `CLAUDE.md` says `npm test` runs against dev; `ng test` has no `fileReplacements` and compiles the **production** environment | `CLAUDE.md:75` vs `angular.json:81-100` | fixed | 2026-08-03 |
+| F-069 | M2 | MEDIUM | docs | `schema.sql` still asserts `db:check-sync` does not track grants — it has since F-059 | `supabase/schema.sql` (media/comments grant block), `CLAUDE.md` | fixed | 2026-08-03 |
+| F-070 | M3 | MEDIUM | docs | `ACCEPTED.md`'s `expense_splits` entry: `Revisit when` came true, and its `Scope` line instructs all nine auditors to report "expenses cannot be built as designed" — built 2026-08-03 | `audit/ACCEPTED.md:158-170` | fixed | 2026-08-03 |
+| F-071 | M4 | MEDIUM | docs | The probe harness documents `npm run audit:probe -- --file <path>`, which in PowerShell silently runs the baseline suite and reports it green | `scripts/audit-probe.mjs:25-27` | fixed | 2026-08-03 |
+| F-072 | M5 | MEDIUM | docs | `CLAUDE.md` lists maps as deferred post-MVP; the map view is built, routed and in the bundle — and `trippy-feature-auditor` inherits the error | `CLAUDE.md:18`, `.claude/agents/trippy-feature-auditor.md:42-44` | fixed | 2026-08-03 |
+| F-073 | M6 | MEDIUM | docs | `seed.sql` promises "re-running replaces the seeded experience"; `db:seed` executed nothing, twice | `supabase/seed.sql:29-32` | fixed | 2026-08-03 |
+| F-074 | M7 | MEDIUM | docs | `trippy-collab-auditor` is told `CLAUDE.md` records a second test account; it does not, and the lane is instructed to stop without two identities | `.claude/agents/trippy-collab-auditor.md:37-39` | fixed | 2026-08-03 |
+| F-075 | L1 | LOW | docs | `ng version → 20.0.2` (actual 20.3.32); the CLI is also a devDependency, so `npm run` uses the local copy | `CLAUDE.md:51-52` | fixed | 2026-08-03 |
+| F-076 | L2 | LOW | docs | Directory layout calls `supabase/` "draft schema", omitting `migrations/` and `seed.sql` — contradicts `CLAUDE.md:153` | `CLAUDE.md:37` | fixed | 2026-08-03 |
+| F-077 | L3 | LOW | docs | "Common commands" omits `lint`, `typecheck`, `test:ci`, `db:seed`, `db:seed:dry` | `CLAUDE.md:42-47` | fixed | 2026-08-03 |
+| F-078 | L4 | LOW | docs | "Verified working" is undated and describes the scaffold, while every other dated claim in the file carries its date | `CLAUDE.md:64-66` | fixed | 2026-08-03 |
+| F-079 | L5 | LOW | docs | Ledger line references into `schema.sql` are stale — four sampled (F-048, F-049, F-057, F-065), four land on unrelated SQL | `audit/FINDINGS.md:118,119,236,244` | fixed | 2026-08-03 |
+| F-080 | L6 | LOW | docs | The UX lane's screen inventory omits the welcome screen (`''`) and names a not-found route that only redirects | `.claude/agents/trippy-ux-auditor.md:65-66` | fixed | 2026-08-03 |
+| F-081 | L7 | LOW | docs | `trippy-feature-auditor` cites an `ACCEPTED.md` entry for expense delete-and-re-add; no such entry exists | `.claude/agents/trippy-feature-auditor.md:90` | fixed | 2026-08-03 |
+| F-082 | I1 | INFO | docs | `ACCEPTED.md`'s `is_experience_member`/`is_experience_admin` entry: its `Revisit when` fired when F-057 made the same change against dev, and these two were not included | `audit/ACCEPTED.md:116-127` | open | 2026-08-03 |
+
+### Fixes applied after round 5 (2026-08-03, branch `docs-truth-fixes`)
+
+Fourteen of fifteen fixed the same day; **F-082 stays open by design** — it is an `ACCEPTED.md`
+entry whose revisit condition fired, and the entry is now amended to say why F-057 deliberately
+excluded `is_experience_member`/`is_experience_admin` (they aren't client-callable, so F-057's probe
+technique can't cover them). Acting on it is `trippy-auditor`'s call, not a docs fix.
+
+- **F-068** — `angular.json`'s `test` target now declares the dev `fileReplacements`, so the
+  documented claim is true rather than the doc being weakened to match. 78 specs still pass.
+- **F-071** — the harness's usage block now documents the `node` form, and a stray-argument guard
+  refuses the npm-mangled invocation with exit 1 instead of silently running the baseline. Both
+  paths executed in PowerShell: the trap refuses, `node … --file` runs the right suite (7/7).
+- **F-069 / F-072 / F-073 / F-075 / F-076 / F-077 / F-078** — corrected in `schema.sql`, `seed.sql`
+  and `CLAUDE.md`. The applied migration carrying the same stale grant sentence was **left alone**,
+  per the round-5 note.
+- **F-070 / F-081 / F-082** — `ACCEPTED.md`: the `expense_splits` entry resolved and its false Scope
+  instruction removed; a new entry records expense delete-and-re-add, which three reports had called
+  deliberate while it was written down nowhere; the helper-function entry amended.
+- **F-074 / F-080** — agent definitions corrected, and the second dev test account is now recorded
+  in `CLAUDE.md` where the collab lane's pointer already pointed.
+- **F-079** — fixed by convention, not by chasing numbers: the ledger's "How to use it" block now
+  says SQL citations name the **object**, and the stale `schema.sql:NNN` refs were rewritten to
+  policy/function names.
+
+Notes on round 5:
+
+- **F-068 is the one to fix**, and the doc is only half of it. `@angular/build:karma` accepts
+  `fileReplacements` (confirmed in its own `schema.json`) and `angular.json`'s `test` target sets
+  none, so `supabase.service.ts` resolves to the production URL and key. Nothing reaches production
+  today only because every spec stubs its store — `grep -rn "SupabaseService" src --include=*.spec.ts`
+  returns nothing. The right fix is to make the config match the document, not the reverse: the
+  document describes the safer arrangement.
+- **F-069, F-070 and F-073 are three of the docs lane's four reference cases recurring**, all within
+  hours of the change that invalidated them. The pattern holds: each was a claim about behaviour that
+  could have been executed. `trippy-auditor.md:101-102` already states the correct version of F-069,
+  so the agent definition and `schema.sql` now contradict each other.
+- **Do not fix F-069 by editing `20260803154250_media_caption_and_comment_edits.sql:12-14`**, which
+  carries the same sentence. That migration has run; it is a record of what was true when it ran, and
+  editing an applied migration is what `ACCEPTED.md` calls wrong outside its one scoped exception.
+- **F-070 is the most dangerous shape on this ledger**: a stale entry in the one file every auditor
+  reads before every run, whose `Scope` line is an *instruction* to report something false. It also
+  contradicts this file's own note at lines 75-78, which records the correct resolution.
+- **F-074 is a doc error and an undocumented load-bearing fact at once.** The second dev account
+  exists but is recorded nowhere in the repo, so the collab lane cannot start from repo contents
+  alone — and its own instructions tell it to stop rather than run single-client.
+- **F-079's fix is a convention change, not a renumbering.** `schema.sql` is annotated continuously
+  and its line numbers rot within a day; SQL rows should cite policy and function names instead.
+- Verified working and **not** re-reported: the dry-run wrapper (`npm run db:push -- --dry-run`
+  refused with exit 1 in PowerShell, no connection made), `db:push:dry` printing both documented
+  markers, `db:check-sync` covering grants, all seven anon-RPC revokes, the `deleted_comments`
+  archive being unreadable and un-writable, the column-grant pinning on `media`/`comments`, and every
+  one of 48 backticked file paths across `CLAUDE.md`, `ACCEPTED.md` and the nine agent definitions —
+  zero dead paths. The full claim table is in the report.
+- Dev writes made during the run, disclosed per operating rule 2: `npm run db:seed` twice (wrote no
+  rows; recorded a seed-hash update that cannot be reverted without clearing
+  `supabase_migrations.seed_files`), and the probe suites' usual `deleted_comments` archive rows,
+  removable by no client role.
+
+### Regression pass, round 5 (docs lane)
+
+The docs lane owns no prior rows. The three ledger rows closest to docs-truth were re-verified
+anyway; `last verified` for these is refreshed to 2026-08-03. **Nothing regressed.**
+
+| ID | Re-verified how | Result |
+|---|---|---|
+| F-035 | ran `npm run db:check-sync` | holds — green, and now covering grants |
+| F-058 | ran `npm run db:push -- --dry-run` in a real PowerShell process | holds — refused, exit 1, before connecting |
+| F-059 | ran `db:check-sync`; read `check-schema-sync.mjs:65,74-100` | holds — only the *comment about it* went stale (F-069) |
+
+---
+
+## Open items carried into round 6
 
 | ID | Sev | Summary | Blocked on |
 |---|---|---|---|
+| F-068 … F-082 | MEDIUM/LOW/INFO | The docs-lane round-5 rows above — all `open`, all one-commit fixes | a docs pass; F-068 also needs an `angular.json` change |
 | F-054 | LOW | `notifications` UPDATE pins only `recipient_id` | the notifications UI |
 | F-043 | LOW | Zoneless flip not made | a decision, not work |
 | F-044 | LOW | No host, SPA rewrite rule, CSP; console-only monitoring | choosing a host |

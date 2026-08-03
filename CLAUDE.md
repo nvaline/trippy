@@ -15,7 +15,12 @@ The differentiator vs. plain photo-sharing or expense-splitting apps: it unifies
 3. Expenses: manual entry, split evenly / by amount / by percentage, running balances
 4. Payment deep-links (Venmo/Cash App/PayPal) + mark-paid
 
-Deferred post-MVP: AI receipt scanning, AI captions/search/highlights, face grouping, maps, stories, memory books, trip planning tools.
+Deferred post-MVP: AI receipt scanning, AI captions/search/highlights, face grouping, stories, memory books, trip planning tools.
+
+Built beyond the MVP list: a **map** view (`/map`, Leaflet + Nominatim geocoding — see
+`audit/ACCEPTED.md`), a **calendar** view, a **friends** graph, and four **themes** including
+"trippy". Maps used to sit in the deferred list above, which quietly told the feature auditor not
+to look at a shipped feature with third-party network egress.
 
 Cut from scope (2026-08-02): shared documents per experience (originally MVP item 5) — decided
 against building it. The `documents` table and its policies were dropped by the `drop_documents`
@@ -34,7 +39,10 @@ migration; no storage bucket was ever created for it.
 - `src/app/` — application source (components, routes)
 - `src/index.html`, `src/main.ts`, `src/styles.css` — app shell, bootstrap, global styles
 - `public/` — static assets copied as-is into the build output (favicon, etc.)
-- `supabase/` — draft schema (`schema.sql`) for the MVP data model
+- `supabase/migrations/` — the deployed schema, and the source of truth (see Database migrations)
+- `supabase/schema.sql` — annotated reference for that same schema; `supabase/seed.sql` — dev seed
+- `scripts/` — db-push wrapper, schema-sync checker, seed guard, RLS probe harness
+- `audit/` — audit reports, the findings ledger, accepted tradeoffs, auditor conventions
 - `angular.json` — build/serve/test targets
 
 ## Common commands
@@ -43,13 +51,18 @@ migration; no storage bucket was ever created for it.
 npm start                # ng serve — dev server at http://localhost:4200
 npm run build            # production build to dist/trippy
 npm run watch            # dev build in watch mode
-npm test                 # ng test (Karma/Jasmine)
+npm test                 # ng test (Karma/Jasmine) — WATCH MODE; hangs in automation
+npm run test:ci          # ng test headless, single run — use this one in a script or agent
+npm run lint             # ng lint
+npm run typecheck        # tsc --noEmit; catches what the build tolerates
 ```
 
 ## Dependencies
 
 - Node v22.16.0, npm 11.4.2
-- Angular CLI installed globally (`npm install -g @angular/cli`) — `ng version` → 20.0.2
+- Angular CLI 20.3.x as a **devDependency**, so every `npm run` script and CI use the local copy;
+  a global `npm install -g @angular/cli` is optional convenience. `npx ng version` → CLI 20.3.32,
+  Angular 20.3.27.
 
 ## Git
 
@@ -63,7 +76,13 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 ## Verified working
 
-`npm install`, `ng build`, and `ng serve` all run cleanly; the Welcome screen renders correctly (verified in-browser) with Tailwind styling applied.
+**Verified 2026-08-03** (at `90ae068`): `npm run lint`, `npm run typecheck`, 78 specs via
+`npm run test:ci`, the production build, and `npm run db:check-sync` all pass. 16 migrations applied
+to both Supabase projects. The RLS probe suites pass against dev — 36/36 baseline, zero skips.
+
+Date this section whenever it's re-verified. An undated "it works" claim can't decay visibly: this
+one previously described only the scaffold's Welcome screen and survived unchanged through 18
+components and 17 routes.
 
 ## Supabase projects
 
@@ -114,6 +133,8 @@ npm run db:which           # which project is currently linked
 npm run db:status          # local vs remote migration history
 npm run db:push            # apply pending migrations to the linked project
 npm run db:push:dry        # preview what db:push would apply, without applying it
+npm run db:seed            # seed dev with test data (refuses anything that isn't dev)
+npm run db:seed:dry        # preview the seed
 npm run db:link:dev        # switch the link to dev
 npm run db:link:prod       # switch the link to production
 ```
@@ -161,7 +182,9 @@ npm run db:check-sync      # also runs in CI
 ```
 
 It compares the objects each side declares — policies, functions, named constraints, extensions,
-tables — and fails naming exactly what's missing from which side. Constraints in `schema.sql` must be
+tables, and grant/revoke atoms (per privilege, object and role) — and fails naming exactly what's
+missing from which side. It does **not** compare either file against the live database; only the
+probes do that. Constraints in `schema.sql` must be
 **named** (`constraint foo_length check (...)`) or the check can't see them. This exists because the
 hand-sync promise lasted exactly one migration before the file went stale.
 
@@ -217,6 +240,12 @@ refuse, because reading a policy is not enough to know what it permits: a `FOR A
 `WITH CHECK` reads like it restricts writes and pins nothing, and an unqualified `name` inside a
 policy subquery silently resolves to the wrong table's column. Both shipped here; both were only
 caught by attempting the write.
+
+**Two dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user
+whose credentials are in `.env.audit` (gitignored), and a second account whose credentials live only
+in the Supabase dashboard. `seed.sql` adds every other dev auth user to `[seed] Kyoto Autumn 2026`,
+so both are members of the seeded experience. `trippy-collab-auditor` needs both and is instructed
+to stop if it can only get one.
 
 The dev-only rule is enforced in `scripts/audit-probe.mjs`, not by convention — the URL and key are
 hard-coded and a `SUPABASE_URL` pointing elsewhere aborts the run. Probes authenticate with the
