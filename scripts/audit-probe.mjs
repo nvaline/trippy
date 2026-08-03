@@ -21,8 +21,15 @@
 // its own auth users and no real data; production auth config is untouched.
 //
 // Usage:
-//   npm run audit:probe                       # baseline suite
-//   npm run audit:probe -- --file audit/probes/foo.mjs   # ad-hoc suite
+//   npm run audit:probe                                   # baseline suite
+//   node scripts/audit-probe.mjs --file audit/probes/foo.mjs   # ad-hoc suite
+//
+// NOT `npm run audit:probe -- --file …`. In PowerShell the `--` separator does
+// not survive and npm swallows `--file` as its own config, so the path arrived
+// as a bare positional, this script ignored it, and it ran the BASELINE suite
+// while reporting a clean pass — a green result attributed to a suite that
+// never executed (F-071). The stray-argument guard below now refuses that
+// invocation instead of guessing. See audit/AUDITOR-CONVENTIONS.md.
 //
 // A probe suite default-exports an array of:
 //   { name, expect: 'deny' | 'allow' | 'empty', run(ctx) }
@@ -104,6 +111,19 @@ async function main() {
     fileArgIndex !== -1 && process.argv[fileArgIndex + 1]
       ? resolve(process.argv[fileArgIndex + 1])
       : resolve('scripts/audit-probes/baseline.mjs');
+
+  // Refuse the ambiguity rather than silently running the baseline: a bare
+  // positional here means npm ate the --file flag (see the header note).
+  const consumed = new Set(fileArgIndex === -1 ? [] : ['--file', process.argv[fileArgIndex + 1]]);
+  const stray = process.argv.slice(2).filter((arg) => !consumed.has(arg));
+  if (stray.length > 0) {
+    console.error(
+      `audit-probe: unrecognised argument "${stray[0]}".\n` +
+        `If you meant to run a specific suite, npm swallowed the flag — invoke node directly:\n` +
+        `  node scripts/audit-probe.mjs --file ${stray[0]}`,
+    );
+    process.exit(1);
+  }
 
   const { default: probes } = await import(pathToFileURL(suitePath).href);
   if (!Array.isArray(probes) || probes.length === 0) {

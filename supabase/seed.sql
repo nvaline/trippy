@@ -1,8 +1,9 @@
 -- Dev seed data.
 --
 -- Apply with:  npm run db:link:dev && npm run db:seed
--- Preview with: npm run db:seed:dry  (never `npm run db:seed -- --dry-run`,
--- which silently isn't a dry run — see the db:push notes in CLAUDE.md)
+-- Preview with: npm run db:seed:dry  (never `npm run db:seed -- --dry-run` —
+-- npm swallows the flag; since F-058 the wrapper refuses with exit 1 rather
+-- than seeding for real, but it is still not a dry run. See CLAUDE.md.)
 --
 -- AFTER EDITING THIS FILE, db:seed will NOT re-run it. The CLI records a hash
 -- per seed file in the remote's supabase_migrations.seed_files and executes
@@ -26,8 +27,10 @@
 -- linked to dev — see scripts/seed-guard.mjs, which is where the "is this the
 -- right project" question is answered, because SQL cannot answer it.
 --
--- Idempotent — re-running replaces the seeded experience and leaves anything
--- else in the database alone. Everything it creates is named with a "[seed]"
+-- The SQL is idempotent: when it executes, it replaces the seeded experience and
+-- leaves anything else alone. But `npm run db:seed` will not execute it a second
+-- time — see the hash note above, and clear supabase_migrations.seed_files
+-- first. Everything it creates is named with a "[seed]"
 -- prefix so it is obvious in the UI which data is fake, and so re-runs and
 -- manual cleanup can find it.
 

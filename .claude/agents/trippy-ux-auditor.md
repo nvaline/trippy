@@ -62,8 +62,10 @@ Changing it through the profile picker writes to the database — acceptable, bu
 Enumerate every screen and state from the routes (`src/app/app.routes.ts`) and walk them all. For
 each: full-page screenshot at both widths, and note anything that needs zooming.
 
-Screens: sign-in, dashboard (with and without experiences), new experience, experience detail ×
-five tabs, photo detail, calendar, map, friends, profile, join-by-token, and the not-found route.
+Screens: welcome (`/` — the app's first impression, signed out), sign-in, dashboard (with and
+without experiences), new experience, experience detail × five tabs, photo detail, calendar, map,
+friends, profile, join-by-token. There is **no** not-found screen — `**` redirects to `/`; judge
+whether that's the right behaviour rather than looking for a page to audit.
 
 ### Pass 2 — The four questions per screen
 

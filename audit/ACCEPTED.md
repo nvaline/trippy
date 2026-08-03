@@ -126,6 +126,15 @@ entire app's read path at once, and unlike the RPCs there is no exploit path beh
 **Revisit when:** doing it as part of a change that can be tested against the dev project first, now
 that one exists. The reasoning here was "not worth the blast radius blind", not "never".
 
+**Amended 2026-08-03 (F-082).** That trigger fired: the F-057 migration
+(`20260803181440_revoke_anon_rpc_execute.sql`) revoked `anon` EXECUTE on all seven client-callable
+RPCs, applied to dev first and verified by probe. These two were **excluded on purpose** — they are
+not client-callable, they are helpers evaluated inside nearly every policy, and F-057's probe
+technique (call the RPC as `anon`, expect `permission denied for function`) cannot cover them,
+because nothing calls them directly. So the "test it against dev first" condition is satisfied for
+RPCs but *not* for these: the test that would de-risk them is a full read-path exercise, not a
+probe. Still open, now for a stated reason rather than by omission.
+
 ---
 
 ## `NgOptimizedImage` is not used
@@ -164,10 +173,44 @@ the INSERT policy that would make the table writable.
 policy should land in the same change as the expenses UI, where it can be checked against real call
 sites rather than guessed at.
 
-**Scope:** covers the *omission* only. The auditor should still report that expenses cannot be built
-as designed — that consequence is a real finding, not an accepted state.
+**Resolved 2026-08-03 (the expenses UI shipped).** The policy deliberately did *not* land with the
+feature: `create_expense` (security definer) owns both writes, so the shares-sum-to-total invariant
+is enforced where the whole set is visible — see `schema.sql`'s `expense_splits` policy block. The
+absence is now the design rather than a deferral, and the "expenses cannot be built as designed"
+consequence this entry used to leave open is **closed**. Probes hold it in place:
+`direct-split-insert-denied`, `create-valid-expense`, `splits-sum-to-expense-amount`.
 
-**Revisit when:** the expenses UI is built. This is a prerequisite, not an afterthought.
+**Scope:** covers the absent INSERT/UPDATE policies on `expense_splits`. It does not accept any
+*other* route to writing a split.
+
+**Revisit when:** a second write path is ever needed — most likely expense *editing* rather than
+delete-and-re-add (see the entry below).
+
+---
+
+## Editing an expense is delete-and-re-add, not an edit
+
+**What:** There is no way to change an expense after creating it. The UI offers delete, and the user
+re-adds a corrected one. `expenses` has no UPDATE policy and `create_expense` is the only write path.
+
+**Why:** An expense and its splits are one atomic fact — the shares must sum to the total, and every
+participant must be a member. `create_expense` enforces that over the whole set in a single definer
+call. An edit would have to re-derive and replace the split rows while preserving `is_paid` on the
+ones already settled, which is a materially harder invariant than "create it correctly once" and the
+exact thing `create_expense` exists to keep atomic. Delete-and-re-add reuses the invariant that is
+already probed, at the cost of losing settlement state — acceptable while an expense is typically
+corrected within minutes of being entered.
+
+**Scope:** covers the absence of an edit *affordance*. It does not accept data loss on a path a user
+would reasonably expect to be safe: if delete-and-re-add ever silently discards `is_paid` on a split
+someone had settled, that is a real finding.
+
+**Recorded 2026-08-03 (F-081).** This decision had been referred to as deliberate in three audit
+reports and in an agent definition, and was written down nowhere — the shape this ledger exists to
+prevent.
+
+**Revisit when:** expenses become long-lived enough that correcting one after settlement is normal,
+or when someone asks for it.
 
 ---
 
