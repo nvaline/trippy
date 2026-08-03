@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ExperienceMember, formatDayHeader, todayLocalIsoDate } from '../../dashboard/experience';
 import { ExperienceContext } from '../experience-context';
@@ -13,6 +13,7 @@ import {
   toCents,
 } from '../expense-math';
 import { Expense, ExpensesStore } from '../expenses.store';
+import { PaymentLink, paymentLinks, paymentNote } from '../payment-links';
 import { ModalDirective } from '../../shared/modal.directive';
 
 @Component({
@@ -31,6 +32,53 @@ export class ExpensesTabComponent {
 
   protected readonly adding = signal(false);
   protected readonly confirmingDeleteId = signal<string | null>(null);
+
+  constructor() {
+    // Fetch payment handles for whoever is on either side of an unsettled
+    // share, once there is one. Reads the two lists so it re-runs when
+    // settling changes who is involved; loadHandles skips ids it already has.
+    effect(() => {
+      const counterparties = [
+        ...this.expenses.iOwe().map((entry) => entry.expense.paidBy.id),
+        ...this.expenses.owedToMe().map((entry) => entry.split.member.id),
+      ];
+      if (counterparties.length > 0) {
+        void this.expenses.loadHandles(counterparties);
+      }
+    });
+  }
+
+  /** Deep links for paying a share I owe, or requesting one owed to me. */
+  protected payLinks(payeeId: string, amountCents: number, description: string): PaymentLink[] {
+    return this.linksFor(payeeId, amountCents, description, 'pay');
+  }
+
+  protected requestLinks(debtorId: string, amountCents: number, description: string): PaymentLink[] {
+    return this.linksFor(debtorId, amountCents, description, 'request');
+  }
+
+  private linksFor(
+    userId: string,
+    amountCents: number,
+    description: string,
+    intent: 'pay' | 'request',
+  ): PaymentLink[] {
+    const handles = this.expenses.handles()[userId];
+    if (!handles) {
+      return [];
+    }
+    return paymentLinks(
+      handles,
+      amountCents,
+      paymentNote(this.context.experience?.name ?? 'trippy', description),
+      intent,
+    );
+  }
+
+  /** True once we've looked and found nothing, so "no handles yet" isn't shown while loading. */
+  protected handlesKnown(userId: string): boolean {
+    return userId in this.expenses.handles();
+  }
 
   // Signals rather than plain ngModel fields because previewShares below is a
   // computed over them — the live split preview has to recalculate as the

@@ -469,7 +469,7 @@ anyway; `last verified` for these is refreshed to 2026-08-03. **Nothing regresse
 | F-054 | LOW | `notifications` UPDATE pins only `recipient_id` | the notifications UI |
 | F-043 | LOW | Zoneless flip not made | a decision, not work |
 | F-044 | LOW | No host, SPA rewrite rule, CSP; console-only monitoring | choosing a host |
-| F-027 / F-045 | INFO | Payment deep-links (MVP 4), `reactions`, `notifications` unbuilt. `documents` was cut from scope 2026-08-02 and its table dropped — no longer a gap | product sequencing |
+| F-027 / F-045 | INFO | `reactions` and `notifications` unbuilt. **Payment deep-links (MVP 4) shipped 2026-08-03**, so the profile handles are no longer dead data. `documents` was cut from scope 2026-08-02 and its table dropped — no longer a gap | product sequencing |
 | F-028 / F-046 | INFO | Tables with operations no policy permits — the remaining absences are all deliberate; `media.caption` editing and comment edit/delete were built 2026-08-03 | intentional until a feature needs them |
 | F-029 / F-047 | INFO | Member removal, leave-experience, itinerary item editing | nobody has asked |
 | F-056 | INFO | Timeline ordered by upload time, not capture time | nobody has asked |

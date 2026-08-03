@@ -53,6 +53,59 @@
     </button>
   </div>
 
+  <!-- Settle up: what you owe, with deep links into the payee's payment apps.
+       Links only — trippy never touches the money, and tapping one settles
+       nothing here, which the copy below says plainly. -->
+  @if (expenses.iOwe().length > 0) {
+    <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-6">
+      <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">Settle up</p>
+      <p class="text-xs text-gray-400 dark:text-gray-500 mb-4">
+        Paying opens the other app with the amount filled in. Your friend marks it received here once the money
+        lands.
+      </p>
+
+      <ul class="space-y-4">
+        @for (entry of expenses.iOwe(); track entry.split.id) {
+          <li>
+            <div class="flex items-center gap-2.5">
+              <span
+                class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ entry.expense.paidBy.color }}"
+              >
+                {{ entry.expense.paidBy.initials }}
+              </span>
+              <span class="text-sm text-gray-700 dark:text-gray-300 flex-1 min-w-0 truncate">
+                {{ entry.expense.description }}
+              </span>
+              <span class="text-sm font-semibold text-rose-600 dark:text-rose-400 shrink-0">
+                {{ formatCents(entry.split.amountCents) }}
+              </span>
+            </div>
+
+            @let links = payLinks(entry.expense.paidBy.id, entry.split.amountCents, entry.expense.description);
+            @if (links.length > 0) {
+              <div class="mt-2 flex flex-wrap gap-2 pl-9">
+                @for (link of links; track link.provider) {
+                  <a
+                    [href]="link.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="rounded-full border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-xs font-semibold px-3 py-1 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
+                  >
+                    Pay with {{ link.label }}
+                  </a>
+                }
+              </div>
+            } @else if (handlesKnown(entry.expense.paidBy.id)) {
+              <p class="mt-2 pl-9 text-xs text-gray-400 dark:text-gray-500">
+                No payment handles yet — ask them to add one in their profile.
+              </p>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  }
+
   @if (expenses.loading()) {
     <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-4">Loading expenses…</p>
   } @else if (expenses.loadFailed()) {
@@ -93,6 +146,18 @@
 
               <!-- Only the payer can settle a share: they're the one who knows the money arrived. -->
               @if (iPaid(expense) && !split.isPaid && !isMe(split.member)) {
+                <!-- Venmo is the only provider with a request URL, so this is
+                     at most one link; the others are pay-only. -->
+                @for (link of requestLinks(split.member.id, split.amountCents, expense.description); track link.provider) {
+                  <a
+                    [href]="link.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 shrink-0"
+                  >
+                    Request
+                  </a>
+                }
                 <button
                   (click)="expenses.markSplitPaid(split.id)"
                   class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 shrink-0"

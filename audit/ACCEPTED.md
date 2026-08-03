@@ -188,6 +188,31 @@ delete-and-re-add (see the entry below).
 
 ---
 
+## Payment deep-links send the trip and expense name to a third party
+
+**What:** Settle-up links open Venmo, Cash App or PayPal with the payee and amount pre-filled. The
+Venmo and PayPal URLs carry a `note` of `"<experience name> — <expense description>"`, which lands
+in that provider's servers, logs and the payer's payment history.
+
+**Why:** A payment note is how these apps are actually used, and a memo of "Kyoto Autumn 2026 —
+Kaiseki dinner" is what makes the payment recognisable to both people weeks later. Both strings are
+text the user typed themselves. The alternative — a bare amount — pushes the user to retype the same
+information into the other app.
+
+**Scope:** covers the experience name and expense description only. It does **not** accept sending
+member names, display names (which are frequently raw email addresses), user ids, or any handle
+belonging to a third party. It does not accept trippy handling funds, credentials, or calling a
+payment API — these are `<a href>` navigations and nothing more. Adding a provider is fine; adding a
+*field* to the note is a new decision.
+
+**Watch this one:** when a host is chosen, a CSP must still permit these outbound navigations, and
+`form-action`/`navigate-to` directives are the ones that would silently break them.
+
+**Revisit when:** a payment API integration is ever considered (`CLAUDE.md` Open decisions records
+why it wasn't), or if `display_name` ever ends up in a note.
+
+---
+
 ## Editing an expense is delete-and-re-add, not an edit
 
 **What:** There is no way to change an expense after creating it. The UI offers delete, and the user

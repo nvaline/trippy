@@ -5,6 +5,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { ExperienceMember } from '../dashboard/experience';
 import { ExperienceContext } from './experience-context';
 import { Share, SplitMethod, balanceParticipants, netBalances, toCents } from './expense-math';
+import { PaymentHandles } from './payment-links';
 
 export interface ExpenseSplit {
   id: string;
@@ -76,6 +77,50 @@ export class ExpensesStore {
     return this.context.resolveAuthor(userId);
   }
 
+  /**
+   * Payment handles by user id, for building settle-up deep links.
+   *
+   * Fetched on demand rather than folded into the experience roster: handles
+   * are only needed once someone is actually settling up, and widening the
+   * members query would put payment identifiers into every page load of every
+   * experience. `profiles` is readable by any authenticated user
+   * (audit/ACCEPTED.md), so this is a scope choice, not a permission one.
+   *
+   * A failure here is deliberately quiet — the links are an accelerator, and
+   * the settle-up list still renders amounts and the mark-paid control without
+   * them.
+   */
+  readonly handles = signal<Record<string, PaymentHandles>>({});
+
+  async loadHandles(userIds: readonly string[]): Promise<void> {
+    const missing = [...new Set(userIds)].filter((id) => !(id in this.handles()));
+    if (missing.length === 0) {
+      return;
+    }
+
+    const { data } = await this.supabase.client
+      .from('profiles')
+      .select('id, venmo_handle, cashapp_handle, paypal_handle')
+      .in('id', missing);
+
+    if (!data) {
+      return;
+    }
+
+    this.handles.update((current) => {
+      const next = { ...current };
+      for (const row of data) {
+        next[row.id] = { venmo: row.venmo_handle, cashapp: row.cashapp_handle, paypal: row.paypal_handle };
+      }
+      // Record a miss as "no handles" so a payee without a profile row doesn't
+      // re-query on every change detection pass.
+      for (const id of missing) {
+        next[id] ??= { venmo: null, cashapp: null, paypal: null };
+      }
+      return next;
+    });
+  }
+
   async load(): Promise<void> {
     const experience = this.context.experience;
     if (!experience) {
@@ -140,6 +185,24 @@ export class ExpensesStore {
   readonly myBalanceCents = computed(() => {
     const userId = this.authService.userId();
     return this.balances().find((balance) => balance.member.id === userId)?.cents ?? 0;
+  });
+
+  /**
+   * Unsettled shares the current user owes someone else — the settle-up list.
+   *
+   * The mirror of owedToMe below, and deliberately share-by-share rather than
+   * netted: mark_split_paid settles one split, so a payment that lines up with
+   * exactly one split is one the payee can confirm without arithmetic.
+   */
+  readonly iOwe = computed(() => {
+    const userId = this.authService.userId();
+    return this.expenses()
+      .filter((expense) => expense.paidBy.id !== userId)
+      .flatMap((expense) =>
+        expense.splits
+          .filter((split) => !split.isPaid && split.member.id === userId)
+          .map((split) => ({ expense, split })),
+      );
   });
 
   /** Unsettled shares other members owe the current user, which are the ones they can mark paid. */
