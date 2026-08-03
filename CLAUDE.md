@@ -135,6 +135,9 @@ same trap does not affect `db:new -- <name>`, whose argument is positional rathe
 recognises. `db:push` itself is a wrapper (`scripts/db-push.mjs`) that forwards flags explicitly, so
 invoking it directly — `node scripts/db-push.mjs --dry-run` — works from any shell.
 
+`db:seed` and `db:seed:dry` route through the same wrapper for the same reason, behind
+`scripts/seed-guard.mjs`, which refuses to seed anything that isn't dev.
+
 Docker is **not** installed here. `db:new`, `db:push`, `db:status` and `migration repair` all connect
 straight to the remote and work fine. `db pull`, `db diff` and `db dump` need a shadow database and
 will fail — don't reach for them.

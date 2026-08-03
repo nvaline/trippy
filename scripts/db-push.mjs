@@ -1,12 +1,15 @@
-// Wrapper for `supabase db push --linked`.
+// Wrapper for `supabase db push --linked`. Used by db:push, db:push:dry,
+// db:seed and db:seed:dry — each of those passes its own flags as arguments
+// rather than relying on npm to forward them.
 //
-// Replaces the previous npm script, `npm run db:which && supabase db push
-// --linked`. That form printed the linked ref correctly but silently swallowed
-// any forwarded flag: `npm run db:push -- --dry-run` never reached the CLI, so
-// it reported `"dryRun": false` and applied the migration for real. That is how
-// a production push happened on 2026-08-03 while it was believed to be a
-// preview. A safety check that doesn't run is worse than no safety check, so
-// the flags are forwarded explicitly here.
+// That distinction is the point. `npm run db:push -- --dry-run` never reached
+// the CLI: in PowerShell the `--` separator doesn't survive to npm, and since
+// `--dry-run` is also a valid npm flag, npm swallows it silently instead of
+// forwarding or erroring. The push then reported `"dryRun": false` and applied
+// the migration for real, which is how a production push happened on
+// 2026-08-03 while it was believed to be a preview. A safety check that
+// doesn't run is worse than no safety check, so the flags are forwarded
+// explicitly here and the dry-run variants are their own npm scripts.
 //
 // The ref print stays exactly where db:which had it — first, before anything
 // touches the remote — because the link is global state and `db:push` applies
