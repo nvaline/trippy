@@ -22,6 +22,7 @@ export class ProfileComponent {
     { value: 'light', label: 'Light' },
     { value: 'dark', label: 'Dark' },
     { value: 'system', label: 'System' },
+    { value: 'trippy', label: 'Trippy' },
   ];
 
   protected readonly email = this.authService.session()?.user.email ?? '';

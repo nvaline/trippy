@@ -11,3 +11,126 @@
 *::-webkit-scrollbar {
   display: none;
 }
+
+/* ============================================================
+   The "trippy" theme — the app's namesake.
+
+   A skin, not a palette refactor: ThemeService puts BOTH `dark` and `trippy`
+   on <html> (see theme.service.ts), so every dark: utility paints the base
+   coat and this layer re-points the accent utilities at psychedelia. Every
+   selector is rooted at html.trippy, which outranks both bare utilities and
+   the compiled `:is(.dark .dark\:*)` pairs.
+
+   The contract (what is overridden, and what is off-limits):
+   - overridden: page surfaces (dark:bg-gray-950), cards/inputs
+     (dark:bg-gray-900), primary buttons (bg-indigo-600), accent text
+     (text-indigo-600 / dark:text-indigo-400), selection borders
+     (border-indigo-600), selection fills (dark:bg-indigo-950/40), focus
+     rings (focus:ring-indigo-500).
+   - off-limits: member identity colors (they mean WHO someone is), all
+     photos/media (no filter on <img> or <html> — hue-rotate lives on chrome
+     elements only), and the rose destructive reds (danger stays danger).
+
+   All animation is declared inside prefers-reduced-motion: no-preference,
+   so reduced-motion users get the static gradients and nothing moves.
+   ============================================================ */
+
+/* The Trippy option in the theme picker previews itself, in any theme. */
+.trippy-gradient-text {
+  background-image: linear-gradient(90deg, #8b5cf6, #ec4899, #f97316);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Page surfaces: deep-space purple, oversized so it can drift. */
+html.trippy .dark\:bg-gray-950 {
+  background-color: #0b0416;
+  background-image: linear-gradient(130deg, #1a0533, #0b0416 30%, #2b0a4e 55%, #3b0764 75%, #500724);
+  background-size: 300% 300%;
+}
+
+/* Cards, headers, inputs: purple-tinted near-black instead of neutral gray. */
+html.trippy .dark\:bg-gray-900 {
+  background-color: #161028;
+}
+
+/* Primary buttons (and the sender's chat bubbles): violet -> pink -> orange.
+   The gradient loops back to its first stop so the drift never jumps. */
+html.trippy .bg-indigo-600 {
+  background-color: #7c3aed;
+  background-image: linear-gradient(90deg, #7c3aed, #db2777, #f97316, #db2777, #7c3aed);
+  background-size: 300% 100%;
+}
+
+/* hover:bg-indigo-700's color change is invisible under the gradient image;
+   glow instead. (Not a filter — the hue-rotate animation owns that property.) */
+html.trippy .bg-indigo-600:hover {
+  box-shadow: 0 0 16px rgba(236, 72, 153, 0.55);
+}
+
+/* Accent text: gradient via background-clip. The solid color is the fallback
+   for anything background-clip can't reach — SVG strokes drawn with
+   currentColor, and truncation ellipses. */
+html.trippy .text-indigo-600,
+html.trippy .dark\:text-indigo-400 {
+  color: #f0abfc;
+  background-image: linear-gradient(90deg, #a78bfa, #f472b6, #fb923c, #f472b6, #a78bfa);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Selection states: hot pink with a soft glow. */
+html.trippy .border-indigo-600 {
+  border-color: #ec4899;
+  box-shadow: 0 0 12px rgba(236, 72, 153, 0.4);
+}
+
+html.trippy .dark\:bg-indigo-950\/40 {
+  background-color: rgba(88, 28, 135, 0.35);
+}
+
+html.trippy .focus\:ring-indigo-500:focus {
+  --tw-ring-color: #ec4899;
+}
+
+/* The full acid trip: everything above starts moving. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes trippy-drift {
+    0% {
+      background-position: 0% 50%;
+    }
+    50% {
+      background-position: 100% 50%;
+    }
+    100% {
+      background-position: 0% 50%;
+    }
+  }
+
+  @keyframes trippy-hue {
+    from {
+      filter: hue-rotate(0deg);
+    }
+    to {
+      filter: hue-rotate(360deg);
+    }
+  }
+
+  html.trippy .dark\:bg-gray-950 {
+    animation: trippy-drift 30s ease-in-out infinite;
+  }
+
+  html.trippy .bg-indigo-600 {
+    animation:
+      trippy-drift 8s linear infinite,
+      trippy-hue 24s linear infinite;
+  }
+
+  html.trippy .text-indigo-600,
+  html.trippy .dark\:text-indigo-400 {
+    animation: trippy-drift 6s linear infinite;
+  }
+}

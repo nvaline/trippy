@@ -1,13 +1,15 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { AuthService } from './auth.service';
 
-export type ThemePreference = 'light' | 'dark' | 'system';
+export type ThemePreference = 'light' | 'dark' | 'system' | 'trippy';
 
 const STORAGE_KEY = 'trippy-theme';
 
 function readStoredPreference(): ThemePreference {
   const stored = localStorage.getItem(STORAGE_KEY);
-  return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
+  return stored === 'light' || stored === 'dark' || stored === 'system' || stored === 'trippy'
+    ? stored
+    : 'system';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -20,14 +22,24 @@ export class ThemeService {
 
   private readonly _systemPrefersDark = signal(this.media.matches);
 
+  // trippy is a skin over the dark base: the `dark` class supplies the dark
+  // coat every dark: utility already paints, and the `trippy` class scopes the
+  // psychedelic override layer in styles.css on top of it.
   readonly isDark = computed(() => {
     const preference = this._preference();
-    return preference === 'dark' || (preference === 'system' && this._systemPrefersDark());
+    return (
+      preference === 'dark' ||
+      preference === 'trippy' ||
+      (preference === 'system' && this._systemPrefersDark())
+    );
   });
 
   constructor() {
     this.media.addEventListener('change', (event) => this._systemPrefersDark.set(event.matches));
-    effect(() => document.documentElement.classList.toggle('dark', this.isDark()));
+    effect(() => {
+      document.documentElement.classList.toggle('dark', this.isDark());
+      document.documentElement.classList.toggle('trippy', this._preference() === 'trippy');
+    });
 
     // The account's stored preference is the source of truth once it loads;
     // localStorage is just the pre-load/pre-auth fast path (it's also what
