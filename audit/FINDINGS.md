@@ -461,10 +461,141 @@ anyway; `last verified` for these is refreshed to 2026-08-03. **Nothing regresse
 
 ---
 
-## Open items carried into round 6
+## Round 6 — ux lane — `2026-08-03-ux.md`
+
+First run of `trippy-ux-auditor`. Full run at `abb39a2`. The instrument for this lane is a real
+browser, not the npm toolchain (which other lanes own and which was not re-run): every screen in
+`app.routes.ts` walked at a **390 × 844** and a **1280 × 900 / 1280 × 720** layout viewport, in
+light, dark and trippy, with every number below measured in-page (`getBoundingClientRect()`,
+`scrollWidth`, `scrollHeight`, computed colors, WCAG ratios). `resize_window` was inert in this
+environment, so sizing went through a same-origin iframe harness — media queries, `vh`, fixed
+containing blocks and `innerWidth` all resolve against the iframe's own viewport, so Tailwind
+breakpoints behave as they would at those window sizes.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-083 | H1 | HIGH | ux | At 1280×720 the experience shell leaves `<main>` **64 px** tall under a 548 px cover; cover height is measured once and never recomputed on resize | `src/app/experiences/experience-detail.component.html:15,18`, `experience-detail.component.ts:96-99,142-151` | fixed | 2026-08-03 |
+| F-084 | H2 | HIGH | ux | The delete-experience dialog opens with focus on **"Permanently delete"** — Enter destroys the trip; contradicts F-062's deliberate focus-Cancel choice | `src/app/shared/modal.directive.ts:64-65`, `experience-detail.component.html:414-445` | fixed | 2026-08-03 |
+| F-085 | H3 | HIGH | ux | Systematic touch-target failure: tab bar 63×**28**, itinerary "+" **20×20**, ideas delete **16×16**, split checkboxes **13×13**, back chevrons 20×20 | tab bar `experience-detail.component.html:94-164`; +9 sites | fixed | 2026-08-03 |
+| F-086 | M1 | MEDIUM | ux | Every experience renders an unrelated `picsum.photos` stock photo as its cover — `cover_photo_url` is never written by anything | `src/app/dashboard/experience.service.ts:80` | open | 2026-08-03 |
+| F-087 | M2 | MEDIUM | ux | Measured contrast failures on content: balance headline 3.77, muted token 2.31–2.54 (light) / 3.56–4.16 (dark), **7 of 8** member avatar colors 2.15–4.23 | `experience.ts:7-16`, the `text-gray-400 dark:text-gray-500` token, `expenses-tab.component.html` | open | 2026-08-03 |
+| F-088 | M3 | MEDIUM | ux | The zero-experience dashboard — a new user's first screen — has no empty state: four dashed outlines and no sentence of copy | `src/app/dashboard/dashboard.component.html:88-140` | open | 2026-08-03 |
+| F-089 | M4 | MEDIUM | ux | Dark/trippy cold load flashes white (`html`/`body` have no background) and `color-scheme` is never set, so native date/checkbox chrome stays light | `src/index.html:11-26`, `src/styles.css` | open | 2026-08-03 |
+| F-090 | M5 | MEDIUM | ux | trippy's `hue-rotate` on `.bg-indigo-600` rotates the expenses balance dot (a semantic color its own contract calls off-limits) and makes Download redder than Delete | `src/styles.css:126-130` vs `experience-detail.component.html:157-163` | open | 2026-08-03 |
+| F-091 | M6 | MEDIUM | ux | A caption may be 500 chars and is rendered as ~44 truncated, with no expand and no other surface that shows it | `src/app/experiences/photo-detail.component.html:31,57` | open | 2026-08-03 |
+| F-092 | M7 | MEDIUM | ux | A wrapped (2–3 line) experience name climbs out of the hero's gradient scrim — white on near-white on a light cover | `src/app/experiences/experience-detail.component.html:22,50-53` | open | 2026-08-03 |
+| F-093 | M8 | MEDIUM | ux | On Chat the member row and **Invite** arrive collapsed and only re-expand at `scrollTop <= 0` — 3 244 px of scrolling on the seed fixture | `experience-detail.component.ts:205-233` | open | 2026-08-03 |
+| F-094 | M9 | MEDIUM | ux | The welcome screen and the delete dialog both advertise **documents** (cut 2026-08-02, table dropped); welcome's two CTAs call byte-identical methods | `welcome.component.html:15,20-31`, `welcome.component.ts:12-18`, `experience-detail.component.html:422-425` | open | 2026-08-03 |
+| F-095 | L1 | LOW | ux | Three empty dashed "Coming soon" placeholder circles ship on the dashboard; the tooltip explaining them is hover-only | `src/app/dashboard/dashboard.component.html:70-77` | open | 2026-08-03 |
+| F-096 | L2 | LOW | ux | `-space-x-2` clips member initials to one letter; the dashboard drops members past the 4th with no `+N` chip while the detail row has one | `dashboard.component.html:127-133`, `experience-detail.component.html:65-77`, `calendar.component.html:41` | open | 2026-08-03 |
+| F-097 | L3 | LOW | ux | `<h1>` at five sizes (`text-5xl`…`text-sm`); photo detail's title is 14 px, smaller than its body text; two competing section-heading systems; calendar styles an experience name unlike its siblings | every page component; `photo-detail.component.html:31`, `calendar.component.html:36` | open | 2026-08-03 |
+| F-098 | L4 | LOW | ux | Title Case vs sentence case unenforced; "Required." beside "Give your experience a name."; "No users found."; one `'Sending...'` against 20 `…` | `new-experience.component.html:26,52`, `login.component.html:42`, friends search copy, various | open | 2026-08-03 |
+| F-099 | L5 | LOW | ux | The profile avatar's change-photo affordance is `opacity-0 group-hover:opacity-100` — invisible on the primary device | `src/app/profile/profile.component.html:26-28` | open | 2026-08-03 |
+| F-100 | L6 | LOW | ux | The Settle up card claims "Everyone's settled up" with **zero** expenses, above a line saying there are none | `src/app/experiences/tabs/expenses-tab.component.html` (settle-up card) | open | 2026-08-03 |
+| F-101 | L7 | LOW | ux | "Revoke this link" is irreversible, 85×16 px, and has no confirmation — every other destructive action in the app does | `experience-detail.component.html:393-399` | open | 2026-08-03 |
+| F-102 | L8 | LOW | ux | Chat has no date separators and no same-author grouping (41 identical rows); `items-end` pairs the avatar with the timestamp, reading as the next message's | `chat-tab.component.html:5-22` | open | 2026-08-03 |
+| F-103 | L9 | LOW | ux | The dashboard search is `hidden sm:block` — F-024's fix is absent on phones, the device that needs it | `dashboard.component.html:23` | open | 2026-08-03 |
+| F-104 | L10 | LOW | ux | Loading is one line of text, not a skeleton; the dashboard reflows **844 → 1714 px**, and the create tile is hidden during the load | `experience-load-state.component.html:1-2` | open | 2026-08-03 |
+| F-105 | L11 | LOW | ux | Welcome/login/join are `max-w-sm` with no `sm:`/`lg:` variant; the welcome primary button alone has no `hover:`/`transition` and a different radius | `welcome.component.html`, `login.component.html`, `join.component.html` | open | 2026-08-03 |
+| F-106 | L12 | LOW | ux | Four dead-end states, four treatments; the invalid-invite screen has no chrome at all and the magic-link "sent" state is one grey line with no resend | `join.component.html:1-12`, `experience-load-state.component.html:3-20`, `experience-detail.component.html:1-13`, `login.component.html:11-14` | open | 2026-08-03 |
+| F-107 | I1 | INFO | ux | "Calendar" renders a grouped list, not a calendar; "Map" silently shows only completed trips | `calendar.component.html`, `map.component.html:15` | open | 2026-08-03 |
+| F-108 | I2 | INFO | ux | Photo detail gives the photo 31 % of a phone viewport, shows no uploader or date, and makes **Download** the primary action beside Delete | `photo-detail.component.html` (image block, action row) | open | 2026-08-03 |
+| F-109 | I3 | INFO | ux | The JS scroll-jacked header is the app's largest motion effect and no media query can reach it — `prefers-reduced-motion` is unhandled there | `experience-detail.component.ts:219-241` | open | 2026-08-03 |
+| F-110 | I4 | INFO | ux | The Timeline is a flat photo grid with no day grouping, dates or captions, despite being the "chronological timeline" | `timeline-tab.component.html:6` | open | 2026-08-03 |
+
+### Fixes applied after round 6 (2026-08-03, branch `ux-round6-highs`)
+
+The three HIGHs, fixed the same day. Every number below is a live
+`getBoundingClientRect()` in a same-origin iframe harness at a fixed size — the technique the audit
+itself had to adopt because `resize_window` is inert in this environment.
+
+- **F-083** — the cover is clamped to 32 vh (`COVER_MAX_VIEWPORT_FRACTION`) and the header
+  re-measures on `resize`, with the listener torn down in the existing `ngOnDestroy`. Measured, at
+  the Itinerary tab: **1280×720 cover 548→230, `<main>` 64→368**; 1280×900 cover 548→288, `<main>`
+  229→490; 390×844 unchanged at 219 (the 16/9 ratio governs below the clamp). A resize from 390 to
+  1280 without reloading now re-measures 219→230 instead of staying pinned.
+  - The auditor's fix sketch said 32 vh would *raise* the phone case to ~270 px. It can't —
+    the clamp is a `min()`, so it only ever lowers. The phone cover is unchanged.
+  - Re-measuring needed more than re-reading the rect: `[style.height.px]` pins the element, so
+    `getBoundingClientRect().height` just reads back the value we set. `naturalHeightOf()` derives
+    it from the current width and the `aspect-ratio` the stylesheet actually applied, so the ratio
+    isn't duplicated in TypeScript. The first attempt at this fix silently didn't work, and only
+    the measurement caught it.
+- **F-084** — `ModalDirective` now honours `[data-modal-initial-focus]` before falling back to the
+  first focusable. Verified by reading `document.activeElement` after opening the dialog: **Cancel**.
+  All seven `appModal` sites were audited; **two** lead with a destructive control and were changed
+  — delete-experience, and the scheduling-conflict dialog whose first button removes events the user
+  is already going to. The other five open on a Close button or a text input, which is correct for a
+  form dialog, and were deliberately left alone.
+- **F-085** — padding grown, never icons, so nothing moved. Measured at 390 px: tab pills
+  63×**44** in a 52 px track, itinerary "+" **44×44**, member-filter chips 73×**44**, all five back
+  chevrons **44×44**, expenses split rows 288×**44**. `py-2.5` reached only 36 px on a 16 px icon;
+  `py-3.5` was needed. The native checkbox itself stays 20×20 by design — the 288×44 `<label>` is
+  the target and toggles it.
+
+Not addressed here, still `open`: **F-090** (the `trippy-hue` filter cascading onto the emerald
+expenses balance dot inside the active tab pill) and the remaining MEDIUM/LOW/INFO rows.
+
+Notes on round 6:
+
+- **F-083 is the one to fix**, and it is a clamp on one computed value plus a `resize` listener.
+  Measured on fresh loads: cover 548.6 px at 1280 regardless of window height, leaving `<main>` at
+  229 px on a 900 px viewport and **64 px** on a 720 px one, holding 1 087 px of itinerary. The same
+  code path also never re-measures, so a 390→1280 resize (or a phone rotation) leaves the cover
+  pinned at its old 219 px.
+- **F-084 and F-062 are the same question answered two ways.** F-062 deliberately focused **Cancel**
+  on the photo- and comment-delete confirms; `modal.directive.ts` still focuses "the first control",
+  and in the *experience* delete dialog that's "Permanently delete". Filed as new rather than
+  `regressed` — F-062's four sites all still hold, verified live via `document.activeElement`.
+- **F-086 is the trust finding**, not a layout one. `grep -rn "cover_photo_url"` returns four hits
+  and none of them writes. So the `picsum.photos` fallback is the behaviour for 100 % of
+  experiences, and the seed trip to Kyoto is illustrated by a photograph of a pug — as a card, as a
+  calendar thumbnail, and as a 548 px hero.
+- **F-090 is the first thing found inside the trippy theme's own stated contract.** `styles.css`
+  declares member identity colors and the rose destructive reds off-limits; the expenses balance dot
+  is the same category of semantic color and it is a *child* of `.bg-indigo-600`, so the
+  `trippy-hue` filter rotates it. Sampled live: `filter: hue-rotate(307°/334°/4°)` over an
+  `aria-label="Money owed to you"` dot whose declared `background-color` is `emerald-500`. The rest
+  of the theme's contract holds — no filter on `<img>` or `<html>`, member colors untouched, and
+  every keyframe correctly inside `prefers-reduced-motion: no-preference`.
+- **Two suspected findings were dropped because execution disagreed with reading**, and are recorded
+  in the report's "Checked and not reported" section so a later round doesn't re-derive them: the
+  dark-mode focus ring computes to 1.08:1 but Chrome draws `auto` as a dual-tone pair and is clearly
+  visible (screenshot), and the comment composer *does* clear after a successful post (re-tested
+  cleanly). This lane's screenshots also lag DOM changes by a frame or two; where they disagreed,
+  the measurement won.
+- **Zero horizontal overflow** on all thirteen routes at 390 px, including with an 8-member avatar
+  row, a 64-character name and a 923-character comment. **Zero unpaired `focus:outline-none`.**
+  Both stated positively rather than filed.
+- Dev writes made during the run, disclosed per operating rule 2: one expense created and deleted,
+  one photo uploaded and deleted (with a caption and three comments, removed with it), and the dev
+  auth token temporarily removed from `localStorage` and restored to reach the signed-out screens.
+  **Not cleanable:** one `deleted_comments` archive row from exercising the tombstone, which no
+  client role can read or remove by design. Also noted for the user: the persisted theme preference
+  is `trippy`, not `system` — this run only toggled classes on a throwaway iframe and did not change
+  it.
+
+### Regression pass, round 6 (ux lane)
+
+The ux lane owns no prior rows. The six `fixed` rows closest to its surface were re-verified anyway;
+`last verified` for these is refreshed to 2026-08-03. **Nothing regressed.**
+
+| ID | Re-verified how | Result |
+|---|---|---|
+| F-018 | Opened the delete and invite modals — `role="dialog"`, `aria-modal`, Escape dismissed both | holds (the *choice* of initial focus is new — F-084) |
+| F-024 | Search input present and bound at ≥`sm`, with a "No experiences match …" branch | holds in code; F-103 covers its absence below `sm` |
+| F-033 | Forced `_loadFailed` via the `ng` dev global — "Couldn't load your experiences" + "Try again", not an empty state | holds |
+| F-040 | Timeline renders `Loading photos…` rather than a blank page | holds |
+| F-042 | Invite modal reads "Expires Aug 10, 12:19 PM" — a real timestamp, not a hardcoded seven days | holds |
+| F-062 | `document.activeElement` at all four sites: caption input, edit-comment input, **Cancel** on both delete confirms | holds |
+
+---
+
+## Open items carried into round 7
 
 | ID | Sev | Summary | Blocked on |
 |---|---|---|---|
+| F-083 … F-110 | HIGH/MEDIUM/LOW/INFO | The ux-lane round-6 rows above — all `open`. F-083, F-084, F-089, F-090 and F-095 are each a few lines | a UX pass; F-085 and F-102 are the two that need real design time |
 | F-068 … F-082 | MEDIUM/LOW/INFO | The docs-lane round-5 rows above — all `open`, all one-commit fixes | a docs pass; F-068 also needs an `angular.json` change |
 | F-054 | LOW | `notifications` UPDATE pins only `recipient_id` | the notifications UI |
 | F-043 | LOW | Zoneless flip not made | a decision, not work |

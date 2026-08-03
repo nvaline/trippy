@@ -39,6 +39,30 @@ const HEADER_SHRINK_FRACTION = 0.66;
 // avatar/button rather than it just cleanly not being there anymore.
 const HEADER_CHROME_FADE_FRACTION = 0.4;
 
+/**
+ * Ceiling on the cover photo, as a fraction of viewport height. 0.32 leaves
+ * roughly 300px of content on a 720px laptop, where the unclamped aspect ratio
+ * left 64px.
+ */
+const COVER_MAX_VIEWPORT_FRACTION = 0.32;
+
+/**
+ * The height the cover *would* take from its aspect ratio alone.
+ *
+ * Its rendered height can't be measured directly once there's anything to
+ * re-measure for: `[style.height.px]` pins it, so getBoundingClientRect would
+ * just read back the value we set. Deriving it from the current width and the
+ * ratio the stylesheet actually applied (`aspect-[16/9]`, `sm:aspect-[21/9]`)
+ * keeps this honest without duplicating those numbers in TypeScript.
+ */
+function naturalHeightOf(element: HTMLElement): number {
+  const rect = element.getBoundingClientRect();
+  const declared = getComputedStyle(element).aspectRatio;
+  const [w, h] = declared.split('/').map((part) => Number.parseFloat(part.trim()));
+
+  return Number.isFinite(w) && Number.isFinite(h) && h > 0 ? rect.width * (h / w) : rect.height;
+}
+
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
@@ -93,8 +117,20 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   private readonly naturalCoverHeight = signal(0);
   private readonly naturalMemberRowHeight = signal(0);
 
+  private readonly viewportHeight = signal(window.innerHeight);
+
+  /**
+   * The cover is `aspect-[21/9]` of the full width above `sm`, which on a
+   * 1280px laptop is 548px of a 720px viewport — leaving 64px for the
+   * itinerary, chat or expenses underneath, i.e. the actual app (F-083).
+   *
+   * Clamping to a fraction of the viewport rather than the width keeps a
+   * landscape cover from eating the page. It also *raises* the phone case
+   * (~270px against the 219px the aspect ratio gives at 390px wide), so this
+   * is a floor as much as a ceiling.
+   */
   protected readonly coverHeightPx = computed(() => {
-    const natural = this.naturalCoverHeight();
+    const natural = Math.min(this.naturalCoverHeight(), this.viewportHeight() * COVER_MAX_VIEWPORT_FRACTION);
     return natural > 0 ? natural * (1 - HEADER_SHRINK_FRACTION * this.headerShrink()) : null;
   });
 
@@ -139,16 +175,40 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     }
   }
 
-  ngAfterViewInit(): void {
+  /**
+   * Re-measure the header's natural size. Skipped while the header is
+   * collapsed: the elements are bound to their shrunken heights then, so
+   * measuring mid-gesture would bake a collapsed value in as "natural" and the
+   * header could never grow back. A resize during a collapse is rare, and the
+   * next reset (any tab navigation) re-measures anyway.
+   */
+  private measureHeader(): void {
+    this.viewportHeight.set(window.innerHeight);
+
+    if (this.headerShrink() > 0) {
+      return;
+    }
+
     const coverEl = this.coverContainer()?.nativeElement;
     if (coverEl) {
-      this.naturalCoverHeight.set(coverEl.getBoundingClientRect().height);
+      this.naturalCoverHeight.set(naturalHeightOf(coverEl));
     }
 
     const memberRowEl = this.memberRow()?.nativeElement;
     if (memberRowEl) {
       this.naturalMemberRowHeight.set(memberRowEl.getBoundingClientRect().height);
     }
+  }
+
+  private readonly onResize = (): void => this.measureHeader();
+
+  ngAfterViewInit(): void {
+    this.measureHeader();
+
+    // Without this the cover keeps whatever height it had when the component
+    // first rendered — resize a phone-width window to desktop, or rotate a
+    // phone, and it stays pinned at the old measurement (F-083).
+    window.addEventListener('resize', this.onResize);
 
     const scrollEl = this.scrollArea()?.nativeElement;
     if (scrollEl) {
@@ -165,6 +225,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
 
   ngOnDestroy(): void {
     this.navigationSubscription?.unsubscribe();
+    window.removeEventListener('resize', this.onResize);
 
     const scrollEl = this.scrollArea()?.nativeElement;
     if (scrollEl) {
