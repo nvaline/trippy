@@ -435,9 +435,10 @@ The schema is the most honest spec available — it was designed ahead of the UI
 MVP scope in `CLAUDE.md`, the tables/policies in `schema.sql`, and what the client actually calls.
 
 - **Designed but unbuilt:** tables with policies and zero client usage. Current candidates:
-  `documents` (MVP item 5 — no UI at all, now the largest such gap), `reactions`, and `notifications`
-  (written by triggers, apparently never read). Expenses is **built** as of 2026-08-03 — don't report
-  it as missing.
+  `reactions` and `notifications` (written by triggers, apparently never read). Expenses is **built**
+  as of 2026-08-03 — don't report it as missing. `documents` was **cut from scope on 2026-08-02**
+  and its table dropped by the `drop_documents` migration (`CLAUDE.md` records the decision) — never
+  report it as a missing feature.
 - **MVP items with no schema and no UI:** payment deep-links (MVP item 4), which is what the handles
   collected in `profile` are for.
 - **Half-built features:** where the schema supports more than the UI exposes, or where a UI

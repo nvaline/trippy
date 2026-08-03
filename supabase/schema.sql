@@ -186,19 +186,6 @@ create table expense_splits (
 );
 
 -- ============================================================
--- documents
--- ============================================================
-create table documents (
-  id uuid primary key default gen_random_uuid(),
-  experience_id uuid not null references experiences (id) on delete cascade,
-  uploaded_by uuid not null references profiles (id),
-  storage_path text not null,
-  file_name text not null,
-  created_at timestamptz not null default now(),
-  constraint documents_file_name_length check (char_length(file_name) <= 255)
-);
-
--- ============================================================
 -- chat (one running thread per experience)
 -- ============================================================
 create table chat_messages (
@@ -473,7 +460,6 @@ alter table comments enable row level security;
 alter table reactions enable row level security;
 alter table expenses enable row level security;
 alter table expense_splits enable row level security;
-alter table documents enable row level security;
 alter table chat_messages enable row level security;
 alter table ideas enable row level security;
 alter table idea_votes enable row level security;
@@ -652,7 +638,7 @@ $$;
 revoke execute on function public.join_experience_by_token(text) from public;
 grant execute on function public.join_experience_by_token(text) to authenticated;
 
--- media, comments, reactions, expenses, expense_splits, documents:
+-- media, comments, reactions, expenses, expense_splits:
 -- standard "members can read/write" pattern.
 create policy "members can view media" on media for select to authenticated
   using (is_experience_member(experience_id));
@@ -806,11 +792,6 @@ $$;
 
 revoke execute on function public.mark_split_paid(uuid) from public;
 grant execute on function public.mark_split_paid(uuid) to authenticated;
-
-create policy "members can view documents" on documents for select to authenticated
-  using (is_experience_member(experience_id));
-create policy "members can upload documents" on documents for insert to authenticated
-  with check (is_experience_member(experience_id) and uploaded_by = auth.uid());
 
 -- chat_messages: members can read the thread and post as themselves.
 create policy "members can view chat" on chat_messages for select to authenticated

@@ -4,7 +4,7 @@ Web app (Angular), targeting desktop and mobile browsers.
 
 ## App concept
 
-**trippy** is a shared "experience" hub for trips, events, and gatherings. A group creates an *Experience* (e.g. "Tahoe Trip 2026," "Sarah's Wedding"), invites members via a share link, and everything tied to that event lives in one place: a collaborative photo/video timeline, expense tracking with flexible splitting and payment links (Venmo/Cash App/PayPal), and shared documents (reservations, tickets, etc.).
+**trippy** is a shared "experience" hub for trips, events, and gatherings. A group creates an *Experience* (e.g. "Tahoe Trip 2026," "Sarah's Wedding"), invites members via a share link, and everything tied to that event lives in one place: a collaborative photo/video timeline, and expense tracking with flexible splitting and payment links (Venmo/Cash App/PayPal).
 
 The differentiator vs. plain photo-sharing or expense-splitting apps: it unifies memories + money + logistics around a single shared event, rather than solving only one piece.
 
@@ -14,9 +14,12 @@ The differentiator vs. plain photo-sharing or expense-splitting apps: it unifies
 2. Photo/video upload, shared chronological timeline, comments/reactions
 3. Expenses: manual entry, split evenly / by amount / by percentage, running balances
 4. Payment deep-links (Venmo/Cash App/PayPal) + mark-paid
-5. Documents: upload/store files per experience
 
 Deferred post-MVP: AI receipt scanning, AI captions/search/highlights, face grouping, maps, stories, memory books, trip planning tools.
+
+Cut from scope (2026-08-02): shared documents per experience (originally MVP item 5) — decided
+against building it. The `documents` table and its policies were dropped by the `drop_documents`
+migration; no storage bucket was ever created for it.
 
 ## Stack
 
