@@ -25,7 +25,9 @@ create table profiles (
   venmo_handle text,
   cashapp_handle text,
   paypal_handle text,
-  theme_preference text not null default 'system' check (theme_preference in ('light', 'dark', 'system')),
+  theme_preference text not null default 'system'
+    constraint profiles_theme_preference_check
+    check (theme_preference in ('light', 'dark', 'system', 'trippy')),
   created_at timestamptz not null default now(),
   -- Bounds on user-entered text. Generous — they exist to stop a single
   -- multi-megabyte value being downloaded by every other member, not to police
