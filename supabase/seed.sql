@@ -1,6 +1,8 @@
 -- Dev seed data.
 --
 -- Apply with:  npm run db:link:dev && npm run db:seed
+-- Preview with: npm run db:seed:dry  (never `npm run db:seed -- --dry-run`,
+-- which silently isn't a dry run — see the db:push notes in CLAUDE.md)
 --
 -- Exists because verifying live behaviour previously meant writing throwaway
 -- rows into the production database and removing them with a cleanup migration

@@ -15,8 +15,10 @@
     "db:new": "supabase migration new",
     "db:which": "node -e \"console.log('linked to: ' + require('fs').readFileSync('supabase/.temp/project-ref','utf8').trim())\"",
     "db:status": "npm run db:which && supabase migration list --linked",
-    "db:push": "npm run db:which && supabase db push --linked",
-    "db:seed": "node scripts/seed-guard.mjs && supabase db push --linked --include-seed",
+    "db:push": "node scripts/db-push.mjs",
+    "db:push:dry": "node scripts/db-push.mjs --dry-run",
+    "db:seed": "node scripts/seed-guard.mjs && node scripts/db-push.mjs --include-seed",
+    "db:seed:dry": "node scripts/seed-guard.mjs && node scripts/db-push.mjs --include-seed --dry-run",
     "db:link:dev": "supabase link --project-ref iyajwrexifaeqqnkepvy",
     "db:link:prod": "supabase link --project-ref mbbgexgpxcljjukjkgav",
     "lint": "ng lint"
