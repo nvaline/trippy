@@ -28,7 +28,6 @@ function experience(startDate: string, endDate: string): Experience {
     coverPhotoUrl: '',
     photoCount: 0,
     members: [],
-    balance: { status: 'settled' },
     createdBy: 'u1',
     latitude: null,
     longitude: null,

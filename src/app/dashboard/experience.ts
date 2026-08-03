@@ -29,11 +29,6 @@ export function initialsForName(displayName: string): string {
   return displayName.trim().slice(0, 2).toUpperCase() || '?';
 }
 
-export type Balance =
-  | { status: 'owed'; amount: number }
-  | { status: 'owes'; amount: number }
-  | { status: 'settled' };
-
 export interface Experience {
   id: string;
   name: string;
@@ -44,7 +39,6 @@ export interface Experience {
   coverPhotoUrl: string;
   photoCount: number;
   members: ExperienceMember[];
-  balance: Balance;
   createdBy: string;
   latitude: number | null;
   longitude: number | null;

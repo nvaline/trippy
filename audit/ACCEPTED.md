@@ -65,20 +65,6 @@ appears. The fix then is rate-limiting per caller, not changing the match semant
 
 ---
 
-## Mock balances on experience cards
-
-**What:** `Experience.balance` is a placeholder; the Expenses tab is a stub.
-
-**Why:** Expenses are MVP item 3 and simply aren't built yet. The placeholder keeps the card layout
-honest about where the number will go.
-
-**Revisit when:** expenses ship — at which point this stops being a placeholder and becomes wrong.
-
-**Scope:** covers the mock balance *value* only. The auditor should still report missing expense
-functionality under dimension 5.
-
----
-
 ## Nominatim geocoding is called directly from the browser
 
 **What:** `src/app/map/geocoding.service.ts` fetches OpenStreetMap's Nominatim from the client,

@@ -134,11 +134,11 @@
           [class]="expensesActive.isActive ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           Expenses
-          @if (experience.balance.status !== 'settled') {
+          @if (expenses.myBalanceCents() !== 0) {
             <span
               class="h-1.5 w-1.5 rounded-full"
-              [class]="experience.balance.status === 'owed' ? 'bg-emerald-500' : 'bg-rose-500'"
-              [attr.aria-label]="experience.balance.status === 'owed' ? 'Money owed to you' : 'You owe money'"
+              [class]="expenses.myBalanceCents() > 0 ? 'bg-emerald-500' : 'bg-rose-500'"
+              [attr.aria-label]="expenses.myBalanceCents() > 0 ? 'Money owed to you' : 'You owe money'"
             ></span>
           }
         </a>

@@ -19,6 +19,7 @@ import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
+import { ExpensesStore } from './expenses.store';
 import { IdeasStore } from './ideas.store';
 import { ItineraryStore } from './itinerary.store';
 import { ModalDirective } from '../shared/modal.directive';
@@ -50,6 +51,7 @@ const HEADER_CHROME_FADE_FRACTION = 0.4;
     ExperienceChatStore,
     ItineraryStore,
     IdeasStore,
+    ExpensesStore,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -59,6 +61,8 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   // own template rather than in the itinerary tab, which is why the store is
   // provided here and reachable from here.
   protected readonly itinerary = inject(ItineraryStore);
+  // Only for the tab-bar dot — the Expenses tab injects the same instance.
+  protected readonly expenses = inject(ExpensesStore);
   protected readonly context = inject(ExperienceContext);
   private readonly router = inject(Router);
 

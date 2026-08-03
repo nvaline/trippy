@@ -1,0 +1,222 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { AuthService } from '../core/auth.service';
+import { describeWriteError } from '../core/supabase-error';
+import { SupabaseService } from '../core/supabase.service';
+import { ExperienceMember } from '../dashboard/experience';
+import { ExperienceContext } from './experience-context';
+import { Share, SplitMethod, netBalances, toCents } from './expense-math';
+
+export interface ExpenseSplit {
+  id: string;
+  member: ExperienceMember;
+  amountCents: number;
+  isPaid: boolean;
+}
+
+export interface Expense {
+  id: string;
+  description: string;
+  amountCents: number;
+  date: string;
+  paidBy: ExperienceMember;
+  splitMethod: SplitMethod;
+  splits: ExpenseSplit[];
+}
+
+export interface MemberBalance {
+  member: ExperienceMember;
+  /** Positive: owed to them. Negative: owed by them. */
+  cents: number;
+}
+
+interface ExpenseRow {
+  id: string;
+  description: string;
+  amount: string | number;
+  expense_date: string;
+  paid_by: string;
+  split_method: SplitMethod;
+  expense_splits: { id: string; user_id: string; share_amount: string | number; is_paid: boolean }[];
+}
+
+const EXPENSE_SELECT =
+  'id, description, amount, expense_date, paid_by, split_method, expense_splits ( id, user_id, share_amount, is_paid )';
+
+/**
+ * The experience's shared costs: who paid, who owes, and what's settled.
+ *
+ * Both writes go through security-definer RPCs rather than table access —
+ * create_expense so an expense and its splits can't half-exist and so the
+ * shares are checked to sum to the total, and mark_split_paid so settling
+ * touches only is_paid/paid_at. See supabase/schema.sql.
+ *
+ * Amounts arrive from PostgREST as strings (numeric(10,2) is not a JS number),
+ * and are converted to integer cents at this boundary. Nothing downstream deals
+ * in fractions.
+ */
+@Injectable()
+export class ExpensesStore {
+  private readonly supabase = inject(SupabaseService);
+  private readonly authService = inject(AuthService);
+  private readonly context = inject(ExperienceContext);
+
+  readonly expenses = signal<Expense[]>([]);
+  readonly loading = signal(false);
+  readonly loadFailed = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly saving = signal(false);
+
+  constructor() {
+    if (this.context.experience) {
+      this.load();
+    }
+  }
+
+  private member(userId: string): ExperienceMember {
+    return this.context.resolveAuthor(userId);
+  }
+
+  async load(): Promise<void> {
+    const experience = this.context.experience;
+    if (!experience) {
+      return;
+    }
+
+    this.loading.set(true);
+    this.loadFailed.set(false);
+
+    const { data, error } = await this.supabase.client
+      .from('expenses')
+      .select(EXPENSE_SELECT)
+      .eq('experience_id', experience.id)
+      .order('expense_date', { ascending: false });
+
+    this.loading.set(false);
+
+    if (error || !data) {
+      this.loadFailed.set(true);
+      return;
+    }
+
+    this.expenses.set(
+      (data as unknown as ExpenseRow[]).map((row) => ({
+        id: row.id,
+        description: row.description,
+        amountCents: toCents(Number(row.amount)),
+        date: row.expense_date,
+        paidBy: this.member(row.paid_by),
+        splitMethod: row.split_method,
+        splits: row.expense_splits.map((split) => ({
+          id: split.id,
+          member: this.member(split.user_id),
+          amountCents: toCents(Number(split.share_amount)),
+          isPaid: split.is_paid,
+        })),
+      })),
+    );
+  }
+
+  /** Net position per member, in the experience's member order so the list is stable. */
+  readonly balances = computed<MemberBalance[]>(() => {
+    const byUser = netBalances(
+      this.expenses().map((expense) => ({
+        paidBy: expense.paidBy.id,
+        splits: expense.splits.map((split) => ({
+          userId: split.member.id,
+          amountCents: split.amountCents,
+          isPaid: split.isPaid,
+        })),
+      })),
+    );
+
+    return (this.context.experience?.members ?? []).map((member) => ({
+      member,
+      cents: byUser.get(member.id) ?? 0,
+    }));
+  });
+
+  readonly myBalanceCents = computed(() => {
+    const userId = this.authService.userId();
+    return this.balances().find((balance) => balance.member.id === userId)?.cents ?? 0;
+  });
+
+  /** Unsettled shares other members owe the current user, which are the ones they can mark paid. */
+  readonly owedToMe = computed(() => {
+    const userId = this.authService.userId();
+    return this.expenses()
+      .filter((expense) => expense.paidBy.id === userId)
+      .flatMap((expense) =>
+        expense.splits
+          .filter((split) => !split.isPaid && split.member.id !== userId)
+          .map((split) => ({ expense, split })),
+      );
+  });
+
+  async addExpense(input: {
+    description: string;
+    amountCents: number;
+    date: string;
+    splitMethod: SplitMethod;
+    shares: Share[];
+  }): Promise<boolean> {
+    const experience = this.context.experience;
+    if (!experience || this.saving()) {
+      return false;
+    }
+
+    this.saving.set(true);
+    this.error.set(null);
+
+    const { error } = await this.supabase.client.rpc('create_expense', {
+      p_experience_id: experience.id,
+      p_description: input.description,
+      p_amount: input.amountCents / 100,
+      p_expense_date: input.date,
+      p_split_method: input.splitMethod,
+      p_shares: input.shares.map((share) => ({ user_id: share.userId, share_amount: share.amountCents / 100 })),
+    });
+
+    this.saving.set(false);
+
+    if (error) {
+      // The RPC's own messages ("Shares total X, but the expense is Y") are
+      // written for a person to read, so prefer them over a generic fallback.
+      this.error.set(error.message || describeWriteError(error, "Couldn't add that expense. Try again."));
+      return false;
+    }
+
+    await this.load();
+    return true;
+  }
+
+  async markSplitPaid(splitId: string): Promise<void> {
+    this.error.set(null);
+    const { error } = await this.supabase.client.rpc('mark_split_paid', { p_split_id: splitId });
+
+    if (error) {
+      this.error.set("Couldn't mark that as paid. Try again.");
+      return;
+    }
+
+    await this.load();
+  }
+
+  readonly deletingExpenseId = signal<string | null>(null);
+
+  async deleteExpense(id: string): Promise<void> {
+    this.deletingExpenseId.set(id);
+    this.error.set(null);
+
+    const { error } = await this.supabase.client.from('expenses').delete().eq('id', id);
+
+    this.deletingExpenseId.set(null);
+
+    if (error) {
+      this.error.set("Couldn't delete that expense. Try again.");
+      return;
+    }
+
+    // Splits cascade, so a reload is the whole story.
+    await this.load();
+  }
+}

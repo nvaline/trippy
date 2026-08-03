@@ -80,7 +80,6 @@ function toExperience(row: ExperienceRow): Experience {
     coverPhotoUrl: row.cover_photo_url ?? `https://picsum.photos/seed/${row.id}/600/450`,
     photoCount: row.media?.[0]?.count ?? 0,
     members,
-    balance: { status: 'settled' },
     createdBy: row.created_by,
     latitude: row.latitude,
     longitude: row.longitude,
