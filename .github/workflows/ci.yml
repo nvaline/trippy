@@ -26,6 +26,11 @@ jobs:
       # Type errors the build tolerates but tsc does not.
       - run: npm run typecheck
 
+      # supabase/schema.sql is an annotated reference for the deployed schema,
+      # kept in sync by hand — which lasted exactly one migration before it went
+      # stale. This compares the objects each side declares.
+      - run: npm run db:check-sync
+
       - run: npm run build
 
       # ChromeHeadless is preinstalled on ubuntu-latest runners.

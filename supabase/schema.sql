@@ -8,6 +8,13 @@
 -- Keep it in sync by hand when a migration changes something. When the two
 -- disagree, the migrations are what's real.
 
+-- pgcrypto supplies gen_random_bytes(), used for invite tokens below. Declared
+-- explicitly because it is not enabled by default on a new project: leaving it
+-- implicit is what made this file fail the first time it was run against an
+-- empty database. gen_random_uuid() is core Postgres and needs nothing.
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+
 -- ============================================================
 -- profiles (mirrors auth.users, holds app-specific profile data)
 -- ============================================================
@@ -19,7 +26,14 @@ create table profiles (
   cashapp_handle text,
   paypal_handle text,
   theme_preference text not null default 'system' check (theme_preference in ('light', 'dark', 'system')),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- Bounds on user-entered text. Generous — they exist to stop a single
+  -- multi-megabyte value being downloaded by every other member, not to police
+  -- normal use. Mirrored by maxlength on the matching inputs.
+  constraint profiles_display_name_length check (char_length(display_name) <= 80),
+  constraint profiles_venmo_handle_length check (venmo_handle is null or char_length(venmo_handle) <= 64),
+  constraint profiles_cashapp_handle_length check (cashapp_handle is null or char_length(cashapp_handle) <= 64),
+  constraint profiles_paypal_handle_length check (paypal_handle is null or char_length(paypal_handle) <= 64)
 );
 
 -- ============================================================
@@ -38,7 +52,10 @@ create table experiences (
   start_date date,
   end_date date,
   created_by uuid not null references profiles (id),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint experiences_name_length check (char_length(name) <= 120),
+  constraint experiences_location_length check (location is null or char_length(location) <= 200),
+  constraint experiences_description_length check (description is null or char_length(description) <= 2000)
 );
 
 create table experience_members (
@@ -118,7 +135,8 @@ create table media (
   media_type text not null check (media_type in ('photo', 'video')),
   caption text,
   taken_at timestamptz,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint media_caption_length check (caption is null or char_length(caption) <= 500)
 );
 
 create table comments (
@@ -127,7 +145,8 @@ create table comments (
   media_id uuid references media (id) on delete cascade,
   author_id uuid not null references profiles (id),
   body text not null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint comments_body_length check (char_length(body) <= 1000)
 );
 
 create table reactions (
@@ -152,7 +171,8 @@ create table expenses (
   expense_date date not null default current_date,
   receipt_url text,
   split_method text not null default 'even' check (split_method in ('even', 'amount', 'percentage')),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint expenses_description_length check (char_length(description) <= 200)
 );
 
 create table expense_splits (
@@ -174,7 +194,8 @@ create table documents (
   uploaded_by uuid not null references profiles (id),
   storage_path text not null,
   file_name text not null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint documents_file_name_length check (char_length(file_name) <= 255)
 );
 
 -- ============================================================
@@ -187,7 +208,8 @@ create table chat_messages (
   -- attached to any user; see notify_chat_of_new_itinerary_item() below.
   author_id uuid references profiles (id),
   body text not null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint chat_messages_body_length check (char_length(body) <= 2000)
 );
 
 -- ============================================================
@@ -199,7 +221,8 @@ create table ideas (
   experience_id uuid not null references experiences (id) on delete cascade,
   suggested_by uuid not null references profiles (id),
   body text not null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint ideas_body_length check (char_length(body) <= 500)
 );
 
 create table idea_votes (
@@ -226,7 +249,8 @@ create table itinerary_items (
   end_time time not null,
   is_private boolean not null default false,
   created_at timestamptz not null default now(),
-  check (end_time > start_time)
+  check (end_time > start_time),
+  constraint itinerary_items_title_length check (char_length(title) <= 120)
 );
 
 -- status/invited_by support inviting a member (creator-issued, 'pending'

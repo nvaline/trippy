@@ -102,7 +102,18 @@ will fail — don't reach for them.
 
 `supabase/schema.sql` is no longer the source of truth. It's the annotated reference: one readable
 file with the reasoning behind every table and policy, which migrations don't preserve. Keep it in
-sync by hand when a migration changes something, but the migrations are what's real.
+sync **in the same commit as the migration** — the migrations are what's real.
+
+That sync is enforced, not remembered:
+
+```
+npm run db:check-sync      # also runs in CI
+```
+
+It compares the objects each side declares — policies, functions, named constraints, extensions,
+tables — and fails naming exactly what's missing from which side. Constraints in `schema.sql` must be
+**named** (`constraint foo_length check (...)`) or the check can't see them. This exists because the
+hand-sync promise lasted exactly one migration before the file went stale.
 
 Why this matters: before migrations existed, changes were hand-applied with no record. A block of
 policy fixes was handed over as SQL, believed applied, and silently wasn't — leaving the client
