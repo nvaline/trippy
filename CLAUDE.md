@@ -75,6 +75,31 @@ build uses the other.
 Real user data lives in production only. Dev starts empty and has its own auth users — signing in
 there means a magic link from the dev project, unrelated to any production account.
 
+## Supabase auth configuration (dashboard-only)
+
+Authentication → URL Configuration, per project. Recorded here because it exists nowhere else in the
+repo, and it is the setting that decides whether an off-origin `emailRedirectTo` is ever honoured.
+
+| project | Redirect URLs |
+|---|---|
+| production `mbbgexgpxcljjukjkgav` | *(empty)* |
+| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200/` |
+
+Verified 2026-08-02. Site URL values not recorded — check the dashboard before relying on them.
+
+Two consequences of the current state:
+
+- **Deep links after sign-in do not work.** Neither list contains a path wildcard, so an
+  `emailRedirectTo` of `http://localhost:4200/dashboard` matches nothing and Supabase falls back to the
+  Site URL. The link lands on `/`, `guestGuard` forwards a signed-in user to `/dashboard`, and it looks
+  like it worked. Adding `http://localhost:4200/**` would make `returnUrl` actually function.
+- **Sign-in will break the moment a production host is chosen**, since no production origin is listed.
+
+The rule when adding entries: **exact origin plus a path wildcard** — `https://example.com/**`. Never a
+bare wildcard, and never a wildcard in the host. A too-broad entry is what would make
+`safeReturnUrl` (`src/app/auth/return-url.ts`) the only thing standing between a crafted
+`/login?returnUrl=…` link and a leaked auth token.
+
 ## Database migrations
 
 The Supabase CLI is a devDependency. Schema/RLS changes go through versioned migrations in

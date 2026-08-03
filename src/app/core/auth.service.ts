@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { Session } from '@supabase/supabase-js';
+import { safeReturnUrl } from '../auth/return-url';
 import { SupabaseService } from './supabase.service';
 import type { ThemePreference } from './theme.service';
 
@@ -147,10 +148,24 @@ export class AuthService {
     this._profile.set(data);
   }
 
+  /**
+   * `redirectPath` decides where the emailed link lands, which is where the
+   * user's auth token is delivered — so it is never concatenated onto the
+   * origin. `https://host` + `@attacker.example` parses as host
+   * attacker.example, and the path originates in a query parameter anyone can
+   * put in front of a victim.
+   *
+   * Two layers: safeReturnUrl rejects the hostile shapes, and URL resolution
+   * against a base can't escape the origin for anything that survives it. The
+   * check lives here as well as at the call site so a future caller passing an
+   * unchecked path is still safe.
+   */
   async signInWithMagicLink(email: string, redirectPath = '/dashboard'): Promise<void> {
+    const emailRedirectTo = new URL(safeReturnUrl(redirectPath), window.location.origin).toString();
+
     const { error } = await this.supabase.client.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: `${window.location.origin}${redirectPath}` },
+      options: { emailRedirectTo },
     });
 
     if (error) {
