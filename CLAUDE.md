@@ -113,6 +113,7 @@ npm run db:new -- <name>   # create supabase/migrations/<timestamp>_<name>.sql
 npm run db:which           # which project is currently linked
 npm run db:status          # local vs remote migration history
 npm run db:push            # apply pending migrations to the linked project
+npm run db:push:dry        # preview what db:push would apply, without applying it
 npm run db:link:dev        # switch the link to dev
 npm run db:link:prod       # switch the link to production
 ```
@@ -122,7 +123,17 @@ npm run db:link:prod       # switch the link to production
 setup. `db:status` and `db:push` print the linked ref first for that reason. Apply to dev, verify,
 then switch and apply to production.
 
-Confirm with the user before pushing to production. `--dry-run` shows what would be applied.
+Confirm with the user before pushing to production. `npm run db:push:dry` shows what would be
+applied without applying it — a real dry run prints a `DRY RUN: migrations will *not* be pushed`
+banner and `"dryRun": true`. If you don't see both, it wasn't one.
+
+**Never dry-run by forwarding the flag** (`npm run db:push -- --dry-run`). In PowerShell the `--`
+separator doesn't survive, and because `--dry-run` is also a valid *npm* flag, npm silently swallows
+it instead of erroring: the push then runs for real while reporting `"dryRun": false`. That is
+exactly how a production migration was applied on 2026-08-03 in the belief it was a preview. The
+same trap does not affect `db:new -- <name>`, whose argument is positional rather than a flag npm
+recognises. `db:push` itself is a wrapper (`scripts/db-push.mjs`) that forwards flags explicitly, so
+invoking it directly — `node scripts/db-push.mjs --dry-run` — works from any shell.
 
 Docker is **not** installed here. `db:new`, `db:push`, `db:status` and `migration repair` all connect
 straight to the remote and work fine. `db pull`, `db diff` and `db dump` need a shadow database and
