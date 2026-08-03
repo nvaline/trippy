@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ItineraryItem, formatDayHeader, formatTime, timeToMinutes } from '../../dashboard/experience';
 import { ExperienceContext } from '../experience-context';
 import { ItineraryStore } from '../itinerary.store';
+import { isMemberVisible, parseHiddenMemberIds, toggleMemberHidden } from './member-filter';
 import { ModalDirective } from '../../shared/modal.directive';
 
 interface ItineraryLayoutEntry {
@@ -22,6 +23,7 @@ export class ItineraryTabComponent {
   protected readonly context = inject(ExperienceContext);
 
   protected readonly addingForDate = signal<string | null>(null);
+  protected readonly timeError = signal<string | null>(null);
   protected newItemTitle: string | null = '';
   protected newItemStartTime: string | null = '08:00';
   protected newItemEndTime: string | null = '09:00';
@@ -35,14 +37,19 @@ export class ItineraryTabComponent {
   protected readonly ROW_HEIGHT = 48;
   protected readonly MIN_EVENT_HEIGHT = 24;
 
-  private readonly memberFilterStorageKey = `trippy-itinerary-filter:${this.context.experience?.id ?? ''}`;
-  protected readonly visibleMemberIds = signal<Set<string>>(this.loadVisibleMemberIds());
+  // v2: the stored value is now the set of *hidden* ids, not visible ones. The
+  // key is versioned so an old allow-list isn't read under the new meaning,
+  // which would invert every user's filter.
+  private readonly memberFilterStorageKey = `trippy-itinerary-filter-v2:${this.context.experience?.id ?? ''}`;
+  protected readonly hiddenMemberIds = signal<Set<string>>(
+    parseHiddenMemberIds(localStorage.getItem(this.memberFilterStorageKey)),
+  );
 
   protected readonly filteredItineraryDays = computed(() => {
-    const visible = this.visibleMemberIds();
+    const hidden = this.hiddenMemberIds();
     return this.itinerary.itineraryDays().map((day) => ({
       date: day.date,
-      items: this.layoutDayItems(day.items.filter((item) => visible.has(item.owner.id))),
+      items: this.layoutDayItems(day.items.filter((item) => isMemberVisible(hidden, item.owner.id))),
     }));
   });
 
@@ -155,42 +162,15 @@ export class ItineraryTabComponent {
   }
 
   isMemberVisible(memberId: string): boolean {
-    return this.visibleMemberIds().has(memberId);
+    return isMemberVisible(this.hiddenMemberIds(), memberId);
   }
 
   toggleMemberFilter(memberId: string): void {
-    this.visibleMemberIds.update((ids) => {
-      const next = new Set(ids);
-      if (next.has(memberId)) {
-        next.delete(memberId);
-      } else {
-        next.add(memberId);
-      }
-      this.saveVisibleMemberIds(next);
+    this.hiddenMemberIds.update((ids) => {
+      const next = toggleMemberHidden(ids, memberId);
+      localStorage.setItem(this.memberFilterStorageKey, JSON.stringify([...next]));
       return next;
     });
-  }
-
-  // A missing storage key means "never customized" (show everyone). A present
-  // key with an empty array is a deliberate "show no one" choice and must be
-  // respected, not treated as unset.
-  private loadVisibleMemberIds(): Set<string> {
-    const allIds = (this.context.experience?.members ?? []).map((m) => m.id);
-    const raw = localStorage.getItem(this.memberFilterStorageKey);
-    if (raw === null) {
-      return new Set(allIds);
-    }
-
-    try {
-      const stored: string[] = JSON.parse(raw);
-      return new Set(stored.filter((id) => allIds.includes(id)));
-    } catch {
-      return new Set(allIds);
-    }
-  }
-
-  private saveVisibleMemberIds(ids: Set<string>): void {
-    localStorage.setItem(this.memberFilterStorageKey, JSON.stringify([...ids]));
   }
 
   startAddItem(date: string) {
@@ -199,10 +179,12 @@ export class ItineraryTabComponent {
     this.newItemEndTime = '09:00';
     this.newItemPrivate = false;
     this.selectedInviteeIds.set(new Set());
+    this.timeError.set(null);
     this.addingForDate.set(date);
   }
 
   cancelAddItem() {
+    this.timeError.set(null);
     this.addingForDate.set(null);
   }
 
@@ -229,8 +211,18 @@ export class ItineraryTabComponent {
       return;
     }
 
+    // The store falls back to a default end time when one isn't usable, which is
+    // right for an absent value and wrong for a mis-set one: 14:00-13:00 would
+    // silently become 14:00-15:00. Say so instead of quietly changing it.
+    const startTime = this.newItemStartTime || '08:00';
+    if (this.newItemEndTime && timeToMinutes(this.newItemEndTime) <= timeToMinutes(startTime)) {
+      this.timeError.set('End time must be after the start time.');
+      return;
+    }
+
+    this.timeError.set(null);
     const inviteeIds = this.newItemPrivate ? [] : Array.from(this.selectedInviteeIds());
-    this.itinerary.addItem(date, this.newItemStartTime || '08:00', this.newItemEndTime, title, this.newItemPrivate, inviteeIds);
+    this.itinerary.addItem(date, startTime, this.newItemEndTime, title, this.newItemPrivate, inviteeIds);
     this.addingForDate.set(null);
   }
 }

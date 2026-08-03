@@ -67,6 +67,12 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   protected readonly deletePhotoError = signal<string | null>(null);
 
   protected readonly commentError = signal<string | null>(null);
+  /**
+   * Set when the fetch itself failed, so the list can say "couldn't load" rather
+   * than "be the first to say something". postComment re-runs loadComments, so a
+   * persistent failure would otherwise make the user's own comment vanish.
+   */
+  protected readonly commentsLoadFailed = signal(false);
   protected draft: string | null = '';
 
   ngOnInit(): void {
@@ -148,6 +154,8 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       .order('created_at', { ascending: false });
 
     if (error || !data) {
+      // Losing these arrows silently reads as "this is the only photo".
+      this.commentsLoadFailed.set(true);
       return;
     }
 
@@ -179,9 +187,11 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       .order('created_at', { ascending: true });
 
     if (error || !data) {
+      this.commentsLoadFailed.set(true);
       return;
     }
 
+    this.commentsLoadFailed.set(false);
     this.comments.set(
       data.map((row) => ({
         id: row.id,

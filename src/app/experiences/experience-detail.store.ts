@@ -58,6 +58,8 @@ export class ExperienceDetailStore {
   readonly inviteLoading = signal(false);
   readonly inviteError = signal<string | null>(null);
   readonly inviteCopied = signal(false);
+  /** When the current link actually dies — a reused token may have far less than 7 days left. */
+  readonly inviteExpiresAt = signal<Date | null>(null);
 
   async openInviteModal(): Promise<void> {
     this.invitingOpen.set(true);
@@ -69,7 +71,9 @@ export class ExperienceDetailStore {
     this.inviteLoading.set(true);
     this.inviteError.set(null);
     try {
-      this.inviteLink.set(await this.experienceService.getOrCreateInviteLink(this.experience.id));
+      const invite = await this.experienceService.getOrCreateInviteLink(this.experience.id);
+      this.inviteLink.set(invite.url);
+      this.inviteExpiresAt.set(invite.expiresAt);
     } catch {
       this.inviteError.set('Could not create an invite link. Please try again.');
     } finally {
@@ -103,6 +107,7 @@ export class ExperienceDetailStore {
     try {
       await this.experienceService.revokeInviteLinks(this.experience.id);
       this.inviteLink.set(null);
+      this.inviteExpiresAt.set(null);
       this.inviteCopied.set(false);
     } catch {
       this.inviteError.set('Could not revoke the link. Please try again.');

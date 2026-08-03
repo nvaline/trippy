@@ -10,6 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import type { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
@@ -40,7 +41,7 @@ const HEADER_CHROME_FADE_FRACTION = 0.4;
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe],
   // ExperienceContext must be listed before the stores that inject it.
   providers: [
     ExperienceContext,

@@ -109,7 +109,11 @@
     </div>
 
     <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4">
-      @if (comments().length === 0) {
+      @if (commentsLoadFailed()) {
+        <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-8">
+          Couldn't load the comments. Check your connection and reload the page.
+        </p>
+      } @else if (comments().length === 0) {
         <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-8">No comments yet — be the first to say something.</p>
       } @else {
         @for (comment of comments(); track comment.id) {

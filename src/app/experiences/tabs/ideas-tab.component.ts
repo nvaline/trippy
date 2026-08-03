@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Idea, formatDayHeader } from '../../dashboard/experience';
+import { Idea, formatDayHeader, timeToMinutes } from '../../dashboard/experience';
 import { ExperienceContext } from '../experience-context';
 import { IdeasStore } from '../ideas.store';
 import { ItineraryStore } from '../itinerary.store';
@@ -23,6 +23,7 @@ export class IdeasTabComponent {
 
   protected newIdeaText: string | null = '';
   protected readonly addingIdeaId = signal<string | null>(null);
+  protected readonly timeError = signal<string | null>(null);
   protected readonly confirmingDeleteIdeaId = signal<string | null>(null);
   protected ideaItemDate: string | null = '';
   protected ideaItemStartTime: string | null = '08:00';
@@ -50,6 +51,7 @@ export class IdeasTabComponent {
     this.ideaItemStartTime = '08:00';
     this.ideaItemEndTime = '09:00';
     this.ideaItemPrivate = false;
+    this.timeError.set(null);
     this.addingIdeaId.set(idea.id);
   }
 
@@ -63,7 +65,16 @@ export class IdeasTabComponent {
       return;
     }
 
-    this.ideas.addIdeaToItinerary(idea, date, this.ideaItemStartTime || '08:00', this.ideaItemEndTime, this.ideaItemPrivate);
+    // See ItineraryTabComponent.addItem — the store's fallback is for an absent
+    // end time, not a mis-set one.
+    const startTime = this.ideaItemStartTime || '08:00';
+    if (this.ideaItemEndTime && timeToMinutes(this.ideaItemEndTime) <= timeToMinutes(startTime)) {
+      this.timeError.set('End time must be after the start time.');
+      return;
+    }
+
+    this.timeError.set(null);
+    this.ideas.addIdeaToItinerary(idea, date, startTime, this.ideaItemEndTime, this.ideaItemPrivate);
     this.addingIdeaId.set(null);
   }
 

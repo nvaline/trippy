@@ -24,6 +24,12 @@ export class ExperienceMediaDeleteError extends Error {
   }
 }
 
+/** An invite link and the moment it stops working. */
+export interface InviteLink {
+  url: string;
+  expiresAt: Date;
+}
+
 export interface NewExperienceInput {
   name: string;
   location: string;
@@ -271,10 +277,17 @@ export class ExperienceService {
     }
   }
 
-  async getOrCreateInviteLink(experienceId: string): Promise<string> {
+  /**
+   * Returns the experience's live invite link and when it actually expires.
+   *
+   * The expiry is returned rather than assumed: a reused token may have days
+   * left or hours, and the modal previously claimed a flat seven days either
+   * way — telling someone a link is good for a week when it dies tomorrow.
+   */
+  async getOrCreateInviteLink(experienceId: string): Promise<InviteLink> {
     const { data: existing, error: selectError } = await this.supabase.client
       .from('experience_invites')
-      .select('token')
+      .select('token, expires_at')
       .eq('experience_id', experienceId)
       // Only ever reuse a token with a live expiry. A null expires_at (rows
       // minted before invites had a lifetime) deliberately doesn't match, so
@@ -289,6 +302,7 @@ export class ExperienceService {
     }
 
     let token = existing?.token;
+    let expiresAt = existing?.expires_at;
 
     if (!token) {
       const { data: userData } = await this.supabase.client.auth.getUser();
@@ -304,7 +318,7 @@ export class ExperienceService {
       const { data: inserted, error: insertError } = await this.supabase.client
         .from('experience_invites')
         .insert({ experience_id: experienceId, created_by: userId })
-        .select('token')
+        .select('token, expires_at')
         .single();
 
       if (insertError || !inserted) {
@@ -312,9 +326,10 @@ export class ExperienceService {
       }
 
       token = inserted.token;
+      expiresAt = inserted.expires_at;
     }
 
-    return `${location.origin}/join/${token}`;
+    return { url: `${location.origin}/join/${token}`, expiresAt: new Date(expiresAt) };
   }
 
   /**
