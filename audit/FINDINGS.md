@@ -228,10 +228,10 @@ failed, 2 skipped** across three suites — the baseline plus two new ones writt
 | F-057 | M1 | MEDIUM | `revoke execute … from public` does not revoke `anon` — every client-callable RPC, including today's `delete_comment`, runs its body for an unauthenticated caller | `supabase/schema.sql:790-791` (+ 6 more pairs) | fixed | 2026-08-03 |
 | F-058 | M2 | MEDIUM | `npm run db:push -- --dry-run` still pushes for real; the wrapper ignores the `npm_config_dry_run` env var npm sets when it swallows the flag | `scripts/db-push.mjs:35-39` | fixed | 2026-08-03 |
 | F-059 | M3 | MEDIUM | `db:check-sync` compares no grants, and column grants are now the only thing pinning six columns on `media` and `comments` | `scripts/check-schema-sync.mjs:33-39` | fixed | 2026-08-03 |
-| F-060 | L1 | LOW | Archived comment text is erasable by nobody, pruned by nothing, and its `profiles` FK makes account deletion permanently unblockable | `supabase/schema.sql:167-186` | open | 2026-08-03 |
-| F-061 | L2 | LOW | The three new photo-detail write paths bypass `describeWriteError` | `src/app/experiences/photo-detail.component.ts:279,322,358` | open | 2026-08-03 |
-| F-062 | L3 | LOW | Entering an inline caption/comment edit (or a delete confirm) destroys the focused button and moves focus nowhere | `src/app/experiences/photo-detail.component.html:36,179,218,234` | open | 2026-08-03 |
-| F-063 | L4 | LOW | A failed photo or signed-URL fetch renders "Photo not found — it may have been deleted" | `src/app/experiences/photo-detail.component.ts:152-164` | open | 2026-08-03 |
+| F-060 | L1 | LOW | Archived comment text is erasable by nobody, pruned by nothing, and its `profiles` FK makes account deletion permanently unblockable | `supabase/schema.sql:167-186` | fixed | 2026-08-03 |
+| F-061 | L2 | LOW | The three new photo-detail write paths bypass `describeWriteError` | `src/app/experiences/photo-detail.component.ts:279,322,358` | fixed | 2026-08-03 |
+| F-062 | L3 | LOW | Entering an inline caption/comment edit (or a delete confirm) destroys the focused button and moves focus nowhere | `src/app/experiences/photo-detail.component.html:36,179,218,234` | fixed | 2026-08-03 |
+| F-063 | L4 | LOW | A failed photo or signed-URL fetch renders "Photo not found — it may have been deleted" | `src/app/experiences/photo-detail.component.ts:152-164` | fixed | 2026-08-03 |
 | F-064 | L5 | LOW | The new comment/media UPDATE policies and `delete_comment` drop the membership check their INSERT counterparts carry | `supabase/schema.sql:717-719,703-705,763-767` | open | 2026-08-03 |
 | F-065 | I1 | INFO | A whitespace-only comment body is accepted by the database; the non-empty rule is client-side only | `supabase/schema.sql:163-164` | open | 2026-08-03 |
 | F-066 | I2 | INFO | Photo comments have no realtime channel, so an edit or a tombstone is invisible to anyone with the page already open | `src/app/experiences/photo-detail.component.ts:213-236` | open | 2026-08-03 |
@@ -300,6 +300,30 @@ The three MEDIUMs were fixed the same day, per an approved plan:
   `grant revoke execute on delete_comment(uuid) :: anon`. The checker still compares the two repo
   files to each other, not to the live database — the probes remain the only evidence of that.
 
+### Low fixes applied after round 4 (2026-08-03, branch `audit-round4-lows`)
+
+Four of the five round-4 LOWs were fixed the same day, per an approved plan; **F-064 was explicitly
+deferred** (user decision, following the report's own advice): no reachable consequence exists until
+member removal (F-047) ships and no probe can verify the fix before then — it lands with that
+feature, not before.
+
+- **F-060** — both `deleted_comments` profile FKs now cascade
+  (`20260803185117_deleted_comments_cascade_on_account_deletion.sql`), named on both sides so
+  `db:check-sync` tracks them. The decided retention story: archived text lives until the author's
+  account is deleted, then goes with it; **no time-based TTL, deliberately** — recorded in
+  `ACCEPTED.md`, whose entry now marks the missing TTL as a choice rather than an omission.
+- **F-061** — all four photo-detail write paths (caption save, comment post, comment edit, comment
+  delete) route their errors through `describeWriteError`, so a future drift between an input's
+  `maxlength` and its length constraint says "too long" instead of "try again".
+- **F-062** — entering an inline edit focuses its input; opening either delete confirm focuses
+  **Cancel**, deliberately not the destructive button. `afterNextRender` + injector, the shape
+  `chat-tab.component.ts` already used. Verified in-browser via `document.activeElement` at all
+  four sites (`INPUT[Photo caption]`, `INPUT[Edit comment]`, `BUTTON:Cancel` twice).
+- **F-063** — `loadPhoto` distinguishes PGRST116 (genuinely no row → "Photo not found") from every
+  other failure, including `createSignedUrl` errors, which now render "Couldn't load this photo —
+  check your connection" via a new `photoLoadFailed` signal. The F-039/F-033 class is now closed at
+  all three of the file's call sites.
+
 ### Regression pass, round 4
 
 Delta scope — the `fixed` rows whose files appear in `03eb83b..HEAD`. All re-verified against current
@@ -329,9 +353,7 @@ round-3 probe suites `2026-08-02-round3.mjs` / `2026-08-02-round3-members.mjs`.
 | F-028 / F-046 | INFO | Tables with operations no policy permits — the remaining absences are all deliberate; `media.caption` editing and comment edit/delete were built 2026-08-03 | intentional until a feature needs them |
 | F-029 / F-047 | INFO | Member removal, leave-experience, itinerary item editing | nobody has asked |
 | F-056 | INFO | Timeline ordered by upload time, not capture time | nobody has asked |
-| F-060 | LOW | `deleted_comments` has no retention story and blocks account deletion | a privacy/deletion decision |
-| F-061 / F-062 / F-063 | LOW | photo-detail: error mapping, edit-mode focus, failed-fetch copy | nothing |
-| F-064 | LOW | Comment/media UPDATE and `delete_comment` don't re-check membership | member removal (F-047) |
+| F-064 | LOW | Comment/media UPDATE and `delete_comment` don't re-check membership — deferral reaffirmed 2026-08-03; fix lands *with* member removal | member removal (F-047) |
 | F-065 / F-066 / F-067 | INFO | Blank comment bodies, no comment realtime, caption rendered only on the detail page | nobody has asked |
 
 Also known and deliberately not re-litigated each round: the Supabase auth redirect allow-lists have
