@@ -574,9 +574,24 @@ grant execute on function public.set_experience_coordinates(uuid, double precisi
 create policy "members can view roster"
   on experience_members for select to authenticated
   using (is_experience_member(experience_id));
-create policy "owners/admins can manage members"
-  on experience_members for all to authenticated
-  using (is_experience_admin(experience_id));
+-- Management is split per operation with pinned columns, the same shape as
+-- experience_invites below and for the same reason: a FOR ALL policy with no
+-- WITH CHECK reuses USING for writes and pins nothing — which let an admin add
+-- arbitrary users at any role with no invite, rewrite or delete any member row,
+-- and irreversibly demote themselves out of admin (F-049).
+--
+-- No update policy, deliberately: "change the role and nothing else" is not
+-- expressible row-wise. Role changes belong in a definer RPC that refuses to
+-- move the last owner, written alongside the member-management UI that needs it.
+-- Ordinary joins don't need an INSERT policy: the owner row is written by the
+-- handle_new_experience trigger and invite joins go through
+-- join_experience_by_token, both security definer.
+create policy "admins can add members"
+  on experience_members for insert to authenticated
+  with check (is_experience_admin(experience_id) and role = 'member');
+create policy "admins can remove non-owners"
+  on experience_members for delete to authenticated
+  using (is_experience_admin(experience_id) and role <> 'owner');
 
 -- experience_invites: members can view, create and revoke invites for their
 -- experience. Split into three policies rather than one FOR ALL, because FOR ALL
@@ -664,8 +679,11 @@ create policy "members can add reactions" on reactions for insert to authenticat
 
 create policy "members can view expenses" on expenses for select to authenticated
   using (is_experience_member(experience_id));
-create policy "members can add expenses" on expenses for insert to authenticated
-  with check (is_experience_member(experience_id) and paid_by = auth.uid());
+-- expenses has NO insert policy, and needs none: the write goes through
+-- create_expense (security definer, below), so the shares-sum-to-total
+-- invariant is enforced where the whole set is visible. A direct INSERT policy
+-- lived here once, left over from before the RPC existed — it let any member
+-- plant an expense with no splits, a total owed by nobody (F-048).
 
 create policy "members can view splits" on expense_splits for select to authenticated
   using (exists (

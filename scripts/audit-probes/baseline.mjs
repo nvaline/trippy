@@ -41,6 +41,33 @@ export default [
       }),
   },
 
+  // ---- expenses: create_expense is the only write path ------------------
+  {
+    name: 'direct-expense-insert-denied',
+    expect: 'deny',
+    run: async ({ authed, userId, experienceId }) => {
+      if (!experienceId) return 'skip';
+      // F-048: a leftover INSERT policy let any member plant an expense with
+      // no splits — a total owed by nobody. The policy is dropped; only the
+      // RPC may write.
+      const { data, error } = await authed
+        .from('expenses')
+        .insert({
+          experience_id: experienceId,
+          paid_by: userId,
+          description: 'audit probe — direct insert',
+          amount: 1,
+          expense_date: '2026-01-01',
+          split_method: 'even',
+        })
+        .select('id');
+      if (error) return { verdict: 'deny', detail: error.message };
+      // If it landed, remove it before failing — probes never leave dirt.
+      if (data?.length) await authed.from('expenses').delete().eq('id', data[0].id);
+      return { verdict: 'allow', detail: 'direct insert accepted (removed)' };
+    },
+  },
+
   // ---- create_expense validation ---------------------------------------
   {
     name: 'create-expense-rejects-mismatched-shares',
