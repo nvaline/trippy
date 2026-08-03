@@ -176,6 +176,30 @@ F-035 (`db:check-sync`), F-016 (72 specs). Specifically re-proven by reading bot
 which is correctly validated on *both* creation paths (`itinerary-tab.component.ts:218`,
 `ideas-tab.component.ts:71`).
 
+### F-046 build-out (2026-08-03)
+
+The two strands of F-046 that stranded a feature were built, per an approved plan
+(`20260803154250_media_caption_and_comment_edits.sql`):
+
+- **`media.caption` is writable by its uploader** — UPDATE policy plus a column-level grant
+  (`grant update (caption)`) so every other column stays pinned; a caption edit UI shipped in
+  `photo-detail.component.*`. RLS `WITH CHECK` can't compare old vs. new rows, so the grant is
+  what stops the uploader rewriting `storage_path` or re-pointing `experience_id` — note that
+  `db:check-sync` does **not** track grants, only same-commit discipline keeps `schema.sql` honest
+  about them.
+- **Comments are editable and deletable by their author** (author-only delete was an explicit
+  product decision this round; moderation was considered and deferred). `body` is the only granted
+  column; `edited_at` is stamped by the `comments_set_edited_at` BEFORE trigger — the client can
+  neither fake nor suppress it — and renders as "(edited)".
+
+Nine probes were added to the baseline suite covering the lifecycle: caption/body updates allowed
+for the owner, non-granted columns (`storage_path`, `author_id`) denied, `edited_at` set by the
+trigger, another user's comment update ineffective (re-read, skip-if-none), author delete allowed.
+
+F-046 stays **open** for what remains of it: the deliberate no-UPDATE list (`experiences`,
+`expenses`, `expense_splits`, `itinerary_items`, `friendships`, `experience_invites`), which is
+intentional and argued in `schema.sql`.
+
 ---
 
 ## Open items carried into round 4
@@ -186,7 +210,7 @@ which is correctly validated on *both* creation paths (`itinerary-tab.component.
 | F-043 | LOW | Zoneless flip not made | a decision, not work |
 | F-044 | LOW | No host, SPA rewrite rule, CSP; console-only monitoring | choosing a host |
 | F-027 / F-045 | INFO | Payment deep-links (MVP 4), `reactions`, `notifications` unbuilt. `documents` was cut from scope 2026-08-02 and its table dropped — no longer a gap | product sequencing |
-| F-028 / F-046 | INFO | Tables with operations no policy permits; `media.caption` is stranded unwritable | intentional until a feature needs them |
+| F-028 / F-046 | INFO | Tables with operations no policy permits — the remaining absences are all deliberate; `media.caption` editing and comment edit/delete were built 2026-08-03 | intentional until a feature needs them |
 | F-029 / F-047 | INFO | Member removal, leave-experience, itinerary item editing | nobody has asked |
 | F-056 | INFO | Timeline ordered by upload time, not capture time | nobody has asked |
 
