@@ -46,9 +46,15 @@
     <p class="text-xs text-rose-600 dark:text-rose-400 mt-3 text-center">{{ error }}</p>
   }
 
+  <!--
+    No resetForm() here: it sets the bound model to null, which lands in the
+    draft signal and makes the disabled binding below evaluate null.trim().
+    That throws inside change detection and wedges the whole view, so a sent
+    message stops rendering until a reload. sendMessage() clears the draft
+    itself, and restores it if the send failed.
+  -->
   <form
-    #messageForm="ngForm"
-    (ngSubmit)="sendMessage(); messageForm.resetForm()"
+    (ngSubmit)="sendMessage()"
     class="mt-3 flex items-center gap-2 border-t border-gray-200 dark:border-gray-800 pt-3"
   >
     <input
