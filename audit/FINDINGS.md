@@ -481,7 +481,7 @@ breakpoints behave as they would at those window sizes.
 | F-087 | M2 | MEDIUM | ux | Measured contrast failures on content: balance headline 3.77, muted token 2.31–2.54 (light) / 3.56–4.16 (dark), **7 of 8** member avatar colors 2.15–4.23 | `experience.ts:7-16`, the `text-gray-400 dark:text-gray-500` token, `expenses-tab.component.html` | open | 2026-08-03 |
 | F-088 | M3 | MEDIUM | ux | The zero-experience dashboard — a new user's first screen — has no empty state: four dashed outlines and no sentence of copy | `src/app/dashboard/dashboard.component.html:88-140` | open | 2026-08-03 |
 | F-089 | M4 | MEDIUM | ux | Dark/trippy cold load flashes white (`html`/`body` have no background) and `color-scheme` is never set, so native date/checkbox chrome stays light | `src/index.html:11-26`, `src/styles.css` | open | 2026-08-03 |
-| F-090 | M5 | MEDIUM | ux | trippy's `hue-rotate` on `.bg-indigo-600` rotates the expenses balance dot (a semantic color its own contract calls off-limits) and makes Download redder than Delete | `src/styles.css:126-130` vs `experience-detail.component.html:157-163` | open | 2026-08-03 |
+| F-090 | M5 | MEDIUM | ux | trippy's `hue-rotate` on `.bg-indigo-600` rotates the expenses balance dot (a semantic color its own contract calls off-limits) and makes Download redder than Delete | `src/styles.css` (trippy layer) vs `experience-detail.component.html` (tab-bar dot) | fixed | 2026-08-03 |
 | F-091 | M6 | MEDIUM | ux | A caption may be 500 chars and is rendered as ~44 truncated, with no expand and no other surface that shows it | `src/app/experiences/photo-detail.component.html:31,57` | open | 2026-08-03 |
 | F-092 | M7 | MEDIUM | ux | A wrapped (2–3 line) experience name climbs out of the hero's gradient scrim — white on near-white on a light cover | `src/app/experiences/experience-detail.component.html:22,50-53` | open | 2026-08-03 |
 | F-093 | M8 | MEDIUM | ux | On Chat the member row and **Invite** arrive collapsed and only re-expand at `scrollTop <= 0` — 3 244 px of scrolling on the seed fixture | `experience-detail.component.ts:205-233` | open | 2026-08-03 |
@@ -533,8 +533,24 @@ itself had to adopt because `resize_window` is inert in this environment.
   `py-3.5` was needed. The native checkbox itself stays 20×20 by design — the 288×44 `<label>` is
   the target and toggles it.
 
-Not addressed here, still `open`: **F-090** (the `trippy-hue` filter cascading onto the emerald
-expenses balance dot inside the active tab pill) and the remaining MEDIUM/LOW/INFO rows.
+- **F-090** (added in the same branch) — `trippy-hue` is **deleted**, not patched. A CSS `filter`
+  applies to the whole subtree, and `.bg-indigo-600` is every primary button *and* the active tab
+  pill containing the expenses balance dot, so no per-child opt-out is trustworthy — the next
+  semantic child added anywhere inside a primary button would inherit it silently. The gradient's
+  own stops already run violet → pink → orange, so `trippy-drift` alone keeps the motion. The
+  theme's contract at the top of the layer now states the rule as **no CSS filter anywhere in this
+  layer**, and names the balance dot among the off-limits colors.
+  - Verified under the exact condition it was measured in — a positive balance, so the dot is
+    emerald and labelled "Money owed to you" — sampled four times across ~7 s in the trippy theme:
+    `filter: none` on both pill and dot every time, `dotBg` constant at `rgb(16, 185, 129)`.
+    `animationName` on the pill is still `trippy-drift`.
+  - **Not observed: the motion itself.** The verifying tab reported
+    `document.visibilityState === "hidden"`, and Chrome freezes animation timelines in a hidden tab
+    (`getAnimations()[0].currentTime` stayed at 0 across 1.5 s while `playState` read `running`).
+    The animation is correctly declared and attached; that it visibly moves is unverified here.
+
+Still `open` from this round: the remaining MEDIUM/LOW/INFO rows, notably F-086 (nothing writes
+`cover_photo_url`, so every experience shows a random stock photo).
 
 Notes on round 6:
 
