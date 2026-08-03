@@ -42,7 +42,12 @@ export class ExperienceChatStore implements OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.chatChannel?.unsubscribe();
+    if (this.chatChannel) {
+      // removeChannel, not unsubscribe: unsubscribe alone leaves the join push,
+      // push buffer and bindings alive on a channel nothing observes anymore.
+      void this.supabase.client.removeChannel(this.chatChannel);
+      this.chatChannel = null;
+    }
   }
 
   readonly messages = signal<ChatMessage[]>([]);

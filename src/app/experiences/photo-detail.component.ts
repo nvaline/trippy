@@ -75,6 +75,8 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
    * persistent failure would otherwise make the user's own comment vanish.
    */
   protected readonly commentsLoadFailed = signal(false);
+  /** The prev/next arrows couldn't be resolved; the photo and comments are fine. */
+  protected readonly adjacentLoadFailed = signal(false);
   // See ChatTabComponent: assigned after an await to restore a failed comment.
   protected readonly draft = signal('');
 
@@ -97,6 +99,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.comments.set([]);
     this.prevPhotoId.set(null);
     this.nextPhotoId.set(null);
+    this.adjacentLoadFailed.set(false);
     this.photoDownloadError.set(null);
     this.deletePhotoError.set(null);
     this.commentError.set(null);
@@ -157,8 +160,10 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       .order('created_at', { ascending: false });
 
     if (error || !data) {
-      // Losing these arrows silently reads as "this is the only photo".
-      this.commentsLoadFailed.set(true);
+      // Losing these arrows silently reads as "this is the only photo" — but
+      // it's a navigation failure, not a comments failure, so it gets its own
+      // signal: loadComments runs concurrently and clears its flag on success.
+      this.adjacentLoadFailed.set(true);
       return;
     }
 

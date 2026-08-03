@@ -1,5 +1,6 @@
 import {
   ExpenseForBalance,
+  balanceParticipants,
   formatCents,
   netBalances,
   sharesFromAmounts,
@@ -169,6 +170,25 @@ describe('netBalances', () => {
 
   it('handles no expenses', () => {
     expect(netBalances([]).size).toBe(0);
+  });
+});
+
+describe('balanceParticipants', () => {
+  it('keeps every member, in roster order, including those with no balance', () => {
+    const balances = new Map([['bo', -500], ['ana', 500]]);
+    expect(balanceParticipants(['ana', 'bo', 'cy'], balances)).toEqual(['ana', 'bo', 'cy']);
+  });
+
+  it('appends a departed participant so the rendered list still sums to zero', () => {
+    // 'cy' paid or owed money and then left the experience.
+    const balances = netBalances([
+      { paidBy: 'ana', splits: [{ userId: 'cy', amountCents: 700, isPaid: false }] },
+    ]);
+    const ids = balanceParticipants(['ana', 'bo'], balances);
+    expect(ids).toEqual(['ana', 'bo', 'cy']);
+
+    const rendered = ids.map((id) => balances.get(id) ?? 0);
+    expect(rendered.reduce((a, b) => a + b, 0)).toBe(0);
   });
 });
 

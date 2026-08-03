@@ -114,7 +114,13 @@ export class FriendsService {
   async searchUsers(query: string): Promise<UserSearchResult[]> {
     const { data, error } = await this.supabase.client.rpc('search_users', { p_query: query });
 
-    if (error || !data) {
+    // Throw rather than return [] on failure: an empty array renders as
+    // "No users found.", which tells the searcher their friend isn't
+    // registered when the truth is the lookup never ran.
+    if (error) {
+      throw error;
+    }
+    if (!data) {
       return [];
     }
 

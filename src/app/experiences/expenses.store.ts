@@ -4,7 +4,7 @@ import { describeWriteError } from '../core/supabase-error';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceMember } from '../dashboard/experience';
 import { ExperienceContext } from './experience-context';
-import { Share, SplitMethod, netBalances, toCents } from './expense-math';
+import { Share, SplitMethod, balanceParticipants, netBalances, toCents } from './expense-math';
 
 export interface ExpenseSplit {
   id: string;
@@ -129,9 +129,11 @@ export class ExpensesStore {
       })),
     );
 
-    return (this.context.experience?.members ?? []).map((member) => ({
-      member,
-      cents: byUser.get(member.id) ?? 0,
+    const memberIds = (this.context.experience?.members ?? []).map((member) => member.id);
+
+    return balanceParticipants(memberIds, byUser).map((id) => ({
+      member: this.member(id),
+      cents: byUser.get(id) ?? 0,
     }));
   });
 
@@ -179,9 +181,15 @@ export class ExpensesStore {
     this.saving.set(false);
 
     if (error) {
-      // The RPC's own messages ("Shares total X, but the expense is Y") are
-      // written for a person to read, so prefer them over a generic fallback.
-      this.error.set(error.message || describeWriteError(error, "Couldn't add that expense. Try again."));
+      // P0001 is plpgsql's `raise exception` — create_expense's own validation
+      // messages ("Shares total X, but the expense is Y"), written for a person
+      // to read. Anything else is Postgres talking about its own constraints
+      // ("numeric field overflow") and must not reach the user verbatim.
+      this.error.set(
+        error.code === 'P0001'
+          ? error.message
+          : describeWriteError(error, "Couldn't add that expense. Try again."),
+      );
       return false;
     }
 

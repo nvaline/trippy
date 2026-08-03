@@ -140,6 +140,11 @@ export class ExpensesTabComponent {
       this.formError.set('Enter an amount greater than zero.');
       return;
     }
+    // The column is numeric(10,2); anything bigger overflows at the database.
+    if (totalCents > 9_999_999_999) {
+      this.formError.set('Amounts can be at most $99,999,999.99.');
+      return;
+    }
     if (this.participants().length === 0) {
       this.formError.set('Choose at least one person to split with.');
       return;

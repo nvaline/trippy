@@ -144,6 +144,22 @@ export interface ExpenseForBalance {
  * represents a debt. The payer's own share is naturally a no-op: they are
  * credited the amount and charged their portion of it.
  */
+/**
+ * The user ids whose balances should be rendered: every current member in
+ * roster order (so the list is stable), then anyone else who still carries a
+ * balance. A participant who has left the experience still owes or is owed
+ * their share — dropping them from the rendered list is what would stop it
+ * summing to zero while netBalances itself still does.
+ */
+export function balanceParticipants(
+  memberIds: readonly string[],
+  balances: ReadonlyMap<string, number>,
+): string[] {
+  const known = new Set(memberIds);
+  const departed = [...balances.keys()].filter((id) => !known.has(id));
+  return [...memberIds, ...departed];
+}
+
 export function netBalances(expenses: readonly ExpenseForBalance[]): Map<string, number> {
   const balances = new Map<string, number>();
   const add = (userId: string, cents: number) => balances.set(userId, (balances.get(userId) ?? 0) + cents);
