@@ -168,85 +168,89 @@
         <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-8">No comments yet — be the first to say something.</p>
       } @else {
         @for (comment of comments(); track comment.id) {
-          <div class="flex items-start gap-2.5">
-            <div class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ comment.author.color }}">
-              {{ comment.author.initials }}
-            </div>
-            <div class="min-w-0 flex-1">
-              @if (editingCommentId() === comment.id) {
-                <form (ngSubmit)="saveCommentEdit()" class="flex items-center gap-2">
-                  <input
-                    [ngModel]="commentEditDraft()"
-                    (ngModelChange)="commentEditDraft.set($event)"
-                    name="commentEditDraft"
-                    type="text"
-                    aria-label="Edit comment"
-                    maxlength="1000"
-                    class="flex-1 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                  <button
-                    type="submit"
-                    [disabled]="!commentEditDraft().trim() || savingCommentEdit()"
-                    class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-60 shrink-0"
-                  >
-                    {{ savingCommentEdit() ? 'Saving…' : 'Save' }}
-                  </button>
-                  <button
-                    type="button"
-                    (click)="editingCommentId.set(null)"
-                    [disabled]="savingCommentEdit()"
-                    class="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-60 shrink-0"
-                  >
-                    Cancel
-                  </button>
-                </form>
-                @if (commentEditError(); as error) {
-                  <p class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ error }}</p>
-                }
-              } @else {
-                <p class="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">{{ comment.body }}</p>
-                <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 flex items-center gap-2">
-                  <span>
-                    {{ comment.createdAt | date: 'shortTime' }}
-                    @if (comment.editedAt) {
-                      <span> (edited)</span>
-                    }
-                  </span>
-                  @if (isOwnComment(comment)) {
-                    @if (confirmingCommentDeleteId() === comment.id) {
-                      <button
-                        (click)="deleteComment(comment.id)"
-                        [disabled]="deletingCommentId() === comment.id"
-                        class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60"
-                      >
-                        {{ deletingCommentId() === comment.id ? 'Deleting…' : 'Confirm delete' }}
-                      </button>
-                      <button
-                        (click)="confirmingCommentDeleteId.set(null)"
-                        [disabled]="deletingCommentId() === comment.id"
-                        class="font-medium hover:text-gray-600 dark:hover:text-gray-300 disabled:opacity-60"
-                      >
-                        Cancel
-                      </button>
-                    } @else {
-                      <button
-                        (click)="startCommentEdit(comment)"
-                        class="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        (click)="confirmCommentDelete(comment.id)"
-                        class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300"
-                      >
-                        Delete
-                      </button>
-                    }
+          @if (comment.deletedAt) {
+            <p class="text-xs text-gray-400 dark:text-gray-500 italic">Comment deleted</p>
+          } @else {
+            <div class="flex items-start gap-2.5">
+              <div class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ comment.author.color }}">
+                {{ comment.author.initials }}
+              </div>
+              <div class="min-w-0 flex-1">
+                @if (editingCommentId() === comment.id) {
+                  <form (ngSubmit)="saveCommentEdit()" class="flex items-center gap-2">
+                    <input
+                      [ngModel]="commentEditDraft()"
+                      (ngModelChange)="commentEditDraft.set($event)"
+                      name="commentEditDraft"
+                      type="text"
+                      aria-label="Edit comment"
+                      maxlength="1000"
+                      class="flex-1 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <button
+                      type="submit"
+                      [disabled]="!commentEditDraft().trim() || savingCommentEdit()"
+                      class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-60 shrink-0"
+                    >
+                      {{ savingCommentEdit() ? 'Saving…' : 'Save' }}
+                    </button>
+                    <button
+                      type="button"
+                      (click)="editingCommentId.set(null)"
+                      [disabled]="savingCommentEdit()"
+                      class="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-60 shrink-0"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                  @if (commentEditError(); as error) {
+                    <p class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ error }}</p>
                   }
-                </p>
-              }
+                } @else {
+                  <p class="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">{{ comment.body }}</p>
+                  <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 flex items-center gap-2">
+                    <span>
+                      {{ comment.createdAt | date: 'shortTime' }}
+                      @if (comment.editedAt) {
+                        <span> (edited)</span>
+                      }
+                    </span>
+                    @if (canModifyComment(comment)) {
+                      @if (confirmingCommentDeleteId() === comment.id) {
+                        <button
+                          (click)="deleteComment(comment.id)"
+                          [disabled]="deletingCommentId() === comment.id"
+                          class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60"
+                        >
+                          {{ deletingCommentId() === comment.id ? 'Deleting…' : 'Confirm delete' }}
+                        </button>
+                        <button
+                          (click)="confirmingCommentDeleteId.set(null)"
+                          [disabled]="deletingCommentId() === comment.id"
+                          class="font-medium hover:text-gray-600 dark:hover:text-gray-300 disabled:opacity-60"
+                        >
+                          Cancel
+                        </button>
+                      } @else {
+                        <button
+                          (click)="startCommentEdit(comment)"
+                          class="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          (click)="confirmCommentDelete(comment.id)"
+                          class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300"
+                        >
+                          Delete
+                        </button>
+                      }
+                    }
+                  </p>
+                }
+              </div>
             </div>
-          </div>
+          }
         }
         @if (commentDeleteError(); as error) {
           <p class="text-xs text-rose-600 dark:text-rose-400 text-center">{{ error }}</p>

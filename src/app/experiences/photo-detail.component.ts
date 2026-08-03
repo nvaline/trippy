@@ -23,9 +23,12 @@ interface PhotoDetail {
 interface PhotoComment {
   id: string;
   author: ExperienceMember;
-  body: string;
+  // null once deleted — the row survives as a tombstone the thread renders as
+  // "Comment deleted", and the original text is archived server-side.
+  body: string | null;
   createdAt: Date;
   editedAt: Date | null;
+  deletedAt: Date | null;
 }
 
 @Component({
@@ -210,7 +213,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   private async loadComments(): Promise<void> {
     const { data, error } = await this.supabase.client
       .from('comments')
-      .select('id, body, author_id, created_at, edited_at')
+      .select('id, body, author_id, created_at, edited_at, deleted_at')
       .eq('media_id', this.photoId)
       .order('created_at', { ascending: true });
 
@@ -227,6 +230,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
         body: row.body,
         createdAt: new Date(row.created_at),
         editedAt: row.edited_at ? new Date(row.edited_at) : null,
+        deletedAt: row.deleted_at ? new Date(row.deleted_at) : null,
       })),
     );
   }
@@ -280,12 +284,14 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.editingCaption.set(false);
   }
 
-  isOwnComment(comment: PhotoComment): boolean {
-    return comment.author.id === this.authService.userId();
+  // A tombstoned comment is nobody's to edit or delete any more — the policy
+  // and the RPC both refuse it, so the controls come off too.
+  canModifyComment(comment: PhotoComment): boolean {
+    return comment.author.id === this.authService.userId() && !comment.deletedAt;
   }
 
   startCommentEdit(comment: PhotoComment): void {
-    this.commentEditDraft.set(comment.body);
+    this.commentEditDraft.set(comment.body ?? '');
     this.commentEditError.set(null);
     this.confirmingCommentDeleteId.set(null);
     this.editingCommentId.set(comment.id);
@@ -340,19 +346,26 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.deletingCommentId.set(id);
     this.commentDeleteError.set(null);
 
-    // .select() so a delete RLS filtered to zero rows shows up as a failure
-    // (empty result) rather than a silent 204 no-op.
-    const { data, error } = await this.supabase.client.from('comments').delete().eq('id', id).select('id');
+    // Soft delete: the RPC archives the text, clears the body and stamps the
+    // tombstone. comments has no DELETE policy, so a direct .delete() would
+    // silently match zero rows.
+    const { error } = await this.supabase.client.rpc('delete_comment', { p_comment_id: id });
 
     this.deletingCommentId.set(null);
     this.confirmingCommentDeleteId.set(null);
 
-    if (error || !data?.length) {
+    if (error) {
       this.commentDeleteError.set("Couldn't delete the comment. Try again.");
       return;
     }
 
-    this.comments.set(this.comments().filter((comment) => comment.id !== id));
+    // Kept in place rather than filtered out: the author sees the same
+    // "Comment deleted" tombstone everyone else does.
+    this.comments.set(
+      this.comments().map((comment) =>
+        comment.id === id ? { ...comment, body: null, deletedAt: new Date() } : comment,
+      ),
+    );
   }
 
   async downloadPhoto(): Promise<void> {
