@@ -23,6 +23,14 @@ which is why they're recorded as a reference rather than used as the key.
 *findings* and their state. An `accepted` row points at the relevant entry there rather than
 restating it.
 
+**One ledger, nine auditors.** As of 2026-08-03 the audit is split into lanes — see
+`audit/AUDITOR-CONVENTIONS.md` for the roster and who owns what. They **share this file and one
+`F-nnn` space**, because a finding is a finding regardless of which lane found it, and fragmenting
+the ledger would break the regression pass, which is the whole point of having it. Rounds from here
+on record an **Auditor** column so a lane can find its own rows; rounds 1–4 predate the split and
+were all `trippy-auditor`. Each auditor's regression pass covers the rows in its lane; nobody files
+outside their lane — cross-lane observations travel as a "Handoffs" line in the report.
+
 **Regression pass.** A full run re-verifies every `fixed` row against current code. A delta run
 re-verifies the `fixed` rows whose files appear in the diff. Anything found present again is filed as
 a new finding one severity step higher, cross-referenced to its original ID — a fix that didn't hold

@@ -178,13 +178,35 @@ inspection query):
 
 ## Auditing
 
-`.claude/agents/trippy-auditor.md` is a read-only audit agent covering eight dimensions. Two files
-support it:
+Nine read-only audit agents in `.claude/agents/`, each owning one lane. Invoke the one that matches
+the question; `trippy-auditor` alone is the closest thing to "the audit", since it owns the
+probe-backed core.
 
-- **`audit/ACCEPTED.md`** — deliberate tradeoffs the auditor must not re-report. Each entry's
-  `Scope:` line matters: an entry can accept an *omission* without accepting its *consequence*.
-- **`audit/FINDINGS.md`** — the cross-round ledger. Every finding ever reported, with a stable
-  `F-nnn` id and a status. Reports are snapshots; this is the memory, and every run updates it.
+| agent | owns |
+|---|---|
+| `trippy-auditor` | security & RLS, correctness, money & data integrity |
+| `trippy-code-auditor` | Angular practice, architecture, database craft, test quality |
+| `trippy-feature-auditor` | built vs designed vs promised; product gaps |
+| `trippy-production-auditor` | hosting, monitoring, backups, release, legal surface |
+| `trippy-ux-auditor` | visual design, layout, copy, mobile ergonomics (drives a browser) |
+| `trippy-collab-auditor` | two-client races, realtime, permissions in practice |
+| `trippy-scale-auditor` | cost, quotas, growth curves, performance at volume |
+| `trippy-auth-auditor` | magic-link flow, sessions, tokens, redirect config |
+| `trippy-docs-auditor` | whether this file and the other prose match executable truth |
+
+Three files support them:
+
+- **`audit/AUDITOR-CONVENTIONS.md`** — the shared contract: the roster, operating rules, confidence
+  labels, severity scale, and the report format. Agent files own *what* to look for; this owns
+  *how*, so a convention changes in one place.
+- **`audit/ACCEPTED.md`** — deliberate tradeoffs no auditor may re-report. Each entry's `Scope:` line
+  matters: an entry can accept an *omission* without accepting its *consequence*.
+- **`audit/FINDINGS.md`** — the cross-round ledger, shared by all nine with one `F-nnn` space. Every
+  finding ever reported, with a stable id and a status. Reports are snapshots; this is the memory,
+  and every run updates it.
+
+The split happened 2026-08-03; rounds 1–4 were a single eight-dimension agent, which is why their
+rows carry no auditor attribution.
 
 ```
 npm run audit:probe        # RLS probe suite — dev only, always
