@@ -33,7 +33,10 @@ export class ChatTabComponent {
   private readonly itineraryStore = inject(ItineraryStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  protected draft: string | null = '';
+  // A signal, not a plain field: it is assigned after an await when a failed
+  // send restores the text, and nothing would schedule change detection for a
+  // plain field under zoneless.
+  protected readonly draft = signal('');
 
   protected readonly removedEventInfo = signal<{ deletedBy: ExperienceMember | null; deletedAt: Date } | null>(null);
 
@@ -104,12 +107,12 @@ export class ChatTabComponent {
   }
 
   async sendMessage(): Promise<void> {
-    const text = this.draft ?? '';
-    this.draft = '';
+    const text = this.draft();
+    this.draft.set('');
 
     const sent = await this.chat.sendMessage(text);
     if (!sent) {
-      this.draft = text;
+      this.draft.set(text);
     }
   }
 }

@@ -49,7 +49,9 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   private photoId = '';
   private paramsSubscription: Subscription | null = null;
 
-  protected experience: Experience | undefined;
+  // Assigned inside the params subscription below, so it must be a signal for
+  // the template to track it once change detection isn't zone-driven.
+  protected readonly experience = signal<Experience | undefined>(undefined);
   // See ExperienceDetailComponent: separates "no such experience" from "the fetch failed."
   protected readonly loadFailed = this.experienceService.loadFailed;
 
@@ -73,13 +75,14 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
    * persistent failure would otherwise make the user's own comment vanish.
    */
   protected readonly commentsLoadFailed = signal(false);
-  protected draft: string | null = '';
+  // See ChatTabComponent: assigned after an await to restore a failed comment.
+  protected readonly draft = signal('');
 
   ngOnInit(): void {
     this.paramsSubscription = this.route.paramMap.subscribe((params) => {
       this.experienceId = params.get('id')!;
       this.photoId = params.get('photoId')!;
-      this.experience = this.experienceService.getById(this.experienceId);
+      this.experience.set(this.experienceService.getById(this.experienceId));
       this.loadForCurrentParams();
     });
   }
@@ -99,7 +102,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.commentError.set(null);
     this.confirmingPhotoDelete.set(false);
 
-    if (!this.experience) {
+    if (!this.experience()) {
       this.loading.set(false);
       return;
     }
@@ -171,7 +174,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
   private resolveAuthor(authorId: string): ExperienceMember {
     return (
-      this.experience?.members.find((m) => m.id === authorId) ?? {
+      this.experience()?.members.find((m) => m.id === authorId) ?? {
         id: authorId,
         initials: '?',
         color: 'bg-gray-400',
@@ -263,15 +266,15 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   }
 
   async addComment(): Promise<void> {
-    const text = (this.draft ?? '').trim();
-    this.draft = '';
+    const text = this.draft().trim();
+    this.draft.set('');
     if (!text) {
       return;
     }
 
     const posted = await this.postComment(text);
     if (!posted) {
-      this.draft = text;
+      this.draft.set(text);
     }
   }
 
