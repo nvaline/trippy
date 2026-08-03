@@ -79,7 +79,7 @@
 
       <button
         (click)="store.openInviteModal()"
-        class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1.5 shrink-0"
+        class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1.5 shrink-0 py-3 -my-3 px-2 -mx-2"
       >
         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
@@ -96,7 +96,7 @@
           routerLink="chat"
           routerLinkActive
           #chatActive="routerLinkActive"
-          class="flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
+          class="flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
           [class]="chatActive.isActive ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -110,7 +110,7 @@
           routerLink="timeline"
           routerLinkActive
           #timelineActive="routerLinkActive"
-          class="flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
+          class="flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
           [class]="timelineActive.isActive ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -122,7 +122,7 @@
           routerLink="itinerary"
           routerLinkActive
           #itineraryActive="routerLinkActive"
-          class="flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
+          class="flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
           [class]="itineraryActive.isActive ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -134,7 +134,7 @@
           routerLink="ideas"
           routerLinkActive
           #ideasActive="routerLinkActive"
-          class="flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
+          class="flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
           [class]="ideasActive.isActive ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -146,7 +146,7 @@
           routerLink="expenses"
           routerLinkActive
           #expensesActive="routerLinkActive"
-          class="flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
+          class="flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
           [class]="expensesActive.isActive ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -438,7 +438,10 @@
             >
               {{ store.deletingExperience() ? 'Deleting…' : 'Permanently delete' }}
             </button>
+            <!-- Focused on open, not "Permanently delete" above it: the reflex
+                 Enter after a dialog appears must not destroy the trip (F-084). -->
             <button
+              data-modal-initial-focus
               (click)="store.confirmingExperienceDelete.set(false)"
               [disabled]="store.deletingExperience()"
               class="w-full text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2 disabled:opacity-60"
@@ -476,7 +479,10 @@
                 Remove conflicting event{{ pending.conflicts.length > 1 ? 's' : '' }} &amp;
                 {{ pending.kind === 'create' ? 'continue' : pending.kind === 'join' ? 'join' : 'accept' }}
               </button>
+              <!-- Same reasoning as the delete dialog (F-084): the first
+                   control here removes events the user is already going to. -->
               <button
+                data-modal-initial-focus
                 (click)="itinerary.cancelPendingConflict()"
                 class="w-full text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2"
               >

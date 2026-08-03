@@ -36,7 +36,7 @@
           @if (canEditCaption() && !editingCaption()) {
             <button
               (click)="startCaptionEdit()"
-              class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 shrink-0"
+              class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 shrink-0 py-2 -my-2"
             >
               {{ photo.caption ? 'Edit caption' : 'Add a caption' }}
             </button>
@@ -238,13 +238,13 @@
                       } @else {
                         <button
                           (click)="startCommentEdit(comment)"
-                          class="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300"
+                          class="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 py-2 -my-2"
                         >
                           Edit
                         </button>
                         <button
                           (click)="confirmCommentDelete(comment.id)"
-                          class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300"
+                          class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 py-2 -my-2"
                         >
                           Delete
                         </button>

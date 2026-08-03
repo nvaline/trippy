@@ -59,7 +59,13 @@ export class ModalDirective implements AfterViewInit, OnDestroy {
 
     // Prefer the first control; fall back to the dialog itself so focus is at
     // least inside it (the container is tabindex="-1" for exactly this).
-    const first = element.querySelector<HTMLElement>(FOCUSABLE);
+    //
+    // A dialog whose first control is *destructive* opts out by marking a safer
+    // one with data-modal-initial-focus. The delete-experience dialog used to
+    // open with focus on "Permanently delete", so the reflex Enter after a
+    // dialog appears destroyed the trip and every photo in it (F-084).
+    const preferred = element.querySelector<HTMLElement>('[data-modal-initial-focus]');
+    const first = preferred ?? element.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? element).focus();
   }
 
