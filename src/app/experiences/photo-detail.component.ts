@@ -25,6 +25,7 @@ interface PhotoComment {
   author: ExperienceMember;
   body: string;
   createdAt: Date;
+  editedAt: Date | null;
 }
 
 @Component({
@@ -68,6 +69,19 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   protected readonly deletingPhoto = signal(false);
   protected readonly deletePhotoError = signal<string | null>(null);
 
+  protected readonly editingCaption = signal(false);
+  protected readonly captionDraft = signal('');
+  protected readonly savingCaption = signal(false);
+  protected readonly captionError = signal<string | null>(null);
+
+  protected readonly editingCommentId = signal<string | null>(null);
+  protected readonly commentEditDraft = signal('');
+  protected readonly savingCommentEdit = signal(false);
+  protected readonly commentEditError = signal<string | null>(null);
+  protected readonly confirmingCommentDeleteId = signal<string | null>(null);
+  protected readonly deletingCommentId = signal<string | null>(null);
+  protected readonly commentDeleteError = signal<string | null>(null);
+
   protected readonly commentError = signal<string | null>(null);
   /**
    * Set when the fetch itself failed, so the list can say "couldn't load" rather
@@ -104,6 +118,12 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.deletePhotoError.set(null);
     this.commentError.set(null);
     this.confirmingPhotoDelete.set(false);
+    this.editingCaption.set(false);
+    this.captionError.set(null);
+    this.editingCommentId.set(null);
+    this.commentEditError.set(null);
+    this.confirmingCommentDeleteId.set(null);
+    this.commentDeleteError.set(null);
 
     if (!this.experience()) {
       this.loading.set(false);
@@ -190,7 +210,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   private async loadComments(): Promise<void> {
     const { data, error } = await this.supabase.client
       .from('comments')
-      .select('id, body, author_id, created_at')
+      .select('id, body, author_id, created_at, edited_at')
       .eq('media_id', this.photoId)
       .order('created_at', { ascending: true });
 
@@ -206,6 +226,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
         author: this.resolveAuthor(row.author_id),
         body: row.body,
         createdAt: new Date(row.created_at),
+        editedAt: row.edited_at ? new Date(row.edited_at) : null,
       })),
     );
   }
@@ -213,6 +234,125 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   canDeletePhoto(): boolean {
     const photo = this.photo();
     return !!photo && photo.uploadedBy === this.authService.userId();
+  }
+
+  // RLS only lets the uploader write media.caption, so the affordance is
+  // gated the same way as delete.
+  canEditCaption(): boolean {
+    return this.canDeletePhoto();
+  }
+
+  startCaptionEdit(): void {
+    this.captionDraft.set(this.photo()?.caption ?? '');
+    this.captionError.set(null);
+    this.editingCaption.set(true);
+  }
+
+  async saveCaption(): Promise<void> {
+    const photo = this.photo();
+    if (!photo || this.savingCaption()) {
+      return;
+    }
+
+    // An empty draft is a valid save: it clears the caption.
+    const caption = this.captionDraft().trim() || null;
+
+    this.savingCaption.set(true);
+    this.captionError.set(null);
+
+    // .select().single() so an update RLS filtered to zero rows errors
+    // instead of returning a deceptive 204.
+    const { data, error } = await this.supabase.client
+      .from('media')
+      .update({ caption })
+      .eq('id', photo.id)
+      .select('caption')
+      .single();
+
+    this.savingCaption.set(false);
+
+    if (error || !data) {
+      this.captionError.set("Couldn't save the caption. Try again.");
+      return;
+    }
+
+    this.photo.set({ ...photo, caption: data.caption });
+    this.editingCaption.set(false);
+  }
+
+  isOwnComment(comment: PhotoComment): boolean {
+    return comment.author.id === this.authService.userId();
+  }
+
+  startCommentEdit(comment: PhotoComment): void {
+    this.commentEditDraft.set(comment.body);
+    this.commentEditError.set(null);
+    this.confirmingCommentDeleteId.set(null);
+    this.editingCommentId.set(comment.id);
+  }
+
+  async saveCommentEdit(): Promise<void> {
+    const id = this.editingCommentId();
+    const body = this.commentEditDraft().trim();
+    if (!id || !body || this.savingCommentEdit()) {
+      return;
+    }
+
+    this.savingCommentEdit.set(true);
+    this.commentEditError.set(null);
+
+    // edited_at comes back from the trigger; the same .select().single()
+    // read-back guards against a zero-row 204.
+    const { data, error } = await this.supabase.client
+      .from('comments')
+      .update({ body })
+      .eq('id', id)
+      .select('body, edited_at')
+      .single();
+
+    this.savingCommentEdit.set(false);
+
+    if (error || !data) {
+      this.commentEditError.set("Couldn't save your edit. Try again.");
+      return;
+    }
+
+    this.comments.set(
+      this.comments().map((comment) =>
+        comment.id === id
+          ? { ...comment, body: data.body, editedAt: data.edited_at ? new Date(data.edited_at) : null }
+          : comment,
+      ),
+    );
+    this.editingCommentId.set(null);
+  }
+
+  confirmCommentDelete(id: string): void {
+    this.commentDeleteError.set(null);
+    this.confirmingCommentDeleteId.set(id);
+  }
+
+  async deleteComment(id: string): Promise<void> {
+    if (this.deletingCommentId()) {
+      return;
+    }
+
+    this.deletingCommentId.set(id);
+    this.commentDeleteError.set(null);
+
+    // .select() so a delete RLS filtered to zero rows shows up as a failure
+    // (empty result) rather than a silent 204 no-op.
+    const { data, error } = await this.supabase.client.from('comments').delete().eq('id', id).select('id');
+
+    this.deletingCommentId.set(null);
+    this.confirmingCommentDeleteId.set(null);
+
+    if (error || !data?.length) {
+      this.commentDeleteError.set("Couldn't delete the comment. Try again.");
+      return;
+    }
+
+    this.comments.set(this.comments().filter((comment) => comment.id !== id));
   }
 
   async downloadPhoto(): Promise<void> {

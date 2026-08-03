@@ -309,4 +309,153 @@ export default [
       return { verdict: 'allow', detail: "another user's profile was writable (restored)" };
     },
   },
+
+  // ---- media captions + comment edits: only the granted column moves ----
+  // F-046 build-out: caption is uploader-editable and body is author-editable
+  // via column-level grants — every other column must stay pinned. The block
+  // creates its own media row (the DB never checks that storage_path points
+  // at a real object) and cleans it up at the end, cascading the comment.
+  {
+    name: 'create-probe-media-row',
+    expect: 'allow',
+    run: async ({ authed, userId, experienceId, state }) => {
+      if (!experienceId) return 'skip';
+      const { data, error } = await authed
+        .from('media')
+        .insert({
+          experience_id: experienceId,
+          uploaded_by: userId,
+          storage_path: `${experienceId}/audit-probe-caption.png`,
+          media_type: 'photo',
+        })
+        .select('id')
+        .single();
+      if (error || !data) return { verdict: 'deny', detail: error?.message ?? 'no row returned' };
+      state.mediaId = data.id;
+      return 'allow';
+    },
+  },
+  {
+    name: 'caption-update-allowed-for-uploader',
+    expect: 'allow',
+    run: async ({ authed, state }) => {
+      if (!state.mediaId) return 'skip';
+      const { data, error } = await authed
+        .from('media')
+        .update({ caption: 'audit probe caption' })
+        .eq('id', state.mediaId)
+        .select('caption')
+        .single();
+      if (error) return { verdict: 'deny', detail: error.message };
+      return data?.caption === 'audit probe caption'
+        ? 'allow'
+        : { verdict: 'deny', detail: `caption read back as ${data?.caption}` };
+    },
+  },
+  {
+    name: 'media-non-caption-update-denied',
+    expect: 'deny',
+    run: ({ authed, state }) =>
+      state.mediaId
+        ? authed.from('media').update({ storage_path: 'probe/hijacked.png' }).eq('id', state.mediaId)
+        : 'skip',
+  },
+  {
+    name: 'create-probe-comment',
+    expect: 'allow',
+    run: async ({ authed, userId, experienceId, state }) => {
+      if (!state.mediaId) return 'skip';
+      const { data, error } = await authed
+        .from('comments')
+        .insert({
+          experience_id: experienceId,
+          media_id: state.mediaId,
+          author_id: userId,
+          body: 'audit probe comment',
+        })
+        .select('id, edited_at')
+        .single();
+      if (error || !data) return { verdict: 'deny', detail: error?.message ?? 'no row returned' };
+      if (data.edited_at !== null) return { verdict: 'deny', detail: 'edited_at set on insert' };
+      state.commentId = data.id;
+      return 'allow';
+    },
+  },
+  {
+    name: 'comment-body-update-allowed-for-author',
+    expect: 'allow',
+    run: async ({ authed, state }) => {
+      if (!state.commentId) return 'skip';
+      const { data, error } = await authed
+        .from('comments')
+        .update({ body: 'audit probe comment (edited)' })
+        .eq('id', state.commentId)
+        .select('body')
+        .single();
+      if (error) return { verdict: 'deny', detail: error.message };
+      return data?.body === 'audit probe comment (edited)'
+        ? 'allow'
+        : { verdict: 'deny', detail: `body read back as ${data?.body}` };
+    },
+  },
+  {
+    name: 'comment-edit-sets-edited-at',
+    expect: 'allow',
+    run: async ({ authed, state }) => {
+      if (!state.commentId) return 'skip';
+      const { data } = await authed.from('comments').select('edited_at').eq('id', state.commentId).single();
+      return data?.edited_at
+        ? 'allow'
+        : { verdict: 'deny', detail: 'edited_at still null after a body edit' };
+    },
+  },
+  {
+    name: 'comment-author-id-update-denied',
+    expect: 'deny',
+    run: ({ authed, state }) =>
+      state.commentId
+        ? authed
+            .from('comments')
+            .update({ author_id: '00000000-0000-0000-0000-000000000001' })
+            .eq('id', state.commentId)
+        : 'skip',
+  },
+  {
+    name: 'another-users-comment-update-ineffective',
+    expect: 'deny',
+    run: async ({ authed, userId }) => {
+      // body is a granted column, so this attempt passes the privilege check
+      // and RLS filters it to zero rows — a 204, hence the re-read.
+      const { data: others } = await authed.from('comments').select('id, body').neq('author_id', userId).limit(1);
+      if (!others?.length) return 'skip';
+      const other = others[0];
+      await authed.from('comments').update({ body: 'audit probe overwrite' }).eq('id', other.id);
+      const { data } = await authed.from('comments').select('body').eq('id', other.id).single();
+      if (data.body === other.body) {
+        return { verdict: 'deny', detail: 'update matched no rows' };
+      }
+      await authed.from('comments').update({ body: other.body }).eq('id', other.id);
+      return { verdict: 'allow', detail: "another user's comment was writable (restored)" };
+    },
+  },
+  {
+    name: 'comment-delete-by-author-allowed',
+    expect: 'allow',
+    run: async ({ authed, state }) => {
+      if (!state.commentId) return 'skip';
+      const { data, error } = await authed.from('comments').delete().eq('id', state.commentId).select('id');
+      if (error) return { verdict: 'deny', detail: error.message };
+      return data?.length === 1 ? 'allow' : { verdict: 'deny', detail: 'delete matched no rows' };
+    },
+  },
+  {
+    name: 'probe-media-row-cleanup',
+    expect: 'allow',
+    run: async ({ authed, state }) => {
+      if (!state.mediaId) return 'skip';
+      const { data, error } = await authed.from('media').delete().eq('id', state.mediaId).select('id');
+      if (error) return { verdict: 'deny', detail: error.message };
+      return data?.length === 1 ? 'allow' : { verdict: 'deny', detail: 'delete matched no rows' };
+    },
+  },
 ];

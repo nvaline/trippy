@@ -145,6 +145,10 @@ create table comments (
   media_id uuid references media (id) on delete cascade,
   author_id uuid not null references profiles (id),
   body text not null,
+  -- Stamped by the comments_set_edited_at trigger (below, with the comments
+  -- policies) whenever body changes; never written by the client, which holds
+  -- an update grant on body only.
+  edited_at timestamptz,
   created_at timestamptz not null default now(),
   constraint comments_body_length check (char_length(body) <= 1000)
 );
@@ -647,10 +651,61 @@ create policy "members can upload media" on media for insert to authenticated
 create policy "uploader can delete their media" on media for delete to authenticated
   using (uploaded_by = auth.uid());
 
+-- media/comments UPDATE uses column-level grants to pin every column but the
+-- one being edited. RLS WITH CHECK sees only the new row, so a plain UPDATE
+-- policy could not stop the uploader from rewriting storage_path or
+-- re-pointing experience_id (the F-049/F-054 class of gap). PostgREST
+-- respects column privileges: an update naming any non-granted column fails
+-- with "permission denied" before RLS is consulted, leaving the policy to
+-- answer only *whose rows*.
+--
+-- NOTE: db:check-sync compares policies/functions/constraints/extensions/
+-- tables, not grants — these grant lines are kept in sync with the migration
+-- by same-commit discipline only.
+revoke update on table public.media from anon, authenticated;
+grant update (caption) on table public.media to authenticated;
+
+create policy "uploader can edit their media caption" on media for update to authenticated
+  using (uploaded_by = auth.uid())
+  with check (uploaded_by = auth.uid());
+
 create policy "members can view comments" on comments for select to authenticated
   using (is_experience_member(experience_id));
 create policy "members can add comments" on comments for insert to authenticated
   with check (is_experience_member(experience_id) and author_id = auth.uid());
+
+revoke update on table public.comments from anon, authenticated;
+grant update (body) on table public.comments to authenticated;
+
+create policy "author can edit their comment" on comments for update to authenticated
+  using (author_id = auth.uid())
+  with check (author_id = auth.uid());
+
+-- Author-only, matching "uploader can delete their media". Moderation
+-- (owner/admin removing others' comments) is a separate decision, not made.
+create policy "author can delete their comment" on comments for delete to authenticated
+  using (author_id = auth.uid());
+
+-- Edited comments carry an honest "(edited)" marker. The column is stamped by
+-- a BEFORE trigger, not the client: a trigger may set NEW columns the caller
+-- has no privilege on (only body is granted), so the timestamp can be neither
+-- faked nor suppressed.
+create function public.set_comment_edited_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.body is distinct from old.body then
+    new.edited_at := now();
+  end if;
+  return new;
+end;
+$$;
+
+create trigger comments_set_edited_at
+  before update on public.comments
+  for each row execute function public.set_comment_edited_at();
 
 create policy "members can view reactions" on reactions for select to authenticated
   using (exists (
