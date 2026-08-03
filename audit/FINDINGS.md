@@ -200,6 +200,19 @@ F-046 stays **open** for what remains of it: the deliberate no-UPDATE list (`exp
 `expenses`, `expense_splits`, `itinerary_items`, `friendships`, `experience_invites`), which is
 intentional and argued in `schema.sql`.
 
+**Amended later the same day**: the comment *delete* half changed shape before it ever reached a
+user. Hard delete left no trace in the thread and retained nothing, so
+`20260803163155_comment_soft_delete_tombstones.sql` replaced it with a soft delete through
+`delete_comment` (security definer): the row survives as a tombstone rendered "Comment deleted", the
+body is cleared, and the original text is archived in `deleted_comments` — RLS enabled, zero
+policies, so no client role can read it. The DELETE policy was dropped (a client could otherwise
+`.delete()` past the tombstone), the UPDATE policy gained a `deleted_at is null` guard (`body` is a
+granted column, so a tombstone could otherwise be edited back to life), and `set_comment_edited_at`
+learned to skip soft deletes so a deletion doesn't read as an edit. Retention of the deleted text is
+recorded in `ACCEPTED.md`. Probes updated to match: direct delete ineffective, RPC tombstones and
+clears the body without stamping `edited_at`, second call and another user's comment refused,
+post-delete edit ineffective, archive unreadable.
+
 ---
 
 ## Open items carried into round 4

@@ -139,18 +139,50 @@ create table media (
   constraint media_caption_length check (caption is null or char_length(caption) <= 500)
 );
 
+-- Deleting a comment is a soft delete (see delete_comment() below): the row
+-- survives as a tombstone the thread renders as "Comment deleted", its body is
+-- cleared, and the original text moves to deleted_comments.
 create table comments (
   id uuid primary key default gen_random_uuid(),
   experience_id uuid not null references experiences (id) on delete cascade,
   media_id uuid references media (id) on delete cascade,
   author_id uuid not null references profiles (id),
-  body text not null,
+  -- Nullable only because a tombstone has no body; a live comment must have
+  -- one, which comments_body_present_unless_deleted enforces.
+  body text,
   -- Stamped by the comments_set_edited_at trigger (below, with the comments
   -- policies) whenever body changes; never written by the client, which holds
   -- an update grant on body only.
   edited_at timestamptz,
+  -- deleted_by is kept separate from author_id even though they are always
+  -- equal today, so a later moderation path (an owner removing someone else's
+  -- comment) needs no schema change.
+  deleted_at timestamptz,
+  deleted_by uuid references profiles (id),
   created_at timestamptz not null default now(),
-  constraint comments_body_length check (char_length(body) <= 1000)
+  constraint comments_body_length check (char_length(body) <= 1000),
+  constraint comments_body_present_unless_deleted check (deleted_at is not null or body is not null)
+);
+
+-- Archive of deleted comment text. Written only by delete_comment(); RLS is
+-- enabled with deliberately zero policies, which denies every client read and
+-- write, so the body is reachable only via the dashboard or a service-role
+-- key. Retaining it is a deliberate tradeoff — see audit/ACCEPTED.md.
+--
+-- comment_id / experience_id / media_id are plain uuids with no foreign key,
+-- for the same reason as chat_messages.itinerary_item_id below: the archive
+-- has to outlive the rows it points at, including a deleted photo or a
+-- deleted experience.
+create table deleted_comments (
+  id uuid primary key default gen_random_uuid(),
+  comment_id uuid not null,
+  experience_id uuid,
+  media_id uuid,
+  author_id uuid not null references profiles (id),
+  body text not null,
+  comment_created_at timestamptz not null,
+  deleted_by uuid not null references profiles (id),
+  deleted_at timestamptz not null default now()
 );
 
 create table reactions (
@@ -461,6 +493,9 @@ alter table experience_members enable row level security;
 alter table experience_invites enable row level security;
 alter table media enable row level security;
 alter table comments enable row level security;
+-- deleted_comments intentionally gets no policies at all: RLS on with zero
+-- policies denies every client read and write.
+alter table deleted_comments enable row level security;
 alter table reactions enable row level security;
 alter table expenses enable row level security;
 alter table expense_splits enable row level security;
@@ -677,26 +712,29 @@ create policy "members can add comments" on comments for insert to authenticated
 revoke update on table public.comments from anon, authenticated;
 grant update (body) on table public.comments to authenticated;
 
+-- The deleted_at guard matters: body is a granted column, so without it an
+-- author could edit a tombstoned comment's text back to life.
 create policy "author can edit their comment" on comments for update to authenticated
-  using (author_id = auth.uid())
-  with check (author_id = auth.uid());
+  using (author_id = auth.uid() and deleted_at is null)
+  with check (author_id = auth.uid() and deleted_at is null);
 
--- Author-only, matching "uploader can delete their media". Moderation
--- (owner/admin removing others' comments) is a separate decision, not made.
-create policy "author can delete their comment" on comments for delete to authenticated
-  using (author_id = auth.uid());
+-- comments has NO delete policy, and needs none: deletion goes through
+-- delete_comment (security definer, below) so it can archive the text and
+-- leave a tombstone. A direct DELETE policy lived here briefly — with it, a
+-- client calling .delete() bypasses the tombstone entirely.
 
 -- Edited comments carry an honest "(edited)" marker. The column is stamped by
 -- a BEFORE trigger, not the client: a trigger may set NEW columns the caller
 -- has no privilege on (only body is granted), so the timestamp can be neither
--- faked nor suppressed.
+-- faked nor suppressed. A soft delete is also an UPDATE, hence the deleted_at
+-- guard — without it, deleting a comment would mark the tombstone as edited.
 create function public.set_comment_edited_at()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
-  if new.body is distinct from old.body then
+  if new.deleted_at is null and new.body is distinct from old.body then
     new.edited_at := now();
   end if;
   return new;
@@ -706,6 +744,51 @@ $$;
 create trigger comments_set_edited_at
   before update on public.comments
   for each row execute function public.set_comment_edited_at();
+
+-- Archive the original text, then clear it and stamp the tombstone. security
+-- definer because it writes deleted_comments, which no client role may touch,
+-- and because "clear the body, stamp who and when, only your own comment, only
+-- once" is not expressible as a row-wise policy. Author-only, matching
+-- "uploader can delete their media"; moderation (an owner removing someone
+-- else's comment) is a separate decision, not made — deleted_by is already
+-- stored separately so that path needs no schema change.
+create function public.delete_comment(p_comment_id uuid)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_comment comments%rowtype;
+begin
+  select * into v_comment
+  from comments
+  where id = p_comment_id
+    and author_id = auth.uid()
+    and deleted_at is null
+  for update;
+
+  if not found then
+    raise exception 'No comment of yours to delete';
+  end if;
+
+  insert into deleted_comments (
+    comment_id, experience_id, media_id, author_id, body, comment_created_at, deleted_by
+  )
+  values (
+    v_comment.id, v_comment.experience_id, v_comment.media_id, v_comment.author_id,
+    v_comment.body, v_comment.created_at, auth.uid()
+  );
+
+  update comments
+  set body = null,
+      deleted_at = now(),
+      deleted_by = auth.uid()
+  where id = p_comment_id;
+end;
+$$;
+
+revoke execute on function public.delete_comment(uuid) from public;
+grant execute on function public.delete_comment(uuid) to authenticated;
 
 create policy "members can view reactions" on reactions for select to authenticated
   using (exists (

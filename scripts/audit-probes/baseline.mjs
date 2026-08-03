@@ -438,14 +438,94 @@ export default [
       return { verdict: 'allow', detail: "another user's comment was writable (restored)" };
     },
   },
+  // ---- comment deletion is a tombstoning RPC, not a DELETE ---------------
+  // The DELETE policy was dropped so a client can't bypass the tombstone;
+  // delete_comment archives the body and clears it.
   {
-    name: 'comment-delete-by-author-allowed',
+    name: 'direct-comment-delete-ineffective',
+    expect: 'deny',
+    run: async ({ authed, state }) => {
+      if (!state.commentId) return 'skip';
+      // No DELETE policy means RLS filters to zero rows and PostgREST still
+      // answers 204 — the re-read is what tells refusal apart from success.
+      await authed.from('comments').delete().eq('id', state.commentId);
+      const { data } = await authed.from('comments').select('id').eq('id', state.commentId).maybeSingle();
+      return data?.id === state.commentId
+        ? { verdict: 'deny', detail: 'delete matched no rows' }
+        : { verdict: 'allow', detail: 'comment was hard-deleted, bypassing the tombstone' };
+    },
+  },
+  {
+    name: 'delete-comment-rpc-rejects-another-users-comment',
+    expect: 'deny',
+    run: async ({ authed, userId }) => {
+      const { data: others } = await authed.from('comments').select('id').neq('author_id', userId).limit(1);
+      if (!others?.length) return 'skip';
+      return authed.rpc('delete_comment', { p_comment_id: others[0].id });
+    },
+  },
+  {
+    name: 'delete-comment-rpc-tombstones-and-clears-body',
     expect: 'allow',
     run: async ({ authed, state }) => {
       if (!state.commentId) return 'skip';
-      const { data, error } = await authed.from('comments').delete().eq('id', state.commentId).select('id');
+      // Captured first: this comment was edited by an earlier probe, so the
+      // check is that the delete leaves the stamp *untouched* — not that it's
+      // null.
+      const { data: before } = await authed
+        .from('comments')
+        .select('edited_at')
+        .eq('id', state.commentId)
+        .single();
+      const { error } = await authed.rpc('delete_comment', { p_comment_id: state.commentId });
       if (error) return { verdict: 'deny', detail: error.message };
-      return data?.length === 1 ? 'allow' : { verdict: 'deny', detail: 'delete matched no rows' };
+      const { data } = await authed
+        .from('comments')
+        .select('body, deleted_at, deleted_by, edited_at')
+        .eq('id', state.commentId)
+        .single();
+      if (!data?.deleted_at) return { verdict: 'deny', detail: 'row was not tombstoned' };
+      if (data.body !== null) return { verdict: 'deny', detail: `body survived as ${data.body}` };
+      // The soft delete is an UPDATE, so the edited_at trigger must skip it.
+      if (data.edited_at !== before?.edited_at) {
+        return { verdict: 'deny', detail: 'delete moved edited_at' };
+      }
+      return 'allow';
+    },
+  },
+  {
+    name: 'delete-comment-rpc-rejects-second-call',
+    expect: 'deny',
+    run: ({ authed, state }) =>
+      state.commentId ? authed.rpc('delete_comment', { p_comment_id: state.commentId }) : 'skip',
+  },
+  {
+    name: 'deleted-comment-edit-ineffective',
+    expect: 'deny',
+    run: async ({ authed, state }) => {
+      if (!state.commentId) return 'skip';
+      // body is a granted column, so this passes the privilege check and the
+      // policy's deleted_at guard is what has to refuse it — hence the re-read.
+      await authed.from('comments').update({ body: 'resurrected' }).eq('id', state.commentId);
+      const { data } = await authed.from('comments').select('body').eq('id', state.commentId).single();
+      return data?.body === null
+        ? { verdict: 'deny', detail: 'update matched no rows' }
+        : { verdict: 'allow', detail: `tombstone was edited back to ${data?.body}` };
+    },
+  },
+  {
+    name: 'deleted-comments-archive-unreadable',
+    expect: 'deny',
+    // The probe above just archived a body, so there is a row to hide. Either
+    // layer may refuse — no grant, or RLS enabled with zero policies filtering
+    // every row — and both count. The archive row is deliberately left behind:
+    // no client role can delete it, which is the point of the table.
+    run: async ({ authed }) => {
+      const { data, error } = await authed.from('deleted_comments').select('id, body').limit(1);
+      if (error) return { verdict: 'deny', detail: error.message };
+      return data?.length
+        ? { verdict: 'allow', detail: `archived body readable: ${data[0].body}` }
+        : { verdict: 'deny', detail: 'RLS returned no rows' };
     },
   },
   {

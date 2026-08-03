@@ -186,3 +186,25 @@ wrong and should be reported.
 
 **Revisit when:** never, for this file — but the same reasoning does not extend to any other
 migration.
+
+---
+
+## Deleted comment text is retained in `deleted_comments`
+
+**What:** Deleting a comment is a soft delete. The thread shows "Comment deleted" and the body is
+cleared from `comments`, but the original text is copied to `deleted_comments` first, along with who
+wrote it, who deleted it, and when.
+
+**Why:** Asked for deliberately (2026-08-03): so the tombstone can grow more detail later without a
+backfill, and so a "where did that comment go" report can actually be answered. The table has RLS
+enabled and **zero policies**, so PostgREST serves it to nobody — the text is reachable only through
+the dashboard or a service-role key, neither of which the app holds.
+
+**Scope:** covers retaining the text *in a table no client role can read*. It does **not** accept the
+body being readable through the API, appearing in any client query, or the `comments` row keeping its
+body after deletion — all three are real findings if they ever appear. It also does not accept the
+absence of a retention policy: nothing prunes this table today.
+
+**Revisit when:** the app gains a privacy policy or an account-deletion path, either of which has to
+say what happens to this table. Also if moderation lands, since `deleted_by` starts differing from
+`author_id` at that point.
