@@ -1,0 +1,188 @@
+import {
+  ExpenseForBalance,
+  formatCents,
+  netBalances,
+  sharesFromAmounts,
+  sharesFromPercentages,
+  splitEvenly,
+  toCents,
+} from './expense-math';
+
+const sum = (shares: readonly { amountCents: number }[]) => shares.reduce((t, s) => t + s.amountCents, 0);
+
+describe('splitEvenly', () => {
+  it('splits a clean total exactly', () => {
+    const shares = splitEvenly(6000, ['a', 'b', 'c']);
+    expect(shares.map((s) => s.amountCents)).toEqual([2000, 2000, 2000]);
+  });
+
+  it('never loses a cent to rounding', () => {
+    // The reason this module works in integer cents: $10 / 3 in floats is
+    // 3.3333…, and three of those is $9.99.
+    const shares = splitEvenly(1000, ['a', 'b', 'c']);
+    expect(sum(shares)).toBe(1000);
+    expect(shares.map((s) => s.amountCents)).toEqual([334, 333, 333]);
+  });
+
+  it('sums to the total for every awkward combination', () => {
+    for (let total = 1; total <= 200; total++) {
+      for (let people = 1; people <= 7; people++) {
+        const ids = Array.from({ length: people }, (_, i) => `u${i}`);
+        expect(sum(splitEvenly(total, ids))).toBe(total);
+      }
+    }
+  });
+
+  it('is deterministic — the same input gives the same split', () => {
+    expect(splitEvenly(1000, ['a', 'b', 'c'])).toEqual(splitEvenly(1000, ['a', 'b', 'c']));
+  });
+
+  it('gives one participant the whole amount', () => {
+    expect(splitEvenly(4599, ['solo'])).toEqual([{ userId: 'solo', amountCents: 4599 }]);
+  });
+
+  it('returns nothing for no participants', () => {
+    expect(splitEvenly(1000, [])).toEqual([]);
+  });
+});
+
+describe('sharesFromAmounts', () => {
+  it('accepts shares that sum to the total', () => {
+    const result = sharesFromAmounts(6000, [
+      { userId: 'a', amountCents: 3000 },
+      { userId: 'b', amountCents: 2000 },
+      { userId: 'c', amountCents: 1000 },
+    ]);
+    expect(result.error).toBeNull();
+    expect(sum(result.shares)).toBe(6000);
+  });
+
+  it('names the gap when shares fall short', () => {
+    const result = sharesFromAmounts(6000, [{ userId: 'a', amountCents: 5000 }]);
+    expect(result.error).toBe('Shares add up to $50.00, which is $10.00 short of the total.');
+    expect(result.shares).toEqual([]);
+  });
+
+  it('names the excess when shares overshoot', () => {
+    const result = sharesFromAmounts(6000, [
+      { userId: 'a', amountCents: 5000 },
+      { userId: 'b', amountCents: 2500 },
+    ]);
+    expect(result.error).toBe('Shares add up to $75.00, which is $15.00 more than the total.');
+  });
+
+  it('rejects a negative share', () => {
+    const result = sharesFromAmounts(1000, [
+      { userId: 'a', amountCents: 1500 },
+      { userId: 'b', amountCents: -500 },
+    ]);
+    expect(result.error).toBe("A share can't be negative.");
+  });
+
+  it('rejects an empty participant list', () => {
+    expect(sharesFromAmounts(1000, []).error).toBe('Choose at least one person to split with.');
+  });
+
+  it('allows a zero share for someone who owes nothing', () => {
+    const result = sharesFromAmounts(1000, [
+      { userId: 'a', amountCents: 1000 },
+      { userId: 'b', amountCents: 0 },
+    ]);
+    expect(result.error).toBeNull();
+  });
+});
+
+describe('sharesFromPercentages', () => {
+  it('converts clean percentages', () => {
+    const result = sharesFromPercentages(10000, [
+      { userId: 'a', percent: 50 },
+      { userId: 'b', percent: 30 },
+      { userId: 'c', percent: 20 },
+    ]);
+    expect(result.error).toBeNull();
+    expect(result.shares.map((s) => s.amountCents)).toEqual([5000, 3000, 2000]);
+  });
+
+  it('accepts thirds and still sums to the total', () => {
+    // 33.33 + 33.33 + 33.34 — the rounding remainder must land somewhere.
+    const result = sharesFromPercentages(1000, [
+      { userId: 'a', percent: 33.33 },
+      { userId: 'b', percent: 33.33 },
+      { userId: 'c', percent: 33.34 },
+    ]);
+    expect(result.error).toBeNull();
+    expect(sum(result.shares)).toBe(1000);
+  });
+
+  it('rejects percentages that do not total 100', () => {
+    expect(sharesFromPercentages(1000, [{ userId: 'a', percent: 90 }]).error).toBe(
+      'Percentages add up to 90%, not 100%.',
+    );
+  });
+
+  it('rejects a negative percentage', () => {
+    const result = sharesFromPercentages(1000, [
+      { userId: 'a', percent: 120 },
+      { userId: 'b', percent: -20 },
+    ]);
+    expect(result.error).toBe("A percentage can't be negative.");
+  });
+});
+
+describe('netBalances', () => {
+  const expense = (paidBy: string, splits: [string, number][], paid: string[] = []): ExpenseForBalance => ({
+    paidBy,
+    splits: splits.map(([userId, amountCents]) => ({ userId, amountCents, isPaid: paid.includes(userId) })),
+  });
+
+  it('credits the payer and charges the participants', () => {
+    const balances = netBalances([expense('ana', [['ana', 2000], ['bo', 2000], ['cy', 2000]])]);
+    expect(balances.get('ana')).toBe(4000);
+    expect(balances.get('bo')).toBe(-2000);
+    expect(balances.get('cy')).toBe(-2000);
+  });
+
+  it('always sums to zero', () => {
+    const balances = netBalances([
+      expense('ana', [['ana', 334], ['bo', 333], ['cy', 333]]),
+      expense('bo', [['ana', 1000], ['bo', 1000]]),
+      expense('cy', [['cy', 4599]]),
+    ]);
+    expect([...balances.values()].reduce((a, b) => a + b, 0)).toBe(0);
+  });
+
+  it('excludes a settled share from both sides', () => {
+    const unsettled = netBalances([expense('ana', [['bo', 2000]])]);
+    expect(unsettled.get('ana')).toBe(2000);
+    expect(unsettled.get('bo')).toBe(-2000);
+
+    const settled = netBalances([expense('ana', [['bo', 2000]], ['bo'])]);
+    expect(settled.get('ana') ?? 0).toBe(0);
+    expect(settled.get('bo') ?? 0).toBe(0);
+  });
+
+  it("nets out the payer's own share", () => {
+    // Paying for yourself alone is not a debt in either direction.
+    const balances = netBalances([expense('ana', [['ana', 5000]])]);
+    expect(balances.get('ana')).toBe(0);
+  });
+
+  it('handles no expenses', () => {
+    expect(netBalances([]).size).toBe(0);
+  });
+});
+
+describe('formatting', () => {
+  it('renders cents as money', () => {
+    expect(formatCents(0)).toBe('$0.00');
+    expect(formatCents(4599)).toBe('$45.99');
+    expect(formatCents(-2000)).toBe('-$20.00');
+    expect(formatCents(5)).toBe('$0.05');
+  });
+
+  it('parses dollars to cents without float drift', () => {
+    expect(toCents(0.1 + 0.2)).toBe(30);
+    expect(toCents(45.99)).toBe(4599);
+    expect(toCents(19.99)).toBe(1999);
+  });
+});
