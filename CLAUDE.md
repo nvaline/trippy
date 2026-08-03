@@ -150,3 +150,32 @@ inspection query):
 - Give the SQL as a plain markdown code block in the chat response — never via the Bash tool (e.g. `cat <<'EOF' ... EOF`), since the tool-call wrapper can get copy-pasted along with the actual command and produce a confusing syntax error.
 - Present the complete statement in its own fenced block, not interleaved with explanation or split across multiple partial snippets, and only ask the user to run it after that block.
 - Every time you ask the user to run a migration — including a repeat ask later in the same conversation — reprint the full SQL again. Never say "run the SQL above" or "the command I gave earlier."
+
+## Auditing
+
+`.claude/agents/trippy-auditor.md` is a read-only audit agent covering eight dimensions. Two files
+support it:
+
+- **`audit/ACCEPTED.md`** — deliberate tradeoffs the auditor must not re-report. Each entry's
+  `Scope:` line matters: an entry can accept an *omission* without accepting its *consequence*.
+- **`audit/FINDINGS.md`** — the cross-round ledger. Every finding ever reported, with a stable
+  `F-nnn` id and a status. Reports are snapshots; this is the memory, and every run updates it.
+
+```
+npm run audit:probe        # RLS probe suite — dev only, always
+```
+
+Probes sign in to the **dev** project as a normal user and attempt writes that policies should
+refuse, because reading a policy is not enough to know what it permits: a `FOR ALL` policy with no
+`WITH CHECK` reads like it restricts writes and pins nothing, and an unqualified `name` inside a
+policy subquery silently resolves to the wrong table's column. Both shipped here; both were only
+caught by attempting the write.
+
+The dev-only rule is enforced in `scripts/audit-probe.mjs`, not by convention — the URL and key are
+hard-coded and a `SUPABASE_URL` pointing elsewhere aborts the run. Probes authenticate with the
+publishable key as a real user, never a service-role key, since RLS is the thing being tested.
+Credentials live in `.env.audit` (gitignored); the dev test user needs a password set in the
+dashboard.
+
+Note that PostgREST returns 204 for an `update` that RLS filtered to zero rows, so a probe asserting
+"this is denied" must re-read the row to tell denial apart from a silent overwrite.
