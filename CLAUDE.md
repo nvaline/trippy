@@ -139,6 +139,13 @@ invoking it directly — `node scripts/db-push.mjs --dry-run` — works from any
 `db:seed` and `db:seed:dry` route through the same wrapper for the same reason, behind
 `scripts/seed-guard.mjs`, which refuses to seed anything that isn't dev.
 
+**After editing `seed.sql`, `db:seed` silently does nothing.** The CLI hashes each seed file into
+the remote's `supabase_migrations.seed_files` and executes only files it has never recorded; an
+edited file gets a "hash update" and its SQL never runs, while the command still says "Finished".
+To re-seed after an edit, first run `delete from supabase_migrations.seed_files;` in the **dev**
+project's SQL editor, then `npm run db:seed` — and trust it only if the output contains
+"Seeding data from supabase/seed.sql...". Full instructions live at the top of `seed.sql`.
+
 Docker is **not** installed here. `db:new`, `db:push`, `db:status` and `migration repair` all connect
 straight to the remote and work fine. `db pull`, `db diff` and `db dump` need a shadow database and
 will fail — don't reach for them.

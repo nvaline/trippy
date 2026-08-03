@@ -266,11 +266,15 @@ Notes on round 4:
   over-length bounds, anon reachability of `delete_comment`) and
   `audit/probes/2026-08-03-round4-anon-rpc.mjs` (the F-057 evidence — its detail column flips from
   `BODY RAN` to `PRIVILEGE` when F-057 is fixed).
-- Two baseline probes still skip for want of a second-user comment in dev
-  (`another-users-comment-update-ineffective`, `delete-comment-rpc-rejects-another-users-comment`).
-  They are the only claims about the new comment surface that remain `PLAUSIBLE`. Seeding one
-  second-user comment closes both, and would also unblock F-054's probe if the seed grows a
-  `notifications` row at the same time.
+- ~~Two baseline probes still skip for want of a second-user comment in dev~~ **Closed
+  2026-08-03**: the seed now adds every other auth user as a member (a reseed used to silently
+  evict the probe user), one owner-authored comment, and one invite row. Both probes now run and
+  PASS — another user's comment cannot be rewritten (`update matched no rows`) and
+  `delete_comment` refuses it (`No comment of yours to delete`) — upgrading the last comment-surface
+  claims from `PLAUSIBLE` to `CONFIRMED`. Baseline suite: **36/36, zero skips**. Found on the way:
+  the CLI never re-executes an *edited* seed file (silent "hash update" —
+  `supabase_migrations.seed_files` must be cleared first; documented in `seed.sql` and `CLAUDE.md`).
+  F-054's probe still waits on a seeded `notifications` row.
 
 ### Fixes applied after round 4 (2026-08-03, branch `audit-round4-mediums`)
 

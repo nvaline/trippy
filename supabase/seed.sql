@@ -4,6 +4,18 @@
 -- Preview with: npm run db:seed:dry  (never `npm run db:seed -- --dry-run`,
 -- which silently isn't a dry run — see the db:push notes in CLAUDE.md)
 --
+-- AFTER EDITING THIS FILE, db:seed will NOT re-run it. The CLI records a hash
+-- per seed file in the remote's supabase_migrations.seed_files and executes
+-- only files it has never recorded — an edited file gets a silent
+-- "hash update" and its SQL never runs (discovered 2026-08-03: an edit
+-- appeared to apply, said "Finished", and did nothing). To actually re-seed
+-- after an edit, first clear the hash in the DEV project's SQL editor:
+--
+--   delete from supabase_migrations.seed_files;
+--
+-- then run npm run db:seed and confirm the output says
+-- "Seeding data from supabase/seed.sql..." — that line is the proof it ran.
+--
 -- Exists because verifying live behaviour previously meant writing throwaway
 -- rows into the production database and removing them with a cleanup migration
 -- afterwards — twice. A dev experience with enough real content to exercise the
@@ -52,6 +64,14 @@ begin
   returning id into v_experience;
   -- on_experience_created adds v_user as owner; no explicit member insert needed.
 
+  -- Every other auth user joins as a member. Without this, re-seeding kicks
+  -- the audit probe user out of the experience (the delete above cascades
+  -- membership) and the entire probe suite starts skipping — membership used
+  -- to survive only because the account had once joined via an invite link.
+  insert into public.experience_members (experience_id, user_id, role)
+  select v_experience, id, 'member' from auth.users where id <> v_user
+  on conflict (experience_id, user_id) do nothing;
+
   -- --------------------------------------------------------------
   -- Chat: deliberately more than one screen. A short thread hides the class of
   -- bug where the view never scrolls to the newest message (audit H1), which
@@ -93,6 +113,29 @@ begin
   insert into public.idea_votes (idea_id, user_id)
   select id, v_user from public.ideas
   where experience_id = v_experience and body like '%Nara%';
+
+  -- --------------------------------------------------------------
+  -- One invite link, so invite-expiry-update-ineffective has a row to attack.
+  -- Reseeding cascades the previous experience's invites away, and without
+  -- this the probe skips until someone opens the Invite modal by hand.
+  -- --------------------------------------------------------------
+  insert into public.experience_invites (experience_id, created_by)
+  values (v_experience, v_user);
+
+  -- --------------------------------------------------------------
+  -- One comment authored by the owner — i.e. by someone who is NOT the audit
+  -- probe user. Exists so the two baseline probes that try to rewrite and
+  -- delete "another user's comment" have a target instead of skipping;
+  -- media_id is null on purpose, so it belongs to no photo and renders
+  -- nowhere in the UI.
+  -- --------------------------------------------------------------
+  insert into public.comments (experience_id, media_id, author_id, body)
+  values (
+    v_experience,
+    null,
+    v_user,
+    '[seed] Comment owned by the seed user — RLS probes attempt to rewrite and delete this and must fail.'
+  );
 
   raise notice 'Seeded experience % for user %', v_experience, v_user;
 end $$;
