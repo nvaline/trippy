@@ -76,16 +76,16 @@ monitoring half carried forward and is tracked as `F-045`.
 
 | ID | Ref | Sev | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|
-| F-030 | H1 | HIGH | Chat opens on the oldest message and never scrolls to new ones | `src/app/experiences/tabs/chat-tab.component.ts` | fixed | 2026-08-02 |
+| F-030 | H1 | HIGH | Chat opens on the oldest message and never scrolls to new ones | `src/app/experiences/tabs/chat-tab.component.ts` | fixed | 2026-08-03 |
 | F-031 | M1 | MEDIUM | Deleting an experience orphans every photo file — unreadable and undeletable | `src/app/experiences/experience-detail.store.ts` | fixed | 2026-08-02 |
 | F-032 | M2 | MEDIUM | Invite expiry enforced by a column default, not RLS — a member can mint a long-lived token | `supabase/migrations/20260802233405_*` | fixed | 2026-08-02 |
 | F-033 | M3 | MEDIUM | Dashboard, Calendar and Map render "you have nothing" when the fetch failed | `src/app/shared/experience-load-state.component.ts` | fixed | 2026-08-02 |
-| F-034 | M4 | MEDIUM | Four inputs bind to length-constrained columns with no `maxlength` | various templates | fixed | 2026-08-02 |
+| F-034 | M4 | MEDIUM | Four inputs bind to length-constrained columns with no `maxlength` | various templates | fixed | 2026-08-03 |
 | F-035 | M5 | MEDIUM | `schema.sql` has already drifted from the migrations it claims to mirror | `scripts/check-schema-sync.mjs` | fixed | 2026-08-02 |
 | F-036 | M6 | MEDIUM | The magic-link redirect target is built from an unvalidated query parameter | `src/app/auth/return-url.ts` | fixed | 2026-08-02 |
 | F-037 | L1 | LOW | Two icon-only buttons still have no accessible name | various templates | fixed | 2026-08-02 |
 | F-038 | L2 | LOW | An end time that isn't after the start is silently replaced instead of rejected | `src/app/experiences/tabs/` | fixed | 2026-08-02 |
-| F-039 | L3 | LOW | The photo detail page swallows two load failures | `src/app/experiences/photo-detail.component.ts` | fixed | 2026-08-02 |
+| F-039 | L3 | LOW | The photo detail page swallows two load failures | `src/app/experiences/photo-detail.component.ts` | fixed | 2026-08-03 |
 | F-040 | L4 | LOW | The timeline renders a blank page while photos load | `src/app/experiences/tabs/timeline-tab.component.html` | fixed | 2026-08-02 |
 | F-041 | L5 | LOW | The itinerary member filter permanently hides anyone who joins later | `src/app/experiences/tabs/member-filter.ts` | fixed | 2026-08-02 |
 | F-042 | L6 | LOW | The invite modal always claims seven days, including for a reused token | `src/app/experiences/experience-detail.component.html` | fixed | 2026-08-02 |
@@ -110,9 +110,9 @@ re-verified against current source.
 | F-048 | H1 | HIGH | `expenses` has a direct INSERT policy, so any member can bypass `create_expense` and plant a splitless expense nobody else can delete | `supabase/schema.sql:667` | fixed | 2026-08-02 |
 | F-049 | M1 | MEDIUM | `experience_members` is `FOR ALL` with no `WITH CHECK` — pins no column, and self-demotion is a one-way door | `supabase/schema.sql:577` | fixed | 2026-08-02 |
 | F-050 | M2 | MEDIUM | `error.message \|\|` short-circuits `describeWriteError`, so raw Postgres text (`numeric field overflow`) reaches the user | `src/app/experiences/expenses.store.ts:184` | fixed | 2026-08-02 |
-| F-051 | M3 | MEDIUM | The adjacent-photo query reports failure on the *comments* signal, and races `loadComments`'s reset | `src/app/experiences/photo-detail.component.ts:161` | fixed | 2026-08-02 |
+| F-051 | M3 | MEDIUM | The adjacent-photo query reports failure on the *comments* signal, and races `loadComments`'s reset | `src/app/experiences/photo-detail.component.ts:161` | fixed | 2026-08-03 |
 | F-052 | L1 | LOW | A failed friend search renders as "No users found."; the component's `searchError` branch is unreachable | `src/app/friends/friends.service.ts:117` | fixed | 2026-08-02 |
-| F-053 | L2 | LOW | The chat channel is `unsubscribe()`d but never `removeChannel`d, so `teardown()` never runs | `src/app/experiences/experience-chat.store.ts:45` | fixed | 2026-08-02 |
+| F-053 | L2 | LOW | The chat channel is `unsubscribe()`d but never `removeChannel`d, so `teardown()` never runs | `src/app/experiences/experience-chat.store.ts:45` | fixed | 2026-08-03 |
 | F-054 | L3 | LOW | `notifications` UPDATE policy is named "mark read" but pins only `recipient_id` | `supabase/schema.sql` (notifications update policy) | open | 2026-08-02 |
 | F-055 | L4 | LOW | Rendered balances drop non-member participants, so the displayed list need not sum to zero | `src/app/experiences/expenses.store.ts:132` | fixed | 2026-08-02 |
 | F-056 | I3 | INFO | `media.taken_at` is never written, so the "chronological" timeline is ordered by upload time | `src/app/experiences/timeline-photo.store.ts:143` | open | 2026-08-02 |
@@ -215,7 +215,110 @@ post-delete edit ineffective, archive unreadable.
 
 ---
 
-## Open items carried into round 4
+## Round 4 — `2026-08-03-audit.md`
+
+Delta run at `0d2b56e` over `03eb83b..HEAD` (PRs #2–#5: the F-046 build-out, comment soft-delete
+tombstones, the `db:push` dry-run wrapper, the composer `resetForm()` fix). Toolchain entirely green
+(lint, typecheck, 78 specs, production build, `db:check-sync`, `npm audit`). **57 probes passed, 0
+failed, 2 skipped** across three suites — the baseline plus two new ones written this round.
+**No regressions**: the five `fixed` rows whose files appear in the diff were re-verified.
+
+| ID | Ref | Sev | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|
+| F-057 | M1 | MEDIUM | `revoke execute … from public` does not revoke `anon` — every client-callable RPC, including today's `delete_comment`, runs its body for an unauthenticated caller | `supabase/schema.sql:790-791` (+ 6 more pairs) | fixed | 2026-08-03 |
+| F-058 | M2 | MEDIUM | `npm run db:push -- --dry-run` still pushes for real; the wrapper ignores the `npm_config_dry_run` env var npm sets when it swallows the flag | `scripts/db-push.mjs:35-39` | fixed | 2026-08-03 |
+| F-059 | M3 | MEDIUM | `db:check-sync` compares no grants, and column grants are now the only thing pinning six columns on `media` and `comments` | `scripts/check-schema-sync.mjs:33-39` | fixed | 2026-08-03 |
+| F-060 | L1 | LOW | Archived comment text is erasable by nobody, pruned by nothing, and its `profiles` FK makes account deletion permanently unblockable | `supabase/schema.sql:167-186` | open | 2026-08-03 |
+| F-061 | L2 | LOW | The three new photo-detail write paths bypass `describeWriteError` | `src/app/experiences/photo-detail.component.ts:279,322,358` | open | 2026-08-03 |
+| F-062 | L3 | LOW | Entering an inline caption/comment edit (or a delete confirm) destroys the focused button and moves focus nowhere | `src/app/experiences/photo-detail.component.html:36,179,218,234` | open | 2026-08-03 |
+| F-063 | L4 | LOW | A failed photo or signed-URL fetch renders "Photo not found — it may have been deleted" | `src/app/experiences/photo-detail.component.ts:152-164` | open | 2026-08-03 |
+| F-064 | L5 | LOW | The new comment/media UPDATE policies and `delete_comment` drop the membership check their INSERT counterparts carry | `supabase/schema.sql:717-719,703-705,763-767` | open | 2026-08-03 |
+| F-065 | I1 | INFO | A whitespace-only comment body is accepted by the database; the non-empty rule is client-side only | `supabase/schema.sql:163-164` | open | 2026-08-03 |
+| F-066 | I2 | INFO | Photo comments have no realtime channel, so an edit or a tombstone is invisible to anyone with the page already open | `src/app/experiences/photo-detail.component.ts:213-236` | open | 2026-08-03 |
+| F-067 | I3 | INFO | `media.caption` is selected by the timeline store and rendered nowhere but the photo's own page | `src/app/experiences/timeline-photo.store.ts:68,105` | open | 2026-08-03 |
+
+Notes on round 4:
+
+- **F-057 is the one to fix**, and it is one migration of seven `revoke … from anon` lines. It is filed
+  MEDIUM rather than higher on purpose: there is no exploit path today, because all seven functions
+  re-check `auth.uid()` internally. What is wrong is that the layer `schema.sql`'s comments describe
+  does not exist, so the next definer RPC written by copying those two lines may be reachable by
+  anyone holding the publishable key. `search_users` is the closest call — it refuses an anon caller
+  only because `u.id <> auth.uid()` is NULL, which is SQL null semantics rather than a check.
+  **This touches the `search_users` entry in `ACCEPTED.md`**: that entry reasons about a *signed-in*
+  caller, and what changed is that the caller need not be signed in.
+- **F-058 was proven without pushing anything**: `npm run env --dry-run` prints
+  `npm_config_dry_run=true`, so the wrapper can detect the exact invocation that applied a production
+  migration by accident on 2026-08-03. Three lines.
+- **F-060 is the consequence half of the `ACCEPTED.md` entry on retaining deleted comment text.** That
+  entry's Scope line explicitly does not accept the missing retention policy, and two edges go past
+  it: nothing prunes the table, and `deleted_comments.author_id references profiles (id)` with no
+  `on delete` clause turns account deletion from "blocked by rows the user could clear themselves"
+  into "blocked by rows no client role can touch" (probe
+  `r4-deleted-comments-not-erasable-by-author`).
+- **F-063 is not a regression of F-039.** F-039 named `loadComments` and `loadAdjacentPhotoIds`
+  specifically; both are still fixed. `loadPhoto` is the sibling that fix didn't cover, surfaced by
+  today's heavy edit of the file.
+- **F-064 is `PLAUSIBLE`, not `CONFIRMED`**, and cannot be probed: it needs a former member, and no
+  code path in the app produces one. It should be fixed alongside member removal (F-047), not before.
+- Two new probe suites are kept as regression tests the next round inherits:
+  `audit/probes/2026-08-03-round4.mjs` (tombstone columns, the archive as a write target,
+  over-length bounds, anon reachability of `delete_comment`) and
+  `audit/probes/2026-08-03-round4-anon-rpc.mjs` (the F-057 evidence — its detail column flips from
+  `BODY RAN` to `PRIVILEGE` when F-057 is fixed).
+- Two baseline probes still skip for want of a second-user comment in dev
+  (`another-users-comment-update-ineffective`, `delete-comment-rpc-rejects-another-users-comment`).
+  They are the only claims about the new comment surface that remain `PLAUSIBLE`. Seeding one
+  second-user comment closes both, and would also unblock F-054's probe if the seed grows a
+  `notifications` row at the same time.
+
+### Fixes applied after round 4 (2026-08-03, branch `audit-round4-mediums`)
+
+The three MEDIUMs were fixed the same day, per an approved plan:
+
+- **F-057** — `20260803181440_revoke_anon_rpc_execute.sql`: seven `revoke execute … from anon`
+  lines, one per client-callable RPC. `schema.sql`'s pairs now read `from public, anon`, with the
+  reference comment (at `set_experience_coordinates`) explaining why `from public` alone never
+  excluded anon. Proven against dev: all seven probes in `2026-08-03-round4-anon-rpc.mjs` now
+  report `PRIVILEGE — permission denied for function …`, and the suite was tightened into a true
+  regression test — a refusal from the function's own body now classifies as `allow` (wrong layer),
+  including for `search_users`, whose pre-fix accidental-NULL emptiness is no longer acceptable.
+  The in-function `auth.uid()` guards all remain. Deliberately not done by altering default
+  privileges: seven explicit revokes are auditable; rewiring schema-wide defaults risks
+  Supabase-managed behaviour.
+- **F-058** — `scripts/db-push.mjs` refuses (exit 1, before connecting) when
+  `npm_config_dry_run=true` arrives without `--dry-run` in argv — the signature of npm having
+  swallowed the flag. Verified all four paths: both dangerous forms refuse under PowerShell;
+  `db:push:dry` and Git Bash's forwarded form still produce a genuine `"dryRun": true`.
+- **F-059** — `check-schema-sync.mjs` gained a grant/revoke comparison: statements decompose into
+  per-role atoms (`revoke update on media from anon, authenticated` is two), privileges keep their
+  column lists, and grant/revoke supersede each other per (privilege, object, role) in replay
+  order, mirroring the create/drop model. Revokes are first-class atoms, not deletions of tracked
+  grants — most revokes strip privileges Supabase granted outside these files, and treating them
+  as deletions would have made exactly the F-057 fix lines invisible. Deliberate-breakage check:
+  removing one `from … anon` from `schema.sql` fails the run naming
+  `grant revoke execute on delete_comment(uuid) :: anon`. The checker still compares the two repo
+  files to each other, not to the live database — the probes remain the only evidence of that.
+
+### Regression pass, round 4
+
+Delta scope — the `fixed` rows whose files appear in `03eb83b..HEAD`. All re-verified against current
+source; `last verified` is refreshed to 2026-08-03 for each. **Nothing regressed.**
+
+| ID | Re-verified how | Result |
+|---|---|---|
+| F-039 | read `photo-detail.component.ts:221,225,189` + the two render sites | holds |
+| F-051 | read the two separate signals (`:94`, `:96`) and their per-navigation reset (`:116-119`) | holds |
+| F-053 | read `experience-chat.store.ts:48` — `removeChannel`, not `unsubscribe` | holds |
+| F-034 | read both new inputs' `maxlength`; DB side re-proven by probes `r4-media-caption-over-500-denied` / `r4-comment-body-over-1000-denied` | holds |
+| F-030 | read `chat-tab.component.ts:56-70`; `chat-composer.spec.ts` now renders the component on every run | holds |
+
+Not re-verified this round (files outside the diff): every other `fixed` row from rounds 1–3, and the
+round-3 probe suites `2026-08-02-round3.mjs` / `2026-08-02-round3-members.mjs`.
+
+---
+
+## Open items carried into round 5
 
 | ID | Sev | Summary | Blocked on |
 |---|---|---|---|
@@ -226,6 +329,10 @@ post-delete edit ineffective, archive unreadable.
 | F-028 / F-046 | INFO | Tables with operations no policy permits — the remaining absences are all deliberate; `media.caption` editing and comment edit/delete were built 2026-08-03 | intentional until a feature needs them |
 | F-029 / F-047 | INFO | Member removal, leave-experience, itinerary item editing | nobody has asked |
 | F-056 | INFO | Timeline ordered by upload time, not capture time | nobody has asked |
+| F-060 | LOW | `deleted_comments` has no retention story and blocks account deletion | a privacy/deletion decision |
+| F-061 / F-062 / F-063 | LOW | photo-detail: error mapping, edit-mode focus, failed-fetch copy | nothing |
+| F-064 | LOW | Comment/media UPDATE and `delete_comment` don't re-check membership | member removal (F-047) |
+| F-065 / F-066 / F-067 | INFO | Blank comment bodies, no comment realtime, caption rendered only on the detail page | nobody has asked |
 
 Also known and deliberately not re-litigated each round: the Supabase auth redirect allow-lists have
 no `/**` path wildcard and no production origin (documented in `CLAUDE.md`). The long-standing "CI
