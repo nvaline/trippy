@@ -1,11 +1,197 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { ExperienceDetailStore } from '../experience-detail.store';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ExperienceMember, formatDayHeader, todayLocalIsoDate } from '../../dashboard/experience';
+import { ExperienceContext } from '../experience-context';
+import {
+  Share,
+  ShareValidation,
+  SplitMethod,
+  formatCents,
+  sharesFromAmounts,
+  sharesFromPercentages,
+  splitEvenly,
+  toCents,
+} from '../expense-math';
+import { Expense, ExpensesStore } from '../expenses.store';
+import { ModalDirective } from '../../shared/modal.directive';
 
 @Component({
   selector: 'app-expenses-tab',
   templateUrl: './expenses-tab.component.html',
+  imports: [FormsModule, ModalDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExpensesTabComponent {
-  protected readonly store = inject(ExperienceDetailStore);
+  protected readonly expenses = inject(ExpensesStore);
+  protected readonly context = inject(ExperienceContext);
+
+  protected readonly formatCents = formatCents;
+  protected readonly dayHeader = formatDayHeader;
+  protected readonly splitMethods: readonly SplitMethod[] = ['even', 'amount', 'percentage'];
+
+  protected readonly adding = signal(false);
+  protected readonly confirmingDeleteId = signal<string | null>(null);
+
+  // Signals rather than plain ngModel fields because previewShares below is a
+  // computed over them — the live split preview has to recalculate as the
+  // amount and the participant set change.
+  protected readonly description = signal('');
+  protected readonly amount = signal<number | null>(null);
+  protected readonly date = signal(todayLocalIsoDate());
+  protected readonly splitMethod = signal<SplitMethod>('even');
+  protected readonly participantIds = signal<ReadonlySet<string>>(new Set());
+  /** Per-participant entry for the amount and percentage methods, keyed by member id. */
+  protected readonly customValues = signal<Readonly<Record<string, number | null>>>({});
+  protected readonly formError = signal<string | null>(null);
+
+  protected readonly members = computed(() => this.context.experience?.members ?? []);
+
+  protected readonly participants = computed(() => {
+    const chosen = this.participantIds();
+    return this.members().filter((member) => chosen.has(member.id));
+  });
+
+  protected isParticipant(memberId: string): boolean {
+    return this.participantIds().has(memberId);
+  }
+
+  protected toggleParticipant(memberId: string): void {
+    this.participantIds.update((ids) => {
+      const next = new Set(ids);
+      if (next.has(memberId)) {
+        next.delete(memberId);
+      } else {
+        next.add(memberId);
+      }
+      return next;
+    });
+    this.formError.set(null);
+  }
+
+  protected customValue(memberId: string): number | null {
+    return this.customValues()[memberId] ?? null;
+  }
+
+  protected setCustomValue(memberId: string, value: number | null): void {
+    this.customValues.update((values) => ({ ...values, [memberId]: value }));
+    this.formError.set(null);
+  }
+
+  protected openAdd(): void {
+    this.description.set('');
+    this.amount.set(null);
+    this.date.set(todayLocalIsoDate());
+    this.splitMethod.set('even');
+    // Everyone in by default — the common case is a cost the whole group shares.
+    this.participantIds.set(new Set(this.members().map((member) => member.id)));
+    this.customValues.set({});
+    this.formError.set(null);
+    this.expenses.error.set(null);
+    this.adding.set(true);
+  }
+
+  protected closeAdd(): void {
+    this.adding.set(false);
+  }
+
+  /**
+   * The live preview under the split controls, and the same computation used on
+   * submit — so what the user is shown is exactly what gets sent.
+   */
+  protected readonly preview = computed<ShareValidation>(() => {
+    const totalCents = toCents(this.amount() ?? 0);
+    const chosen = this.participants();
+
+    // Nothing entered yet isn't an error, it's just nothing to preview.
+    if (totalCents <= 0 || chosen.length === 0) {
+      return { shares: [], error: null };
+    }
+
+    switch (this.splitMethod()) {
+      case 'even':
+        return { shares: splitEvenly(totalCents, chosen.map((member) => member.id)), error: null };
+      case 'amount':
+        return sharesFromAmounts(
+          totalCents,
+          chosen.map((member) => ({ userId: member.id, amountCents: toCents(this.customValue(member.id) ?? 0) })),
+        );
+      case 'percentage':
+        return sharesFromPercentages(
+          totalCents,
+          chosen.map((member) => ({ userId: member.id, percent: this.customValue(member.id) ?? 0 })),
+        );
+    }
+  });
+
+  protected shareFor(memberId: string): number | null {
+    const share = this.preview().shares.find((entry) => entry.userId === memberId);
+    return share ? share.amountCents : null;
+  }
+
+  async submit(): Promise<void> {
+    const description = this.description().trim();
+    const totalCents = toCents(this.amount() ?? 0);
+
+    if (!description) {
+      this.formError.set('Give the expense a description.');
+      return;
+    }
+    if (totalCents <= 0) {
+      this.formError.set('Enter an amount greater than zero.');
+      return;
+    }
+    // The column is numeric(10,2); anything bigger overflows at the database.
+    if (totalCents > 9_999_999_999) {
+      this.formError.set('Amounts can be at most $99,999,999.99.');
+      return;
+    }
+    if (this.participants().length === 0) {
+      this.formError.set('Choose at least one person to split with.');
+      return;
+    }
+
+    const { shares, error } = this.preview();
+    if (error) {
+      this.formError.set(error);
+      return;
+    }
+
+    this.formError.set(null);
+    const added = await this.expenses.addExpense({
+      description,
+      amountCents: totalCents,
+      date: this.date() || todayLocalIsoDate(),
+      splitMethod: this.splitMethod(),
+      shares: shares as Share[],
+    });
+
+    if (added) {
+      this.adding.set(false);
+    }
+  }
+
+  protected async deleteExpense(id: string): Promise<void> {
+    await this.expenses.deleteExpense(id);
+    this.confirmingDeleteId.set(null);
+  }
+
+  protected isMe(member: ExperienceMember): boolean {
+    return this.context.isMe(member);
+  }
+
+  /** True when the current user paid, which is who can settle a share. */
+  protected iPaid(expense: Expense): boolean {
+    return this.context.isMe(expense.paidBy);
+  }
+
+  protected splitMethodLabel(method: SplitMethod): string {
+    switch (method) {
+      case 'even':
+        return 'Split evenly';
+      case 'amount':
+        return 'Split by amount';
+      case 'percentage':
+        return 'Split by percentage';
+    }
+  }
 }

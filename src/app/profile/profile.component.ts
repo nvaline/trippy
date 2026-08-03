@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
+import { describeWriteError } from '../core/supabase-error';
 import { ThemeService, type ThemePreference } from '../core/theme.service';
 import { initialsForName } from '../dashboard/experience';
 
@@ -67,8 +68,8 @@ export class ProfileComponent {
         paypal_handle: paypalHandle.trim() || null,
       });
       this.saved.set(true);
-    } catch {
-      this.error.set("Couldn't save your profile. Try again.");
+    } catch (err) {
+      this.error.set(describeWriteError(err, "Couldn't save your profile. Try again."));
     } finally {
       this.saving.set(false);
     }

@@ -1,25 +1,262 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import type { Subscription } from 'rxjs';
+import { filter } from 'rxjs/operators';
 import { formatDayHeader, formatTime } from '../dashboard/experience';
+import { ExperienceService } from '../dashboard/experience.service';
+import { ExperienceChatStore } from './experience-chat.store';
+import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
+import { ExpensesStore } from './expenses.store';
+import { IdeasStore } from './ideas.store';
+import { ItineraryStore } from './itinerary.store';
+import { ModalDirective } from '../shared/modal.directive';
+import { TimelinePhotoStore } from './timeline-photo.store';
+
+// How much of a wheel/touch scroll's delta (in px) it takes to fully
+// collapse the header — tunable "animation distance," not a real
+// scrollable length.
+const HEADER_SHRINK_DISTANCE = 150;
+// Fraction of the cover image's natural height removed once fully
+// collapsed (a 66% reduction leaves it at 34% of its original height).
+const HEADER_SHRINK_FRACTION = 0.66;
+// How far into the shrink gesture (0-1) the back/delete buttons and member
+// row's contents finish fading out. Deliberately faster than the height
+// collapse itself, which spans the full gesture — otherwise the fade and
+// the clipping race each other and users briefly see a half-clipped
+// avatar/button rather than it just cleanly not being there anymore.
+const HEADER_CHROME_FADE_FRACTION = 0.4;
 
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
-  providers: [ExperienceDetailStore],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe],
+  // ExperienceContext must be listed before the stores that inject it.
+  providers: [
+    ExperienceContext,
+    ExperienceDetailStore,
+    TimelinePhotoStore,
+    ExperienceChatStore,
+    ItineraryStore,
+    IdeasStore,
+    ExpensesStore,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ExperienceDetailComponent {
+export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestroy {
   protected readonly store = inject(ExperienceDetailStore);
+  // The item detail, conflict and invite-picker modals render in this shell's
+  // own template rather than in the itinerary tab, which is why the store is
+  // provided here and reachable from here.
+  protected readonly itinerary = inject(ItineraryStore);
+  // Only for the tab-bar dot — the Expenses tab injects the same instance.
+  protected readonly expenses = inject(ExpensesStore);
+  protected readonly context = inject(ExperienceContext);
+  private readonly router = inject(Router);
 
-  protected readonly experience = this.store.experience;
+  // Distinguishes "this experience isn't yours / doesn't exist" from "we never
+  // managed to fetch your experiences at all" — both leave getById() returning
+  // undefined, but only one of them is the user's fault to act on.
+  protected readonly loadFailed = inject(ExperienceService).loadFailed;
+
+  protected readonly experience = this.context.experience;
   protected readonly isCreator = this.store.isCreator;
 
   protected readonly extraMembers = computed(() => {
     const members = this.experience?.members ?? [];
     return Math.max(0, members.length - 6);
   });
+
+  private readonly coverContainer = viewChild<ElementRef<HTMLDivElement>>('coverContainer');
+  private readonly memberRow = viewChild<ElementRef<HTMLDivElement>>('memberRow');
+  private readonly scrollArea = viewChild<ElementRef<HTMLElement>>('scrollArea');
+
+  // 0 = full size, 1 = fully collapsed. Scroll-jacked: while this is
+  // between 0 and 1, wheel/touch scroll intent shrinks/grows the header
+  // instead of moving the content underneath — only once it reaches 1
+  // does the content itself start scrolling (and only once the content
+  // is scrolled back to its own top does further upward scroll intent
+  // start re-expanding the header).
+  protected readonly headerShrink = signal(0);
+  private readonly naturalCoverHeight = signal(0);
+  private readonly naturalMemberRowHeight = signal(0);
+
+  protected readonly coverHeightPx = computed(() => {
+    const natural = this.naturalCoverHeight();
+    return natural > 0 ? natural * (1 - HEADER_SHRINK_FRACTION * this.headerShrink()) : null;
+  });
+
+  // Reaches 0 well before the shrink gesture finishes — see
+  // HEADER_CHROME_FADE_FRACTION above.
+  protected readonly chromeOpacity = computed(() =>
+    Math.max(0, 1 - this.headerShrink() / HEADER_CHROME_FADE_FRACTION),
+  );
+
+  // The member row's own background is nearly the same near-black/near-white
+  // color as the page behind it, so fading its opacity alone barely reads
+  // as "disappearing" — collapsing its height too makes it visibly go away
+  // instead of relying on a subtle color blend.
+  protected readonly memberRowHeightPx = computed(() => {
+    const natural = this.naturalMemberRowHeight();
+    return natural > 0 ? natural * (1 - this.headerShrink()) : null;
+  });
+
+  // The row's own py-4 padding doesn't shrink just because its height is
+  // bound to 0 — box-sizing: border-box still reserves at least the
+  // padding's own space — so this needs to shrink in lockstep too.
+  protected readonly memberRowPaddingPx = computed(() => 16 * (1 - this.headerShrink()));
+
+  private navigationSubscription: Subscription | null = null;
+
+  ngOnInit(): void {
+    // This component is the persistent parent shell for the Chat/Timeline/
+    // Itinerary/Ideas/Expenses tabs (only the <router-outlet> content
+    // underneath swaps on tab switches, not this component itself), so the
+    // header's scroll-collapse state would otherwise carry over from
+    // whichever tab you were just on — reset it fresh on every navigation.
+    this.navigationSubscription = this.router.events
+      .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
+      .subscribe(() => this.resetHeaderState());
+  }
+
+  private resetHeaderState(): void {
+    this.headerShrink.set(0);
+    const scrollEl = this.scrollArea()?.nativeElement;
+    if (scrollEl) {
+      scrollEl.scrollTop = 0;
+    }
+  }
+
+  ngAfterViewInit(): void {
+    const coverEl = this.coverContainer()?.nativeElement;
+    if (coverEl) {
+      this.naturalCoverHeight.set(coverEl.getBoundingClientRect().height);
+    }
+
+    const memberRowEl = this.memberRow()?.nativeElement;
+    if (memberRowEl) {
+      this.naturalMemberRowHeight.set(memberRowEl.getBoundingClientRect().height);
+    }
+
+    const scrollEl = this.scrollArea()?.nativeElement;
+    if (scrollEl) {
+      scrollEl.addEventListener('wheel', this.onWheel, { passive: false });
+      scrollEl.addEventListener('touchstart', this.onTouchStart, { passive: true });
+      scrollEl.addEventListener('touchmove', this.onTouchMove, { passive: false });
+      // 'scroll' doesn't bubble, so this needs the capture phase to also
+      // catch a tab's own nested scroll container (e.g. Chat's message
+      // list, which scrolls internally rather than scrolling <main> — see
+      // resolveScrollTarget below).
+      scrollEl.addEventListener('scroll', this.onScroll, { passive: true, capture: true });
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.navigationSubscription?.unsubscribe();
+
+    const scrollEl = this.scrollArea()?.nativeElement;
+    if (scrollEl) {
+      scrollEl.removeEventListener('wheel', this.onWheel);
+      scrollEl.removeEventListener('touchstart', this.onTouchStart);
+      scrollEl.removeEventListener('touchmove', this.onTouchMove);
+      scrollEl.removeEventListener('scroll', this.onScroll, { capture: true });
+    }
+  }
+
+  // Some tabs (e.g. Chat) scroll their own nested container instead of
+  // <main> itself (see the "constrain chat to its own scroll area" work),
+  // so the relevant scrollable element for gating/positioning purposes
+  // isn't always <main> — it's whichever scrollable ancestor of the actual
+  // event target is the one that would really move. Falls back to <main>
+  // if no such nested container is found (which is also correctly "no
+  // overflow" when <main> itself doesn't overflow either).
+  private resolveScrollTarget(eventTarget: EventTarget | null): HTMLElement {
+    const mainEl = this.scrollArea()!.nativeElement;
+
+    let el = eventTarget instanceof Element ? eventTarget : null;
+    while (el && el !== mainEl) {
+      const overflowY = getComputedStyle(el).overflowY;
+      if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight) {
+        return el as HTMLElement;
+      }
+      el = el.parentElement;
+    }
+
+    return mainEl;
+  }
+
+  // Safety net: browsers can let a wheel/touch scroll's momentum ("fling")
+  // phase bypass preventDefault (deliberately, so a page can't trap a
+  // fling forever), which could otherwise leave content scrolled while
+  // the header still looks fully expanded. Whenever content is scrolled
+  // at all, the header should always read as collapsed.
+  private readonly onScroll = (event: Event): void => {
+    const scrolledEl = event.target as HTMLElement | null;
+    if (scrolledEl && scrolledEl.scrollTop > 0 && this.headerShrink() < 1) {
+      this.headerShrink.set(1);
+    }
+  };
+
+  // Collapsing only makes sense if there's actually overflow content for it
+  // to reveal — on a tab with too little content to scroll (e.g. Timeline
+  // with just a couple of photos), there's nothing for the shrink to
+  // "make room for," so scrolling down should just do nothing. Expanding
+  // back is never gated on overflow, though: if the header arrived here
+  // already collapsed (state persists across tab switches) a user should
+  // still be able to scroll up to bring it back.
+  private applyShrinkDelta(delta: number, scrollEl: HTMLElement): boolean {
+    const shrink = this.headerShrink();
+
+    if (delta > 0 && shrink < 1 && scrollEl.scrollHeight > scrollEl.clientHeight) {
+      this.headerShrink.set(Math.min(1, shrink + delta / HEADER_SHRINK_DISTANCE));
+      return true;
+    }
+
+    if (delta < 0 && scrollEl.scrollTop <= 0 && shrink > 0) {
+      this.headerShrink.set(Math.max(0, shrink + delta / HEADER_SHRINK_DISTANCE));
+      return true;
+    }
+
+    return false;
+  }
+
+  private readonly onWheel = (event: WheelEvent): void => {
+    const scrollEl = this.resolveScrollTarget(event.target);
+
+    if (this.applyShrinkDelta(event.deltaY, scrollEl)) {
+      event.preventDefault();
+    }
+  };
+
+  private touchStartY = 0;
+
+  private readonly onTouchStart = (event: TouchEvent): void => {
+    this.touchStartY = event.touches[0].clientY;
+  };
+
+  private readonly onTouchMove = (event: TouchEvent): void => {
+    const scrollEl = this.resolveScrollTarget(event.target);
+
+    const currentY = event.touches[0].clientY;
+    const delta = this.touchStartY - currentY; // positive = finger moving up = scrolling down
+    this.touchStartY = currentY;
+
+    if (this.applyShrinkDelta(delta, scrollEl)) {
+      event.preventDefault();
+    }
+  };
 
   dayHeader(date: string): string {
     return formatDayHeader(date);
@@ -30,6 +267,6 @@ export class ExperienceDetailComponent {
   }
 
   isMe(member: { id: string }): boolean {
-    return this.store.isMe(member);
+    return this.context.isMe(member);
   }
 }

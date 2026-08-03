@@ -2,6 +2,9 @@ node_modules/
 dist/
 .angular/
 
+# Audit probe credentials (dev project test user — see scripts/audit-probe.mjs)
+.env.audit
+
 # Logs
 logs
 *.log

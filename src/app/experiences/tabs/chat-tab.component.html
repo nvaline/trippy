@@ -1,30 +1,48 @@
 <div class="flex flex-col h-full min-h-0">
-  <div class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
-    @for (message of store.messages(); track message.id) {
-      <div class="flex" [class]="isMe(message.author) ? 'justify-end' : 'justify-start'">
-        <div class="flex items-end gap-2 max-w-[75%]" [class]="isMe(message.author) ? 'flex-row-reverse' : ''">
-          <div
-            class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ message.author.color }}"
-          >
-            {{ message.author.initials }}
-          </div>
-          <div>
+  <div #messageList class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+    @for (message of chat.messages(); track message.id) {
+      @if (message.author; as author) {
+        <div class="flex" [class]="isMe(author) ? 'justify-end' : 'justify-start'">
+          <div class="flex items-end gap-2 max-w-[75%]" [class]="isMe(author) ? 'flex-row-reverse' : ''">
             <div
-              class="rounded-2xl px-3 py-2 text-sm"
-              [class]="isMe(message.author) ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-sm'"
+              class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ author.color }}"
             >
-              {{ message.text }}
+              {{ author.initials }}
             </div>
-            <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-1" [class]="isMe(message.author) ? 'text-right' : ''">
-              {{ message.createdAt | date: 'shortTime' }}
-            </p>
+            <div>
+              <div
+                class="rounded-2xl px-3 py-2 text-sm"
+                [class]="isMe(author) ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-sm'"
+              >
+                {{ message.text }}
+              </div>
+              <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-1" [class]="isMe(author) ? 'text-right' : ''">
+                {{ message.createdAt | date: 'shortTime' }}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
+      } @else {
+        <div class="flex justify-center">
+          @if (message.itineraryItemId) {
+            <button
+              type="button"
+              (click)="openItineraryItem(message)"
+              class="max-w-[85%] text-center text-xs text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-800/60 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-full px-3 py-1 transition-colors"
+            >
+              {{ message.text }}
+            </button>
+          } @else {
+            <p class="max-w-[85%] text-center text-xs text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-800/60 rounded-full px-3 py-1">
+              {{ message.text }}
+            </p>
+          }
+        </div>
+      }
     }
   </div>
 
-  @if (store.chatError(); as error) {
+  @if (chat.chatError(); as error) {
     <p class="text-xs text-rose-600 dark:text-rose-400 mt-3 text-center">{{ error }}</p>
   }
 
@@ -34,15 +52,18 @@
     class="mt-3 flex items-center gap-2 border-t border-gray-200 dark:border-gray-800 pt-3"
   >
     <input
-      [(ngModel)]="draft"
+      [ngModel]="draft()"
+      (ngModelChange)="draft.set($event)"
       name="draft"
       type="text"
       placeholder="Message this experience..."
+      aria-label="Message this experience"
+      maxlength="2000"
       class="flex-1 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
     />
     <button
       type="submit"
-      [disabled]="!draft?.trim()"
+      [disabled]="!draft().trim()"
       class="h-9 w-9 rounded-full bg-indigo-600 text-white flex items-center justify-center hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600 transition-colors shrink-0"
       aria-label="Send message"
     >
@@ -59,3 +80,35 @@
     Only people invited to this experience can see and post here.
   </p>
 </div>
+
+@if (removedEventInfo(); as info) {
+  <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+    <button
+      type="button"
+      class="absolute inset-0 bg-black/40 cursor-default"
+      aria-label="Close"
+      (click)="closeRemovedEventInfo()"
+    ></button>
+    <div
+      appModal
+      (dismiss)="closeRemovedEventInfo()"
+      class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
+    >
+      <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Event removed</h3>
+      <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
+        This itinerary event was deleted
+        @if (info.deletedBy; as deletedBy) {
+          by {{ deletedBy.initials }}
+        }
+        on {{ info.deletedAt | date: 'MMM d, y, h:mm a' }}.
+      </p>
+      <button
+        type="button"
+        (click)="closeRemovedEventInfo()"
+        class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors"
+      >
+        OK
+      </button>
+    </div>
+  </div>
+}

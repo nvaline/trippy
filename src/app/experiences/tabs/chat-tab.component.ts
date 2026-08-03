@@ -1,30 +1,118 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ExperienceDetailStore } from '../experience-detail.store';
+import { ActivatedRoute, Router } from '@angular/router';
+import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
+import { ExperienceChatStore } from '../experience-chat.store';
+import { ExperienceContext } from '../experience-context';
+import { ItineraryStore } from '../itinerary.store';
+import { ModalDirective } from '../../shared/modal.directive';
 
 @Component({
   selector: 'app-chat-tab',
   templateUrl: './chat-tab.component.html',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, ModalDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block h-full min-h-0' },
 })
 export class ChatTabComponent {
-  protected readonly store = inject(ExperienceDetailStore);
-  protected draft: string | null = '';
+  protected readonly chat = inject(ExperienceChatStore);
+  private readonly context = inject(ExperienceContext);
+  // Only for selectItineraryItem below. The component mediates the chat ->
+  // itinerary click-through so neither store has to know the other exists.
+  private readonly itineraryStore = inject(ItineraryStore);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  // A signal, not a plain field: it is assigned after an await when a failed
+  // send restores the text, and nothing would schedule change detection for a
+  // plain field under zoneless.
+  protected readonly draft = signal('');
+
+  protected readonly removedEventInfo = signal<{ deletedBy: ExperienceMember | null; deletedAt: Date } | null>(null);
+
+  private readonly messageList = viewChild<ElementRef<HTMLDivElement>>('messageList');
+  private readonly injector = inject(Injector);
+
+  /**
+   * How close to the bottom counts as "reading the end of the thread". A live
+   * message follows for someone there, and doesn't yank someone who has
+   * deliberately scrolled up into history.
+   */
+  private static readonly PINNED_TO_BOTTOM_PX = 50;
+
+  constructor() {
+    // Messages load oldest-first into a container that starts at scrollTop 0,
+    // so without this the tab opens on the first message the experience ever
+    // received. afterNextRender rather than an effect: the list has to exist.
+    afterNextRender(() => this.scrollToBottom());
+
+    effect(() => {
+      // Depend on the message list so this re-runs when one arrives — from the
+      // composer or from the realtime channel.
+      this.chat.messages();
+
+      const element = this.messageList()?.nativeElement;
+      if (!element || !this.isPinnedToBottom(element)) {
+        return;
+      }
+
+      // The new message isn't in the DOM yet when the effect runs; wait for the
+      // render that this signal read is about to trigger.
+      afterNextRender(() => this.scrollToBottom(), { injector: this.injector });
+    });
+  }
+
+  private isPinnedToBottom(element: HTMLElement): boolean {
+    return (
+      element.scrollHeight - element.scrollTop - element.clientHeight < ChatTabComponent.PINNED_TO_BOTTOM_PX
+    );
+  }
+
+  private scrollToBottom(): void {
+    const element = this.messageList()?.nativeElement;
+    if (element) {
+      element.scrollTop = element.scrollHeight;
+    }
+  }
 
   protected isMe(member: { id: string }): boolean {
-    return this.store.isMe(member);
+    return this.context.isMe(member);
+  }
+
+  protected openItineraryItem(message: ChatMessage) {
+    if (message.itineraryItemDeletedAt) {
+      this.removedEventInfo.set({ deletedBy: message.itineraryItemDeletedBy, deletedAt: message.itineraryItemDeletedAt });
+      return;
+    }
+    if (!message.itineraryItemId) {
+      return;
+    }
+
+    this.itineraryStore.selectItineraryItem(message.itineraryItemId);
+    this.router.navigate(['../itinerary'], { relativeTo: this.route });
+  }
+
+  protected closeRemovedEventInfo() {
+    this.removedEventInfo.set(null);
   }
 
   async sendMessage(): Promise<void> {
-    const text = this.draft ?? '';
-    this.draft = '';
+    const text = this.draft();
+    this.draft.set('');
 
-    const sent = await this.store.sendMessage(text);
+    const sent = await this.chat.sendMessage(text);
     if (!sent) {
-      this.draft = text;
+      this.draft.set(text);
     }
   }
 }

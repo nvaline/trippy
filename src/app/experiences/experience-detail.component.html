@@ -1,20 +1,31 @@
 @if (!experience) {
   <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center px-8 text-center">
-    <h1 class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">Experience not found</h1>
-    <p class="text-gray-500 dark:text-gray-400 mb-6">It may have been removed, or the link is incorrect.</p>
+    @if (loadFailed()) {
+      <h1 class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mb-2">Couldn't load your experiences</h1>
+      <p class="text-gray-500 dark:text-gray-400 mb-6">Check your connection and reload the page.</p>
+    } @else {
+      <h1 class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mb-2">Experience not found</h1>
+      <p class="text-gray-500 dark:text-gray-400 mb-6">It may have been removed, or the link is incorrect.</p>
+    }
     <a routerLink="/dashboard" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
       &larr; Back to dashboard
     </a>
   </div>
 } @else {
   <div class="h-screen bg-gray-50 dark:bg-gray-950 flex flex-col overflow-hidden">
-    <div class="relative w-full aspect-[16/9] sm:aspect-[21/9] bg-gray-200 dark:bg-gray-800 shrink-0">
+    <div
+      #coverContainer
+      class="relative w-full aspect-[16/9] sm:aspect-[21/9] bg-gray-200 dark:bg-gray-800 shrink-0 overflow-hidden"
+      [style.height.px]="coverHeightPx()"
+    >
       <img [src]="experience.coverPhotoUrl" [alt]="experience.name" class="w-full h-full object-cover" />
       <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent"></div>
 
       <a
         routerLink="/dashboard"
-        class="absolute top-4 left-4 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
+        class="absolute top-4 left-4 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors transition-opacity"
+        [style.opacity]="chromeOpacity()"
+        [class.pointer-events-none]="chromeOpacity() === 0"
         aria-label="Back to dashboard"
       >
         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -25,7 +36,9 @@
       @if (isCreator()) {
         <button
           (click)="store.confirmingExperienceDelete.set(true)"
-          class="absolute top-4 right-4 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
+          class="absolute top-4 right-4 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors transition-opacity"
+          [style.opacity]="chromeOpacity()"
+          [class.pointer-events-none]="chromeOpacity() === 0"
           aria-label="Delete experience"
         >
           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -40,7 +53,15 @@
       </div>
     </div>
 
-    <div class="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-6 py-4 flex items-center justify-between shrink-0">
+    <div
+      #memberRow
+      class="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-6 flex items-center justify-between shrink-0 overflow-hidden transition-opacity"
+      [style.opacity]="chromeOpacity()"
+      [style.height.px]="memberRowHeightPx()"
+      [style.padding-top.px]="memberRowPaddingPx()"
+      [style.padding-bottom.px]="memberRowPaddingPx()"
+      [class.pointer-events-none]="chromeOpacity() === 0"
+    >
       <div class="flex -space-x-2">
         @for (m of experience.members.slice(0, 6); track m.id) {
           <div
@@ -67,13 +88,13 @@
       </button>
     </div>
 
-    <div class="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-6 shrink-0">
-      <nav class="max-w-3xl mx-auto flex gap-6 overflow-x-auto">
+    <div class="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-3 sm:px-6 shrink-0">
+      <nav class="max-w-3xl mx-auto flex justify-between overflow-x-auto">
         <a
           routerLink="chat"
           routerLinkActive
           #chatActive="routerLinkActive"
-          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
+          class="py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
           [class]="chatActive.isActive ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           Chat
@@ -82,7 +103,7 @@
           routerLink="timeline"
           routerLinkActive
           #timelineActive="routerLinkActive"
-          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
+          class="py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
           [class]="timelineActive.isActive ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           Timeline
@@ -91,7 +112,7 @@
           routerLink="itinerary"
           routerLinkActive
           #itineraryActive="routerLinkActive"
-          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
+          class="py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
           [class]="itineraryActive.isActive ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           Itinerary
@@ -100,7 +121,7 @@
           routerLink="ideas"
           routerLinkActive
           #ideasActive="routerLinkActive"
-          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
+          class="py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap"
           [class]="ideasActive.isActive ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           Ideas
@@ -109,37 +130,41 @@
           routerLink="expenses"
           routerLinkActive
           #expensesActive="routerLinkActive"
-          class="py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5"
+          class="py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5"
           [class]="expensesActive.isActive ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
         >
           Expenses
-          @if (experience.balance.status !== 'settled') {
+          @if (expenses.myBalanceCents() !== 0) {
             <span
               class="h-1.5 w-1.5 rounded-full"
-              [class]="experience.balance.status === 'owed' ? 'bg-emerald-500' : 'bg-rose-500'"
-              [attr.aria-label]="experience.balance.status === 'owed' ? 'Money owed to you' : 'You owe money'"
+              [class]="expenses.myBalanceCents() > 0 ? 'bg-emerald-500' : 'bg-rose-500'"
+              [attr.aria-label]="expenses.myBalanceCents() > 0 ? 'Money owed to you' : 'You owe money'"
             ></span>
           }
         </a>
       </nav>
     </div>
 
-    <main class="max-w-3xl mx-auto px-6 py-8 w-full flex-1 min-h-0 overflow-y-auto">
+    <main #scrollArea class="max-w-3xl mx-auto px-6 py-8 w-full flex-1 min-h-0 overflow-y-auto overscroll-contain">
       <router-outlet></router-outlet>
     </main>
 
-    @if (store.selectedItem(); as item) {
-      <div
-        class="fixed inset-0 z-20 bg-black/40 flex items-end sm:items-center justify-center p-4"
-        (click)="store.closeItemModal()"
-      >
+    @if (itinerary.selectedItem(); as item) {
+      <div class="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-4">
+        <button
+          type="button"
+          class="absolute inset-0 bg-black/40 cursor-default"
+          aria-label="Close"
+          (click)="itinerary.closeItemModal()"
+        ></button>
         <div
-          class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm max-h-[85vh] overflow-y-auto p-5"
-          (click)="$event.stopPropagation()"
+          appModal
+          (dismiss)="itinerary.closeItemModal()"
+          class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm max-h-[85vh] overflow-y-auto p-5"
         >
           <div class="flex items-start justify-between gap-3 mb-1">
-            <h3 class="text-lg font-bold text-gray-900 dark:text-gray-100">{{ item.title }}</h3>
-            <button (click)="store.closeItemModal()" class="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 shrink-0">
+            <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400">{{ item.title }}</h3>
+            <button (click)="itinerary.closeItemModal()" aria-label="Close" class="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 shrink-0">
               <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -159,7 +184,7 @@
           } @else {
             <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Who's going</p>
             <div class="space-y-2 mb-4">
-              @for (m of store.attendingMembers(item); track m.id) {
+              @for (m of itinerary.attendingMembers(item); track m.id) {
                 <div class="flex items-center gap-2">
                   <div
                     class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center {{ m.color }}"
@@ -175,10 +200,10 @@
               }
             </div>
 
-            @if (store.pendingAttendees(item).length > 0) {
+            @if (itinerary.pendingAttendees(item).length > 0) {
               <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Invited &middot; awaiting response</p>
               <div class="space-y-2 mb-4">
-                @for (m of store.pendingAttendees(item); track m.id) {
+                @for (m of itinerary.pendingAttendees(item); track m.id) {
                   <div class="flex items-center gap-2 opacity-60">
                     <div
                       class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center {{ m.color }}"
@@ -194,19 +219,19 @@
             }
 
             @if (isMe(item.owner)) {
-              @if (store.invitingToItemId() === item.id) {
+              @if (itinerary.invitingToItemId() === item.id) {
                 <div class="mb-4 rounded-lg bg-gray-50 dark:bg-gray-800 p-3">
-                  @if (store.inviteCandidates(item).length === 0) {
+                  @if (itinerary.inviteCandidates(item).length === 0) {
                     <p class="text-xs text-gray-400 dark:text-gray-500">Everyone's already invited.</p>
                   } @else {
                     <div class="flex flex-wrap gap-2 mb-2">
-                      @for (m of store.inviteCandidates(item); track m.id) {
+                      @for (m of itinerary.inviteCandidates(item); track m.id) {
                         <button
                           type="button"
-                          (click)="store.toggleInviteCandidate(m.id)"
+                          (click)="itinerary.toggleInviteCandidate(m.id)"
                           class="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
                           [class]="
-                            store.selectedInviteCandidateIds().has(m.id)
+                            itinerary.selectedInviteCandidateIds().has(m.id)
                               ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400'
                               : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-900'
                           "
@@ -218,18 +243,18 @@
                         </button>
                       }
                     </div>
-                    @if (store.inviteMembersError()) {
-                      <p class="text-xs text-rose-600 dark:text-rose-400 mb-2">{{ store.inviteMembersError() }}</p>
+                    @if (itinerary.inviteMembersError()) {
+                      <p class="text-xs text-rose-600 dark:text-rose-400 mb-2">{{ itinerary.inviteMembersError() }}</p>
                     }
                     <div class="flex items-center gap-2">
                       <button
-                        (click)="store.sendSelectedInvites()"
-                        [disabled]="store.invitingMembers() || store.selectedInviteCandidateIds().size === 0"
+                        (click)="itinerary.sendSelectedInvites()"
+                        [disabled]="itinerary.invitingMembers() || itinerary.selectedInviteCandidateIds().size === 0"
                         class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-60"
                       >
-                        {{ store.invitingMembers() ? 'Sending…' : 'Send invites' }}
+                        {{ itinerary.invitingMembers() ? 'Sending…' : 'Send invites' }}
                       </button>
-                      <button (click)="store.closeInviteMembersPicker()" class="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+                      <button (click)="itinerary.closeInviteMembersPicker()" class="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
                         Cancel
                       </button>
                     </div>
@@ -237,7 +262,7 @@
                 </div>
               } @else {
                 <button
-                  (click)="store.openInviteMembersPicker(item.id)"
+                  (click)="itinerary.openInviteMembersPicker(item.id)"
                   class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 mb-4"
                 >
                   + Invite more people
@@ -248,52 +273,52 @@
 
           <div class="flex items-center gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
             @if (isMe(item.owner)) {
-              @if (store.confirmingDelete()) {
+              @if (itinerary.confirmingDelete()) {
                 <button
-                  (click)="store.deleteSelectedItem()"
+                  (click)="itinerary.deleteSelectedItem()"
                   class="flex-1 bg-rose-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-700 transition-colors"
                 >
                   Confirm delete
                 </button>
                 <button
-                  (click)="store.confirmingDelete.set(false)"
+                  (click)="itinerary.confirmingDelete.set(false)"
                   class="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 px-3"
                 >
                   Cancel
                 </button>
               } @else {
                 <button
-                  (click)="store.confirmingDelete.set(true)"
+                  (click)="itinerary.confirmingDelete.set(true)"
                   class="flex-1 bg-white dark:bg-gray-900 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                 >
                   Delete event
                 </button>
               }
-            } @else if (store.myPendingAttendee(item); as pendingAttendee) {
+            } @else if (itinerary.myPendingAttendee(item); as pendingAttendee) {
               <button
-                (click)="store.respondToInvite(item, pendingAttendee.id, true)"
-                [disabled]="store.isResponding(pendingAttendee.id)"
+                (click)="itinerary.respondToInvite(item, pendingAttendee.id, true)"
+                [disabled]="itinerary.isResponding(pendingAttendee.id)"
                 class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors disabled:opacity-60"
               >
                 Accept invite
               </button>
               <button
-                (click)="store.respondToInvite(item, pendingAttendee.id, false)"
-                [disabled]="store.isResponding(pendingAttendee.id)"
+                (click)="itinerary.respondToInvite(item, pendingAttendee.id, false)"
+                [disabled]="itinerary.isResponding(pendingAttendee.id)"
                 class="flex-1 bg-white dark:bg-gray-900 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-60"
               >
                 Decline
               </button>
-            } @else if (store.hasJoined(item)) {
+            } @else if (itinerary.hasJoined(item)) {
               <button
-                (click)="store.leaveSelectedItem()"
+                (click)="itinerary.leaveSelectedItem()"
                 class="flex-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
               >
                 Leave event
               </button>
             } @else {
               <button
-                (click)="store.joinSelectedItem()"
+                (click)="itinerary.joinSelectedItem()"
                 class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors"
               >
                 Join event
@@ -305,14 +330,24 @@
     }
 
     @if (store.invitingOpen()) {
-      <div
-        class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4"
-        (click)="store.closeInviteModal()"
-      >
-        <div class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5" (click)="$event.stopPropagation()">
-          <h3 class="text-lg font-bold text-gray-900 dark:text-gray-100 mb-1">Invite people</h3>
+      <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+        <button
+          type="button"
+          class="absolute inset-0 bg-black/40 cursor-default"
+          aria-label="Close"
+          (click)="store.closeInviteModal()"
+        ></button>
+        <div
+          appModal
+          (dismiss)="store.closeInviteModal()"
+          class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
+        >
+          <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Invite people</h3>
           <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
             Anyone with this link can join "{{ experience.name }}".
+            @if (store.inviteExpiresAt(); as expiresAt) {
+              Expires {{ expiresAt | date: 'MMM d, h:mm a' }}.
+            }
           </p>
 
           @if (store.inviteLoading()) {
@@ -320,11 +355,12 @@
           } @else if (store.inviteError(); as error) {
             <p class="text-xs text-rose-600 dark:text-rose-400 mb-4">{{ error }}</p>
           } @else if (store.inviteLink(); as link) {
-            <div class="flex items-center gap-2 mb-4">
+            <div class="flex items-center gap-2 mb-3">
               <input
                 type="text"
                 readonly
                 [value]="link"
+                aria-label="Invite link"
                 class="flex-1 min-w-0 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm rounded-lg px-3 py-2 truncate"
               />
               <button
@@ -334,6 +370,17 @@
                 {{ store.inviteCopied() ? 'Copied!' : 'Copy' }}
               </button>
             </div>
+            <button
+              (click)="store.revokeInviteLink()"
+              [disabled]="store.revokingInvite()"
+              class="text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60 mb-4"
+            >
+              {{ store.revokingInvite() ? 'Revoking…' : 'Revoke this link' }}
+            </button>
+          } @else {
+            <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">
+              The previous link was revoked. Close and reopen this to create a new one.
+            </p>
           }
 
           <button
@@ -348,8 +395,12 @@
 
     @if (store.confirmingExperienceDelete()) {
       <div class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4">
-        <div class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5">
-          <h3 class="text-lg font-bold text-gray-900 dark:text-gray-100 mb-1">Delete "{{ experience.name }}"?</h3>
+        <div
+          appModal
+          (dismiss)="store.confirmingExperienceDelete.set(false)"
+          class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
+        >
+          <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Delete "{{ experience.name }}"?</h3>
           <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
             This will permanently delete this experience and everything in it — photos, chat, itinerary, expenses,
             and documents — for every member. This action cannot be undone.
@@ -379,11 +430,15 @@
       </div>
     }
 
-    @if (store.pendingConflict(); as pending) {
-      @if (store.pendingTarget(); as target) {
+    @if (itinerary.pendingConflict(); as pending) {
+      @if (itinerary.pendingTarget(); as target) {
         <div class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4">
-          <div class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5">
-            <h3 class="text-lg font-bold text-gray-900 dark:text-gray-100 mb-1">Scheduling conflict</h3>
+          <div
+            appModal
+            (dismiss)="itinerary.cancelPendingConflict()"
+            class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
+          >
+            <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Scheduling conflict</h3>
             <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
               You're already going to
               @for (c of pending.conflicts; track c.id; let last = $last) {
@@ -395,14 +450,14 @@
             </p>
             <div class="flex flex-col gap-2">
               <button
-                (click)="store.resolvePendingConflictByRemovingConflicts()"
+                (click)="itinerary.resolvePendingConflictByRemovingConflicts()"
                 class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors"
               >
                 Remove conflicting event{{ pending.conflicts.length > 1 ? 's' : '' }} &amp;
                 {{ pending.kind === 'create' ? 'continue' : pending.kind === 'join' ? 'join' : 'accept' }}
               </button>
               <button
-                (click)="store.cancelPendingConflict()"
+                (click)="itinerary.cancelPendingConflict()"
                 class="w-full text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2"
               >
                 Cancel

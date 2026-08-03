@@ -1,0 +1,14 @@
+-- Removes the two messages inserted while verifying the chat scroll fix (H1).
+--
+-- Both were written straight through PostgREST so the realtime channel would
+-- deliver them exactly as a second member's message would: one while the view
+-- was scrolled up into history (to prove it does not yank the reader), one
+-- while pinned to the end (to prove it follows). Neither can be removed from
+-- the client — chat_messages has no DELETE policy, by design — so a migration
+-- is the only path, as it was for the M10 probe.
+--
+-- If verifying live behaviour keeps needing throwaway rows, the better answer
+-- is a seeded dev experience rather than a cleanup migration each time.
+--
+-- No-op anywhere the probes never ran.
+delete from chat_messages where body in ('H1 scroll probe A', 'H1 scroll probe B');

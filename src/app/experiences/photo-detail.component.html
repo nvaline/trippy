@@ -1,7 +1,12 @@
-@if (!experience) {
+@if (!experience()) {
   <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center px-8 text-center">
-    <h1 class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">Experience not found</h1>
-    <p class="text-gray-500 dark:text-gray-400 mb-6">It may have been removed, or the link is incorrect.</p>
+    @if (loadFailed()) {
+      <h1 class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mb-2">Couldn't load your experiences</h1>
+      <p class="text-gray-500 dark:text-gray-400 mb-6">Check your connection and reload the page.</p>
+    } @else {
+      <h1 class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mb-2">Experience not found</h1>
+      <p class="text-gray-500 dark:text-gray-400 mb-6">It may have been removed, or the link is incorrect.</p>
+    }
     <a routerLink="/dashboard" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
       &larr; Back to dashboard
     </a>
@@ -14,7 +19,7 @@
   <div class="h-screen flex flex-col overflow-hidden bg-gray-50 dark:bg-gray-950">
     <header class="shrink-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-3 flex items-center gap-3">
       <a
-        [routerLink]="['/experiences', experience.id, 'timeline']"
+        [routerLink]="['/experiences', experience()!.id, 'timeline']"
         class="h-9 w-9 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
         aria-label="Back to timeline"
       >
@@ -23,7 +28,7 @@
         </svg>
       </a>
       <div class="min-w-0">
-        <h1 class="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">{{ experience.name }}</h1>
+        <h1 class="text-sm font-bold text-indigo-600 dark:text-indigo-400 truncate">{{ experience()!.name }}</h1>
         @if (photo.caption) {
           <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ photo.caption }}</p>
         }
@@ -35,7 +40,7 @@
 
       @if (prevPhotoId(); as prevId) {
         <a
-          [routerLink]="['/experiences', experience.id, 'photos', prevId]"
+          [routerLink]="['/experiences', experience()!.id, 'photos', prevId]"
           class="absolute left-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
           aria-label="Previous photo"
         >
@@ -47,7 +52,7 @@
 
       @if (nextPhotoId(); as nextId) {
         <a
-          [routerLink]="['/experiences', experience.id, 'photos', nextId]"
+          [routerLink]="['/experiences', experience()!.id, 'photos', nextId]"
           class="absolute right-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
           aria-label="Next photo"
         >
@@ -57,6 +62,12 @@
         </a>
       }
     </div>
+
+    @if (adjacentLoadFailed()) {
+      <p class="shrink-0 bg-white dark:bg-gray-900 text-xs text-gray-400 dark:text-gray-500 text-center pt-2 px-4">
+        Couldn't load the next/previous links.
+      </p>
+    }
 
     <div class="shrink-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-3">
       <div class="flex items-center gap-2">
@@ -104,7 +115,11 @@
     </div>
 
     <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4">
-      @if (comments().length === 0) {
+      @if (commentsLoadFailed()) {
+        <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-8">
+          Couldn't load the comments. Check your connection and reload the page.
+        </p>
+      } @else if (comments().length === 0) {
         <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-8">No comments yet — be the first to say something.</p>
       } @else {
         @for (comment of comments(); track comment.id) {
@@ -131,15 +146,18 @@
       class="shrink-0 flex items-center gap-2 border-t border-gray-200 dark:border-gray-800 px-4 py-3 bg-white dark:bg-gray-900"
     >
       <input
-        [(ngModel)]="draft"
+        [ngModel]="draft()"
+        (ngModelChange)="draft.set($event)"
         name="draft"
         type="text"
         placeholder="Add a comment..."
+        aria-label="Add a comment"
+        maxlength="1000"
         class="flex-1 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
       />
       <button
         type="submit"
-        [disabled]="!draft?.trim()"
+        [disabled]="!draft().trim()"
         class="h-9 w-9 rounded-full bg-indigo-600 text-white flex items-center justify-center hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600 transition-colors shrink-0"
         aria-label="Post comment"
       >
@@ -151,9 +169,9 @@
   </div>
 } @else {
   <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center px-8 text-center">
-    <h1 class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">Photo not found</h1>
+    <h1 class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mb-2">Photo not found</h1>
     <p class="text-gray-500 dark:text-gray-400 mb-6">It may have been deleted, or the link is incorrect.</p>
-    <a [routerLink]="['/experiences', experience.id, 'timeline']" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
+    <a [routerLink]="['/experiences', experience()!.id, 'timeline']" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
       &larr; Back to timeline
     </a>
   </div>

@@ -2,6 +2,34 @@ import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { Experience, ExperienceMember, colorForId, formatDateRange, initialsForName, sortByStartDate } from './experience';
 
+/** Supabase Storage caps how many objects one remove() call may name. */
+const MEDIA_DELETE_CHUNK = 100;
+
+/** Supabase's stand-in object for an otherwise-empty folder. Not a real file. */
+const EMPTY_FOLDER_PLACEHOLDER = '.emptyFolderPlaceholder';
+
+/**
+ * Thrown when an experience's photo files could not all be removed, so the
+ * experience itself was deliberately left in place.
+ *
+ * Distinct from a generic failure because the consequence differs: the
+ * experience and everything else about it are untouched and retrying is safe.
+ * Note this does not promise that *no* file was removed — remove() deletes what
+ * it can before any problem surfaces — only that nothing beyond the photos was.
+ */
+export class ExperienceMediaDeleteError extends Error {
+  constructor() {
+    super('Could not delete this experience because some of its photos could not be removed.');
+    this.name = 'ExperienceMediaDeleteError';
+  }
+}
+
+/** An invite link and the moment it stops working. */
+export interface InviteLink {
+  url: string;
+  expiresAt: Date;
+}
+
 export interface NewExperienceInput {
   name: string;
   location: string;
@@ -52,7 +80,6 @@ function toExperience(row: ExperienceRow): Experience {
     coverPhotoUrl: row.cover_photo_url ?? `https://picsum.photos/seed/${row.id}/600/450`,
     photoCount: row.media?.[0]?.count ?? 0,
     members,
-    balance: { status: 'settled' },
     createdBy: row.created_by,
     latitude: row.latitude,
     longitude: row.longitude,
@@ -66,22 +93,62 @@ export class ExperienceService {
   private readonly _experiences = signal<Experience[]>([]);
   readonly experiences = this._experiences.asReadonly();
 
+  private readonly _loadFailed = signal(false);
+  /** True when the initial fetch errored, so callers can tell "nothing here" apart from "couldn't ask." */
+  readonly loadFailed = this._loadFailed.asReadonly();
+
+  private readonly _loading = signal(false);
+  /**
+   * True while a fetch is in flight. Lets a list page distinguish "still
+   * asking" from "asked, got nothing" — without it the dashboard renders its
+   * empty state during every cold load, before any data has arrived.
+   */
+  readonly loading = this._loading.asReadonly();
+
+  /**
+   * Resolves once the initial fetch has settled (successfully or not).
+   * getById() is a synchronous lookup into an in-memory cache, so anything
+   * that calls it during construction — the experience detail store, the
+   * photo detail page — has to wait for this first. The experiencesLoaded
+   * route resolver is what makes that wait happen.
+   */
+  readonly ready: Promise<void>;
+
   constructor() {
-    this.load();
+    this.ready = this.load();
   }
 
+  /**
+   * Fetches the signed-in user's experiences. Safe to call again — a "Try
+   * again" button after a failed load is the only recovery there is, since
+   * `ready` resolves whether the first attempt succeeded or not and every later
+   * navigation would otherwise resolve instantly against an empty cache.
+   */
   async load(): Promise<void> {
-    const { data, error } = await this.supabase.client
-      .from('experiences')
-      .select(EXPERIENCE_SELECT)
-      .eq('media.media_type', 'photo')
-      .order('start_date', { ascending: true });
-
-    if (error || !data) {
+    // A double-click shouldn't start a second fetch racing the first.
+    if (this._loading()) {
       return;
     }
 
-    this._experiences.set(sortByStartDate((data as unknown as ExperienceRow[]).map(toExperience)));
+    this._loading.set(true);
+
+    try {
+      const { data, error } = await this.supabase.client
+        .from('experiences')
+        .select(EXPERIENCE_SELECT)
+        .eq('media.media_type', 'photo')
+        .order('start_date', { ascending: true });
+
+      if (error || !data) {
+        this._loadFailed.set(true);
+        return;
+      }
+
+      this._loadFailed.set(false);
+      this._experiences.set(sortByStartDate((data as unknown as ExperienceRow[]).map(toExperience)));
+    } finally {
+      this._loading.set(false);
+    }
   }
 
   getById(id: string): Experience | undefined {
@@ -138,7 +205,23 @@ export class ExperienceService {
     );
   }
 
+  /**
+   * Deletes an experience and, first, every photo file belonging to it.
+   *
+   * Order is load-bearing. Deleting the experiences row cascades away the media
+   * rows and the experience_members rows, and both are what the storage
+   * policies read: without a members row nobody can see the files, and without
+   * a media row nobody can delete them. Sweeping afterwards is impossible, so
+   * the sweep happens first and the row delete only proceeds if it fully
+   * succeeded.
+   *
+   * Throws ExperienceMediaDeleteError if any file survives the sweep, leaving
+   * the experience itself intact to retry. That is the deliberate trade: one
+   * stubborn file blocks the delete rather than silently stranding the rest.
+   */
   async deleteExperience(id: string): Promise<void> {
+    await this.deleteExperienceMedia(id);
+
     const { error } = await this.supabase.client.from('experiences').delete().eq('id', id);
 
     if (error) {
@@ -148,12 +231,67 @@ export class ExperienceService {
     this._experiences.update((experiences) => experiences.filter((experience) => experience.id !== id));
   }
 
-  async getOrCreateInviteLink(experienceId: string): Promise<string> {
+  /**
+   * Empties the experience's storage folder, driven by what is actually in it
+   * rather than by the media table.
+   *
+   * The media rows are the obvious source of paths and the wrong one. uploadPhotos
+   * writes the object first and inserts the row second, so a failure between the
+   * two leaves a file no media row mentions — invisible to a media-driven sweep,
+   * and enough to make the experience permanently undeletable once the folder
+   * itself is checked. Listing the folder covers both, and needs no ordering
+   * assumption about which of the two writes survived.
+   *
+   * Loops because list() pages. Each pass must remove something; if a pass
+   * removes nothing while files remain, the caller can't delete them and
+   * retrying would spin forever.
+   */
+  private async deleteExperienceMedia(experienceId: string): Promise<void> {
+    for (;;) {
+      const { data: entries, error: listError } = await this.supabase.client.storage
+        .from('media')
+        .list(experienceId, { limit: MEDIA_DELETE_CHUNK });
+
+      if (listError) {
+        throw new ExperienceMediaDeleteError();
+      }
+
+      // Supabase materialises an empty folder as a placeholder object; it isn't
+      // a real file and never needs removing.
+      const names = (entries ?? []).map((entry) => entry.name).filter((name) => name !== EMPTY_FOLDER_PLACEHOLDER);
+
+      if (names.length === 0) {
+        return;
+      }
+
+      const { data: removed, error: removeError } = await this.supabase.client.storage
+        .from('media')
+        .remove(names.map((name) => `${experienceId}/${name}`));
+
+      // No progress with files still present means RLS is refusing them, and
+      // another pass would refuse them identically.
+      if (removeError || (removed?.length ?? 0) === 0) {
+        throw new ExperienceMediaDeleteError();
+      }
+    }
+  }
+
+  /**
+   * Returns the experience's live invite link and when it actually expires.
+   *
+   * The expiry is returned rather than assumed: a reused token may have days
+   * left or hours, and the modal previously claimed a flat seven days either
+   * way — telling someone a link is good for a week when it dies tomorrow.
+   */
+  async getOrCreateInviteLink(experienceId: string): Promise<InviteLink> {
     const { data: existing, error: selectError } = await this.supabase.client
       .from('experience_invites')
-      .select('token')
+      .select('token, expires_at')
       .eq('experience_id', experienceId)
-      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+      // Only ever reuse a token with a live expiry. A null expires_at (rows
+      // minted before invites had a lifetime) deliberately doesn't match, so
+      // an immortal leftover is replaced rather than handed out again.
+      .gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -163,6 +301,7 @@ export class ExperienceService {
     }
 
     let token = existing?.token;
+    let expiresAt = existing?.expires_at;
 
     if (!token) {
       const { data: userData } = await this.supabase.client.auth.getUser();
@@ -171,10 +310,14 @@ export class ExperienceService {
         throw new Error('Not signed in');
       }
 
+      // expires_at is deliberately not sent: the column's default supplies it,
+      // and the RLS check that caps it at 7 days compares against the server's
+      // now(). Computing it here from the browser clock made the insert fail on
+      // any machine running even slightly fast.
       const { data: inserted, error: insertError } = await this.supabase.client
         .from('experience_invites')
         .insert({ experience_id: experienceId, created_by: userId })
-        .select('token')
+        .select('token, expires_at')
         .single();
 
       if (insertError || !inserted) {
@@ -182,9 +325,26 @@ export class ExperienceService {
       }
 
       token = inserted.token;
+      expiresAt = inserted.expires_at;
     }
 
-    return `${location.origin}/join/${token}`;
+    return { url: `${location.origin}/join/${token}`, expiresAt: new Date(expiresAt) };
+  }
+
+  /**
+   * Invalidates every invite link for an experience. Deleting rather than
+   * expiring, so join_experience_by_token's lookup misses outright; the next
+   * call to getOrCreateInviteLink mints a fresh token.
+   */
+  async revokeInviteLinks(experienceId: string): Promise<void> {
+    const { error } = await this.supabase.client
+      .from('experience_invites')
+      .delete()
+      .eq('experience_id', experienceId);
+
+    if (error) {
+      throw error;
+    }
   }
 
   async joinByToken(token: string): Promise<Experience> {

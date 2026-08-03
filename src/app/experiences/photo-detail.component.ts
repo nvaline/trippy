@@ -7,8 +7,10 @@ import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceService } from '../dashboard/experience.service';
 import { Experience, ExperienceMember } from '../dashboard/experience';
+// Shared with the timeline grid so the two signed-URL paths can't drift apart —
+// this page had its own copy still set to one hour after the grid's was raised.
+import { SIGNED_URL_TTL_SECONDS } from './timeline-photo.store';
 
-const SIGNED_URL_TTL_SECONDS = 60 * 60;
 
 interface PhotoDetail {
   id: string;
@@ -47,7 +49,11 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   private photoId = '';
   private paramsSubscription: Subscription | null = null;
 
-  protected experience: Experience | undefined;
+  // Assigned inside the params subscription below, so it must be a signal for
+  // the template to track it once change detection isn't zone-driven.
+  protected readonly experience = signal<Experience | undefined>(undefined);
+  // See ExperienceDetailComponent: separates "no such experience" from "the fetch failed."
+  protected readonly loadFailed = this.experienceService.loadFailed;
 
   protected readonly loading = signal(true);
   protected readonly photo = signal<PhotoDetail | null>(null);
@@ -63,13 +69,22 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   protected readonly deletePhotoError = signal<string | null>(null);
 
   protected readonly commentError = signal<string | null>(null);
-  protected draft: string | null = '';
+  /**
+   * Set when the fetch itself failed, so the list can say "couldn't load" rather
+   * than "be the first to say something". postComment re-runs loadComments, so a
+   * persistent failure would otherwise make the user's own comment vanish.
+   */
+  protected readonly commentsLoadFailed = signal(false);
+  /** The prev/next arrows couldn't be resolved; the photo and comments are fine. */
+  protected readonly adjacentLoadFailed = signal(false);
+  // See ChatTabComponent: assigned after an await to restore a failed comment.
+  protected readonly draft = signal('');
 
   ngOnInit(): void {
     this.paramsSubscription = this.route.paramMap.subscribe((params) => {
       this.experienceId = params.get('id')!;
       this.photoId = params.get('photoId')!;
-      this.experience = this.experienceService.getById(this.experienceId);
+      this.experience.set(this.experienceService.getById(this.experienceId));
       this.loadForCurrentParams();
     });
   }
@@ -84,12 +99,13 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.comments.set([]);
     this.prevPhotoId.set(null);
     this.nextPhotoId.set(null);
+    this.adjacentLoadFailed.set(false);
     this.photoDownloadError.set(null);
     this.deletePhotoError.set(null);
     this.commentError.set(null);
     this.confirmingPhotoDelete.set(false);
 
-    if (!this.experience) {
+    if (!this.experience()) {
       this.loading.set(false);
       return;
     }
@@ -144,6 +160,10 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       .order('created_at', { ascending: false });
 
     if (error || !data) {
+      // Losing these arrows silently reads as "this is the only photo" — but
+      // it's a navigation failure, not a comments failure, so it gets its own
+      // signal: loadComments runs concurrently and clears its flag on success.
+      this.adjacentLoadFailed.set(true);
       return;
     }
 
@@ -159,7 +179,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
   private resolveAuthor(authorId: string): ExperienceMember {
     return (
-      this.experience?.members.find((m) => m.id === authorId) ?? {
+      this.experience()?.members.find((m) => m.id === authorId) ?? {
         id: authorId,
         initials: '?',
         color: 'bg-gray-400',
@@ -175,9 +195,11 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       .order('created_at', { ascending: true });
 
     if (error || !data) {
+      this.commentsLoadFailed.set(true);
       return;
     }
 
+    this.commentsLoadFailed.set(false);
     this.comments.set(
       data.map((row) => ({
         id: row.id,
@@ -249,15 +271,15 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   }
 
   async addComment(): Promise<void> {
-    const text = (this.draft ?? '').trim();
-    this.draft = '';
+    const text = this.draft().trim();
+    this.draft.set('');
     if (!text) {
       return;
     }
 
     const posted = await this.postComment(text);
     if (!posted) {
-      this.draft = text;
+      this.draft.set(text);
     }
   }
 

@@ -1,0 +1,886 @@
+-- Baseline: the schema as it was already deployed when migrations were introduced.
+--
+-- This is supabase/schema.sql as of commit 63152dc, the last state applied to the
+-- live database by hand through the SQL editor. It is recorded as already-applied
+-- via `supabase migration repair --status applied` rather than executed — running
+-- it against the existing database would fail on every CREATE.
+--
+-- Nothing before this point is reconstructible: the database was built by pasting
+-- SQL into the dashboard with no record of what ran or when. This file is where
+-- that stops.
+
+-- pgcrypto supplies gen_random_bytes(), used for invite tokens below. The
+-- production project had it enabled already — from the dashboard, or as a
+-- leftover default — so schema.sql never declared it and nobody noticed until
+-- this file was run against an empty database for the first time and failed on
+-- the experience_invites table. gen_random_uuid() is core Postgres 13+ and is
+-- unaffected, which is why every table before that one created fine.
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+
+-- trippy MVP schema
+-- Paste into the Supabase SQL editor for a new project, or apply via `supabase db push`
+-- once the Supabase CLI is linked to a project.
+
+-- ============================================================
+-- profiles (mirrors auth.users, holds app-specific profile data)
+-- ============================================================
+create table profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  display_name text not null,
+  avatar_url text,
+  venmo_handle text,
+  cashapp_handle text,
+  paypal_handle text,
+  theme_preference text not null default 'system' check (theme_preference in ('light', 'dark', 'system')),
+  created_at timestamptz not null default now()
+);
+
+-- ============================================================
+-- experiences
+-- ============================================================
+create table experiences (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  description text,
+  cover_photo_url text,
+  location text,
+  -- Geocoded from `location` lazily (see set_experience_coordinates below)
+  -- and cached here rather than re-geocoded on every page load.
+  latitude double precision,
+  longitude double precision,
+  start_date date,
+  end_date date,
+  created_by uuid not null references profiles (id),
+  created_at timestamptz not null default now()
+);
+
+create table experience_members (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  user_id uuid not null references profiles (id),
+  role text not null default 'member' check (role in ('owner', 'admin', 'member')),
+  joined_at timestamptz not null default now(),
+  unique (experience_id, user_id)
+);
+
+-- auto-create a profiles row for every new auth user, and auto-add the
+-- creator of an experience as its owner in experience_members.
+create function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.profiles (id, display_name, avatar_url)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data ->> 'display_name', new.email),
+    new.raw_user_meta_data ->> 'avatar_url'
+  );
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+create function public.handle_new_experience()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.experience_members (experience_id, user_id, role)
+  values (new.id, new.created_by, 'owner');
+  return new;
+end;
+$$;
+
+create trigger on_experience_created
+  after insert on public.experiences
+  for each row execute procedure public.handle_new_experience();
+
+create table experience_invites (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  token text not null unique default encode(extensions.gen_random_bytes(16), 'hex'),
+  created_by uuid not null references profiles (id),
+  expires_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- ============================================================
+-- media (photos/videos) + comments + reactions
+-- ============================================================
+create table media (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  uploaded_by uuid not null references profiles (id),
+  storage_path text not null,
+  media_type text not null check (media_type in ('photo', 'video')),
+  caption text,
+  taken_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table comments (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  media_id uuid references media (id) on delete cascade,
+  author_id uuid not null references profiles (id),
+  body text not null,
+  created_at timestamptz not null default now()
+);
+
+create table reactions (
+  id uuid primary key default gen_random_uuid(),
+  media_id uuid not null references media (id) on delete cascade,
+  user_id uuid not null references profiles (id),
+  emoji text not null,
+  created_at timestamptz not null default now(),
+  unique (media_id, user_id, emoji)
+);
+
+-- ============================================================
+-- expenses + splits
+-- ============================================================
+create table expenses (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  paid_by uuid not null references profiles (id),
+  description text not null,
+  amount numeric(10, 2) not null check (amount > 0),
+  category text,
+  expense_date date not null default current_date,
+  receipt_url text,
+  split_method text not null default 'even' check (split_method in ('even', 'amount', 'percentage')),
+  created_at timestamptz not null default now()
+);
+
+create table expense_splits (
+  id uuid primary key default gen_random_uuid(),
+  expense_id uuid not null references expenses (id) on delete cascade,
+  user_id uuid not null references profiles (id),
+  share_amount numeric(10, 2) not null check (share_amount >= 0),
+  is_paid boolean not null default false,
+  paid_at timestamptz,
+  unique (expense_id, user_id)
+);
+
+-- ============================================================
+-- documents
+-- ============================================================
+create table documents (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  uploaded_by uuid not null references profiles (id),
+  storage_path text not null,
+  file_name text not null,
+  created_at timestamptz not null default now()
+);
+
+-- ============================================================
+-- chat (one running thread per experience)
+-- ============================================================
+create table chat_messages (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  -- null author_id means a system message (e.g. "new event added"), not
+  -- attached to any user; see notify_chat_of_new_itinerary_item() below.
+  author_id uuid references profiles (id),
+  body text not null,
+  created_at timestamptz not null default now()
+);
+
+-- ============================================================
+-- ideas (suggestion board with voting; a promoted idea becomes an
+-- itinerary_items row via source_idea_id below)
+-- ============================================================
+create table ideas (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  suggested_by uuid not null references profiles (id),
+  body text not null,
+  created_at timestamptz not null default now()
+);
+
+create table idea_votes (
+  id uuid primary key default gen_random_uuid(),
+  idea_id uuid not null references ideas (id) on delete cascade,
+  user_id uuid not null references profiles (id),
+  created_at timestamptz not null default now(),
+  unique (idea_id, user_id)
+);
+
+-- ============================================================
+-- itinerary (per-day calendar; items can be marked private to their
+-- creator, and attendance is opt-in per member rather than implied
+-- by experience membership)
+-- ============================================================
+create table itinerary_items (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid not null references experiences (id) on delete cascade,
+  created_by uuid not null references profiles (id),
+  source_idea_id uuid references ideas (id) on delete set null,
+  title text not null,
+  item_date date not null,
+  start_time time not null,
+  end_time time not null,
+  is_private boolean not null default false,
+  created_at timestamptz not null default now(),
+  check (end_time > start_time)
+);
+
+-- status/invited_by support inviting a member (creator-issued, 'pending'
+-- until the invitee accepts) as well as self-joining a public item
+-- directly as 'accepted' — see the RLS policies below. Declining an
+-- invite (or leaving an accepted item) is modeled as deleting the row,
+-- matching the friendships table's precedent, so a fresh invite can
+-- always be sent again with no stale-row conflict.
+create table itinerary_item_attendees (
+  id uuid primary key default gen_random_uuid(),
+  itinerary_item_id uuid not null references itinerary_items (id) on delete cascade,
+  user_id uuid not null references profiles (id),
+  status text not null default 'accepted' check (status in ('pending', 'accepted')),
+  invited_by uuid not null references profiles (id),
+  joined_at timestamptz not null default now(),
+  unique (itinerary_item_id, user_id)
+);
+
+-- Auto-accepts the creator as an attendee of their own itinerary item,
+-- mirroring handle_new_experience()'s auto-add-owner-to-members pattern —
+-- the client never needs a second insert call after creating an item.
+create function public.handle_new_itinerary_item()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.itinerary_item_attendees (itinerary_item_id, user_id, status, invited_by)
+  values (new.id, new.created_by, 'accepted', new.created_by);
+  return new;
+end;
+$$;
+
+create trigger on_itinerary_item_created
+  after insert on public.itinerary_items
+  for each row execute procedure public.handle_new_itinerary_item();
+
+-- itinerary_item_id lets a system chat message (below) link back to the
+-- item it summarizes so the client can open it on click. It's a plain
+-- uuid with no foreign key: once the item is deleted the id deliberately
+-- keeps pointing at a now-missing row (a tombstone) so the client can
+-- still tell "this used to link somewhere" apart from "never linked to
+-- anything" — see itinerary_item_deleted_by/at and the trigger below,
+-- which populate those columns instead of nulling this one out.
+alter table chat_messages
+  add column itinerary_item_id uuid,
+  add column itinerary_item_deleted_by uuid references profiles (id),
+  add column itinerary_item_deleted_at timestamptz;
+
+-- Posts a centered, author-less system message to the experience chat
+-- summarizing a newly created itinerary item. Skipped for private items,
+-- since those aren't visible to the rest of the experience. security
+-- definer because the message is posted with author_id = null, which
+-- the normal "post as yourself" chat RLS policy would never allow.
+create function public.notify_chat_of_new_itinerary_item()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if not new.is_private then
+    insert into public.chat_messages (experience_id, author_id, body, itinerary_item_id)
+    values (
+      new.experience_id,
+      null,
+      new.title || ' added to the itinerary for ' ||
+        to_char(new.item_date, 'FMDy, FMMon FMDD') || ', ' ||
+        to_char(new.start_time, 'FMHH12:MI AM') || ' – ' ||
+        to_char(new.end_time, 'FMHH12:MI AM'),
+      new.id
+    );
+  end if;
+  return new;
+end;
+$$;
+
+create trigger on_itinerary_item_created_chat_message
+  after insert on public.itinerary_items
+  for each row execute procedure public.notify_chat_of_new_itinerary_item();
+
+-- Tombstones any chat message(s) referencing an item right before it's
+-- deleted (before insert, so old.id can still be matched), recording who
+-- deleted it and when. Lets the client tell a clicked-but-since-deleted
+-- event apart from one that still exists, and show who/when it was
+-- removed, without needing the (now-gone) itinerary_items row.
+create function public.mark_itinerary_item_deleted_in_chat()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  update public.chat_messages
+  set itinerary_item_deleted_by = auth.uid(),
+      itinerary_item_deleted_at = now()
+  where itinerary_item_id = old.id;
+  return old;
+end;
+$$;
+
+create trigger on_itinerary_item_deleted_chat_message
+  before delete on public.itinerary_items
+  for each row execute procedure public.mark_itinerary_item_deleted_in_chat();
+
+-- ============================================================
+-- notifications (e.g. "an itinerary item you joined was removed").
+-- Rows are written by a trusted server-side path (edge function or
+-- security-definer trigger on itinerary_items delete), not directly
+-- by clients — see the RLS section below.
+--
+-- experience_id is nullable with ON DELETE SET NULL (not CASCADE):
+-- a deleted experience's notifications (e.g. "this experience was
+-- deleted") need to survive the delete instead of vanishing with it.
+-- The notification body is self-contained text so it stays meaningful
+-- once experience_id is nulled out.
+-- ============================================================
+create table notifications (
+  id uuid primary key default gen_random_uuid(),
+  experience_id uuid references experiences (id) on delete set null,
+  recipient_id uuid not null references profiles (id),
+  body text not null,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- notify every other member before the experience (and its
+-- experience_members rows) are gone; BEFORE DELETE so the member list
+-- is still readable and the FK on the notification we're inserting can
+-- still resolve to the (about to be deleted) experience row.
+create function public.notify_members_of_experience_deletion()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.notifications (experience_id, recipient_id, body)
+  select old.id, user_id, 'The experience "' || old.name || '" was deleted and is no longer available.'
+  from public.experience_members
+  where experience_id = old.id
+    and user_id <> auth.uid();
+  return old;
+end;
+$$;
+
+create trigger on_experience_deleted
+  before delete on public.experiences
+  for each row execute procedure public.notify_members_of_experience_deletion();
+
+-- ============================================================
+-- friendships (persistent social graph, independent of any
+-- experience — distinct from experience_invites / join_experience_by_token,
+-- which only grant membership in one specific experience).
+--
+-- Canonical ordering: user_id_1 is always the smaller of the pair's two
+-- uuids. This is enforced by the check constraint below and maintained
+-- by the normalize_friendship_pair trigger — NOT by the client — so
+-- callers can insert (me, them) in either order and never need to
+-- replicate Postgres's uuid ordering rules themselves. Combined with the
+-- unique constraint, this guarantees exactly one row per pair instead of
+-- risking both an A/B and a B/A row for the same two people.
+--
+-- status has no 'declined'/'rejected' value: declining a pending
+-- request, cancelling one's own outgoing request, and unfriending an
+-- accepted connection are all modeled as deleting the row (see the
+-- single combined delete policy below), so a fresh request can always
+-- be sent afterwards with no stale row in the way.
+-- ============================================================
+create table friendships (
+  id uuid primary key default gen_random_uuid(),
+  user_id_1 uuid not null references profiles (id),
+  user_id_2 uuid not null references profiles (id),
+  status text not null default 'pending' check (status in ('pending', 'accepted')),
+  requested_by uuid not null references profiles (id),
+  created_at timestamptz not null default now(),
+  responded_at timestamptz,
+  check (user_id_1 < user_id_2),
+  check (requested_by = user_id_1 or requested_by = user_id_2),
+  unique (user_id_1, user_id_2)
+);
+
+-- Normalizes (user_id_1, user_id_2) into canonical order server-side, so
+-- neither the client nor any policy needs to replicate Postgres's uuid
+-- ordering rules. BEFORE ROW triggers run before CHECK constraints and
+-- RLS's WITH CHECK are evaluated, so this is the single source of truth
+-- for pair ordering. Not security definer: it only reads/writes NEW, so
+-- it needs no elevated privilege (unlike the RLS-helper and RPC
+-- functions elsewhere in this file).
+create function public.normalize_friendship_pair()
+returns trigger
+language plpgsql
+as $$
+declare
+  a uuid := new.user_id_1;
+  b uuid := new.user_id_2;
+begin
+  if a = b then
+    raise exception 'Cannot send a friend request to yourself';
+  end if;
+  new.user_id_1 := least(a, b);
+  new.user_id_2 := greatest(a, b);
+  return new;
+end;
+$$;
+
+create trigger normalize_friendship_pair_trigger
+  before insert on public.friendships
+  for each row execute procedure public.normalize_friendship_pair();
+
+-- ============================================================
+-- Row Level Security
+-- Access model: a user can read/write experience-scoped data only if
+-- they're a member of that experience (via experience_members).
+-- ============================================================
+
+alter table profiles enable row level security;
+alter table experiences enable row level security;
+alter table experience_members enable row level security;
+alter table experience_invites enable row level security;
+alter table media enable row level security;
+alter table comments enable row level security;
+alter table reactions enable row level security;
+alter table expenses enable row level security;
+alter table expense_splits enable row level security;
+alter table documents enable row level security;
+alter table chat_messages enable row level security;
+alter table ideas enable row level security;
+alter table idea_votes enable row level security;
+alter table itinerary_items enable row level security;
+alter table itinerary_item_attendees enable row level security;
+alter table notifications enable row level security;
+alter table friendships enable row level security;
+
+create function is_experience_member(target_experience_id uuid)
+returns boolean
+language sql
+security definer
+stable
+as $$
+  select exists (
+    select 1 from experience_members
+    where experience_id = target_experience_id
+      and user_id = auth.uid()
+  );
+$$;
+
+-- security definer (like is_experience_member above) so this can be used
+-- inside an experience_members policy without the policy's own USING
+-- clause re-querying experience_members and triggering RLS recursion.
+create function is_experience_admin(target_experience_id uuid)
+returns boolean
+language sql
+security definer
+stable
+as $$
+  select exists (
+    select 1 from experience_members
+    where experience_id = target_experience_id
+      and user_id = auth.uid()
+      and role in ('owner', 'admin')
+  );
+$$;
+
+-- profiles: readable by anyone authenticated (needed to show names/avatars
+-- across shared experiences); writable only by the owning user.
+create policy "profiles are readable by authenticated users"
+  on profiles for select to authenticated using (true);
+create policy "users manage their own profile"
+  on profiles for update to authenticated using (id = auth.uid());
+create policy "users insert their own profile"
+  on profiles for insert to authenticated with check (id = auth.uid());
+
+-- experiences: members can read; any authenticated user can create
+-- (the on_experience_created trigger above makes them the owner).
+-- The "created_by = auth.uid()" clause lets the creator read back the row
+-- they just inserted for RETURNING purposes: the SELECT policy is checked
+-- before the on_experience_created AFTER trigger has added them to
+-- experience_members, so is_experience_member(id) alone isn't true yet.
+create policy "members can view experiences"
+  on experiences for select to authenticated
+  using (is_experience_member(id) or created_by = auth.uid());
+create policy "authenticated users can create experiences"
+  on experiences for insert to authenticated with check (created_by = auth.uid());
+create policy "owners/admins can update experiences"
+  on experiences for update to authenticated
+  using (is_experience_admin(id));
+create policy "creator can delete their experience"
+  on experiences for delete to authenticated
+  using (created_by = auth.uid());
+
+-- set_experience_coordinates: lets any member (not just owners/admins) cache
+-- a geocoded lat/lng for an experience's free-text location. Deliberately
+-- narrower than the admin-gated "owners/admins can update experiences"
+-- policy would allow via a plain update — this function only ever writes
+-- latitude/longitude (never name/dates/etc), so it can't be used as a
+-- backdoor around that policy for anything sensitive. Any member can call
+-- it because caching a geocode result is a harmless, idempotent, purely
+-- derived-from-existing-data operation, not a real edit.
+create function public.set_experience_coordinates(p_experience_id uuid, p_latitude double precision, p_longitude double precision)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if not is_experience_member(p_experience_id) then
+    raise exception 'Not a member of this experience';
+  end if;
+
+  update experiences
+  set latitude = p_latitude, longitude = p_longitude
+  where id = p_experience_id;
+end;
+$$;
+
+revoke execute on function public.set_experience_coordinates(uuid, double precision, double precision) from public;
+grant execute on function public.set_experience_coordinates(uuid, double precision, double precision) to authenticated;
+
+-- experience_members: members can view the roster; owners/admins can manage it.
+create policy "members can view roster"
+  on experience_members for select to authenticated
+  using (is_experience_member(experience_id));
+create policy "owners/admins can manage members"
+  on experience_members for all to authenticated
+  using (is_experience_admin(experience_id));
+
+-- experience_invites: members can view/create invites for their experience.
+create policy "members manage invites"
+  on experience_invites for all to authenticated
+  using (is_experience_member(experience_id));
+
+-- join_experience_by_token: lets a non-member join an experience via an
+-- invite link. SECURITY DEFINER because the caller isn't a member yet and
+-- so can't SELECT experience_invites under the "members manage invites"
+-- policy above — this function is the only way a non-member can consume
+-- an invite, and it deliberately doesn't expose the invites table itself
+-- (no broad "select using (true)" policy), just the resulting membership.
+create function public.join_experience_by_token(p_token text)
+returns uuid
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_experience_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  select experience_id into v_experience_id
+  from experience_invites
+  where token = p_token
+    and (expires_at is null or expires_at > now());
+
+  if v_experience_id is null then
+    raise exception 'Invalid or expired invite';
+  end if;
+
+  insert into experience_members (experience_id, user_id, role)
+  values (v_experience_id, auth.uid(), 'member')
+  on conflict (experience_id, user_id) do nothing;
+
+  return v_experience_id;
+end;
+$$;
+
+revoke execute on function public.join_experience_by_token(text) from public;
+grant execute on function public.join_experience_by_token(text) to authenticated;
+
+-- media, comments, reactions, expenses, expense_splits, documents:
+-- standard "members can read/write" pattern.
+create policy "members can view media" on media for select to authenticated
+  using (is_experience_member(experience_id));
+create policy "members can upload media" on media for insert to authenticated
+  with check (is_experience_member(experience_id) and uploaded_by = auth.uid());
+create policy "uploader can delete their media" on media for delete to authenticated
+  using (uploaded_by = auth.uid());
+
+create policy "members can view comments" on comments for select to authenticated
+  using (is_experience_member(experience_id));
+create policy "members can add comments" on comments for insert to authenticated
+  with check (is_experience_member(experience_id) and author_id = auth.uid());
+
+create policy "members can view reactions" on reactions for select to authenticated
+  using (exists (
+    select 1 from media where media.id = reactions.media_id
+    and is_experience_member(media.experience_id)
+  ));
+create policy "members can add reactions" on reactions for insert to authenticated
+  with check (user_id = auth.uid() and exists (
+    select 1 from media where media.id = reactions.media_id
+    and is_experience_member(media.experience_id)
+  ));
+
+create policy "members can view expenses" on expenses for select to authenticated
+  using (is_experience_member(experience_id));
+create policy "members can add expenses" on expenses for insert to authenticated
+  with check (is_experience_member(experience_id) and paid_by = auth.uid());
+
+create policy "members can view splits" on expense_splits for select to authenticated
+  using (exists (
+    select 1 from expenses where expenses.id = expense_splits.expense_id
+    and is_experience_member(expenses.experience_id)
+  ));
+create policy "members involved can update split payment status" on expense_splits
+  for update to authenticated
+  using (user_id = auth.uid() or exists (
+    select 1 from expenses where expenses.id = expense_splits.expense_id
+    and expenses.paid_by = auth.uid()
+  ));
+
+create policy "members can view documents" on documents for select to authenticated
+  using (is_experience_member(experience_id));
+create policy "members can upload documents" on documents for insert to authenticated
+  with check (is_experience_member(experience_id) and uploaded_by = auth.uid());
+
+-- chat_messages: members can read the thread and post as themselves.
+create policy "members can view chat" on chat_messages for select to authenticated
+  using (is_experience_member(experience_id));
+create policy "members can post chat" on chat_messages for insert to authenticated
+  with check (is_experience_member(experience_id) and author_id = auth.uid());
+
+-- enable realtime (live-updating chat) for this table. Row-level security
+-- still applies to realtime subscriptions, so this doesn't broaden access
+-- beyond the policies above.
+alter publication supabase_realtime add table chat_messages;
+
+-- ideas: members can read/suggest; voting is a separate join table below.
+-- Only the suggester can delete their own idea — deleting cascades its
+-- votes (idea_votes.idea_id on delete cascade) but only nulls out
+-- source_idea_id on any itinerary item already promoted from it (see
+-- that column's "on delete set null"), since the planned event should
+-- survive even if the original suggestion is removed.
+create policy "members can view ideas" on ideas for select to authenticated
+  using (is_experience_member(experience_id));
+create policy "members can suggest ideas" on ideas for insert to authenticated
+  with check (is_experience_member(experience_id) and suggested_by = auth.uid());
+create policy "creator can delete their own idea" on ideas for delete to authenticated
+  using (suggested_by = auth.uid());
+
+create policy "members can view idea votes" on idea_votes for select to authenticated
+  using (exists (
+    select 1 from ideas where ideas.id = idea_votes.idea_id
+    and is_experience_member(ideas.experience_id)
+  ));
+create policy "members can cast their own vote" on idea_votes for insert to authenticated
+  with check (user_id = auth.uid() and exists (
+    select 1 from ideas where ideas.id = idea_votes.idea_id
+    and is_experience_member(ideas.experience_id)
+  ));
+create policy "members can remove their own vote" on idea_votes for delete to authenticated
+  using (user_id = auth.uid());
+
+-- itinerary_items: members can view public items; private items are
+-- only visible to their creator. Only the creator can delete their item.
+create policy "members can view visible itinerary items" on itinerary_items for select to authenticated
+  using (is_experience_member(experience_id) and (not is_private or created_by = auth.uid()));
+create policy "members can create itinerary items" on itinerary_items for insert to authenticated
+  with check (is_experience_member(experience_id) and created_by = auth.uid());
+create policy "creator can delete their itinerary item" on itinerary_items for delete to authenticated
+  using (created_by = auth.uid());
+
+-- itinerary_item_attendees: visibility follows the parent item's privacy
+-- rule; joining/leaving only affects the caller's own attendance row.
+create policy "members can view attendees of visible items" on itinerary_item_attendees for select to authenticated
+  using (exists (
+    select 1 from itinerary_items
+    where itinerary_items.id = itinerary_item_attendees.itinerary_item_id
+      and is_experience_member(itinerary_items.experience_id)
+      and (not itinerary_items.is_private or itinerary_items.created_by = auth.uid())
+  ));
+-- Pins status/invited_by so a self-join can never masquerade as a
+-- creator-issued invite.
+create policy "members can join itinerary items" on itinerary_item_attendees for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and status = 'accepted'
+    and invited_by = auth.uid()
+    and exists (
+      select 1 from itinerary_items
+      where itinerary_items.id = itinerary_item_attendees.itinerary_item_id
+        and is_experience_member(itinerary_items.experience_id)
+    )
+  );
+
+-- Lets an item's creator insert a pending invite row for someone else.
+-- Scoped to the real creator, an actual experience member (never an
+-- arbitrary user), and a non-private item — a private item is only ever
+-- visible to its creator (see the select policy above), so inviting
+-- someone to one would create an invite its own recipient could never see.
+create policy "creator can invite members to itinerary items" on itinerary_item_attendees for insert to authenticated
+  with check (
+    status = 'pending'
+    and invited_by = auth.uid()
+    and user_id <> auth.uid()
+    and exists (
+      select 1
+      from itinerary_items
+      join experience_members on experience_members.experience_id = itinerary_items.experience_id
+      where itinerary_items.id = itinerary_item_attendees.itinerary_item_id
+        and itinerary_items.created_by = auth.uid()
+        and not itinerary_items.is_private
+        and experience_members.user_id = itinerary_item_attendees.user_id
+    )
+  );
+
+-- Lets an invitee accept their own pending invite. Declining reuses the
+-- delete policy below unchanged — decline/leave/re-invite are all
+-- "delete the row," same as friendships.
+create policy "invitee can accept their own pending invite" on itinerary_item_attendees for update to authenticated
+  using (user_id = auth.uid() and status = 'pending')
+  with check (status = 'accepted');
+
+create policy "members can leave itinerary items" on itinerary_item_attendees for delete to authenticated
+  using (user_id = auth.uid());
+
+-- notifications: strictly per-recipient; no direct client insert policy
+-- is defined, since rows should be written by a trusted server-side
+-- path (see the table comment above), not by arbitrary experience members.
+create policy "recipients can view their own notifications" on notifications for select to authenticated
+  using (recipient_id = auth.uid());
+create policy "recipients can mark their own notifications read" on notifications for update to authenticated
+  using (recipient_id = auth.uid());
+
+-- friendships: each party can see their own friendships; either party
+-- can send/delete, only the non-requesting party can accept. The
+-- delete policy deliberately covers three different UI actions
+-- (decline a pending incoming request, cancel a pending outgoing
+-- request, unfriend an accepted connection) with one policy — they're
+-- all "delete the row," just with different button labels depending
+-- on the row's current status/requested_by relative to the viewer.
+create policy "users can view their own friendships"
+  on friendships for select to authenticated
+  using (user_id_1 = auth.uid() or user_id_2 = auth.uid());
+
+create policy "users can send a friend request"
+  on friendships for insert to authenticated
+  with check (requested_by = auth.uid() and (user_id_1 = auth.uid() or user_id_2 = auth.uid()));
+
+create policy "recipient can accept a pending request"
+  on friendships for update to authenticated
+  using ((user_id_1 = auth.uid() or user_id_2 = auth.uid()) and requested_by <> auth.uid() and status = 'pending')
+  with check (status = 'accepted');
+
+create policy "either party can remove a friendship"
+  on friendships for delete to authenticated
+  using (user_id_1 = auth.uid() or user_id_2 = auth.uid());
+
+-- Normalizes an email's local part (before the @) by lowercasing and
+-- stripping non-alphanumeric characters (dots, plus-tags, hyphens,
+-- underscores), so e.g. "nick.imbach@gmail.com" and
+-- "nickimbach@gmail.com" normalize to the same value. Used only for the
+-- search_users lookup below — mirrors how Gmail (and several other
+-- providers) treat those characters as insignificant in addressing, so a
+-- friend can be found even if the searcher mistypes/omits punctuation
+-- they don't remember. Immutable (pure function of its input, no table
+-- access) so it doesn't need security definer itself.
+create function public.normalize_search_email(email text)
+returns text
+language sql
+immutable
+as $$
+  select regexp_replace(split_part(lower(email), '@', 1), '[^a-z0-9]', '', 'g')
+    || '@' || split_part(lower(email), '@', 2);
+$$;
+
+-- search_users: lets a signed-in user find another user by their exact
+-- email address to send a friend request. Requires an exact match (after
+-- the punctuation-insensitive normalization above) rather than a
+-- partial/name search, so a user can only look someone up if they
+-- already know that person's email — this is what keeps the feature
+-- from being usable to browse or fish for arbitrary users by typing
+-- partial names. SECURITY DEFINER because auth.users isn't readable by
+-- the authenticated role directly (same reason handle_new_user() needs
+-- elevated access to read new.email). Deliberately returns only
+-- id/display_name/avatar_url — never the matched email — so the result
+-- itself can't be used to harvest other users' email addresses.
+create function public.search_users(p_query text)
+returns table (id uuid, display_name text, avatar_url text)
+language sql
+security definer set search_path = public
+as $$
+  select p.id, p.display_name, p.avatar_url
+  from auth.users u
+  join public.profiles p on p.id = u.id
+  where public.normalize_search_email(u.email) = public.normalize_search_email(p_query)
+    and u.id <> auth.uid()
+  limit 1;
+$$;
+
+revoke execute on function public.search_users(text) from public;
+grant execute on function public.search_users(text) to authenticated;
+
+-- ============================================================
+-- storage: avatars bucket. Files are stored at "<user_id>/avatar"
+-- (no extension - contentType is set on upload) so re-uploading
+-- always overwrites in place instead of accumulating orphaned files.
+-- Public bucket: avatars are visible app-wide (member lists, etc.),
+-- same visibility as the display_name they're paired with.
+-- ============================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', true, 5242880, array['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+on conflict (id) do nothing;
+
+create policy "avatar images are publicly readable"
+  on storage.objects for select
+  using (bucket_id = 'avatars');
+
+create policy "users can upload their own avatar"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+create policy "users can update their own avatar"
+  on storage.objects for update to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+create policy "users can delete their own avatar"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ============================================================
+-- storage: media bucket (experience photos/videos). Files are stored
+-- at "<experience_id>/<uuid>.<ext>", so RLS can check membership from
+-- the path alone via storage.foldername(name)[1]. Private bucket
+-- (unlike avatars): photos are only visible to the experience's
+-- members, not the world, so the app reads them via signed URLs
+-- rather than public ones.
+-- ============================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('media', 'media', false, 15728640, array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/gif'])
+on conflict (id) do nothing;
+
+create policy "members can view experience media files"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'media' and is_experience_member((storage.foldername(name))[1]::uuid));
+
+create policy "members can upload experience media files"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'media' and is_experience_member((storage.foldername(name))[1]::uuid));
+
+-- Keyed off media.uploaded_by (via storage_path) rather than
+-- storage.objects' own owner/owner_id column, since this app already
+-- has an authoritative uploader record and doesn't need to depend on
+-- exactly how Supabase Storage's ownership column is named/populated.
+-- The app must delete the storage object before the media row (not
+-- after), since this policy's subquery needs that row to still exist.
+create policy "uploader can delete their media file"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'media'
+    and exists (
+      select 1 from public.media
+      where media.storage_path = storage.objects.name
+        and media.uploaded_by = auth.uid()
+    )
+  );

@@ -1,18 +1,29 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ItineraryItem, formatDayHeader, formatTime, timeToMinutes } from '../../dashboard/experience';
-import { ExperienceDetailStore } from '../experience-detail.store';
+import { ExperienceContext } from '../experience-context';
+import { ItineraryStore } from '../itinerary.store';
+import { isMemberVisible, parseHiddenMemberIds, toggleMemberHidden } from './member-filter';
+import { ModalDirective } from '../../shared/modal.directive';
+
+interface ItineraryLayoutEntry {
+  item: ItineraryItem;
+  left: string;
+  width: string;
+}
 
 @Component({
   selector: 'app-itinerary-tab',
   templateUrl: './itinerary-tab.component.html',
-  imports: [FormsModule],
+  imports: [FormsModule, ModalDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ItineraryTabComponent {
-  protected readonly store = inject(ExperienceDetailStore);
+  protected readonly itinerary = inject(ItineraryStore);
+  protected readonly context = inject(ExperienceContext);
 
   protected readonly addingForDate = signal<string | null>(null);
+  protected readonly timeError = signal<string | null>(null);
   protected newItemTitle: string | null = '';
   protected newItemStartTime: string | null = '08:00';
   protected newItemEndTime: string | null = '09:00';
@@ -20,14 +31,88 @@ export class ItineraryTabComponent {
   protected readonly selectedInviteeIds = signal<Set<string>>(new Set());
 
   protected readonly inviteCandidatesForNewItem = computed(() =>
-    (this.store.experience?.members ?? []).filter((m) => !this.store.isMe(m)),
+    (this.context.experience?.members ?? []).filter((m) => !this.context.isMe(m)),
   );
 
   protected readonly ROW_HEIGHT = 48;
   protected readonly MIN_EVENT_HEIGHT = 24;
 
+  // v2: the stored value is now the set of *hidden* ids, not visible ones. The
+  // key is versioned so an old allow-list isn't read under the new meaning,
+  // which would invert every user's filter.
+  private readonly memberFilterStorageKey = `trippy-itinerary-filter-v2:${this.context.experience?.id ?? ''}`;
+  protected readonly hiddenMemberIds = signal<Set<string>>(
+    parseHiddenMemberIds(localStorage.getItem(this.memberFilterStorageKey)),
+  );
+
+  protected readonly filteredItineraryDays = computed(() => {
+    const hidden = this.hiddenMemberIds();
+    return this.itinerary.itineraryDays().map((day) => ({
+      date: day.date,
+      items: this.layoutDayItems(day.items.filter((item) => isMemberVisible(hidden, item.owner.id))),
+    }));
+  });
+
+  // Lays out a day's items so overlapping ones sit side by side instead of
+  // fully covering each other. Events are chained into overlap groups (A
+  // overlaps B, B overlaps C, ...) and each group gets its own column count,
+  // so a busy afternoon doesn't narrow an unrelated morning event.
+  private layoutDayItems(items: ItineraryItem[]): ItineraryLayoutEntry[] {
+    const sorted = [...items].sort(
+      (a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime) || timeToMinutes(a.endTime) - timeToMinutes(b.endTime),
+    );
+
+    const groups: ItineraryItem[][] = [];
+    let group: ItineraryItem[] = [];
+    let groupEnd = -Infinity;
+    for (const item of sorted) {
+      const start = timeToMinutes(item.startTime);
+      if (group.length > 0 && start >= groupEnd) {
+        groups.push(group);
+        group = [];
+        groupEnd = -Infinity;
+      }
+      group.push(item);
+      groupEnd = Math.max(groupEnd, timeToMinutes(item.endTime));
+    }
+    if (group.length > 0) {
+      groups.push(group);
+    }
+
+    const result: ItineraryLayoutEntry[] = [];
+    for (const g of groups) {
+      // Greedy column assignment: reuse the first column whose previous
+      // occupant has already ended by this item's start time.
+      const columnEnds: number[] = [];
+      const columnByItemId = new Map<string, number>();
+      for (const item of g) {
+        const start = timeToMinutes(item.startTime);
+        const end = timeToMinutes(item.endTime);
+        let column = columnEnds.findIndex((colEnd) => colEnd <= start);
+        if (column === -1) {
+          column = columnEnds.length;
+          columnEnds.push(end);
+        } else {
+          columnEnds[column] = end;
+        }
+        columnByItemId.set(item.id, column);
+      }
+
+      const columns = columnEnds.length;
+      for (const item of g) {
+        const column = columnByItemId.get(item.id)!;
+        result.push({
+          item,
+          left: `calc(${(column / columns) * 100}% + 2px)`,
+          width: `calc(${100 / columns}% - 4px)`,
+        });
+      }
+    }
+    return result;
+  }
+
   protected readonly hours = computed<number[]>(() => {
-    const items = this.store.itineraryDays().flatMap((d) => d.items);
+    const items = this.filteredItineraryDays().flatMap((d) => d.items.map((entry) => entry.item));
     const startHours = items.map((item) => Number(item.startTime.split(':')[0]));
     const endHours = items.map((item) => {
       const [h, m] = item.endTime.split(':').map(Number);
@@ -73,7 +158,19 @@ export class ItineraryTabComponent {
   }
 
   openItem(item: ItineraryItem) {
-    this.store.openItem(item);
+    this.itinerary.openItem(item);
+  }
+
+  isMemberVisible(memberId: string): boolean {
+    return isMemberVisible(this.hiddenMemberIds(), memberId);
+  }
+
+  toggleMemberFilter(memberId: string): void {
+    this.hiddenMemberIds.update((ids) => {
+      const next = toggleMemberHidden(ids, memberId);
+      localStorage.setItem(this.memberFilterStorageKey, JSON.stringify([...next]));
+      return next;
+    });
   }
 
   startAddItem(date: string) {
@@ -82,10 +179,12 @@ export class ItineraryTabComponent {
     this.newItemEndTime = '09:00';
     this.newItemPrivate = false;
     this.selectedInviteeIds.set(new Set());
+    this.timeError.set(null);
     this.addingForDate.set(date);
   }
 
   cancelAddItem() {
+    this.timeError.set(null);
     this.addingForDate.set(null);
   }
 
@@ -112,8 +211,18 @@ export class ItineraryTabComponent {
       return;
     }
 
+    // The store falls back to a default end time when one isn't usable, which is
+    // right for an absent value and wrong for a mis-set one: 14:00-13:00 would
+    // silently become 14:00-15:00. Say so instead of quietly changing it.
+    const startTime = this.newItemStartTime || '08:00';
+    if (this.newItemEndTime && timeToMinutes(this.newItemEndTime) <= timeToMinutes(startTime)) {
+      this.timeError.set('End time must be after the start time.');
+      return;
+    }
+
+    this.timeError.set(null);
     const inviteeIds = this.newItemPrivate ? [] : Array.from(this.selectedInviteeIds());
-    this.store.addItem(date, this.newItemStartTime || '08:00', this.newItemEndTime, title, this.newItemPrivate, inviteeIds);
+    this.itinerary.addItem(date, startTime, this.newItemEndTime, title, this.newItemPrivate, inviteeIds);
     this.addingForDate.set(null);
   }
 }

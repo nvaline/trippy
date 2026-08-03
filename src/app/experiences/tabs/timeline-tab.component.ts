@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ExperienceDetailStore } from '../experience-detail.store';
+import { ExperienceContext } from '../experience-context';
+import { TimelinePhotoStore } from '../timeline-photo.store';
 
 @Component({
   selector: 'app-timeline-tab',
@@ -9,8 +10,8 @@ import { ExperienceDetailStore } from '../experience-detail.store';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TimelineTabComponent {
-  protected readonly store = inject(ExperienceDetailStore);
-  protected readonly experienceId = this.store.experience?.id ?? '';
+  protected readonly photos = inject(TimelinePhotoStore);
+  protected readonly experienceId = inject(ExperienceContext).experience?.id ?? '';
 
   onFilesSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -18,7 +19,7 @@ export class TimelineTabComponent {
     input.value = '';
 
     if (files.length > 0) {
-      this.store.uploadPhotos(files);
+      this.photos.uploadPhotos(files);
     }
   }
 }

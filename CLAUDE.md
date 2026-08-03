@@ -4,7 +4,7 @@ Web app (Angular), targeting desktop and mobile browsers.
 
 ## App concept
 
-**trippy** is a shared "experience" hub for trips, events, and gatherings. A group creates an *Experience* (e.g. "Tahoe Trip 2026," "Sarah's Wedding"), invites members via a share link, and everything tied to that event lives in one place: a collaborative photo/video timeline, expense tracking with flexible splitting and payment links (Venmo/Cash App/PayPal), and shared documents (reservations, tickets, etc.).
+**trippy** is a shared "experience" hub for trips, events, and gatherings. A group creates an *Experience* (e.g. "Tahoe Trip 2026," "Sarah's Wedding"), invites members via a share link, and everything tied to that event lives in one place: a collaborative photo/video timeline, and expense tracking with flexible splitting and payment links (Venmo/Cash App/PayPal).
 
 The differentiator vs. plain photo-sharing or expense-splitting apps: it unifies memories + money + logistics around a single shared event, rather than solving only one piece.
 
@@ -14,9 +14,12 @@ The differentiator vs. plain photo-sharing or expense-splitting apps: it unifies
 2. Photo/video upload, shared chronological timeline, comments/reactions
 3. Expenses: manual entry, split evenly / by amount / by percentage, running balances
 4. Payment deep-links (Venmo/Cash App/PayPal) + mark-paid
-5. Documents: upload/store files per experience
 
 Deferred post-MVP: AI receipt scanning, AI captions/search/highlights, face grouping, maps, stories, memory books, trip planning tools.
+
+Cut from scope (2026-08-02): shared documents per experience (originally MVP item 5) — decided
+against building it. The `documents` table and its policies were dropped by the `drop_documents`
+migration; no storage bucket was ever created for it.
 
 ## Stack
 
@@ -62,10 +65,120 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 `npm install`, `ng build`, and `ng serve` all run cleanly; the Welcome screen renders correctly (verified in-browser) with Tailwind styling applied.
 
-## Giving SQL migrations to the user
+## Supabase projects
 
-There's no Supabase CLI linked in this project, so schema/RLS changes are applied by hand in the Supabase SQL editor. When a change needs a migration:
+Two projects. `ng serve` uses the dev one via `fileReplacements` in `angular.json`; a production
+build uses the other.
+
+| | ref | used by |
+|---|---|---|
+| **dev** | `iyajwrexifaeqqnkepvy` | `environment.development.ts`, i.e. `ng serve` and `npm test` |
+| **production** | `mbbgexgpxcljjukjkgav` | `environment.ts`, i.e. `ng build` |
+
+Real user data lives in production only. Dev starts empty and has its own auth users — signing in
+there means a magic link from the dev project, unrelated to any production account.
+
+## Supabase auth configuration (dashboard-only)
+
+Authentication → URL Configuration, per project. Recorded here because it exists nowhere else in the
+repo, and it is the setting that decides whether an off-origin `emailRedirectTo` is ever honoured.
+
+| project | Redirect URLs |
+|---|---|
+| production `mbbgexgpxcljjukjkgav` | *(empty)* |
+| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200/` |
+
+Verified 2026-08-02. Site URL values not recorded — check the dashboard before relying on them.
+
+Two consequences of the current state:
+
+- **Deep links after sign-in do not work.** Neither list contains a path wildcard, so an
+  `emailRedirectTo` of `http://localhost:4200/dashboard` matches nothing and Supabase falls back to the
+  Site URL. The link lands on `/`, `guestGuard` forwards a signed-in user to `/dashboard`, and it looks
+  like it worked. Adding `http://localhost:4200/**` would make `returnUrl` actually function.
+- **Sign-in will break the moment a production host is chosen**, since no production origin is listed.
+
+The rule when adding entries: **exact origin plus a path wildcard** — `https://example.com/**`. Never a
+bare wildcard, and never a wildcard in the host. A too-broad entry is what would make
+`safeReturnUrl` (`src/app/auth/return-url.ts`) the only thing standing between a crafted
+`/login?returnUrl=…` link and a leaked auth token.
+
+## Database migrations
+
+The Supabase CLI is a devDependency. Schema/RLS changes go through versioned migrations in
+`supabase/migrations/`, **not** by pasting SQL into the dashboard:
+
+```
+npm run db:new -- <name>   # create supabase/migrations/<timestamp>_<name>.sql
+npm run db:which           # which project is currently linked
+npm run db:status          # local vs remote migration history
+npm run db:push            # apply pending migrations to the linked project
+npm run db:link:dev        # switch the link to dev
+npm run db:link:prod       # switch the link to production
+```
+
+**The link is global state** in `supabase/.temp/project-ref` — there is no per-command target. So
+`db:push` applies to whatever was linked last, which is the one genuinely dangerous thing about this
+setup. `db:status` and `db:push` print the linked ref first for that reason. Apply to dev, verify,
+then switch and apply to production.
+
+Confirm with the user before pushing to production. `--dry-run` shows what would be applied.
+
+Docker is **not** installed here. `db:new`, `db:push`, `db:status` and `migration repair` all connect
+straight to the remote and work fine. `db pull`, `db diff` and `db dump` need a shadow database and
+will fail — don't reach for them.
+
+`supabase/schema.sql` is no longer the source of truth. It's the annotated reference: one readable
+file with the reasoning behind every table and policy, which migrations don't preserve. Keep it in
+sync **in the same commit as the migration** — the migrations are what's real.
+
+That sync is enforced, not remembered:
+
+```
+npm run db:check-sync      # also runs in CI
+```
+
+It compares the objects each side declares — policies, functions, named constraints, extensions,
+tables — and fails naming exactly what's missing from which side. Constraints in `schema.sql` must be
+**named** (`constraint foo_length check (...)`) or the check can't see them. This exists because the
+hand-sync promise lasted exactly one migration before the file went stale.
+
+Why this matters: before migrations existed, changes were hand-applied with no record. A block of
+policy fixes was handed over as SQL, believed applied, and silently wasn't — leaving the client
+calling an RPC that didn't exist. Nothing could have detected that. Don't go back to that workflow.
+
+If you ever do need the user to run SQL directly (something migrations can't express, or a one-off
+inspection query):
 
 - Give the SQL as a plain markdown code block in the chat response — never via the Bash tool (e.g. `cat <<'EOF' ... EOF`), since the tool-call wrapper can get copy-pasted along with the actual command and produce a confusing syntax error.
 - Present the complete statement in its own fenced block, not interleaved with explanation or split across multiple partial snippets, and only ask the user to run it after that block.
 - Every time you ask the user to run a migration — including a repeat ask later in the same conversation — reprint the full SQL again. Never say "run the SQL above" or "the command I gave earlier."
+
+## Auditing
+
+`.claude/agents/trippy-auditor.md` is a read-only audit agent covering eight dimensions. Two files
+support it:
+
+- **`audit/ACCEPTED.md`** — deliberate tradeoffs the auditor must not re-report. Each entry's
+  `Scope:` line matters: an entry can accept an *omission* without accepting its *consequence*.
+- **`audit/FINDINGS.md`** — the cross-round ledger. Every finding ever reported, with a stable
+  `F-nnn` id and a status. Reports are snapshots; this is the memory, and every run updates it.
+
+```
+npm run audit:probe        # RLS probe suite — dev only, always
+```
+
+Probes sign in to the **dev** project as a normal user and attempt writes that policies should
+refuse, because reading a policy is not enough to know what it permits: a `FOR ALL` policy with no
+`WITH CHECK` reads like it restricts writes and pins nothing, and an unqualified `name` inside a
+policy subquery silently resolves to the wrong table's column. Both shipped here; both were only
+caught by attempting the write.
+
+The dev-only rule is enforced in `scripts/audit-probe.mjs`, not by convention — the URL and key are
+hard-coded and a `SUPABASE_URL` pointing elsewhere aborts the run. Probes authenticate with the
+publishable key as a real user, never a service-role key, since RLS is the thing being tested.
+Credentials live in `.env.audit` (gitignored); the dev test user needs a password set in the
+dashboard.
+
+Note that PostgREST returns 204 for an `update` that RLS filtered to zero rows, so a probe asserting
+"this is denied" must re-read the row to tell denial apart from a silent overwrite.
