@@ -592,7 +592,13 @@ begin
 end;
 $$;
 
-revoke execute on function public.set_experience_coordinates(uuid, double precision, double precision) from public;
+-- The revoke/grant pair every client-callable RPC uses. `from public` alone is
+-- NOT enough: Supabase's default privileges give each new function an EXPLICIT
+-- execute grant to anon, which a revoke from PUBLIC never touches — all seven
+-- RPCs ran their bodies for the anonymous client until round 4 (F-057). So:
+-- revoke from public AND anon, grant to authenticated, and keep the function's
+-- own auth.uid() check regardless — the grant is the belt, not the guard.
+revoke execute on function public.set_experience_coordinates(uuid, double precision, double precision) from public, anon;
 grant execute on function public.set_experience_coordinates(uuid, double precision, double precision) to authenticated;
 
 -- experience_members: members can view the roster; owners/admins can manage it.
@@ -674,7 +680,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.join_experience_by_token(text) from public;
+revoke execute on function public.join_experience_by_token(text) from public, anon;
 grant execute on function public.join_experience_by_token(text) to authenticated;
 
 -- media, comments, reactions, expenses, expense_splits:
@@ -787,7 +793,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.delete_comment(uuid) from public;
+revoke execute on function public.delete_comment(uuid) from public, anon;
 grant execute on function public.delete_comment(uuid) to authenticated;
 
 create policy "members can view reactions" on reactions for select to authenticated
@@ -898,7 +904,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.create_expense(uuid, text, numeric, date, text, jsonb) from public;
+revoke execute on function public.create_expense(uuid, text, numeric, date, text, jsonb) from public, anon;
 grant execute on function public.create_expense(uuid, text, numeric, date, text, jsonb) to authenticated;
 
 -- mark_split_paid: settles one share and touches nothing else. Restricted to
@@ -928,7 +934,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.mark_split_paid(uuid) from public;
+revoke execute on function public.mark_split_paid(uuid) from public, anon;
 grant execute on function public.mark_split_paid(uuid) to authenticated;
 
 -- chat_messages: members can read the thread and post as themselves.
@@ -1108,7 +1114,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.accept_friend_request(uuid) from public;
+revoke execute on function public.accept_friend_request(uuid) from public, anon;
 grant execute on function public.accept_friend_request(uuid) to authenticated;
 
 -- Normalizes an email's local part (before the @) by lowercasing and
@@ -1153,7 +1159,7 @@ as $$
   limit 1;
 $$;
 
-revoke execute on function public.search_users(text) from public;
+revoke execute on function public.search_users(text) from public, anon;
 grant execute on function public.search_users(text) to authenticated;
 
 -- ============================================================
