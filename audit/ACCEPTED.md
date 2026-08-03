@@ -202,9 +202,17 @@ the dashboard or a service-role key, neither of which the app holds.
 
 **Scope:** covers retaining the text *in a table no client role can read*. It does **not** accept the
 body being readable through the API, appearing in any client query, or the `comments` row keeping its
-body after deletion — all three are real findings if they ever appear. It also does not accept the
-absence of a retention policy: nothing prunes this table today.
+body after deletion — all three are real findings if they ever appear.
 
-**Revisit when:** the app gains a privacy policy or an account-deletion path, either of which has to
-say what happens to this table. Also if moderation lands, since `deleted_by` starts differing from
-`author_id` at that point.
+**Retention (decided 2026-08-03, closing F-060):** archived text lives until the author's account is
+deleted, then cascades away with it — both profile FKs are `on delete cascade`
+(`20260803185117_deleted_comments_cascade_on_account_deletion.sql`), so the archive no longer blocks
+a future account-deletion path. **No time-based TTL, deliberately**: the archive exists for
+debugging and future detail, and pruning it on a clock would undercut that without a privacy
+requirement asking for it. The absence of a TTL is now a decision, not an omission — the auditor
+should not re-report it as a gap.
+
+**Revisit when:** the app gains a privacy policy (which may impose the TTL this entry declines), or
+when account deletion is actually built — the cascade is designed for it but has never been
+exercised. Also if moderation lands, since `deleted_by` starts differing from `author_id` at that
+point.

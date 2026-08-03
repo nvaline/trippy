@@ -1,10 +1,22 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  OnDestroy,
+  OnInit,
+  afterNextRender,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { Subscription } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
+import { describeWriteError } from '../core/supabase-error';
 import { ExperienceService } from '../dashboard/experience.service';
 import { Experience, ExperienceMember } from '../dashboard/experience';
 // Shared with the timeline grid so the two signed-URL paths can't drift apart —
@@ -53,6 +65,22 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   private photoId = '';
   private paramsSubscription: Subscription | null = null;
 
+  private readonly injector = inject(Injector);
+  private readonly captionInput = viewChild<ElementRef<HTMLInputElement>>('captionInput');
+  private readonly commentEditInput = viewChild<ElementRef<HTMLInputElement>>('commentEditInput');
+  private readonly commentDeleteCancel = viewChild<ElementRef<HTMLButtonElement>>('commentDeleteCancel');
+  private readonly photoDeleteCancel = viewChild<ElementRef<HTMLButtonElement>>('photoDeleteCancel');
+
+  /**
+   * Each inline edit/confirm swaps the clicked button out of the DOM, which
+   * drops keyboard focus to <body>. Focus the element the user asked for once
+   * it exists — and for the delete confirms that is deliberately Cancel, not
+   * the destructive button, so Enter-Enter can't delete by momentum.
+   */
+  private focusAfterRender(target: () => ElementRef<HTMLElement> | undefined): void {
+    afterNextRender(() => target()?.nativeElement.focus(), { injector: this.injector });
+  }
+
   // Assigned inside the params subscription below, so it must be a signal for
   // the template to track it once change detection isn't zone-driven.
   protected readonly experience = signal<Experience | undefined>(undefined);
@@ -61,6 +89,12 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
   protected readonly loading = signal(true);
   protected readonly photo = signal<PhotoDetail | null>(null);
+  /**
+   * The photo fetch (row or signed URL) failed — as opposed to the row
+   * genuinely not existing. Without this split, a dropped connection rendered
+   * the confident lie "it may have been deleted" (F-063).
+   */
+  protected readonly photoLoadFailed = signal(false);
   protected readonly comments = signal<PhotoComment[]>([]);
   protected readonly prevPhotoId = signal<string | null>(null);
   protected readonly nextPhotoId = signal<string | null>(null);
@@ -113,6 +147,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   private async loadForCurrentParams(): Promise<void> {
     this.loading.set(true);
     this.photo.set(null);
+    this.photoLoadFailed.set(false);
     this.comments.set([]);
     this.prevPhotoId.set(null);
     this.nextPhotoId.set(null);
@@ -151,6 +186,11 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
     if (error || !data) {
       this.photo.set(null);
+      // .single() reports zero rows as PGRST116 — the photo genuinely doesn't
+      // exist. Any other error is a fetch failure, not evidence of deletion.
+      if (error?.code !== 'PGRST116') {
+        this.photoLoadFailed.set(true);
+      }
       return;
     }
 
@@ -160,6 +200,8 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
     if (signError || !signed) {
       this.photo.set(null);
+      // The row exists — only the URL signing failed. Definitely not deleted.
+      this.photoLoadFailed.set(true);
       return;
     }
 
@@ -250,6 +292,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.captionDraft.set(this.photo()?.caption ?? '');
     this.captionError.set(null);
     this.editingCaption.set(true);
+    this.focusAfterRender(this.captionInput);
   }
 
   async saveCaption(): Promise<void> {
@@ -276,7 +319,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.savingCaption.set(false);
 
     if (error || !data) {
-      this.captionError.set("Couldn't save the caption. Try again.");
+      this.captionError.set(describeWriteError(error, "Couldn't save the caption. Try again."));
       return;
     }
 
@@ -295,6 +338,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.commentEditError.set(null);
     this.confirmingCommentDeleteId.set(null);
     this.editingCommentId.set(comment.id);
+    this.focusAfterRender(this.commentEditInput);
   }
 
   async saveCommentEdit(): Promise<void> {
@@ -319,7 +363,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.savingCommentEdit.set(false);
 
     if (error || !data) {
-      this.commentEditError.set("Couldn't save your edit. Try again.");
+      this.commentEditError.set(describeWriteError(error, "Couldn't save your edit. Try again."));
       return;
     }
 
@@ -336,6 +380,12 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   confirmCommentDelete(id: string): void {
     this.commentDeleteError.set(null);
     this.confirmingCommentDeleteId.set(id);
+    this.focusAfterRender(this.commentDeleteCancel);
+  }
+
+  confirmPhotoDelete(): void {
+    this.confirmingPhotoDelete.set(true);
+    this.focusAfterRender(this.photoDeleteCancel);
   }
 
   async deleteComment(id: string): Promise<void> {
@@ -355,7 +405,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.confirmingCommentDeleteId.set(null);
 
     if (error) {
-      this.commentDeleteError.set("Couldn't delete the comment. Try again.");
+      this.commentDeleteError.set(describeWriteError(error, "Couldn't delete the comment. Try again."));
       return;
     }
 
@@ -451,7 +501,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     });
 
     if (error) {
-      this.commentError.set("Couldn't post your comment. Try again.");
+      this.commentError.set(describeWriteError(error, "Couldn't post your comment. Try again."));
       return false;
     }
 
