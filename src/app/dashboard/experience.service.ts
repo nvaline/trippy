@@ -92,6 +92,14 @@ export class ExperienceService {
   /** True when the initial fetch errored, so callers can tell "nothing here" apart from "couldn't ask." */
   readonly loadFailed = this._loadFailed.asReadonly();
 
+  private readonly _loading = signal(false);
+  /**
+   * True while a fetch is in flight. Lets a list page distinguish "still
+   * asking" from "asked, got nothing" — without it the dashboard renders its
+   * empty state during every cold load, before any data has arrived.
+   */
+  readonly loading = this._loading.asReadonly();
+
   /**
    * Resolves once the initial fetch has settled (successfully or not).
    * getById() is a synchronous lookup into an in-memory cache, so anything
@@ -105,20 +113,37 @@ export class ExperienceService {
     this.ready = this.load();
   }
 
+  /**
+   * Fetches the signed-in user's experiences. Safe to call again — a "Try
+   * again" button after a failed load is the only recovery there is, since
+   * `ready` resolves whether the first attempt succeeded or not and every later
+   * navigation would otherwise resolve instantly against an empty cache.
+   */
   async load(): Promise<void> {
-    const { data, error } = await this.supabase.client
-      .from('experiences')
-      .select(EXPERIENCE_SELECT)
-      .eq('media.media_type', 'photo')
-      .order('start_date', { ascending: true });
-
-    if (error || !data) {
-      this._loadFailed.set(true);
+    // A double-click shouldn't start a second fetch racing the first.
+    if (this._loading()) {
       return;
     }
 
-    this._loadFailed.set(false);
-    this._experiences.set(sortByStartDate((data as unknown as ExperienceRow[]).map(toExperience)));
+    this._loading.set(true);
+
+    try {
+      const { data, error } = await this.supabase.client
+        .from('experiences')
+        .select(EXPERIENCE_SELECT)
+        .eq('media.media_type', 'photo')
+        .order('start_date', { ascending: true });
+
+      if (error || !data) {
+        this._loadFailed.set(true);
+        return;
+      }
+
+      this._loadFailed.set(false);
+      this._experiences.set(sortByStartDate((data as unknown as ExperienceRow[]).map(toExperience)));
+    } finally {
+      this._loading.set(false);
+    }
   }
 
   getById(id: string): Experience | undefined {

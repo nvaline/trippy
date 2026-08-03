@@ -3,13 +3,14 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
+import { ExperienceLoadStateComponent } from '../shared/experience-load-state.component';
 import { filterExperiences, initialsForName } from './experience';
 import { ExperienceService } from './experience.service';
 
 @Component({
   selector: 'app-dashboard',
   templateUrl: './dashboard.component.html',
-  imports: [RouterLink, FormsModule],
+  imports: [RouterLink, FormsModule, ExperienceLoadStateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardComponent {
