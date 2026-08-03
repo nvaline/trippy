@@ -173,16 +173,26 @@ create table comments (
 -- for the same reason as chat_messages.itinerary_item_id below: the archive
 -- has to outlive the rows it points at, including a deleted photo or a
 -- deleted experience.
+-- The profile FKs cascade (named, so db:check-sync tracks them): archived text
+-- lives until the author's account is deleted, then goes with it — that is the
+-- retention story, decided 2026-08-03. A time-based TTL was considered and
+-- deliberately not adopted; revisit if a privacy policy ever sets one. Without
+-- the cascade these rows, removable by no client role, would have made account
+-- deletion permanently unhonourable (F-060).
 create table deleted_comments (
   id uuid primary key default gen_random_uuid(),
   comment_id uuid not null,
   experience_id uuid,
   media_id uuid,
-  author_id uuid not null references profiles (id),
+  author_id uuid not null,
   body text not null,
   comment_created_at timestamptz not null,
-  deleted_by uuid not null references profiles (id),
-  deleted_at timestamptz not null default now()
+  deleted_by uuid not null,
+  deleted_at timestamptz not null default now(),
+  constraint deleted_comments_author_id_fkey
+    foreign key (author_id) references profiles (id) on delete cascade,
+  constraint deleted_comments_deleted_by_fkey
+    foreign key (deleted_by) references profiles (id) on delete cascade
 );
 
 create table reactions (
