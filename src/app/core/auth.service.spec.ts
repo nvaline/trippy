@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { Session } from '@supabase/supabase-js';
 import { AuthService, type Profile } from './auth.service';
 import { SupabaseService } from './supabase.service';
@@ -64,7 +65,13 @@ describe('AuthService.ready', () => {
     };
 
     TestBed.configureTestingModule({
-      providers: [{ provide: SupabaseService, useValue: { client } }],
+      providers: [
+        provideRouter([]),
+        {
+          provide: SupabaseService,
+          useValue: { client, registerSessionLossHandler: () => undefined },
+        },
+      ],
     });
   });
 
