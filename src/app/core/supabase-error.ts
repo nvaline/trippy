@@ -1,6 +1,17 @@
 /** Postgres check_violation. */
 const CHECK_VIOLATION = '23514';
 
+/** PostgREST's code for an expired or missing JWT, served with HTTP 401. */
+const JWT_EXPIRED = 'PGRST301';
+
+function errorStatus(error: unknown): number | null {
+  if (typeof error === 'object' && error !== null && 'status' in error) {
+    const status = (error as { status: unknown }).status;
+    return typeof status === 'number' ? status : null;
+  }
+  return null;
+}
+
 /**
  * Matches the constraint name Postgres quotes in a check-violation message, as
  * Supabase passes it straight through:
@@ -42,6 +53,16 @@ function errorMessage(error: unknown): string {
  * backstop for the next time they drift.
  */
 export function describeWriteError(error: unknown, fallback: string): string {
+  // A dead session, reported by PostgREST. The fetch wrapper in
+  // SupabaseService normally gets here first and redirects to /login, so this
+  // is a backstop for anything that slips past it — and for the moment
+  // between the 401 arriving and the redirect landing, when a store may still
+  // render its own message. "Try again" is the one thing that cannot work
+  // (F-122).
+  if (errorCode(error) === JWT_EXPIRED || errorStatus(error) === 401) {
+    return 'Your session expired — sign in again.';
+  }
+
   if (errorCode(error) !== CHECK_VIOLATION) {
     return fallback;
   }

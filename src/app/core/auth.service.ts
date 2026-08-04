@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import type { Session } from '@supabase/supabase-js';
 import { safeReturnUrl } from '../auth/return-url';
 import { SupabaseService } from './supabase.service';
@@ -29,6 +30,7 @@ const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly supabase = inject(SupabaseService);
+  private readonly router = inject(Router);
 
   private readonly _session = signal<Session | null>(null);
   readonly session = this._session.asReadonly();
@@ -56,6 +58,22 @@ export class AuthService {
     return this._ready;
   }
 
+  /**
+   * True while a sign-out the *user* asked for is in flight.
+   *
+   * The two ways a session ends need opposite responses, and the event alone
+   * cannot tell them apart — supabase-js broadcasts an identical `SIGNED_OUT`
+   * for both. A deliberate sign-out should land on the welcome page, which
+   * `ProfileComponent` already does; bouncing it to `/login?returnUrl=/profile`
+   * as well would read as an error. Anything unexpected — another tab, another
+   * device, a refresh token that died — must go to `/login`, because otherwise
+   * the tab sits there fully rendered and every action fails (F-121).
+   */
+  private signOutIsDeliberate = false;
+
+  /** Collapses a burst of 401s into a single refresh attempt. */
+  private refreshInFlight = false;
+
   constructor() {
     this._ready = this.supabase.client.auth.getSession().then(({ data }) => {
       this._session.set(data.session);
@@ -63,8 +81,43 @@ export class AuthService {
     });
 
     this.supabase.client.auth.onAuthStateChange((_event, session) => {
+      const had = this._session() !== null;
       this._session.set(session);
       this._ready = this.loadProfile(session);
+
+      // Only a real transition out of a session, so the null -> null of a cold
+      // load on a signed-out browser never redirects.
+      if (had && session === null && !this.signOutIsDeliberate) {
+        void this.redirectToLogin();
+      }
+    });
+
+    // A 401 from PostgREST is the other way a session ends: silently, with no
+    // event, while the tab still looks signed in. Ask auth-js to refresh
+    // rather than assuming — a transient failure should not sign anyone out,
+    // and a genuinely dead session raises SIGNED_OUT from here, which the
+    // handler above already covers.
+    this.supabase.registerSessionLossHandler(() => {
+      if (this._session() === null || this.refreshInFlight) {
+        return;
+      }
+      // A page load fires several queries at once, so one dead token produces
+      // a burst of 401s. Collapse them: measured two refresh attempts from a
+      // single forced 401 before this guard existed.
+      this.refreshInFlight = true;
+      void this.supabase.client.auth.refreshSession().finally(() => {
+        this.refreshInFlight = false;
+      });
+    });
+  }
+
+  private async redirectToLogin(): Promise<void> {
+    const returnUrl = safeReturnUrl(this.router.url);
+    await this.router.navigate(['/login'], {
+      queryParams: {
+        returnUrl,
+        authError: 'Your session ended. Sign in again to continue.',
+      },
     });
   }
 
@@ -288,6 +341,13 @@ export class AuthService {
   }
 
   async signOut(): Promise<void> {
-    await this.supabase.client.auth.signOut();
+    this.signOutIsDeliberate = true;
+    try {
+      await this.supabase.client.auth.signOut();
+    } finally {
+      // Cleared in a finally so a failed sign-out cannot leave the flag set,
+      // which would make the *next* unexpected session loss silent.
+      this.signOutIsDeliberate = false;
+    }
   }
 }
