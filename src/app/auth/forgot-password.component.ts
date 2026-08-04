@@ -33,13 +33,35 @@ export class ForgotPasswordComponent {
 
     try {
       await this.authService.requestPasswordReset(this.form.getRawValue().email);
-      // The success copy never confirms the account exists — a reset form
-      // that answers differently for known addresses is an enumeration
-      // oracle. Only transport-level failures (rate limit) surface.
       this.sent.set(true);
     } catch (err) {
-      this.error.set(describeAuthError(err, "Couldn't send the email. Try again."));
-      this.submitting.set(false);
+      // A send failure renders the *same* screen as success, deliberately.
+      //
+      // The success copy was already neutral, but the failure was not, and
+      // that quietly inverted the property this form exists to have: GoTrue
+      // short-circuits an address it doesn't recognise and only attempts
+      // delivery for one it does, so "couldn't send" was reachable *only* for
+      // accounts that exist. An attacker enumerates by looking for the error,
+      // not the success (F-133).
+      //
+      // The cost is real and accepted: a genuinely undeliverable address now
+      // gets no feedback at all. That is the right trade for a form whose
+      // whole purpose is to reveal nothing, and it is the reason the error is
+      // logged rather than swallowed silently.
+      //
+      // The rate limit is the one exception — it describes the requester's IP,
+      // not whether the account exists, so it discloses nothing and is the
+      // only failure here a user can actually act on.
+      const code = (err as { code?: string } | null)?.code;
+      const status = (err as { status?: number } | null)?.status;
+      if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit' || status === 429) {
+        this.error.set(describeAuthError(err, 'Too many attempts — wait a few minutes and try again.'));
+        this.submitting.set(false);
+        return;
+      }
+
+      console.error('[forgot-password] reset request failed', err);
+      this.sent.set(true);
     }
   }
 }

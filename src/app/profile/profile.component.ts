@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
+import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 import { describeWriteError } from '../core/supabase-error';
 import { ThemeService, type ThemePreference } from '../core/theme.service';
 import { initialsForName } from '../dashboard/experience';
@@ -120,7 +121,7 @@ export class ProfileComponent {
 
   protected readonly passwordForm = this.fb.nonNullable.group({
     currentPassword: ['', [Validators.required]],
-    password: ['', [Validators.required, Validators.minLength(8)]],
+    password: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
   });
 
   protected readonly changingPassword = signal(false);
