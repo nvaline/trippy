@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
 import { authErrorFromUrl } from './auth-error-fragment';
+import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 
 /**
  * Where the recovery link lands, and the only place a password may be set
@@ -48,7 +49,7 @@ export class ResetPasswordComponent {
   protected readonly canSetPassword = computed(() => !this.linkError() && !!this.accountEmail());
 
   protected readonly form = this.fb.nonNullable.group({
-    password: ['', [Validators.required, Validators.minLength(8)]],
+    password: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
   });
 
   protected readonly submitting = signal(false);

@@ -894,10 +894,10 @@ anything gated on production's confirm-email setting.
 | F-130 | H1 | HIGH | auth | `/reset-password` re-passwords whatever session is live: it names no account, a recovery callback silently swaps a *different* signed-in user's session out (measured: `r9-throwaway@…` → `r9-recovery@…`, no notice), and an **expired** recovery link renders the form with no error at all — so B's dead link changes A's password on a shared device | `src/app/app.routes.ts:35-43`, `src/app/auth/reset-password.component.ts:7-12,42`, `src/app/auth/reset-password.component.html:8-9` | fixed | 2026-08-03 |
 | F-131 | H2 | HIGH | auth | `updatePassword` is a bare `updateUser({password})` — no current password, no reauthentication — so any live session converts to permanent takeover; and the global revocation it triggers is **refresh-token-only**: the revoked device kept writing (`"Profile saved."`) with ~58 min of access token left | `src/app/core/auth.service.ts:219-224`, `src/app/profile/profile.component.ts:108-127`, `src/app/auth/reset-password.component.ts:42` | fixed | 2026-08-03 |
 | F-132 | H3 | HIGH | auth | Sign-in navigates to `/profile` before the profile signal loads, so the form initialises from `null` and **saving deletes the payment handles**: seeded `r9-venmo/r9-cashapp/r9-paypal` → all four fields rendered empty, email shown as the name → after "Save changes" the row read back `null, null, null`. `ready` covers only the constructor's `getSession()` | `src/app/core/auth.service.ts:40-52`, `src/app/auth/auth.guard.ts:21`, `src/app/profile/profile.component.ts:41-46` | fixed | 2026-08-03 |
-| F-133 | H4 | HIGH | auth | Password reset for a **registered** address can fail permanently and says "Couldn't send the email. Try again." (`email_address_invalid`, unmapped), while an unregistered address gets the neutral "on its way" screen — so the only recovery path gives false advice *and* is an enumeration oracle, inverted from the one the code comment defends | `src/app/core/auth-error.ts:13-23`, `src/app/auth/forgot-password.component.ts:41` | open | 2026-08-03 |
+| F-133 | H4 | HIGH | auth | Password reset for a **registered** address can fail permanently and says "Couldn't send the email. Try again." (`email_address_invalid`, unmapped), while an unregistered address gets the neutral "on its way" screen — so the only recovery path gives false advice *and* is an enumeration oracle, inverted from the one the code comment defends | `src/app/core/auth-error.ts:13-23`, `src/app/auth/forgot-password.component.ts:41` | fixed | 2026-08-03 |
 | F-134 | M1 | MEDIUM | auth | Redirect allow-list drift, invisible to CI: **both** projects admit any loopback origin on any port and path (production on any scheme too — `https://127.0.0.1:8080/x`, `http://[::1]:8080/x`, `http://127.0.0.2:8080/x`), and dev now admits `http://localhost:9999/steal` where round 8 measured it **rejected**. The rule `CLAUDE.md` records is incomplete, and F-118's dead-origin mitigation does not cover a crafted `redirect_to` | Supabase dashboard → URL Configuration, both projects; `CLAUDE.md` ("Supabase auth configuration") | open | 2026-08-03 |
 | F-135 | M2 | MEDIUM | auth | Signup's collision disclosure (`user_already_exists`) is dev's confirm-email setting talking, not a decision — production obfuscates and both forms go neutral; and the "check your inbox" branch, production's **only** terminal signup state, is one sentence with no resend, no address correction and no sign-in link, whose link today points at a `.invalid` origin | `src/app/core/auth.service.ts:173-196`, `src/app/auth/signup.component.ts:55-59`, `src/app/auth/signup.component.html:10-14` | open | 2026-08-03 |
-| F-136 | M3 | MEDIUM | auth | `describeAuthError` has nothing to map for the two states users actually reach: `AuthSessionMissingError` carries **no `code`**, so a dead session on either password form says "Try again"; and `weak_password`'s copy hard-codes "use at least 8 characters" while the error carries a `reasons` array — false the day required characters or leaked-password protection are enabled | `src/app/core/auth-error.ts:13-23,31-42` | open | 2026-08-03 |
+| F-136 | M3 | MEDIUM | auth | `describeAuthError` has nothing to map for the two states users actually reach: `AuthSessionMissingError` carries **no `code`**, so a dead session on either password form says "Try again"; and `weak_password`'s copy hard-codes "use at least 8 characters" while the error carries a `reasons` array — false the day required characters or leaked-password protection are enabled | `src/app/core/auth-error.ts:13-23,31-42` | fixed | 2026-08-03 |
 | F-137 | L1 | LOW | auth | `returnUrl` survives the straight invite path (executed: `/join/:token` → login → signup → **back to the join**) but is dropped by every detour — signup's "Sign in" link is a bare `/login`, and login's "Forgot password?" and the whole reset flow carry nothing | `src/app/auth/signup.component.html:87-88`, `src/app/auth/login.component.html`, `src/app/core/auth.service.ts:210-217` | open | 2026-08-03 |
 | F-138 | L2 | LOW | auth | A whitespace-only display name is accepted end to end: Angular's `Validators.required` passes `'   '`, `.trim()` writes `''`, and `profiles` has only a `<= 80` length constraint — verified by writing `''` and reverting | `src/app/auth/signup.component.ts:21,52`, `src/app/profile/profile.component.ts:42,67`, `supabase/schema.sql` (`profiles_display_name_length`) | open | 2026-08-03 |
 | F-139 | I1 | INFO | auth | The credential-stuffing surface passwords brought: 33 consecutive wrong-password attempts before a per-IP `over_request_rate_limit` 429, no captcha, no leaked-password protection, no per-account signal. INFO because production has zero users by design and the roadmap already names both toggles | dashboard (unconfigured), `src/app/auth/login.component.ts`, `docs/auth-roadmap.md:93-95` | open | 2026-08-03 |
@@ -1063,6 +1063,48 @@ old one — while the profile form had only a live session, which is not ownersh
   on the dev audit user and update `.env.audit`.** Until then, "Secure password change" is on by the
   owner's report and unverified by probe.
 
+### F-133 and F-136 fixed (2026-08-03, branch `auth-r9-reset-errors`)
+
+One defect at two levels: F-136 is the set of missing mappings in `describeAuthError`, and F-133 is
+what one of those gaps does on the app's only account-recovery path.
+
+- **F-133** — a send failure on `/forgot-password` now renders the **same neutral screen** as
+  success. The success copy was already neutral; the failure was not, which inverted the property
+  the form exists to have, because GoTrue only attempts delivery for addresses that exist. Verified
+  in a browser with a *registered* address whose sender rejects it: "If an account exists for
+  audit@trippy.local, an email with a reset link is on its way", no form, nothing leaked — where the
+  audit measured "Couldn't send the email. Try again."
+  - **`over_email_send_rate_limit` is the deliberate exception**: it describes the requester's IP,
+    not whether the account exists, so it discloses nothing and is the only failure here a user can
+    act on.
+  - **Accepted cost, stated rather than hidden:** a genuinely undeliverable address now gets no
+    feedback at all. That is the right trade for a form whose purpose is to reveal nothing, and it
+    is why the error is `console.error`'d rather than swallowed silently.
+- **F-136** — `AuthSessionMissingError` is matched by `name` (it carries no `code`, and is the shape
+  every long-open tab reaches), `email_address_invalid` is mapped for signup, and `weak_password`
+  now reads GoTrue's `reasons` array instead of hard-coding the length rule. Only `length` has been
+  observed; `characters` and `pwned` come from Supabase's documented values and anything
+  unrecognised falls through to a generic sentence.
+  - **Why guessing was acceptable here and not for F-130's recovery gate:** an unrecognised reason
+    costs a vaguer sentence; an unfired recovery event would have locked users out of password reset
+    entirely. The cost of being wrong is what decided it, not the confidence.
+  - `MIN_PASSWORD_LENGTH` (`src/app/core/password-policy.ts`) replaces the `8` that had been
+    duplicated across three validators and the error message. It mirrors a dashboard value nothing
+    here can read, so it can still drift from the server — it stops the *client* drifting from
+    itself.
+
+**New probe** `audit/probes/2026-08-03-reset-enumeration.mjs`, 1/1, covering what the client is now
+hiding. The oracle is Supabase's, not this app's, so the app can only mask it — and a mask nobody
+re-measures is how a fix quietly stops being one. The probe asserts the asymmetry is **still
+present** and fails if it disappears; a failure there is good news. Measured 2026-08-03:
+`unknown=200 (414ms), known=400 (396ms) email_address_invalid`.
+
+**Residual, unfixed and unfixable from the client:** the timing side-channel. Note the audit's
+single measurement (360 ms unknown vs 576 ms known) did **not** reproduce as a clear signal this
+run — 414 ms vs 396 ms, i.e. the known address was *faster*. Timing here is noisy enough that the
+round-9 report overstates it as an oracle; the status-code asymmetry is the real one, and that is
+what the probe pins.
+
 ---
 
 ## Open items carried into round 10
@@ -1080,9 +1122,9 @@ Statuses below match the per-round tables.
 | F-118 | CRITICAL | Production Site URL **was** `http://localhost:3000`; set to `https://sign-in-disabled.invalid` 2026-08-03 and re-confirmed by measurement in round 9, so the default landing is safe. Still `open`: no real host, and F-134 shows the dead origin does not cover a crafted `redirect_to` | a decision about the production host |
 | F-132 | HIGH | ~~Saving your profile after signing in deletes your payment handles.~~ **Fixed 2026-08-03**, branch `auth-phase4-retirement` — see the fixes section above | — |
 | F-130 / F-131 | HIGH | ~~`/reset-password` and `updatePassword` both act on whatever session is live~~ **Fixed 2026-08-03** (`auth-r9-highs`). F-131 half accepted: revocation latency, see `ACCEPTED.md` | — |
-| F-133 | HIGH | Password reset says "Try again" when the send has permanently failed, and the failure discloses that the account exists | a plan |
+| F-133 | HIGH | ~~Password reset says "Try again" when the send has permanently failed, and the failure discloses that the account exists~~ **Fixed 2026-08-03** (`auth-r9-reset-errors`). Residual: a timing side-channel the client cannot close — and one this round could not reproduce | — |
 | F-134 | MEDIUM | Redirect boundary admits all of loopback on both projects, including production whose list is **empty**. Cause **confirmed 2026-08-03**: a server-side Supabase change, not configuration — both lists are unchanged since 2026-08-02 | a decision about whether loopback acceptance is tolerable once production reopens; nothing in the repo can fix it's Pass 5 |
-| F-135 … F-139 | MEDIUM/LOW/INFO | The rest of the round-9 rows above | an auth pass |
+| F-135, F-137, F-138, F-139 | MEDIUM/LOW/INFO | The remaining round-9 rows. **F-136 fixed 2026-08-03** with F-133 | an auth pass |
 | F-121 | HIGH | No reaction to session loss — held at HIGH in round 9 for a **new** reason: revocation latency, not re-entry cost. A revoked device keeps writing for up to an hour | a fix plan; pairs with F-131 |
 | F-122 … F-124, F-126 … F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows, all still `open` and all re-verified in round 9. **F-125 is now `fixed`** (`dba14f6`). F-126 is a one-line change. **F-123 should be reclassified LOW** — its severity rested on the magic-link re-entry cost, which no longer exists; do not "fix" it with `scope: 'local'`, which would make F-131 worse | an auth pass; F-124's remainder is Phase 2's `handle_new_user` migration |
 | F-114 / F-115 / F-116 / F-117 | MEDIUM/LOW | The collab-lane round-7 rows still `open` — F-111, F-112 and F-113 were **fixed** in `collab-round7-fixes`. F-116 and F-117 are each under ten lines | a collab pass; F-115 needs a decision about ghost pages |

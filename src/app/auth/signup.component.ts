@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
 import { safeReturnUrl } from './return-url';
+import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 
 @Component({
   selector: 'app-signup',
@@ -21,7 +22,7 @@ export class SignupComponent {
     displayName: ['', [Validators.required, Validators.maxLength(80)]],
     email: ['', [Validators.required, Validators.email]],
     // Mirrors the dashboard's minimum; the server still enforces its own.
-    password: ['', [Validators.required, Validators.minLength(8)]],
+    password: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
   });
 
   protected readonly submitting = signal(false);

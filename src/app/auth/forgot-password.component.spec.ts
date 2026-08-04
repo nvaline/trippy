@@ -41,8 +41,48 @@ describe('ForgotPasswordComponent', () => {
     expect(fixture.nativeElement.querySelector('form')).toBeNull();
   });
 
-  it('surfaces the rate limit, which the shared sender makes likely', async () => {
+  it('renders the identical screen when the send fails, because failure only happens for real accounts', async () => {
+    // The oracle this closes (F-133): GoTrue short-circuits an address it does
+    // not recognise and only attempts delivery for one it does, so a delivery
+    // error was reachable *only* for accounts that exist. An attacker
+    // enumerates by looking for the error, not the success.
+    spyOn(console, 'error');
+    requestPasswordReset.and.rejectWith({
+      code: 'email_address_invalid',
+      status: 400,
+      message: 'Email address "someone@trippy.local" is invalid',
+    });
+    type('someone@trippy.local');
+    await submit();
+
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('If an account exists');
+    expect(text).not.toContain("Couldn't send");
+    expect(text).not.toContain('invalid');
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+  });
+
+  it('still logs the swallowed failure, so it is invisible to users and not to us', async () => {
+    const logged = spyOn(console, 'error');
+    requestPasswordReset.and.rejectWith({ code: 'email_address_invalid' });
+    type('someone@trippy.local');
+    await submit();
+
+    expect(logged).toHaveBeenCalled();
+  });
+
+  it('surfaces the rate limit, which describes the requester rather than the account', async () => {
     requestPasswordReset.and.rejectWith({ status: 429 });
+    type('anyone@example.com');
+    await submit();
+
+    expect(fixture.nativeElement.textContent).toContain('Too many attempts');
+    // Still on the form: this is the one failure here a user can act on.
+    expect(fixture.nativeElement.querySelector('form')).not.toBeNull();
+  });
+
+  it('surfaces the send-rate limit by code as well as by status', async () => {
+    requestPasswordReset.and.rejectWith({ code: 'over_email_send_rate_limit' });
     type('anyone@example.com');
     await submit();
 
