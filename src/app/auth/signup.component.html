@@ -1,0 +1,92 @@
+<div class="min-h-screen bg-white dark:bg-gray-950 flex flex-col justify-center px-8">
+  <div class="max-w-sm mx-auto w-full">
+    <img
+      src="assets/images/trippy_logo_icon.png"
+      alt="trippy"
+      class="h-14 w-14 mb-4 rounded-xl"
+    />
+    <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Create your account</h1>
+
+    @if (awaitingConfirmation()) {
+      <p class="text-sm text-gray-600 dark:text-gray-400 mt-4">
+        Check <strong>{{ form.controls.email.value }}</strong> for a confirmation link to finish signing up.
+      </p>
+    } @else {
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Your name is what other members see.</p>
+
+      <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="displayName">Name</label>
+          <input
+            id="displayName"
+            type="text"
+            autocomplete="name"
+            formControlName="displayName"
+            placeholder="Sam Rivera"
+            maxlength="80"
+            class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          @if (form.controls.displayName.invalid && form.controls.displayName.touched) {
+            <p class="text-xs text-rose-600 mt-1">Enter the name other members should see.</p>
+          }
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="email">Email</label>
+          <input
+            id="email"
+            type="email"
+            autocomplete="email"
+            formControlName="email"
+            placeholder="you@example.com"
+            class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          @if (form.controls.email.invalid && form.controls.email.touched) {
+            <p class="text-xs text-rose-600 mt-1">Enter a valid email address.</p>
+          }
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="password">Password</label>
+          <div class="relative">
+            <input
+              id="password"
+              [type]="showPassword() ? 'text' : 'password'"
+              autocomplete="new-password"
+              formControlName="password"
+              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 pr-16 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+            />
+            <button
+              type="button"
+              (click)="showPassword.set(!showPassword())"
+              class="absolute inset-y-0 right-0 px-3 text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+              [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+            >
+              {{ showPassword() ? 'Hide' : 'Show' }}
+            </button>
+          </div>
+          @if (form.controls.password.invalid && form.controls.password.touched) {
+            <p class="text-xs text-rose-600 mt-1">At least 8 characters.</p>
+          }
+        </div>
+
+        @if (error()) {
+          <p class="text-xs text-rose-600">{{ error() }}</p>
+        }
+
+        <button
+          type="submit"
+          [disabled]="submitting()"
+          class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2.5 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+        >
+          {{ submitting() ? 'Creating account…' : 'Create account' }}
+        </button>
+      </form>
+
+      <p class="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
+        Already have an account?
+        <a routerLink="/login" class="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">Sign in</a>
+      </p>
+    }
+  </div>
+</div>

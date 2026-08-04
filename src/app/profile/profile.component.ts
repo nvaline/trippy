@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
+import { describeAuthError } from '../core/auth-error';
 import { describeWriteError } from '../core/supabase-error';
 import { ThemeService, type ThemePreference } from '../core/theme.service';
 import { initialsForName } from '../dashboard/experience';
@@ -93,6 +94,35 @@ export class ProfileComponent {
       this.avatarError.set(err instanceof Error ? err.message : "Couldn't upload that image. Try again.");
     } finally {
       this.uploadingAvatar.set(false);
+    }
+  }
+
+  protected readonly passwordForm = this.fb.nonNullable.group({
+    password: ['', [Validators.required, Validators.minLength(8)]],
+  });
+
+  protected readonly changingPassword = signal(false);
+  protected readonly passwordChanged = signal(false);
+  protected readonly passwordError = signal<string | null>(null);
+
+  async changePassword(): Promise<void> {
+    if (this.passwordForm.invalid) {
+      this.passwordForm.markAllAsTouched();
+      return;
+    }
+
+    this.changingPassword.set(true);
+    this.passwordChanged.set(false);
+    this.passwordError.set(null);
+
+    try {
+      await this.authService.updatePassword(this.passwordForm.getRawValue().password);
+      this.passwordForm.reset();
+      this.passwordChanged.set(true);
+    } catch (err) {
+      this.passwordError.set(describeAuthError(err, "Couldn't change your password. Try again."));
+    } finally {
+      this.changingPassword.set(false);
     }
   }
 

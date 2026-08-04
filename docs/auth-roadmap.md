@@ -61,12 +61,34 @@ different-email case. B's UI can be added without rework on top of A.
 3. ~~Fix F-119 and F-120 first, not as cleanup.~~ **Done 2026-08-03**, branch
    `auth-phase0-link-fixes`, plan approved beforehand; both re-verified in-browser against the
    audit's own sequences. See "Fixes applied after round 8" in `audit/FINDINGS.md`.
-4. **Delete production users** (owner-executed, destructive, confirm counts first).
-   `profiles.id references auth.users on delete cascade` (`schema.sql:22`) and content cascades
-   from profiles/experiences, so deleting the auth users empties the project. Rehearse on a
-   throwaway dev account first and verify the F-060 `deleted_comments` archive cascade fires.
+4. ~~Delete production users.~~ **Done 2026-08-03** (owner-executed SQL, one implicit
+   transaction: experiences → notifications → friendships → auth.users; verify query returned
+   zero across all seven tables). Storage buckets emptied; **"Allow new users to sign up" is OFF
+   on production** — re-enable it as part of the Phase 1/2 production rollout, or sign-up will
+   mysteriously fail. The planned dev rehearsal was dropped: the FK order was derived from the
+   schema directly, and batch atomicity made a failed run harmless. Paste lesson recorded: no
+   `--` comments in runbook SQL — a paste can collapse lines and silently comment out the rest.
 
-## Phase 1 — Email/password (~3 days)
+## Phase 1 — Email/password — **DONE 2026-08-03**, branch `auth-phase1-password`
+
+Shipped as specified. Deltas worth carrying forward:
+
+- **Dev has confirmations OFF, production keeps them ON** (decided during the phase so the round
+  trip was verifiable at all). `signUpWithPassword` returns whether a session came back, so the UI
+  distinguishes "signed in" from "check your inbox" instead of assuming an environment — but the
+  inbox branch has **never run against a live production signup**. Phase 2/rollout must exercise it.
+- **`describeAuthError`** (`src/app/core/auth-error.ts`) is new and unplanned: mapping auth-js error
+  codes to actionable copy. Two lessons paid for here — `over_email_send_rate_limit` was only found
+  by hitting it live, and the code lookup needed `Object.hasOwn` because a code of `toString`
+  otherwise resolves through the prototype chain.
+- **Signup is still disabled on production** (Phase 0, item 4). Re-enabling it is a rollout step,
+  gated behind F-118's real Site URL.
+- **Verification technique that worked**, when the browser could not: drive GoTrue directly with the
+  publishable key from a scratch `.mjs` in the repo root (for module resolution) — old password
+  refused, new accepted. Faster and less brittle than fighting `guestGuard` for a signed-out tab.
+- **Owner cleanup outstanding:** delete dev auth user `phase1-throwaway@trippy.local`.
+
+Original plan below, kept for reference.
 
 Dashboard: confirm-email ON; set minimum password length; note (don't block on) captcha
 (Turnstile/hCaptcha) and leaked-password protection — production-hardening items once real
@@ -131,7 +153,7 @@ Do not start. Revival conditions listed in D2.
 | slice | effort |
 |---|---|
 | Phase 0 (code portion) | ~1 day + dashboard/DNS lead time |
-| Phase 1 email/password | ~3 days |
+| Phase 1 email/password | ~3 days — **done 2026-08-03** |
 | Phase 2 Google | ~1–1.5 days (+~1 if D3 = B) |
 | Phase 4 retirement + audit delta | ~1 day |
 | **Total, dev-complete** | **~6–7 days** |
