@@ -1472,8 +1472,22 @@ unpaginated fetches, and full-resolution photos against the free tier's 1 GB sto
 | F-163 | H1 | HIGH | scale | Every list query is unpaginated and PostgREST silently caps it at 1,000 rows: the chat backfill (ascending) returns the **oldest** 1,000 and drops the newest on every load with no error — measured `rows=1000 of 5000, first="msg 0", last="msg 999"`; an active trip crosses 1,000 messages in 3–10 days. Timeline gets the survivable direction (newest 1,000) | `src/app/experiences/experience-chat.store.ts:62-66`, `timeline-photo.store.ts:78-83` + every sibling list query (zero `.range()`, one `.limit(1)` in the client) | fixed | 2026-08-04 |
 | F-164 | H2 | HIGH | scale | Photos are stored and served at full upload resolution (no downscale, no thumbnails; transformations not in the free plan): one modeled trip ≈ 630 MB, so free storage (1 GB) holds ~1.5 trips and one group viewing its own timeline once ≈ 5 GB — the whole month's free egress. First cost ceiling by an order of magnitude | `timeline-photo.store.ts:147-149` (original file uploaded), `timeline-tab.component.html:12` (full-res into a ~130px grid cell) | open | 2026-08-04 |
 | F-165 | M1 | MEDIUM | scale | Every store refresh re-signs every photo URL and a re-signed URL differs (probed: two signings 1.1s apart), so tab entry / `visibilitychange` busts the browser cache and re-downloads the whole visible timeline at full resolution — multiplying F-164's egress by repeat visits. Signing itself is cheap (500 URLs in one 364ms request), answering round 11's TTL handoff | `timeline-photo.store.ts:98-103` via `refresh()` wiring at `tabs/timeline-tab.component.ts:17`, `experience-detail.component.ts:223-226,236` | open | 2026-08-04 |
-| F-166 | H3 | HIGH | scale | Production can onboard at most **2 users per hour**: signup confirmations on, no custom SMTP, and the built-in sender's project-wide cap is 2 emails/hour (signup + recover + email change combined; only custom SMTP raises it) — an 8-person group takes 4 hours, a 400-signup launch over a week, and a password-reset storm shares the same bucket | Supabase built-in email provider (docs read 2026-08-04); consumed by `src/app/core/auth.service.ts` signup/reset paths | open | 2026-08-04 |
+| F-166 | H3 | HIGH | scale | Production can onboard at most **2 users per hour**: signup confirmations on, no custom SMTP, and the built-in sender's project-wide cap is 2 emails/hour (signup + recover + email change combined; only custom SMTP raises it) — an 8-person group takes 4 hours, a 400-signup launch over a week, and a password-reset storm shares the same bucket | Supabase built-in email provider (docs read 2026-08-04); consumed by `src/app/core/auth.service.ts` signup/reset paths | fixed | 2026-08-04 |
 | F-167 | L1 | LOW | scale | Photo upload is a serial two-requests-per-file loop — 50 photos ≈ 100 sequential round trips (~2.5 min modeled at 3 MB/photo on 10 Mbps) under one "Uploading…" label; the media rows could be one bulk insert (a 500-row insert measured 438ms) | `timeline-photo.store.ts:138-165` | open | 2026-08-04 |
+
+### Follow-up filed during the F-166 fix (2026-08-04, branch `resend-smtp`)
+
+Not from a lane run — surfaced while configuring the fix for F-166. Custom SMTP was set up on
+production (Resend, `itrippy.net` verified), which removed the 2-emails/hour ceiling F-166 named, so
+that row is `fixed`. Configuring it exposed a distinct, separate problem, filed rather than folded
+into the fix note so it stays tracked:
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-168 | — | MEDIUM | prod | Production confirmation/reset emails deliver but land in **spam** — a deliverability tune (DMARC record, SPF/DKIM alignment, sender-domain warmup), not a throughput problem. A confirmation email in spam is nearly as blocking to onboarding as no email, so this is a launch-readiness item, deferred by the owner 2026-08-04 | Resend + DNS for `itrippy.net`; production project SMTP config | open | 2026-08-04 |
+
+Belongs to the production lane (email deliverability is its territory) and is its to verify when it
+runs; recorded here as a known open item, not a lane finding.
 
 Notes on round 12:
 
