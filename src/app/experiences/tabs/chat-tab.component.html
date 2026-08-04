@@ -1,5 +1,17 @@
 <div class="flex flex-col h-full min-h-0">
   <div #messageList class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+    @if (chat.hasOlder()) {
+      <div class="flex justify-center pb-1">
+        <button
+          type="button"
+          (click)="loadOlder()"
+          [disabled]="chat.loadingOlder()"
+          class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-60 py-1.5 px-3"
+        >
+          {{ chat.loadingOlder() ? 'Loading…' : 'Load earlier messages' }}
+        </button>
+      </div>
+    }
     @for (message of chat.messages(); track message.id) {
       @if (message.author; as author) {
         <div class="flex" [class]="isMe(author) ? 'justify-end' : 'justify-start'">

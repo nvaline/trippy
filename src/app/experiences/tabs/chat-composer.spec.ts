@@ -75,6 +75,9 @@ describe('chat composer', () => {
           useValue: {
             messages,
             chatError: signal<string | null>(null),
+            hasOlder: signal(false),
+            loadingOlder: signal(false),
+            loadOlderMessages: () => Promise.resolve(),
             sendMessage: (text: string) => {
               sentBodies.push(text);
               return Promise.resolve(sendResult);
