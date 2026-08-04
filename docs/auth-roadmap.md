@@ -1,7 +1,11 @@
 # Auth migration roadmap — magic link → email/password + Google
 
-**Written:** 2026-08-03, at `f6edc3e` · **Status:** approved as a roadmap; no code yet
-**Informed by:** the round-8 auth audit (`audit/2026-08-03-auth.md`, F-118…F-129)
+**Written:** 2026-08-03, at `f6edc3e` · **Informed by:** the round-8 auth audit
+(`audit/2026-08-03-auth.md`, F-118…F-129)
+
+**Status, 2026-08-03:** phases 0, 1 and 4 **shipped**. Phase 2 (Google) **skipped**, Phase 3
+(Facebook) **deferred**. Email/password sign-in is live on dev; production sign-in is deliberately
+off. Outstanding: Resend SMTP (Phase 0 item 2), and the round-9 findings F-130/F-131/F-133.
 
 This document is written to be followed from a fresh session. Per the project's standing rule,
 each phase still gets a detailed implementation plan approved **before** any code — this file
@@ -76,7 +80,9 @@ Shipped as specified. Deltas worth carrying forward:
 - **Dev has confirmations OFF, production keeps them ON** (decided during the phase so the round
   trip was verifiable at all). `signUpWithPassword` returns whether a session came back, so the UI
   distinguishes "signed in" from "check your inbox" instead of assuming an environment — but the
-  inbox branch has **never run against a live production signup**. Phase 2/rollout must exercise it.
+  inbox branch has **never run against a live production signup**, and round 9 found it is a dead
+  end with no resend, no address correction and no sign-in link (F-135). Exercise it against a
+  confirmations-on project *before* re-enabling production signups.
 - **`describeAuthError`** (`src/app/core/auth-error.ts`) is new and unplanned: mapping auth-js error
   codes to actionable copy. Two lessons paid for here — `over_email_send_rate_limit` was only found
   by hitting it live, and the code lookup needed `Object.hasOwn` because a code of `toString`
@@ -86,7 +92,8 @@ Shipped as specified. Deltas worth carrying forward:
 - **Verification technique that worked**, when the browser could not: drive GoTrue directly with the
   publishable key from a scratch `.mjs` in the repo root (for module resolution) — old password
   refused, new accepted. Faster and less brittle than fighting `guestGuard` for a signed-out tab.
-- **Owner cleanup outstanding:** delete dev auth user `phase1-throwaway@trippy.local`.
+- **Owner cleanup:** `phase1-throwaway@trippy.local` deleted 2026-08-03, along with round 9's
+  `r9-throwaway@`, `r9-recovery@` and `nope@nope`.
 
 Original plan below, kept for reference.
 
@@ -136,27 +143,48 @@ Code, all of it in the two files that own auth today plus new siblings:
 
 Do not start. Revival conditions listed in D2.
 
-## Phase 4 — Retirement + audit (~1 day)
+## Phase 4 — Retirement + audit — **DONE 2026-08-03**, branch `auth-phase4-retirement`
 
-- Remove every magic-link vestige (grep `signInWithOtp|magic`); `shouldCreateUser` disappears
-  with the OTP path, closing F-129's typo-creates-orphan-account half.
-- Rewrite `CLAUDE.md`'s auth sections: the sign-in flow description, and the dashboard-config
-  table — which must now record **Site URL and enabled providers**, the omission that let F-118
-  survive (F-125).
-- Update the RLS/auth probe suites; baseline must stay green.
-- Run a **`trippy-auth-auditor` delta**: F-119/F-120 should verify fixed; F-121 (no reaction to
-  session loss) and F-123 (global sign-out) both become *more* user-visible with multi-device
-  password sign-in — expect them re-graded, plan their fixes in this era.
+Ran in a different order than planned, for a reason worth keeping: **the docs had to be repaired
+before the audit could run.** `trippy-auth-auditor`'s own file opened with "Magic link is the only
+way in… That single fact drives most of what's interesting here", so auditing first would have
+audited a fictional app — the F-074 failure class the docs lane already caught once. A sweep for
+that premise found it in three *other* agents too (production, scale, ux), each shaping a different
+lane's judgment.
+
+What happened:
+
+- **Part A — doc repair** (`dba14f6`). Four agent files, `CLAUDE.md`'s auth sections, `seed.sql`'s
+  no-users guard (it told you to sign in with a magic link), and five stale code comments.
+  **F-125 closed.** The magic-link vestige grep now returns only deliberate historical references.
+- **Part B — the round-9 delta audit** (`audit/2026-08-03-auth-2.md`): 4 HIGH, 3 MEDIUM, 2 LOW,
+  1 INFO. Nothing regressed. It could execute a full signup round trip, which round 8 could not —
+  the point of doing it after Phase 1.
+- **F-132 fixed** (`92ef82c`) out of order, because it silently deleted payment handles on an
+  ordinary path. See the ledger for the fix and its verification.
+- **F-134's cause confirmed** (`d08d592`): Supabase moved the redirect boundary server-side. Not
+  configuration, not us, and nothing in this repo can fix it — only re-measure it.
+
+Two planned items were **not** done, deliberately:
+
+- **The probe suites were not extended.** Round 9 wrote `audit/probes/r9-scratch.mjs` instead, which
+  is scratch rather than suite. Password auth is now fully probe-able with no inbox, so a permanent
+  auth suite is worth building — it just wasn't this phase's job.
+- **F-121 and F-123 were re-graded but not fixed.** F-121 holds at HIGH for a *new* reason
+  (revocation latency, not re-entry cost). F-123 should drop to LOW, and the auditor's instruction
+  is explicit: **do not** switch `signOut` to `scope: 'local'` — the real defect is F-131.
+
+**Left open, needing a plan:** F-130, F-131, F-133 (all HIGH), plus F-135…F-139.
 
 ## Effort summary
 
 | slice | effort |
 |---|---|
-| Phase 0 (code portion) | ~1 day + dashboard/DNS lead time |
+| Phase 0 (code portion) | ~1 day — **done 2026-08-03** (Resend still outstanding) |
 | Phase 1 email/password | ~3 days — **done 2026-08-03** |
-| Phase 2 Google | ~1–1.5 days (+~1 if D3 = B) |
-| Phase 4 retirement + audit delta | ~1 day |
-| **Total, dev-complete** | **~6–7 days** |
+| Phase 2 Google | ~1–1.5 days — **skipped 2026-08-03**, not built |
+| Phase 4 retirement + audit delta | ~1 day — **done 2026-08-03** |
+| **Total, dev-complete** | **~6–7 days** — email/password shipped; Google outstanding |
 | Production rollout | **gated on the host / Site-URL decision (F-118)** |
 | Facebook | +0.5 days code, weeks of Meta process — deferred |
 

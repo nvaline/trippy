@@ -72,26 +72,35 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 - **Payment provider integrations** — deep-links shipped 2026-08-03 (`src/app/experiences/payment-links.ts`); still **no** direct payment API integration, since each provider's policies/APIs vary and trippy deliberately handles no funds and no credentials. See the payment-link entry in `audit/ACCEPTED.md` for what leaves the app.
 - **AI provider** — not yet chosen (OpenAI suggested in original planning) for post-MVP receipt scanning/search/highlights.
-- **Auth migration** — magic link → email/password + Google, roadmap in `docs/auth-roadmap.md`
-  (2026-08-03). All three of its decisions are made (hard cut, Facebook deferred, auto-linking
-  only); production rollout is gated on the hosting decision via F-118.
+- **Auth migration** — **done for email/password** (`docs/auth-roadmap.md`, phases 0/1/4 shipped
+  2026-08-03): magic link is gone, sign-in is email + password, with signup, password reset and
+  change-password. **Google (its Phase 2) is planned but skipped**, so `handle_new_user` has no
+  `full_name` handling yet; Facebook (Phase 3) is deferred. Re-enabling production sign-in is a
+  rollout step gated on the hosting decision via F-118, and production signups are currently **off**
+  with zero users by design.
 - **Hosting** — not yet chosen for the deployed web app (e.g. Vercel, Netlify, Cloudflare Pages all support Angular's static/SSR output).
 
 ## Verified working
 
-**Verified 2026-08-03** (at `39ed5a2`): `npm run lint`, `npm run typecheck`, 98 specs via
-`npm run test:ci`, the production build, `npm run db:check-sync`, and `npm audit --omit=dev`
-(0 vulnerabilities) all pass. 17 migrations, all 17 applied to **both** projects — checked by
-relinking and running `npm run db:status` against each, local and remote lists identical on both.
-That includes `20260803234212_require_membership_for_content_writes.sql`, the F-064 fix.
+**Verified 2026-08-03** (at `d08d592`, branch `auth-phase4-retirement`): `npm run lint`,
+`npm run typecheck`, **127 specs** via `npm run test:ci`, the production build, and
+`npm run db:check-sync` all pass. RLS probes **36/36 baseline, zero skips**, plus the 7-probe auth
+suite (`audit/probes/2026-08-03-auth.mjs`), 7/7 — both against dev, re-run by the round-9 auth lane.
 
-The RLS probes were re-run by the auth lane rather than by this pass: **36/36 baseline, zero skips**,
-plus a new 7-probe auth suite (`audit/probes/2026-08-03-auth.mjs`), 7/7. Both against dev.
+17 migrations, all 17 applied to **both** projects — checked 2026-08-03 by relinking and running
+`npm run db:status` against each, local and remote lists identical on both. Includes
+`20260803234212_require_membership_for_content_writes.sql`, the F-064 fix. **Not re-checked since**;
+no migration has been added.
+
+`npm audit --omit=dev` reported 0 vulnerabilities earlier the same day, at `39ed5a2`. No dependency
+changed since, so it was not re-run.
 
 What this section still cannot tell you: the toolchain being green says nothing about the
-**dashboard** configuration, which lives in no file here. As of the round-8 auth audit, production's
-Site URL is `http://localhost:3000` and production sign-in is broken — see F-118. A fully green
-verification run coexisted with that for as long as the section has existed.
+**dashboard** configuration, which lives in no file here — and round 9 showed it says nothing about
+Supabase's *own* behaviour either, which changed the redirect boundary server-side between two
+audits with nothing in this repo to record it (F-134). A fully green verification run coexisted with
+production's Site URL being `http://localhost:3000` (F-118) for as long as this section existed.
+Green means the code compiles and behaves; it never meant the system is sound.
 
 Date this section whenever it's re-verified, and say what you *didn't* check. An undated "it works"
 claim can't decay visibly: this one previously described only the scaffold's Welcome screen and
