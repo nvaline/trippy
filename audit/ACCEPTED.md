@@ -311,6 +311,10 @@ be changed without proving ownership — which was **fixed**, not accepted. The 
 ("Changing your password signs you out on your other devices") is deliberately tenseless rather than
 immediate, and should stay that way.
 
+**Measured, not remembered:** `audit/probes/2026-08-03-password-change.mjs` re-measures the window
+every run, so this entry can be re-examined against a number. Latest (2026-08-03):
+`refresh revoked=true; access token still accepted=true; ~60 min of life remained`.
+
 **Revisit when:** F-126 is fixed, which removes the main objection to a shorter expiry; or when real
 users exist, since the window matters in proportion to what is behind it; or if a stolen-session
 incident ever happens, at which point 15 minutes is cheap.
