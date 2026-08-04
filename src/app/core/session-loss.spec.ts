@@ -50,7 +50,9 @@ describe('session loss', () => {
 
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([]),
+        // A real /login route, so the redirect under test resolves instead of
+        // logging NG04002 into the suite output.
+        provideRouter([{ path: 'login', children: [] }]),
         {
           provide: SupabaseService,
           useValue: {
@@ -147,6 +149,36 @@ describe('session loss', () => {
     sessionLossHandler();
 
     expect(refreshCalls).toBe(1);
+  });
+
+  it('clears user-scoped storage on any ending, including one another device caused', async () => {
+    // The shared-device case (F-127): signing out on a phone must not leave
+    // one person's filters waiting for the next person on the laptop. So this
+    // runs for the broadcast ending too, not only the deliberate one.
+    localStorage.setItem('trippy-itinerary-filter-v2:abc', '["m1"]');
+    localStorage.setItem('trippy-theme', 'trippy');
+
+    const service = makeService();
+    await service.ready;
+    authStateCallback('SIGNED_IN', session());
+    authStateCallback('SIGNED_OUT', null);
+
+    expect(localStorage.getItem('trippy-itinerary-filter-v2:abc')).toBeNull();
+    // Deliberately kept: it is the pre-auth fast path against a wrong-theme
+    // flash on every cold load (F-089), and the leak it causes is cosmetic.
+    expect(localStorage.getItem('trippy-theme')).toBe('trippy');
+    localStorage.removeItem('trippy-theme');
+  });
+
+  it('clears user-scoped storage on a deliberate sign-out too', async () => {
+    localStorage.setItem('trippy-itinerary-filter-v2:abc', '["m1"]');
+
+    const service = makeService();
+    await service.ready;
+    authStateCallback('SIGNED_IN', session());
+    await service.signOut();
+
+    expect(localStorage.getItem('trippy-itinerary-filter-v2:abc')).toBeNull();
   });
 
   it('ignores a 401 when there is no session to lose', async () => {

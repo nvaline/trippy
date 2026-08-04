@@ -765,7 +765,7 @@ was sent**. Each row below says which side of that boundary its evidence comes f
 | F-124 | M3 | MEDIUM | auth | `display_name` defaults to the raw email (`handle_new_user`) and no name is ever collected, so `search_users`' "never returns the email" property and `ACCEPTED.md`'s "display-facing columns" reasoning are both defeated; Friends renders the full string | `supabase/schema.sql` (`handle_new_user`), `src/app/friends/friends.component.html:58,97,128,156` | open | 2026-08-03 |
 | F-125 | M4 | MEDIUM | auth | `CLAUDE.md`'s redirect-config section is wrong in both directions — deep links **do** work on dev, the allow-list is not what admits them, and production sign-in is broken *now* rather than "when a host is chosen"; no Site URL is recorded for either project | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)") | fixed | 2026-08-03 |
 | F-126 | L1 | LOW | auth | The profile is re-read on every auth event with no filter or in-flight guard: **3** `profiles` selects on a cold load, **2** per `TOKEN_REFRESHED`, per tab — and a refresh landing after `updateProfile()` can overwrite the saved row | `src/app/core/auth.service.ts:42-52` | open | 2026-08-03 |
-| F-127 | L2 | LOW | auth | Sign-out clears only Supabase's own storage key: `trippy-theme` and the itinerary filters survive on a shared device, and a **production** session token from before the dev/prod split still sits in the dev origin's `localStorage` with nothing that will ever remove it | `src/app/core/auth.service.ts:176-178`, `src/app/profile/profile.component.ts:99-103` | open | 2026-08-03 |
+| F-127 | L2 | LOW | auth | Sign-out clears only Supabase's own storage key: `trippy-theme` and the itinerary filters survive on a shared device, and a **production** session token from before the dev/prod split still sits in the dev origin's `localStorage` with nothing that will ever remove it | `src/app/core/auth.service.ts:176-178`, `src/app/profile/profile.component.ts:99-103` | fixed | 2026-08-03 |
 | F-128 | L3 | LOW | auth | `normalize_search_email` has no counterpart on the sign-in side — `a.u.d.i.t@x` and `audit@x` are one row to the search and two accounts to GoTrue — and `search_users` resolves the collision with `limit 1` and no `order by` | `supabase/schema.sql` (`normalize_search_email`, `search_users`) | open | 2026-08-03 |
 | F-129 | I1 | INFO | auth | The "email is the account" dead ends, in one row: `create_user:true` means a typo silently creates an orphan account with a `profiles` row, there is no email-change flow, and there is no account-deletion flow | `src/app/auth/login.component.ts`, `src/app/profile/profile.component.ts:28` | open | 2026-08-03 |
 
@@ -1183,7 +1183,7 @@ few sites.
 |---|---|---|---|---|---|---|---|
 | F-151 | M1 | MEDIUM | code | Zero secondary indexes in the entire schema: every experience-scoped client query (`chat_messages`, `media`, `comments`, `expenses`, `itinerary_items`, `ideas`, `experience_invites`) is a sequential scan, no FK is indexed, and `check-schema-sync.mjs` has no `index` pattern so future indexes would be invisible to it | `supabase/schema.sql` (no `create index` anywhere), `scripts/check-schema-sync.mjs:36-42` | open | 2026-08-03 |
 | F-152 | M2 | MEDIUM | code | The Supabase boundary is untyped: ungeneric `createClient`, hand-written `*Row` interfaces, `as unknown as` double-casts — no drift today (all shapes verified against schema this run), but nothing would catch a renamed/dropped column; `supabase gen types` is the systemic fix | `src/app/core/supabase.service.ts:7` + casts in `experience.service.ts:148,196,373`, `expenses.store.ts:161`, `itinerary.store.ts:125,139`, `ideas.store.ts:78`, `friends.service.ts:75,87,127` | open | 2026-08-03 |
-| F-153 | M3 | MEDIUM | code | User-scoped caches in root singletons never reset on auth change: after an in-tab account switch, user B renders user A's experiences and friend lists — `AuthService` resets its profile on every auth event, the other two identity-scoped caches have no reset path at all. The in-memory half of F-121/F-127 | `src/app/dashboard/experience.service.ts:93,115-119`, `src/app/friends/friends.service.ts:46-55` | open | 2026-08-03 |
+| F-153 | M3 | MEDIUM | code | User-scoped caches in root singletons never reset on auth change: after an in-tab account switch, user B renders user A's experiences and friend lists — `AuthService` resets its profile on every auth event, the other two identity-scoped caches have no reset path at all. The in-memory half of F-121/F-127 | `src/app/dashboard/experience.service.ts:93,115-119`, `src/app/friends/friends.service.ts:46-55` | fixed | 2026-08-03 |
 | F-154 | M4 | MEDIUM | code | `FriendsService` is the outlier to both established state conventions: a failed load renders as "no friends" (no `loadFailed`/`loading` signals — the F-033 class), and nothing ever re-reads (no `RefreshGate`, no `load()` call from the page — the F-113 class) | `src/app/friends/friends.service.ts:57-73`, `src/app/friends/friends.component.ts:21` | open | 2026-08-03 |
 | F-155 | L1 | LOW | code | Write-path error policy stops at 7 of 10 call sites: chat/ideas/itinerary creates bypass `describeWriteError` (F-061's shape at three more sites), and `mark_split_paid`/`deleteExpense` discard the RPC's own `P0001` text that `addExpense` deliberately surfaces (the message F-116 observed) | `experience-chat.store.ts:197-199`, `ideas.store.ts:156-158`, `itinerary.store.ts:654-656`, `expenses.store.ts:277-305` | open | 2026-08-03 |
 | F-156 | L2 | LOW | code | A failed idea post discards the user's typed text; chat and photo comments both restore theirs on failure | `src/app/experiences/tabs/ideas-tab.component.ts:96-100` vs `chat-tab.component.ts:109-117` | open | 2026-08-03 |
@@ -1271,6 +1271,54 @@ user reads while it doesn't.
 
 151 specs (7 new). Lint, typecheck, production build, `audit:check-ledger` green.
 
+### F-153 and F-127 fixed (2026-08-04, branch `auth-user-scoped-caches`)
+
+Filed by different lanes a round apart and fixed together, because they are the same sentence at two
+layers: **signing out does not actually clear you out.** F-153 leaves the previous user's data in
+memory, F-127 leaves their preferences in storage.
+
+- **F-153** — `clearOnUserChange` (`src/app/core/user-scoped.ts`) drops a root singleton's cache when
+  `userId()` changes. Wired into the two services that actually hold user-scoped state:
+  `ExperienceService` and `FriendsService`. `GeocodingService` is deliberately excluded — its
+  Nominatim cache is public data and resetting it would just re-fetch.
+  - **It fires only on a real change.** The cache records which user it was built for, so the
+    effect's first run is a no-op. A clear at construction would re-fetch on every cold start, which
+    is F-126's complaint reappearing somewhere new.
+  - **`ExperienceService.ready` became a getter over a reassignable field.** It was a
+    constructor-once promise awaited by the `experiencesLoaded` resolver — byte-for-byte the shape
+    of F-132, which made a stale profile look live. Clearing the cache without re-establishing
+    `ready` would have reproduced that bug in a second service. Cheaper to notice than to rediscover.
+- **F-127** — sign-out clears `trippy-itinerary-filter*` keys (the prefix catches the v1 keys still
+  on disk as well as v2).
+  - **Kept deliberately: `trippy-theme`.** It is user-scoped enough to leak one person's theme to the
+    next, but it is also the pre-auth fast path that stops every cold load flashing the wrong theme
+    before the profile arrives. Clearing it would worsen F-089 for everyone to fix a cosmetic leak
+    for a few. Decided 2026-08-04; **revisit if F-089 is fixed**, which removes the objection.
+  - **Left alone deliberately: the stale production token** in the dev origin. This app never wrote
+    it — it is an artifact of the dev/prod split — and having an app sweep another project's storage
+    at runtime would be surprising behaviour. One-time manual clear, not code.
+
+**A design gap the browser found, not the plan.** The sweep was first written inside `signOut()`,
+which misses the case F-127 is actually about: sign out on your phone, and the laptop receives the
+broadcast, redirects — and keeps your filters for whoever sits down next. It now runs on **any**
+transition out of a session, deliberate or not. Only the *redirect* still distinguishes the two.
+
+**Verified in-browser** by the `SIGNED_OUT` broadcast: 3 filter keys → **0**, `trippy-theme`
+preserved, redirected to `/login?returnUrl=%2Fdashboard`. Session restored afterwards and the
+dashboard re-rendered all 4 experiences, which is the evidence that `ready` was genuinely
+re-established rather than left resolved against an empty cache.
+
+**Not verified in-browser:** a true account *switch*, which needs two accounts and typed passwords.
+Sign-out drives the same `userId → null` effect so the mechanism is exercised; the A→B case is
+spec-only (5 specs on the helper). Recorded rather than implied.
+
+**Disclosed:** the run deleted two of the owner's real itinerary member-filter keys from dev. That is
+the feature working as designed, but it was their data.
+
+158 specs (7 new). Lint, typecheck, build, `audit:check-ledger` green — and two specs that were
+printing `NG04002` into the suite output were given a real `/login` route, since noise like that is
+what hides a real failure later.
+
 ---
 
 ## Open items carried into round 12
@@ -1293,7 +1341,7 @@ Statuses below match the per-round tables.
 | F-134 | MEDIUM | Redirect boundary admits all of loopback on both projects, including production whose list is **empty**. Cause **confirmed 2026-08-03**: a server-side Supabase change, not configuration — both lists are unchanged since 2026-08-02 | a decision about whether loopback acceptance is tolerable once production reopens; nothing in the repo can fix it's Pass 5 |
 | F-135, F-137, F-138, F-139 | MEDIUM/LOW/INFO | The remaining round-9 rows. **F-136 fixed 2026-08-03** with F-133 | an auth pass |
 | F-121 / F-122 | HIGH/MEDIUM | ~~No reaction to session loss, and an expired session reading as "Try again"~~ **Fixed 2026-08-04** (`auth-session-loss`) — one interception point, verified in-browser on the child-route case `authGuard` could not reach | — |
-| F-123, F-124, F-126 … F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows, all still `open` and all re-verified in round 9. **F-123 should drop to LOW** — round 9 re-graded it and warned against the obvious fix (do not switch `signOut` to `scope: 'local'`; the real defect was F-131, now fixed). That re-grade has not been applied | an auth pass |
+| F-123, F-124, F-126, F-128, F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows, all still `open` and all re-verified in round 9. **F-127 fixed 2026-08-04** with F-153. **F-123 should drop to LOW** — round 9 re-graded it and warned against the obvious fix (do not switch `signOut` to `scope: 'local'`; the real defect was F-131, now fixed). That re-grade has not been applied | an auth pass |
 | F-114 / F-115 / F-116 / F-117 | MEDIUM/LOW | The collab-lane round-7 rows still `open` — F-111, F-112 and F-113 were **fixed** in `collab-round7-fixes`. F-116 and F-117 are each under ten lines | a collab pass; F-115 needs a decision about ghost pages |
 | F-086 … F-089, F-091 … F-110 | MEDIUM/LOW/INFO | The ux-lane round-6 rows still `open` — F-083, F-084, F-085 and F-090 were **fixed** in `ux-round6-highs`. F-086 (nothing writes `cover_photo_url`) is the trust one | a UX pass; F-102 needs real design time |
 | F-082 | INFO | The `is_experience_member`/`is_experience_admin` revoke/grant pair — the only round-5 row still `open`; the other **fourteen** (F-068 … F-081) were fixed in `docs-truth-fixes` | `trippy-auditor`'s call; needs a read-path exercise, not a probe |
@@ -1303,7 +1351,7 @@ Statuses below match the per-round tables.
 | F-064 | — | Comment/media UPDATE and `delete_comment` membership re-check: **fixed** 2026-08-03 in `collab-round7-fixes` (`20260803234212_require_membership_for_content_writes.sql`) | nothing — listed only because the previous table still called it open |
 | F-027 / F-045 | INFO | **Obsolete as rows** — decomposed by round 10 into F-141 (reactions, HIGH) and F-143 (notifications, MEDIUM). Payment deep-links (MVP 4) shipped 2026-08-03; `documents` was cut and its table dropped | — |
 | F-140 … F-150 | HIGH…INFO | The round-10 feature-lane rows, all `open`: video (F-140) and reactions (F-141) are the unfinished halves of MVP item 2; F-142…F-145 are the edit/roster/notification gaps; F-146…F-150 the LOW/INFO tail | product decisions; F-140 and F-141 are the ones to take first |
-| F-151 … F-162 | MEDIUM…INFO | The round-11 code-lane rows, all `open`: F-151 (zero indexes — one migration) and F-152 (untyped Supabase boundary — `supabase gen types`) are the ones to take first; F-153/F-154 belong in the same plan as F-121/F-127 | an index migration; a types-generation step; the auth session-change plan |
+| F-151, F-152, F-154 … F-162 | MEDIUM…INFO | The round-11 code-lane rows still `open`. **F-151 (zero indexes) is the one to take next** — one migration, plus an `index` pattern in `check-schema-sync.mjs`, which cannot currently see them; it also gates the scale lane, which has never run and would otherwise re-find it. F-152 (untyped Supabase boundary) wants `supabase gen types`. **F-153 fixed 2026-08-04** | an index migration; a types-generation step |
 | F-028 / F-046 | INFO | **Obsolete as rows** — decomposed by round 10: experiences UPDATE → F-142, itinerary UPDATE → F-145; the rest decided (`ACCEPTED.md`) or resolved (`accept_friend_request`) | — |
 | F-029 / F-047 | INFO | **Obsolete as rows** — decomposed by round 10 into F-144 (roster: leave/removal/roles, MEDIUM) and F-145 (item editing, MEDIUM) | — |
 | F-056 | INFO | Timeline ordered by upload time, not capture time — also blocks the photo↔day edge in F-149 | nobody has asked |
