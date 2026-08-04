@@ -233,7 +233,54 @@ export class AuthService {
     }
   }
 
-  async updatePassword(newPassword: string): Promise<void> {
+  /**
+   * Sets the password for the session a recovery link established.
+   *
+   * No current password, deliberately: the user proved ownership by receiving
+   * the email, and by definition does not know the old one. That makes this
+   * the *privileged* of the two password paths, so it must only be reachable
+   * from a recovery landing — `ResetPasswordComponent` is responsible for not
+   * offering it otherwise (F-130).
+   */
+  async setPasswordFromRecovery(newPassword: string): Promise<void> {
+    const { error } = await this.supabase.client.auth.updateUser({ password: newPassword });
+    if (error) {
+      throw error;
+    }
+  }
+
+  /**
+   * Changes the password of a signed-in user, proving they are the account
+   * owner and not merely someone holding a live session.
+   *
+   * A session alone is not ownership — a stolen localStorage token or an
+   * unlocked laptop is a session. Without this check a temporary access window
+   * converts to permanent ownership: the real owner's password stops working
+   * and their only way back is the recovery flow (F-131).
+   *
+   * The current password is verified on a throwaway client so a wrong guess —
+   * or a correct one — cannot rotate, replace or revoke the caller's real
+   * session as a side effect.
+   *
+   * Supabase's "Secure password change" setting enforces the same rule
+   * server-side and is the actual boundary; this field exists so the user
+   * meets a labelled input rather than a refusal after the fact.
+   */
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const email = this._session()?.user.email;
+    if (!email) {
+      throw new Error('Not signed in');
+    }
+
+    const verifier = this.supabase.createIsolatedClient();
+    const { error: verifyError } = await verifier.auth.signInWithPassword({
+      email,
+      password: currentPassword,
+    });
+    if (verifyError) {
+      throw verifyError;
+    }
+
     const { error } = await this.supabase.client.auth.updateUser({ password: newPassword });
     if (error) {
       throw error;

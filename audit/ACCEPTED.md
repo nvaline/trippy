@@ -284,3 +284,33 @@ should not re-report it as a gap.
 when account deletion is actually built — the cascade is designed for it but has never been
 exercised. Also if moderation lands, since `deleted_by` starts differing from `author_id` at that
 point.
+
+---
+
+## An access token stays valid for up to an hour after the session is revoked
+
+**Decided 2026-08-03**, when fixing F-131. JWT expiry stays at Supabase's 1-hour default.
+
+Revoking a session — by signing out, or by changing a password — invalidates the **refresh** token
+immediately, and nothing else. The access token already in a browser's memory keeps working until
+its own `exp`. Round 9 measured this: after a password change from device A, device B's
+`refreshSession` returned `Invalid Refresh Token: Refresh Token Not Found` while a
+`PATCH /rest/v1/profiles` from that same tab still answered **"Profile saved."**, with ~58 minutes
+of token life remaining.
+
+**Why:** this is how stateless JWTs work, not a defect in this app, and no client change can close
+it. The only lever is shortening the expiry in the dashboard. That was declined for now because the
+cost is concrete and the benefit is speculative at this stage: F-126 has the profile being re-read
+on **every** `TOKEN_REFRESHED`, so quartering the expiry to 15 minutes quadruples a request pattern
+that is already known-wasteful, and the app currently has zero production users to protect.
+
+**Scope:** accepts the **latency**, not the consequences of ignoring it. Still real findings if they
+appear: any UI that claims other devices were signed out *immediately*; any security control whose
+correctness depends on revocation being instant; and F-131's separate half — that a password could
+be changed without proving ownership — which was **fixed**, not accepted. The current profile copy
+("Changing your password signs you out on your other devices") is deliberately tenseless rather than
+immediate, and should stay that way.
+
+**Revisit when:** F-126 is fixed, which removes the main objection to a shorter expiry; or when real
+users exist, since the window matters in proportion to what is behind it; or if a stolen-session
+incident ever happens, at which point 15 minutes is cheap.
