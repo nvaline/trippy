@@ -110,18 +110,20 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 ## Verified working
 
-**Verified 2026-08-03** (at `d08d592`, branch `auth-phase4-retirement`): `npm run lint`,
-`npm run typecheck`, **127 specs** via `npm run test:ci`, the production build, and
-`npm run db:check-sync` all pass. RLS probes **36/36 baseline, zero skips**, plus the 7-probe auth
-suite (`audit/probes/suites/auth.mjs`), 7/7 — both against dev, re-run by the round-9 auth lane.
+**Verified 2026-08-04** (at `c184d97`, on `main`): `npm run lint`, `npm run typecheck`, **168
+specs** via `npm run test:ci`, the production build (551 kB raw / 138 kB transfer initial),
+`npm run db:check-sync` (now including indexes), `npm run audit:check-ledger` (175 findings, one
+canonical row each), and `npm audit --omit=dev` (0 vulnerabilities) all pass. RLS probes **36/36
+baseline, zero skips**, against dev.
 
-17 migrations, all 17 applied to **both** projects — checked 2026-08-03 by relinking and running
-`npm run db:status` against each, local and remote lists identical on both. Includes
-`20260803234212_require_membership_for_content_writes.sql`, the F-064 fix. **Not re-checked since**;
-no migration has been added.
+**19 migrations, all 19 applied to both projects.** Dev checked by `db:status` this run; production
+verified the same day when the owner pushed the two pending migrations (`20260804162302` indexes,
+`20260804170419` trigger fix) after a dry-run preview — the drift F-170 recorded is closed, though
+nothing yet *enforces* parity (F-170's open half).
 
-`npm audit --omit=dev` reported 0 vulnerabilities earlier the same day, at `39ed5a2`. No dependency
-changed since, so it was not re-run.
+Not re-run this pass: the auth/password-change/reset-enumeration probe suites
+(`audit/probes/suites/`), last green 2026-08-04 during the F-130…F-136 work — the
+password-change suite has one permanent skip until the dev audit user gets a ≥8-char password.
 
 What this section still cannot tell you: the toolchain being green says nothing about the
 **dashboard** configuration, which lives in no file here — and round 9 showed it says nothing about
