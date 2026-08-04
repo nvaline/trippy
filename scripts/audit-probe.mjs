@@ -110,7 +110,7 @@ async function main() {
   const suitePath =
     fileArgIndex !== -1 && process.argv[fileArgIndex + 1]
       ? resolve(process.argv[fileArgIndex + 1])
-      : resolve('scripts/audit-probes/baseline.mjs');
+      : resolve('audit/probes/suites/baseline.mjs');
 
   // Refuse the ambiguity rather than silently running the baseline: a bare
   // positional here means npm ate the --file flag (see the header note).

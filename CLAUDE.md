@@ -42,7 +42,8 @@ migration; no storage bucket was ever created for it.
 - `supabase/migrations/` — the deployed schema, and the source of truth (see Database migrations)
 - `supabase/schema.sql` — annotated reference for that same schema; `supabase/seed.sql` — dev seed
 - `scripts/` — db-push wrapper, schema-sync checker, seed guard, RLS probe harness
-- `audit/` — audit reports, the findings ledger, accepted tradeoffs, auditor conventions
+- `audit/` — the findings ledger, accepted tradeoffs, auditor conventions, per-lane reports and
+  probes. `audit/README.md` maps which file answers which question
 - `angular.json` — build/serve/test targets
 
 ## Common commands
@@ -85,7 +86,7 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 **Verified 2026-08-03** (at `d08d592`, branch `auth-phase4-retirement`): `npm run lint`,
 `npm run typecheck`, **127 specs** via `npm run test:ci`, the production build, and
 `npm run db:check-sync` all pass. RLS probes **36/36 baseline, zero skips**, plus the 7-probe auth
-suite (`audit/probes/2026-08-03-auth.mjs`), 7/7 — both against dev, re-run by the round-9 auth lane.
+suite (`audit/probes/suites/auth.mjs`), 7/7 — both against dev, re-run by the round-9 auth lane.
 
 17 migrations, all 17 applied to **both** projects — checked 2026-08-03 by relinking and running
 `npm run db:status` against each, local and remote lists identical on both. Includes
@@ -274,7 +275,7 @@ probe-backed core.
 | `trippy-auth-auditor` | password sign-in/signup/reset, sessions, tokens, redirect config |
 | `trippy-docs-auditor` | whether this file and the other prose match executable truth |
 
-Three files support them:
+Four files support them — `audit/README.md` is the entry point and maps the rest:
 
 - **`audit/AUDITOR-CONVENTIONS.md`** — the shared contract: the roster, operating rules, confidence
   labels, severity scale, and the report format. Agent files own *what* to look for; this owns

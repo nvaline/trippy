@@ -1,0 +1,57 @@
+# audit/
+
+Nine read-only audit lanes share this directory. It is the project's memory of what has been looked
+at, what was found, and what was deliberately let stand.
+
+## Which file answers which question
+
+| question | file |
+|---|---|
+| What is wrong right now? | `FINDINGS.md` — every finding ever, with status |
+| Why is *that* not a finding? | `ACCEPTED.md` — deliberate tradeoffs, never re-reported |
+| How do I run an audit? | `AUDITOR-CONVENTIONS.md` — the shared contract |
+| What did round N actually find? | `reports/<lane>/<date>-<lane>.md` |
+| What proved it? | `probes/` — see below |
+
+Agent definitions live in `.claude/agents/`, not here: they own *what* each lane looks for, while
+`AUDITOR-CONVENTIONS.md` owns *how* every lane works, so a convention changes in one place.
+
+## Layout
+
+```
+FINDINGS.md              the ledger — one canonical row per finding, validated in CI
+ACCEPTED.md              decisions, with scope and revisit conditions
+AUDITOR-CONVENTIONS.md   operating rules, severity scale, report format
+reports/<lane>/          one file per run, newest last
+probes/suites/           permanent, re-runnable, part of the regression contract
+probes/archive/<lane>/   one-shot evidence for a finding, never re-run
+```
+
+`reports/core/` holds rounds 1–4, which predate the nine-lane split (2026-08-03) and were produced by
+a single combined agent.
+
+## The two rules that matter
+
+**A finding's status lives in exactly one row** — its canonical row in the round table that filed
+it. Every other mention, in a regression table or a carried-items list, is a reference. This is not
+style: the ledger once claimed fourteen fixed findings were still open, because status was written in
+two places and only one got updated.
+
+**`npm run audit:check-ledger` enforces it**, and runs in CI. It also checks that the `F-nnn`
+sequence has no gaps, that every cited report and probe file exists, and that nothing listed as
+outstanding is actually closed. If it fails on a row you didn't touch, fix it rather than working
+around it.
+
+## Probes
+
+```
+npm run audit:probe                                  # baseline suite, dev only, always
+node scripts/audit-probe.mjs --file <path>           # one suite
+```
+
+The split between `suites/` and `archive/` is a commitment rather than a filing preference: a suite
+is something that should still pass in six months and blocks if it doesn't. Most probes are archive
+— they exist so a report's claims can be re-read, not re-run.
+
+Probes sign in to **dev** as a real user with the publishable key, never a service-role key, because
+RLS is the thing under test. The dev-only rule is enforced in the harness, not by convention.

@@ -155,8 +155,8 @@ Notes on round 3:
 - **F-055 is not reachable today** — it needs member removal or leave-experience (F-047) to exist.
   Recorded now because both M1's fix and that feature land in the same area.
 - Two new probe suites are kept as regression tests the next round inherits:
-  `audit/probes/2026-08-02-round3.mjs` (expenses write path, error text, `documents`) and
-  `audit/probes/2026-08-02-round3-members.mjs` (the `experience_members` policy, run as an owner).
+  `audit/probes/archive/core/2026-08-02-round3.mjs` (expenses write path, error text, `documents`) and
+  `audit/probes/archive/core/2026-08-02-round3-members.mjs` (the `experience_members` policy, run as an owner).
 
 ### Fixes applied after round 3 (2026-08-02, branch `audit-fixes`)
 
@@ -286,9 +286,9 @@ Notes on round 4:
 - **F-064 is `PLAUSIBLE`, not `CONFIRMED`**, and cannot be probed: it needs a former member, and no
   code path in the app produces one. It should be fixed alongside member removal (F-047), not before.
 - Two new probe suites are kept as regression tests the next round inherits:
-  `audit/probes/2026-08-03-round4.mjs` (tombstone columns, the archive as a write target,
+  `audit/probes/archive/core/2026-08-03-round4.mjs` (tombstone columns, the archive as a write target,
   over-length bounds, anon reachability of `delete_comment`) and
-  `audit/probes/2026-08-03-round4-anon-rpc.mjs` (the F-057 evidence — its detail column flips from
+  `audit/probes/archive/core/2026-08-03-round4-anon-rpc.mjs` (the F-057 evidence — its detail column flips from
   `BODY RAN` to `PRIVILEGE` when F-057 is fixed).
 - ~~Two baseline probes still skip for want of a second-user comment in dev~~ **Closed
   2026-08-03**: the seed now adds every other auth user as a member (a reseed used to silently
@@ -654,7 +654,7 @@ The three HIGHs and F-064, all verified by re-running the sequence that produced
   remove someone from a console — which the collab lane then did.
   `20260803234212_require_membership_for_content_writes.sql` adds `is_experience_member(...)` to
   both UPDATE policies, the media DELETE policy, and `delete_comment`'s lookup. Verified
-  cross-client (`audit/probes/2026-08-03-collab-15-f064-membership.mjs`, three steps): with B's
+  cross-client (`audit/probes/archive/collab/2026-08-03-collab-15-f064-membership.mjs`, three steps): with B's
   membership row deleted by the owner, `stillMember=false · rpc=REFUSED (No comment of yours to
   delete)`; membership restored, `survivedTheAttack=true · memberCanStillDelete=true`. Baseline
   36/36 throughout, so a current member's write paths are untouched.
@@ -745,7 +745,7 @@ regressed.**
 
 First run of `trippy-auth-auditor`. Full run at `39ed5a2`. The instruments for this lane were a live
 browser against **dev** (two tabs, the signed-in dev account), a new 7-probe suite
-(`audit/probes/2026-08-03-auth.mjs`), and read-only `GET /auth/v1/verify` calls with a deliberately
+(`audit/probes/suites/auth.mjs`), and read-only `GET /auth/v1/verify` calls with a deliberately
 invalid token — the technique that makes GoTrue's redirect allow-list decision *observable* from
 outside the dashboard, since the landing URL is the answer. `npm run typecheck` and 98 specs pass;
 the 36-probe baseline was green afterwards.
@@ -887,7 +887,7 @@ the next auth audit knows the surface changed underneath it.
 
 ## Round 9 — 2026-08-03 — `trippy-auth-auditor` (auth lane, second run)
 
-Report: `audit/2026-08-03-auth-2.md`. Delta run over `39ed5a2..dba14f6`, branch
+Report: `audit/reports/auth/2026-08-03-auth-2.md`. Delta run over `39ed5a2..dba14f6`, branch
 `auth-phase4-retirement`, against the new Phase 1 surface (`/signup`, `/forgot-password`,
 `/reset-password`, the profile's change-password section, `describeAuthError`, and `AuthService`'s
 four new methods) — **none of which had ever been audited.**
@@ -1060,7 +1060,7 @@ old one — while the profile form had only a live session, which is not ownersh
     declined while F-126 still re-reads the profile on every refresh. Re-measured by probe each run:
     `refresh revoked=true; access token still accepted=true; ~60 min of life remained`.
 
-**New probe suite** `audit/probes/2026-08-03-password-change.mjs`, 1 passed / 1 skipped:
+**New probe suite** `audit/probes/suites/password-change.mjs`, 1 passed / 1 skipped:
 
 - `access-token-outlives-its-revocation` passes and exists to *measure* the accepted window, so the
   acceptance can be re-examined against a number rather than a memory.
@@ -1103,7 +1103,7 @@ what one of those gaps does on the app's only account-recovery path.
     here can read, so it can still drift from the server — it stops the *client* drifting from
     itself.
 
-**New probe** `audit/probes/2026-08-03-reset-enumeration.mjs`, 1/1, covering what the client is now
+**New probe** `audit/probes/suites/reset-enumeration.mjs`, 1/1, covering what the client is now
 hiding. The oracle is Supabase's, not this app's, so the app can only mask it — and a mask nobody
 re-measures is how a fix quietly stops being one. The probe asserts the asymmetry is **still
 present** and fails if it disappears; a failure there is good news. Measured 2026-08-03:

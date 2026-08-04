@@ -105,17 +105,32 @@ npm run audit:probe    # RLS probe suite — dev only, always
 A failure in any of these is itself a finding, at a severity set by what it breaks.
 
 **Probes** (`scripts/audit-probe.mjs`) sign in to the **dev** project as a normal user. Dev only —
-never production, never a service-role key, because RLS is the thing under test. Write new suites
-into `audit/probes/` following the contract at the top of the harness. Note the trap: **PostgREST
-reports success on zero rows**, so a probe asserting "this is denied" must re-read the row and
-compare. Quote probe output verbatim as evidence.
+never production, never a service-role key, because RLS is the thing under test. Note the trap:
+**PostgREST reports success on zero rows**, so a probe asserting "this is denied" must re-read the
+row and compare. Quote probe output verbatim as evidence.
+
+Probes live in two places, and the difference is a commitment, not a filing preference:
+
+- **`audit/probes/suites/`** — permanent and re-runnable. Part of the regression contract: every
+  round runs these, and a failure blocks. `baseline.mjs` is the default suite. Put a probe here only
+  if it should still be true in six months, and name it for what it covers (`auth.mjs`), not for the
+  day it was written.
+- **`audit/probes/archive/<lane>/`** — one-shot evidence for a specific finding, kept so a report's
+  claims can be re-read, never re-run. Dated names belong here. Most probes are these.
+
+Promoting an archive probe to a suite is a deliberate act: it means committing to keep it passing.
 
 Shell note: in PowerShell, `npm run audit:probe -- --file <path>` does **not** forward the flag.
 Invoke `node scripts/audit-probe.mjs --file <path>` directly.
 
 ## Report
 
-Write `audit/YYYY-MM-DD-<lane>.md` (e.g. `2026-08-04-ux.md`; if it exists, append `-2`).
+Write `audit/reports/<lane>/YYYY-MM-DD-<lane>.md` (e.g. `audit/reports/ux/2026-08-04-ux.md`; if it
+exists, append `-2`). Rounds 1–4 predate the lane split and live under `reports/core/`.
+
+Reports are foldered by lane because every report must open with what changed **since the last
+report in this lane** — with a flat directory that means reading the ledger to work out which report
+that was; with this one it is `ls audit/reports/<lane>/`.
 
 ```markdown
 # trippy <lane> audit — YYYY-MM-DD

@@ -53,7 +53,8 @@ Supabase plan's storage allowance and say how many experiences fit.
 ### Pass 2 — Query cost against generated volume
 
 Generate realistic volume in the **dev** project and measure. A node script using the probe
-harness's client is the tool; write it into `audit/probes/` so the next round can re-run it.
+harness's client is the tool; write it into `audit/probes/archive/scale/`, or into
+`audit/probes/suites/` if it should run every round from now on.
 
 Priorities, from the client's actual query shapes (Pass 0 grep of `.from(...)`/`.rpc(...)`):
 
