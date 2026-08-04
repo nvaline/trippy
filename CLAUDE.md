@@ -155,13 +155,16 @@ Per project, under Authentication. Recorded here because it exists nowhere else 
 drift with no CI check noticing, and **the Site URL alone can be the whole vulnerability** — which
 is exactly what F-118 was.
 
-| | Site URL | Redirect URLs | new signups | confirm email |
-|---|---|---|---|---|
-| production `mbbgexgpxcljjukjkgav` | `https://sign-in-disabled.invalid` | *(empty)* | **off** | on |
-| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200` | `http://localhost:4200/` | on | **off** |
+| | Site URL | Redirect URLs | new signups | confirm email | SMTP |
+|---|---|---|---|---|---|
+| production `mbbgexgpxcljjukjkgav` | `https://sign-in-disabled.invalid` | *(empty)* | **off** | on | **Resend** (`no-reply@itrippy.net`) |
+| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200` | `http://localhost:4200/` | on | **off** | built-in (shared) |
 
-Verified 2026-08-03. Site URLs were **measured** (see below); the Redirect URLs lists were read from
-the dashboard by the owner, and are unchanged since 2026-08-02.
+Verified 2026-08-03; SMTP row added 2026-08-04. Site URLs were **measured** (see below); the Redirect
+URLs lists were read from the dashboard by the owner, and are unchanged since 2026-08-02. Production
+runs custom SMTP through Resend (`itrippy.net` verified), which lifted the built-in 2-emails/hour cap
+(F-166) — but its confirmation emails currently land in spam (F-168), a deliverability tune not yet
+done. Dev keeps the shared sender: confirmations are off there.
 
 **The rule GoTrue actually applies**, measured rather than assumed:
 

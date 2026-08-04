@@ -59,9 +59,12 @@ different-email case. B's UI can be added without rework on top of A.
    correct, measured in round 8). **The paused production-host decision gates every production
    rollout step in this roadmap.** Interim: set production's Site URL to a dead origin so it
    stops pointing magic-link tokens at users' local dev servers.
-2. **Custom SMTP: Resend** (chosen 2026-08-03; dashboard + DNS verification on `itrippy.net`,
-   has lead time). Password auth still sends email for signup confirmation and password reset, and
-   the shared sender's ~2–4/hour limit doesn't survive real users resetting passwords.
+2. ~~Custom SMTP: Resend.~~ **Done 2026-08-04** (owner-executed): `itrippy.net` verified in Resend,
+   custom SMTP configured on the **production** project (`smtp.resend.com`, sender
+   `no-reply@itrippy.net`), and the built-in 2-emails/hour cap raised. Dev keeps the shared sender —
+   confirmations are off there and reset volume is trivial. This removes F-166's onboarding ceiling.
+   **Left open, deliberately:** confirmation emails currently land in **spam** (F-168) — a
+   deliverability tune (DMARC / domain warmup), not a throughput problem, deferred by the owner.
 3. ~~Fix F-119 and F-120 first, not as cleanup.~~ **Done 2026-08-03**, branch
    `auth-phase0-link-fixes`, plan approved beforehand; both re-verified in-browser against the
    audit's own sequences. See "Fixes applied after round 8" in `audit/FINDINGS.md`.
