@@ -1576,6 +1576,71 @@ build, `audit:check-ledger` green. The round-12 scale probe's `rows=1000 of 5000
 
 ---
 
+## Round 13 — production lane — `2026-08-04-production.md`
+
+First run of `trippy-production-auditor`, the last of the nine lanes to run. Full run at `248009e`.
+Report: `audit/reports/production/2026-08-04-production.md`. The instruments: production's
+migration state **measured by relinking** (`db:link:prod` → `db:status` → `db:link:dev`, read-only,
+link restored), DNS resolution of `itrippy.net`'s mail records
+(`audit/probes/archive/production/2026-08-04-f168-deliverability-dns.mjs`), the GitHub
+branch-protection API, `npm audit --omit=dev` (0 vulnerabilities), `db:which`/`db:push:dry`/
+`db:check-sync` (all green), and the live Supabase pricing/backup docs fetched during the run.
+No dev or production rows were created, and no mail was sent. Headline: the unrecoverable-incident
+surface — **no backups anywhere, no restore ever rehearsed, storage objects outside database
+backups on every plan** — plus production sitting 2 migrations behind dev with nothing to notice,
+and a legal surface of exactly zero documents.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-169 | H1 | HIGH | prod | No data-durability story: no backups on the (apparently free) production plan, no restore ever rehearsed, storage objects excluded from DB backups on **any** plan, and none of it recorded in the repo — becomes CRITICAL the day a real user exists | nowhere (`grep -ri backup` matches only the auditor roster); Supabase backup docs read 2026-08-04 | open | 2026-08-04 |
+| F-170 | M1 | MEDIUM | prod | Production is 2 migrations behind dev (`20260804162302` indexes, `20260804170419` the F-161 signup-500 fix) and nothing notices — the ledger's `fixed` on F-151/F-161 is true of dev only, and no check enforces parity | production `mbbgexgpxcljjukjkgav` migration history; measured `{"local":"20260804162302","remote":""}` ×2 | open | 2026-08-04 |
+| F-171 | M2 | MEDIUM | prod | Nothing watches production: no uptime check, no alert channel, free-tier server logs kept **1 day** (pricing page, read 2026-08-04), and a free project pauses after a week of inactivity — detection for downtime, pause, or a server-side error is "a user emails" | no monitoring config anywhere in repo or recorded dashboard state; client half is F-044 | open | 2026-08-04 |
+| F-172 | M3 | MEDIUM | prod | The legal surface is zero: no privacy policy, no ToS, no data-export path — for an app holding photos, emails, location text and payment handles, with third-party egress to Nominatim and payment providers; deletion-flow absence is F-129/F-162, this row is the policy/ToS/export surface | absent from every route and document (grep + route walk); `docs/auth-roadmap.md` D2 already names the missing hosted policy | open | 2026-08-04 |
+| F-173 | L1 | LOW | prod | No abuse ceiling beyond auth: the only storage bounds are per-object (15 MB media / 5 MB avatars), so one member — or one buggy retry loop — can fill the shared bucket and exhaust the app-wide quota; PostgREST writes are unmetered | `supabase/schema.sql` (`storage.buckets` inserts), media INSERT policy (membership only) | open | 2026-08-04 |
+| F-174 | L2 | LOW | prod | Interrupted photo operations leave unreconciled states nothing lists or repairs: upload (object→row) orphans a quota-consuming invisible file until the *experience* is deleted; delete (object→row, ordering forced by the storage RLS lookup) can leave a ghost `media` row rendering a broken image forever | `timeline-photo.store.ts:232-249`, `photo-detail.component.ts:456-466`, sweep at `experience.service.ts:273-301` | open | 2026-08-04 |
+| F-175 | I1 | INFO | prod | `main` cannot be protected on the current GitHub plan (API: 403 "Upgrade to GitHub Pro or make this repository public"), CI is advisory, and no release is ever tagged — free today, a deploy-integrity gap the day deploys track `main` | GitHub repo `nvaline/trippy`; `.github/workflows/ci.yml`; `git tag` empty | open | 2026-08-04 |
+
+Notes on round 13:
+
+- **F-169 is the one to fix**, and its severity is graded honestly rather than reflexively:
+  production holds zero user data *by design*, so nothing can be lost today — HIGH now, CRITICAL
+  the day the first real user exists, because an unrecoverable loss has unbounded cost. The two
+  platform facts that shape the fix, quoted from docs fetched during the run: automatic daily
+  backups exist for **Pro plans and above** (free tier is told to `db dump` itself — which this
+  machine cannot do, no Docker), and on every plan *"Database backups do not include objects you
+  store via the Storage API"* — so the photos need their own copy strategy even after a Pro
+  upgrade.
+- **F-170's immediate half is a ten-minute owner action** (`db:link:prod` → `db:push:dry` → push →
+  relink, per CLAUDE.md's confirm-first rule); the row stays `open` until the push happens *and*
+  something structural exists — the report sketches a CI job (`supabase migration list` against
+  both refs on a `SUPABASE_ACCESS_TOKEN` secret) so parity becomes a check instead of a memory.
+  The drift is 24 hours old and was found by measurement, not by anything the process itself
+  raised — that is the finding.
+- **F-168 verified to the limit of this run's rules** (its canonical row stays in the round-12
+  follow-up table, `open`): the DNS half is now **measured** — DKIM and SPF present and aligned,
+  `_dmarc.itrippy.net` **ENOTFOUND** (probe archived at
+  `audit/probes/archive/production/2026-08-04-f168-deliverability-dns.mjs`) — on a domain whose
+  zone SOA serial is 1. The placement half needs an owner-run production send to a seed inbox,
+  which creates rows and sends mail and was therefore not done. Smallest unblock: publish a
+  `p=none` DMARC record, then re-test.
+- **The structural observation the launch-blocker table exists for:** five of the seven
+  must-have-before-any-real-user items (schema parity, backups, error-monitoring wiring, DMARC,
+  legal drafting) are **not blocked on the hosting decision** — only the origin-dependent bundle
+  (Site URL, sign-in re-enable, CSP/rewrite, deploy pipeline) actually waits for it. F-044's
+  monitoring half in particular needs no host: an error-reporting DSN works from any origin, and
+  `app-error-handler.ts` was explicitly built as the single named place to receive it.
+- **Stated positively rather than filed:** dependency surface clean (`npm audit --omit=dev` 0
+  vulnerabilities, lockfile + `npm ci` pin CI); secret hygiene clean (publishable keys only, per
+  `ACCEPTED.md`; `.env.audit` gitignored; nothing would need rotating if the repo went public);
+  environment separation works as documented (`db:which`, `db:push:dry` with both markers,
+  `fileReplacements` verified); the payment surface has not drifted toward handling funds
+  (`payment-links.ts` still a pure string builder).
+- **Nothing regressed.** F-044 re-verified still open (`console.error` only); F-166's fix is
+  corroborated by the live Resend DNS records; F-118 unchanged (not re-measured — the `verify`
+  probes are the auth lane's instrument).
+
+---
+
 ## Open items carried into round 12
 
 Auth-lane rows refreshed 2026-08-03 by round 9; feature-lane rows added/refreshed 2026-08-03 by
