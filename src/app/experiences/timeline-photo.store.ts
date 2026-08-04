@@ -3,6 +3,7 @@ import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceContext } from './experience-context';
 import { RefreshGate } from './refresh-gate';
+import { fetchPage } from './page-query';
 
 export interface TimelinePhoto {
   id: string;
@@ -10,6 +11,16 @@ export interface TimelinePhoto {
   caption: string | null;
   storagePath: string;
   uploadedBy: string;
+  /** Raw DB `created_at`, kept as the cursor for paging older (F-163). */
+  createdAt: string;
+}
+
+interface MediaRow {
+  id: string;
+  storage_path: string;
+  caption: string | null;
+  uploaded_by: string;
+  created_at: string;
 }
 
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
@@ -49,6 +60,16 @@ export class TimelinePhotoStore {
    */
   readonly photosLoadFailed = signal(false);
 
+  /** Whether photos older than the oldest currently loaded exist (F-163). */
+  readonly hasMore = signal(false);
+  /** True while a "load more" fetch is in flight. */
+  readonly loadingMore = signal(false);
+
+  /** Raw DB `created_at` of the oldest loaded photo — the paging cursor. */
+  private oldestCreatedAt: string | null = null;
+
+  private readonly MEDIA_SELECT = 'id, storage_path, caption, uploaded_by, created_at';
+
   private readonly refreshGate = new RefreshGate(() => void this.loadPhotos());
 
   constructor() {
@@ -66,6 +87,16 @@ export class TimelinePhotoStore {
     this.refreshGate.run();
   }
 
+  /**
+   * Loads the newest page of photos, replacing what's shown. Runs on
+   * construction and on every refresh (tab entry / regained visibility), which
+   * is also what re-signs the newest URLs before they expire.
+   *
+   * A refresh collapses any pages the user had loaded via "load more" back to
+   * the newest window. For a photo grid that is a tolerable reset — unlike
+   * chat's history, losing scroll depth on a tab switch is minor — and it
+   * keeps the re-sign cost bounded to one page.
+   */
   private async loadPhotos(): Promise<void> {
     const experience = this.context.experience;
     if (!experience) {
@@ -75,52 +106,106 @@ export class TimelinePhotoStore {
     this.photosLoading.set(true);
     this.photosLoadFailed.set(false);
 
-    const { data, error } = await this.supabase.client
-      .from('media')
-      .select('id, storage_path, caption, uploaded_by')
-      .eq('experience_id', experience.id)
-      .eq('media_type', 'photo')
-      .order('created_at', { ascending: false });
+    const page = await fetchPage<MediaRow>((limit) =>
+      this.supabase.client
+        .from('media')
+        .select(this.MEDIA_SELECT)
+        .eq('experience_id', experience.id)
+        .eq('media_type', 'photo')
+        .order('created_at', { ascending: false })
+        .limit(limit),
+    );
 
-    if (error || !data) {
+    if (!page) {
       this.photos.set([]);
       this.photosLoadFailed.set(true);
       this.photosLoading.set(false);
       return;
     }
 
-    if (data.length === 0) {
+    const signed = await this.signRows(page.rows);
+    if (!signed) {
       this.photos.set([]);
+      this.photosLoadFailed.set(true);
       this.photosLoading.set(false);
       return;
     }
 
-    const { data: signedUrls, error: signError } = await this.supabase.client.storage
+    this.photos.set(signed);
+    this.hasMore.set(page.hasOlder);
+    this.oldestCreatedAt = page.rows.at(-1)?.created_at ?? null;
+    this.photosLoading.set(false);
+  }
+
+  /** Pages older photos in, appending to the grid. */
+  async loadMore(): Promise<void> {
+    const experience = this.context.experience;
+    if (!experience || !this.hasMore() || this.loadingMore() || !this.oldestCreatedAt) {
+      return;
+    }
+
+    this.loadingMore.set(true);
+    try {
+      const cursor = this.oldestCreatedAt;
+      const page = await fetchPage<MediaRow>((limit) =>
+        this.supabase.client
+          .from('media')
+          .select(this.MEDIA_SELECT)
+          .eq('experience_id', experience.id)
+          .eq('media_type', 'photo')
+          .lt('created_at', cursor)
+          .order('created_at', { ascending: false })
+          .limit(limit),
+      );
+
+      if (!page) {
+        // A failed "load more" leaves what's shown intact — it is additive, so
+        // there is nothing to blank out; surfacing the error is enough.
+        this.photoError.set("Couldn't load more photos. Try again.");
+        return;
+      }
+
+      const signed = await this.signRows(page.rows);
+      if (!signed) {
+        this.photoError.set("Couldn't load more photos. Try again.");
+        return;
+      }
+
+      this.photos.update((existing) => [...existing, ...signed]);
+      this.hasMore.set(page.hasOlder);
+      this.oldestCreatedAt = page.rows.at(-1)?.created_at ?? this.oldestCreatedAt;
+    } finally {
+      this.loadingMore.set(false);
+    }
+  }
+
+  /** Signs a window of media rows, or null if the batch sign call failed. */
+  private async signRows(rows: MediaRow[]): Promise<TimelinePhoto[] | null> {
+    if (rows.length === 0) {
+      return [];
+    }
+
+    const { data: signedUrls, error } = await this.supabase.client.storage
       .from('media')
       .createSignedUrls(
-        data.map((row) => row.storage_path),
+        rows.map((row) => row.storage_path),
         SIGNED_URL_TTL_SECONDS,
       );
 
-    if (signError || !signedUrls) {
-      this.photos.set([]);
-      this.photosLoadFailed.set(true);
-      this.photosLoading.set(false);
-      return;
+    if (error || !signedUrls) {
+      return null;
     }
 
-    this.photos.set(
-      data
-        .map((row, i) => ({
-          id: row.id,
-          url: signedUrls[i]?.signedUrl ?? '',
-          caption: row.caption,
-          storagePath: row.storage_path,
-          uploadedBy: row.uploaded_by,
-        }))
-        .filter((photo): photo is TimelinePhoto => !!photo.url),
-    );
-    this.photosLoading.set(false);
+    return rows
+      .map((row, i) => ({
+        id: row.id,
+        url: signedUrls[i]?.signedUrl ?? '',
+        caption: row.caption,
+        storagePath: row.storage_path,
+        uploadedBy: row.uploaded_by,
+        createdAt: row.created_at,
+      }))
+      .filter((photo): photo is TimelinePhoto => !!photo.url);
   }
 
   async uploadPhotos(files: File[]): Promise<void> {

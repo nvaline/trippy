@@ -318,3 +318,25 @@ every run, so this entry can be re-examined against a number. Latest (2026-08-03
 **Revisit when:** F-126 is fixed, which removes the main objection to a shorter expiry; or when real
 users exist, since the window matters in proportion to what is behind it; or if a stolen-session
 incident ever happens, at which point 15 minutes is cheap.
+
+---
+
+## Expenses, itinerary and ideas stay unpaginated
+
+**Decided 2026-08-04**, alongside F-163's fix. Chat and the photo timeline were paginated because
+both cross PostgREST's silent 1,000-row cap on a normal trip — chat fatally. The three remaining
+unbounded list queries were left as full fetches: `expenses` (`expenses.store.ts`), `itinerary_items`
+(`itinerary.store.ts`) and `ideas` (`ideas.store.ts`).
+
+**Why:** their realistic ceilings are two orders of magnitude under the cap. A trip with 1,000
+expenses, 1,000 itinerary items, or 1,000 ideas is not a trip. Paginating them would add "load more"
+UI and its test surface to serve volumes that will not occur, and — unlike chat — their fetch
+direction is not even the dangerous one.
+
+**Scope:** accepts *not paginating* these three. It does **not** accept a list silently truncating if
+one somehow approaches 1,000 — that would still be F-163's defect, just relocated. The shared
+`fetchPage` helper (`page-query.ts`) exists and would drop straight in.
+
+**Revisit when:** any single experience's expenses, itinerary items or ideas approach ~500 — or when
+a feature makes any of them grow faster than a human enters them (a receipt-import or
+recurring-expense feature would do it to expenses).

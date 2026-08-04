@@ -85,6 +85,29 @@ export class ChatTabComponent {
     }
   }
 
+  /**
+   * Pages older messages in while holding the reading position.
+   *
+   * Prepending grows the list *above* the viewport, so without compensation the
+   * content the user was reading jumps down by the height of what arrived. The
+   * auto-scroll effect leaves it alone (the user is scrolled up, not pinned to
+   * the bottom), so this is the only thing moving scrollTop: capture the height
+   * before, and after the new rows render, add the difference back.
+   */
+  protected async loadOlder(): Promise<void> {
+    const before = this.messageList()?.nativeElement.scrollHeight ?? 0;
+    await this.chat.loadOlderMessages();
+    afterNextRender(
+      () => {
+        const element = this.messageList()?.nativeElement;
+        if (element) {
+          element.scrollTop += element.scrollHeight - before;
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+
   protected isMe(member: { id: string }): boolean {
     return this.context.isMe(member);
   }

@@ -638,7 +638,7 @@ inside an experience issues zero network requests (measured).
 |---|---|---|---|---|---|---|---|
 | F-111 | H1 | HIGH | collab | A realtime reconnect never backfills: a chat message posted during a drop is invisible in that tab forever, channel `joined`, `chatError` null | `src/app/experiences/experience-chat.store.ts:32-42,169` | fixed | 2026-08-03 |
 | F-112 | H2 | HIGH | collab | Accepting an itinerary invite whose item was just deleted silently "succeeds" — PostgREST returns `200 []` for the zero-row UPDATE and the client shows the user attending a nonexistent event | `src/app/experiences/itinerary.store.ts:361-380` | fixed | 2026-08-03 |
-| F-113 | H3 | HIGH | collab | Balances (and itinerary/ideas/timeline) are read once per page load and never again — not even on tab navigation; A read "You owe $40.00" against a truth of "+$10.00 owed to A", and a 38-minute-old tab read "Everyone's settled up" against three live expenses | `src/app/experiences/expenses.store.ts:70-74` + the three sibling stores, `experience-detail.component.ts:71-79` | fixed | 2026-08-03 |
+| F-113 | H3 | HIGH | collab | Balances (and itinerary/ideas/timeline) are read once per page load and never again — not even on tab navigation; A read "You owe $40.00" against a truth of "+$10.00 owed to A", and a 38-minute-old tab read "Everyone's settled up" against three live expenses | `src/app/experiences/expenses.store.ts:70-74` + the three sibling stores, `experience-detail.component.ts:71-79` | fixed | 2026-08-04 |
 | F-114 | M1 | MEDIUM | collab | Chat delivers a live "X added to the itinerary" announcement for an item the itinerary store will never load; clicking it navigates and renders no modal and no message | `supabase/schema.sql` (`notify_chat_of_new_itinerary_item`), `tabs/chat-tab.component.ts:92-103`, `experience-detail.component.html:172` | open | 2026-08-03 |
 | F-115 | M2 | MEDIUM | collab | A deleted photo or deleted experience leaves a fully-rendered ghost page — "You owe $4.00" for an experience that no longer exists — whose every action fails with transient-sounding "Try again" copy | `src/app/experiences/photo-detail.component.ts`, `experience-detail.component.*` | open | 2026-08-03 |
 | F-116 | M3 | MEDIUM | collab | "Mark paid" has no in-flight guard or `[disabled]`; a double-click renders `Couldn't mark that as paid. Try again.` beside the row it just settled | `tabs/expenses-tab.component.html:161-166`, `expenses.store.ts:263-273` | open | 2026-08-03 |
@@ -1181,7 +1181,7 @@ few sites.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-151 | M1 | MEDIUM | code | Zero secondary indexes in the entire schema: every experience-scoped client query (`chat_messages`, `media`, `comments`, `expenses`, `itinerary_items`, `ideas`, `experience_invites`) is a sequential scan, no FK is indexed, and `check-schema-sync.mjs` has no `index` pattern so future indexes would be invisible to it | `supabase/schema.sql` (no `create index` anywhere), `scripts/check-schema-sync.mjs:36-42` | fixed | 2026-08-03 |
+| F-151 | M1 | MEDIUM | code | Zero secondary indexes in the entire schema: every experience-scoped client query (`chat_messages`, `media`, `comments`, `expenses`, `itinerary_items`, `ideas`, `experience_invites`) is a sequential scan, no FK is indexed, and `check-schema-sync.mjs` has no `index` pattern so future indexes would be invisible to it | `supabase/schema.sql` (no `create index` anywhere), `scripts/check-schema-sync.mjs:36-42` | fixed | 2026-08-04 |
 | F-152 | M2 | MEDIUM | code | The Supabase boundary is untyped: ungeneric `createClient`, hand-written `*Row` interfaces, `as unknown as` double-casts — no drift today (all shapes verified against schema this run), but nothing would catch a renamed/dropped column; `supabase gen types` is the systemic fix | `src/app/core/supabase.service.ts:7` + casts in `experience.service.ts:148,196,373`, `expenses.store.ts:161`, `itinerary.store.ts:125,139`, `ideas.store.ts:78`, `friends.service.ts:75,87,127` | fixed | 2026-08-03 |
 | F-153 | M3 | MEDIUM | code | User-scoped caches in root singletons never reset on auth change: after an in-tab account switch, user B renders user A's experiences and friend lists — `AuthService` resets its profile on every auth event, the other two identity-scoped caches have no reset path at all. The in-memory half of F-121/F-127 | `src/app/dashboard/experience.service.ts:93,115-119`, `src/app/friends/friends.service.ts:46-55` | fixed | 2026-08-03 |
 | F-154 | M4 | MEDIUM | code | `FriendsService` is the outlier to both established state conventions: a failed load renders as "no friends" (no `loadFailed`/`loading` signals — the F-033 class), and nothing ever re-reads (no `RefreshGate`, no `load()` call from the page — the F-113 class) | `src/app/friends/friends.service.ts:57-73`, `src/app/friends/friends.component.ts:21` | open | 2026-08-03 |
@@ -1451,6 +1451,114 @@ closed for app signups by collecting a name at registration).
 The two pre-fix runs created nothing; only the passing run leaves a row.
 
 Baseline probes 36/36 afterwards, `db:check-sync` green.
+
+---
+
+## Round 12 — scale lane — `2026-08-04-scale.md`
+
+First run of `trippy-scale-auditor`. Full run at `f7deea2`. Report:
+`audit/reports/scale/2026-08-04-scale.md`. The instrument: a 20-probe volume suite
+(`audit/probes/archive/scale/2026-08-04-scale-volume.mjs`, 20/20) that generated 5,000 chat
+messages, 500 media rows, 100 expenses and 200 experiences in scratch experiences on dev, measured
+the client's exact query shapes against them, and deleted everything it made (verified by its own
+final probe); the 36-probe baseline was green afterwards. Supabase free-tier limits and auth email
+rate limits were fetched from the live pricing page and docs during the run rather than remembered.
+Headline: the indexed database is fine at volume (chat backfill at 5,000 rows: 413ms against a
+318ms RTT baseline) — what breaks is the two edges: PostgREST's silent 1,000-row cap on the
+unpaginated fetches, and full-resolution photos against the free tier's 1 GB storage / 5 GB egress.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-163 | H1 | HIGH | scale | Every list query is unpaginated and PostgREST silently caps it at 1,000 rows: the chat backfill (ascending) returns the **oldest** 1,000 and drops the newest on every load with no error — measured `rows=1000 of 5000, first="msg 0", last="msg 999"`; an active trip crosses 1,000 messages in 3–10 days. Timeline gets the survivable direction (newest 1,000) | `src/app/experiences/experience-chat.store.ts:62-66`, `timeline-photo.store.ts:78-83` + every sibling list query (zero `.range()`, one `.limit(1)` in the client) | fixed | 2026-08-04 |
+| F-164 | H2 | HIGH | scale | Photos are stored and served at full upload resolution (no downscale, no thumbnails; transformations not in the free plan): one modeled trip ≈ 630 MB, so free storage (1 GB) holds ~1.5 trips and one group viewing its own timeline once ≈ 5 GB — the whole month's free egress. First cost ceiling by an order of magnitude | `timeline-photo.store.ts:147-149` (original file uploaded), `timeline-tab.component.html:12` (full-res into a ~130px grid cell) | open | 2026-08-04 |
+| F-165 | M1 | MEDIUM | scale | Every store refresh re-signs every photo URL and a re-signed URL differs (probed: two signings 1.1s apart), so tab entry / `visibilitychange` busts the browser cache and re-downloads the whole visible timeline at full resolution — multiplying F-164's egress by repeat visits. Signing itself is cheap (500 URLs in one 364ms request), answering round 11's TTL handoff | `timeline-photo.store.ts:98-103` via `refresh()` wiring at `tabs/timeline-tab.component.ts:17`, `experience-detail.component.ts:223-226,236` | open | 2026-08-04 |
+| F-166 | H3 | HIGH | scale | Production can onboard at most **2 users per hour**: signup confirmations on, no custom SMTP, and the built-in sender's project-wide cap is 2 emails/hour (signup + recover + email change combined; only custom SMTP raises it) — an 8-person group takes 4 hours, a 400-signup launch over a week, and a password-reset storm shares the same bucket | Supabase built-in email provider (docs read 2026-08-04); consumed by `src/app/core/auth.service.ts` signup/reset paths | open | 2026-08-04 |
+| F-167 | L1 | LOW | scale | Photo upload is a serial two-requests-per-file loop — 50 photos ≈ 100 sequential round trips (~2.5 min modeled at 3 MB/photo on 10 Mbps) under one "Uploading…" label; the media rows could be one bulk insert (a 500-row insert measured 438ms) | `timeline-photo.store.ts:138-165` | open | 2026-08-04 |
+
+Notes on round 12:
+
+- **F-163 is the one to fix**, and the measurement contains its own fix budget: the paged shape
+  (`descending, limit 50`) measured **281ms / 16.3KB** against the current shape's
+  **413ms / 313KB-and-silently-truncated**. The store's merge-by-id already tolerates partial
+  windows, so the refactor is small (handoff to `trippy-code-auditor` noted in the report).
+- **F-166 is the first ceiling chronologically** — hit at user number 3 in any hour the day
+  production opens — while **F-164 is the first cost ceiling** (~1.5 trips on free tier). The
+  report's ceiling table is the artifact; its one-line answer: email stops a launch, then photos
+  stop being affordable at 1–2 active trips, and everything else (realtime ~25–50 groups, database
+  ~never) is 25–50× further out.
+- **Deliberately not filed:** growth-without-pruning rows for `notifications`, `chat_messages`
+  and `deleted_comments` — already owned by F-143, F-146 and the `ACCEPTED.md` retention entry
+  respectively; the scale view (hundreds-of-bytes rows against a 500 MB database, years out) is
+  recorded in the report's INFO section rather than duplicated as new IDs. Likewise the
+  per-page request budget (dashboard 4–5, experience page 9–10 requests) is a table in the report,
+  not a finding: API requests are unlimited on every Supabase plan, so the count is a
+  latency/egress fact, and its worst term is already F-126.
+- **Clean at volume, stated positively:** dashboard select at 203 experiences 194ms / 93.6KB;
+  expenses at 100 rows 135ms / 33.2KB; bulk insert of 200 experiences (trigger per row) 189ms;
+  realtime delivery at a 5,000-row table 555–683ms including insert RTT; production bundle
+  550.98 kB initial vs a 600 kB warn budget. The round-11 indexes hold under generated volume —
+  F-151's `last verified` refreshed above by measurement rather than reading.
+- **Handoff worth a probe next collab round:** in a fresh-channel test the *first*
+  post-`SUBSCRIBED` insert was never delivered (1 of 3 lost); F-111's backfill masks it only on
+  the next reconnect.
+- Dev writes disclosed per operating rule 2: everything this run created was deleted (202 scratch
+  experiences and all cascaded rows; 5 storage files removed first; final probe verified
+  `experience count back to 1, scratch storage folder empty`; the deletion trigger wrote zero
+  notifications because the deleter was each scratch experience's only member). Not cleanable: the
+  baseline suite's usual one `deleted_comments` archive row.
+
+### Regression pass, round 12 (scale lane)
+
+First run; the lane owns no prior rows. Adjacent rows re-verified by measurement:
+
+| ID | Re-verified how | Result |
+|---|---|---|
+| F-151 | measured, not read: chat 5,000 rows → 413ms; timeline 500 → 346ms; dashboard 203 → 194ms; expenses 100 → 135ms (all vs 318ms RTT baseline) | holds under generated volume |
+| F-113 | read `RefreshGate` + all four `refresh()` wirings; request cost quantified in the report's budget table | holds (its signing interaction is the new F-165) |
+
+### F-163 fixed (2026-08-04, branch `chat-timeline-pagination`)
+
+Chat and the photo timeline are paginated: a newest-first page of `PAGE_SIZE` (50) with a "load
+earlier / load more" affordance, sharing one helper (`page-query.ts`). The scope was chat + timeline
+only — the decision to leave `expenses`/`itinerary`/`ideas` unpaginated is recorded in `ACCEPTED.md`,
+because their realistic volumes are two orders of magnitude under the cap.
+
+**Verified against the exact volume the finding measured.** Generated a scratch experience with
+**1,050 messages** (owned by the audit user, session injected into the browser via the SDK rather
+than a typed password; the experience deleted afterward, cascading all messages — confirmed 0
+remaining):
+
+| | old behaviour | measured after fix |
+|---|---|---|
+| initial load | 1,000 rows, **oldest** (msg 0000–0999), newest silently dropped | **50 rows, newest** (msg 1000–1049) |
+| reload | same days-old window every time | msg 1000–1049 again, msg 0 never touched |
+| load earlier | n/a | +50 rows, and the anchored message moved **0 px** in the viewport |
+
+The 0-px anchor movement is the part worth calling out: prepending older messages grows the list
+*above* the viewport, and without compensation the content jumps down by that height. The component
+captures `scrollHeight` before the prepend and restores the delta after — verified, not assumed.
+
+**Two subtleties the sketch didn't name, both handled:**
+
+- **The reconnect backfill must not re-enable "load earlier."** F-111 re-runs the newest-window
+  fetch on every reconnect; naively re-deriving `hasOlder` from a newest-only window would wrongly
+  offer "load earlier" after the user had already paged to the top. The older-boundary state is set
+  only on the *first* load (empty-list check) and left alone on backfills. Spec-covered.
+- **The cursor is the raw DB `created_at` string, never a `Date`.** Postgres has microsecond
+  precision, JS `Date` milliseconds; a Date-derived `.lt()` cursor would skip or double-count a
+  boundary row. Both stores track the raw string.
+
+**The reconnect gap this accepts:** if more than 50 messages arrive during a single disconnect, the
+backfill's newest page misses the middle until a manual "load earlier". A long drop on a very active
+chat; cheaper to accept with a comment than to reconcile.
+
+**Timeline note:** a refresh (tab re-entry) collapses any loaded-older pages back to the newest
+window, which is also what re-signs the newest URLs. For a photo grid, losing scroll depth on a tab
+switch is minor, and it keeps the re-sign cost bounded to one page.
+
+168 specs (10 new: the `fetchPage` core and the chat backfill/cursor subtleties). Lint, typecheck,
+build, `audit:check-ledger` green. The round-12 scale probe's `rows=1000 of 5000` measurement is now
+`50` for the client shape.
 
 ---
 

@@ -4,6 +4,17 @@ import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ChatMessage } from '../dashboard/experience';
 import { ExperienceContext } from './experience-context';
+import { fetchPage } from './page-query';
+
+interface ChatMessageRow {
+  id: string;
+  body: string;
+  author_id: string | null;
+  created_at: string;
+  itinerary_item_id: string | null;
+  itinerary_item_deleted_by: string | null;
+  itinerary_item_deleted_at: string | null;
+}
 
 /**
  * The experience's running chat thread, and the only realtime subscription in
@@ -52,40 +63,113 @@ export class ExperienceChatStore implements OnDestroy {
 
   readonly messages = signal<ChatMessage[]>([]);
   readonly chatError = signal<string | null>(null);
+
+  /** Whether messages older than the oldest currently loaded exist (F-163). */
+  readonly hasOlder = signal(false);
+  /** True while a "load earlier" fetch is in flight, to bar a double-load. */
+  readonly loadingOlder = signal(false);
+
+  /**
+   * The raw DB `created_at` of the oldest loaded message — the cursor for
+   * paging further back. Kept as the string Postgres returned rather than
+   * derived from a `ChatMessage.createdAt` Date, whose millisecond precision
+   * would skip or double-count a row against Postgres's microseconds.
+   */
+  private oldestCreatedAt: string | null = null;
+
   private chatChannel: RealtimeChannel | null = null;
 
+  private readonly CHAT_SELECT =
+    'id, body, author_id, created_at, itinerary_item_id, itinerary_item_deleted_by, itinerary_item_deleted_at';
+
+  /**
+   * Loads the newest page of the conversation. Runs on construction and again
+   * on every reconnect (F-111's backfill).
+   *
+   * The older-boundary state (`hasOlder`, `oldestCreatedAt`) is set only on the
+   * *first* successful load — detected by an empty message list beforehand. A
+   * reconnect backfill fetches the newest window and must not touch that
+   * boundary: it knows nothing about how far back the user has since paged, so
+   * re-deriving `hasOlder` from a newest-only window would wrongly re-enable
+   * "load earlier" after someone had already reached the top.
+   *
+   * The reconnect gap this leaves: if more than PAGE_SIZE messages arrive
+   * during one disconnect, the backfill's newest page misses the middle until
+   * a manual "load earlier". That is a long drop on a very active chat, and
+   * cheaper to accept than to reconcile.
+   */
   private async loadChatMessages(): Promise<void> {
     if (!this.experience) {
       return;
     }
 
-    const { data, error } = await this.supabase.client
-      .from('chat_messages')
-      .select('id, body, author_id, created_at, itinerary_item_id, itinerary_item_deleted_by, itinerary_item_deleted_at')
-      .eq('experience_id', this.experience.id)
-      .order('created_at', { ascending: true });
+    const wasEmpty = this.messages().length === 0;
 
-    if (error || !data) {
+    const page = await fetchPage((limit) =>
+      this.supabase.client
+        .from('chat_messages')
+        .select(this.CHAT_SELECT)
+        .eq('experience_id', this.experience!.id)
+        .order('created_at', { ascending: false })
+        .limit(limit),
+    );
+
+    if (!page) {
       this.chatError.set("Couldn't load the conversation. Reload to try again.");
       return;
     }
 
     this.chatError.set(null);
+    this.mergeRows(page.rows);
 
-    const fetched: ChatMessage[] = data.map((row) => ({
-      id: row.id,
-      author: this.resolveAuthorOrNull(row.author_id),
-      text: row.body,
-      createdAt: new Date(row.created_at),
-      itineraryItemId: row.itinerary_item_id,
-      itineraryItemDeletedBy: this.resolveAuthorOrNull(row.itinerary_item_deleted_by),
-      itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
-    }));
+    if (wasEmpty) {
+      this.hasOlder.set(page.hasOlder);
+      // rows are newest-first, so the last is the oldest of the window.
+      this.oldestCreatedAt = page.rows.at(-1)?.created_at ?? null;
+    }
+  }
+
+  /**
+   * Pages further back, prepending older messages. The component compensates
+   * scroll so the view holds position rather than jumping.
+   */
+  async loadOlderMessages(): Promise<void> {
+    if (!this.experience || !this.hasOlder() || this.loadingOlder() || !this.oldestCreatedAt) {
+      return;
+    }
+
+    this.loadingOlder.set(true);
+    try {
+      const cursor = this.oldestCreatedAt;
+      const page = await fetchPage((limit) =>
+        this.supabase.client
+          .from('chat_messages')
+          .select(this.CHAT_SELECT)
+          .eq('experience_id', this.experience!.id)
+          .lt('created_at', cursor)
+          .order('created_at', { ascending: false })
+          .limit(limit),
+      );
+
+      if (!page) {
+        return;
+      }
+
+      this.mergeRows(page.rows);
+      this.hasOlder.set(page.hasOlder);
+      this.oldestCreatedAt = page.rows.at(-1)?.created_at ?? this.oldestCreatedAt;
+    } finally {
+      this.loadingOlder.set(false);
+    }
+  }
+
+  private mergeRows(rows: ChatMessageRow[]): void {
+    const fetched: ChatMessage[] = rows.map((row) => this.toMessage(row));
 
     // Merge, don't overwrite: anything the realtime channel delivered while
-    // this fetch was in flight is newer than the snapshot and would be thrown
-    // away by a plain .set(). Fetched rows win on id collision since they carry
-    // resolved deletion metadata the realtime payload may predate.
+    // this fetch was in flight, or any older page already loaded, would be
+    // thrown away by a plain .set(). Fetched rows win on id collision since
+    // they carry resolved deletion metadata the realtime payload may predate.
     this.messages.update((existing) => {
       const byId = new Map(existing.map((message) => [message.id, message]));
       for (const message of fetched) {
@@ -95,20 +179,22 @@ export class ExperienceChatStore implements OnDestroy {
     });
   }
 
+  private toMessage(row: ChatMessageRow): ChatMessage {
+    return {
+      id: row.id,
+      author: this.resolveAuthorOrNull(row.author_id),
+      text: row.body,
+      createdAt: new Date(row.created_at),
+      itineraryItemId: row.itinerary_item_id,
+      itineraryItemDeletedBy: this.resolveAuthorOrNull(row.itinerary_item_deleted_by),
+      itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
+    };
+  }
+
   private subscribeToChatMessages(): void {
     if (!this.experience) {
       return;
     }
-
-    interface ChatMessageRow {
-      id: string;
-      body: string;
-      author_id: string | null;
-      created_at: string;
-      itinerary_item_id: string | null;
-      itinerary_item_deleted_by: string | null;
-      itinerary_item_deleted_at: string | null;
-    };
 
     this.chatChannel = this.supabase.client
       .channel(`chat:${this.experience.id}`)
@@ -122,21 +208,10 @@ export class ExperienceChatStore implements OnDestroy {
         },
         (payload) => {
           const row = payload.new as ChatMessageRow;
+          // Realtime only ever delivers newer messages, so a plain append is
+          // correct — this never lowers the older boundary hasOlder tracks.
           this.messages.update((messages) =>
-            messages.some((m) => m.id === row.id)
-              ? messages
-              : [
-                  ...messages,
-                  {
-                    id: row.id,
-                    author: this.resolveAuthorOrNull(row.author_id),
-                    text: row.body,
-                    createdAt: new Date(row.created_at),
-                    itineraryItemId: row.itinerary_item_id,
-                    itineraryItemDeletedBy: this.resolveAuthorOrNull(row.itinerary_item_deleted_by),
-                    itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
-                  },
-                ],
+            messages.some((m) => m.id === row.id) ? messages : [...messages, this.toMessage(row)],
           );
         },
       )

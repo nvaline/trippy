@@ -14,6 +14,17 @@
     }
   </div>
 
+  @if (photos.hasMore()) {
+    <button
+      type="button"
+      (click)="photos.loadMore()"
+      [disabled]="photos.loadingMore()"
+      class="block w-full text-center text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-60 py-2 mb-2"
+    >
+      {{ photos.loadingMore() ? 'Loading…' : 'Load more photos' }}
+    </button>
+  }
+
   <label
     class="block w-full text-center bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors cursor-pointer"
     [class.opacity-60]="photos.uploadingPhotos()"
