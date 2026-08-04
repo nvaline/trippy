@@ -1262,3 +1262,81 @@ create policy "uploader can delete their media file"
         and media.uploaded_by = auth.uid()
     )
   );
+
+-- ============================================================================
+-- Indexes
+-- ============================================================================
+--
+-- Added 2026-08-04 (F-151). Before this the schema had *zero* secondary
+-- indexes: every experience-scoped query was a sequential scan, and Postgres
+-- does not index foreign keys automatically.
+--
+-- The gap stayed invisible for a reason worth remembering — the hottest path is
+-- covered by accident. is_experience_member() reads experience_members, whose
+-- unique (experience_id, user_id) happens to index the lookup column, so RLS
+-- felt fine while everything it guarded was scanning.
+--
+-- Two distinct arguments below, and they should not be collapsed:
+--   read paths      — one index per measured client query, column order
+--                     matching the filter-then-sort the query issues
+--   delete paths    — cascade/set-null FKs, where an unindexed child makes the
+--                     *parent* delete scan the child table
+--
+-- Note for future additions: plain CREATE INDEX only. The Supabase CLI runs
+-- migrations in a transaction and CONCURRENTLY cannot. An index on a large hot
+-- table needs its own migration, outside a transaction.
+
+-- Read paths -----------------------------------------------------------------
+
+-- .eq('experience_id').order('created_at'), plus the realtime publication
+-- filter experience_id=eq.<id>, evaluated per change. Fastest-growing table.
+create index chat_messages_experience_created_idx
+  on chat_messages (experience_id, created_at);
+
+-- .eq('experience_id').eq('media_type','photo').order('created_at')
+create index media_experience_type_created_idx
+  on media (experience_id, media_type, created_at);
+
+-- .eq('media_id').order('created_at'); also covers the media_id cascade.
+create index comments_media_created_idx on comments (media_id, created_at);
+
+-- .eq('experience_id').order('expense_date')
+create index expenses_experience_date_idx on expenses (experience_id, expense_date);
+
+-- .eq('experience_id'), no client-side sort.
+create index itinerary_items_experience_idx on itinerary_items (experience_id);
+create index ideas_experience_idx on ideas (experience_id);
+create index experience_invites_experience_idx on experience_invites (experience_id);
+
+-- Read as .or(user_id_1.eq.<me>, user_id_2.eq.<me>). The composite unique
+-- indexes the left column only, so half of every friend lookup scanned.
+create index friendships_user2_idx on friendships (user_id_2);
+
+-- Delete paths ---------------------------------------------------------------
+
+-- cascade from experiences. comments carries experience_id as well as media_id,
+-- and only the latter is covered by a read-path index above.
+create index comments_experience_idx on comments (experience_id);
+
+-- set null from ideas. Deleting an idea is a live user action.
+create index itinerary_items_source_idea_idx on itinerary_items (source_idea_id);
+
+-- set null from experiences. The deletion trigger writes notifications rows, so
+-- experience deletion touches this table today.
+create index notifications_experience_idx on notifications (experience_id);
+
+-- cascade from profiles, both columns. Without these an account deletion would
+-- sequentially scan the comment archive.
+create index deleted_comments_author_idx on deleted_comments (author_id);
+create index deleted_comments_deleted_by_idx on deleted_comments (deleted_by);
+
+-- Forward-looking: nothing reads notifications yet (F-143), but recipient_id is
+-- the only column any future query would filter on. Recorded so the gap does
+-- not silently return when that UI lands.
+create index notifications_recipient_idx on notifications (recipient_id);
+
+-- Deliberately NOT indexed: the ~18 no-action FKs to profiles (created_by,
+-- author_id, paid_by, uploaded_by, suggested_by, invited_by, …). They are
+-- restrict-by-omission (F-162) and would only matter for account deletion,
+-- which does not exist (F-129). Eighteen indexes carrying write cost for an
+-- unbuilt delete path is speculative; add them when that flow is built.
