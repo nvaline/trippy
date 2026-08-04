@@ -49,7 +49,7 @@ begin
 
   if v_user is null then
     raise exception
-      'Refusing to seed: this project has no auth users yet. Sign in once at http://localhost:4200 (a magic link from the dev project), then re-run.';
+      'Refusing to seed: this project has no auth users yet. Create one at http://localhost:4200/signup (dev has email confirmation off, so it completes immediately), then re-run.';
   end if;
 
   -- Replace any previous seed run. Cascades to members, chat, itinerary, ideas.

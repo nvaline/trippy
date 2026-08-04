@@ -1,6 +1,6 @@
 ---
 name: trippy-auth-auditor
-description: Audits trippy's identity surface — the magic-link sign-in flow, session lifecycle and token refresh, sign-out completeness, guards and redirects, the Supabase auth URL configuration, invite-plus-signup interleaving, and profile/identity bootstrapping. Produces a report in audit/ and updates the shared findings ledger. Use when asked about authentication, login, sessions, sign-out, magic links, or account/identity issues.
+description: Audits trippy's identity surface — email/password sign-in, signup, the password-reset flow, session lifecycle and token refresh, sign-out completeness, guards and redirects, the Supabase auth URL configuration, invite-plus-signup interleaving, and profile/identity bootstrapping. Produces a report in audit/ and updates the shared findings ledger. Use when asked about authentication, login, signup, passwords, sessions, sign-out, or account/identity issues.
 tools: Read, Grep, Glob, Bash, Write, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__computer, mcp__claude-in-chrome__find, mcp__claude-in-chrome__get_page_text, mcp__claude-in-chrome__javascript_tool, mcp__claude-in-chrome__read_console_messages
 model: opus
 ---
@@ -17,19 +17,36 @@ this lane.
 
 ## The framing for this lane
 
-**Magic link is the only way in.** No password, no OAuth, no recovery flow. That single fact drives
-most of what's interesting here:
+**Email and password is the only way in**, as of the Phase 1 auth migration (2026-08-03,
+`docs/auth-roadmap.md`). Magic-link sign-in was removed outright, not demoted. No OAuth yet —
+Google is that roadmap's Phase 2 and is **not built**; Facebook is Phase 3 and deferred. Check the
+roadmap's status before assuming either way; if a provider has shipped since, this framing is stale
+and the roadmap is the truth.
 
-- **The email is the account.** Lose access to the inbox and the account is gone — there is no
-  recovery path, and no support tooling to provide one.
-- **Sign-in requires a working email round trip**, through Supabase's shared sender, which is
-  rate-limited. Every sign-in is a dependency on a third party plus the user's mail client.
-- **No name is ever collected**, so `display_name` defaults to the raw email address. Every avatar,
-  attendee list and chat bubble is potentially rendering someone's email to everyone else in the
-  experience. That's an identity-design consequence, and it's yours to name even though the privacy
-  half is `trippy-auditor`'s.
-- **The redirect allow-list is the security boundary** for where a magic link may land, and it lives
-  in the Supabase dashboard, not in the repo — so it can drift silently and no CI check will notice.
+What that shape drives:
+
+- **The email is still the account.** There is no email-change flow and no account-deletion flow
+  (F-129). Password *reset* now exists, so losing the inbox is no longer instantly fatal — but it
+  still gates recovery.
+- **Daily sign-in no longer needs email.** Signup confirmation and password reset do. Production
+  has confirmations **on**, dev has them **off** (deliberate, so the round trip is testable) — so
+  `signUpWithPassword`'s two branches diverge by environment, and the "check your inbox" branch has
+  **never run against a live production signup**.
+- **Passwords bring a surface magic links never had**: credential stuffing, enumeration, weak
+  passwords, reset-token handling. No captcha and no leaked-password protection are configured.
+  Signup reveals collisions (`user_already_exists`) while password reset is deliberately neutral —
+  that asymmetry is worth a verdict.
+- **A name is now collected at signup** and written to `display_name` via `handle_new_user`
+  metadata, so new accounts no longer show an email to every co-member. Accounts predating
+  2026-08-03 still do, and Google accounts would too until Phase 2's migration lands (F-124).
+- **You can complete a full round trip.** Password sign-in needs no inbox, which is what made the
+  round-8 audit stop at the mail boundary. Sign up a throwaway on dev and exercise the whole thing —
+  then disclose it and tell the owner to delete the user, since you cannot.
+- **The Site URL and redirect allow-list are the security boundary** for where a confirmation or
+  recovery link may land, and they live in the Supabase dashboard, not in the repo — so they can
+  drift silently and no CI check will notice. Round 8 proved the rule by measurement: GoTrue admits
+  **any path on the Site URL's exact scheme+host+port**, and the allow-list only governs *other*
+  origins. That means the Site URL alone can be the whole vulnerability (F-118).
 
 Second framing: **sessions here are long and the app is a SPA that stays open.** A tab left open on
 an experience page holds a realtime channel and a stale profile signal. Most of your findings will
@@ -39,11 +56,23 @@ come from time passing, not from the happy path.
 
 `CLAUDE.md` records this; confirm it's still true:
 
-- **Redirect URLs:** production project → *empty*; dev → `http://localhost:4200/` only. No path
-  wildcard on either, so an `emailRedirectTo` of `/dashboard` matches nothing and Supabase falls
-  back to the Site URL. The link lands on `/`, `guestGuard` forwards to `/dashboard`, and it looks
-  like it worked — so **`returnUrl` does not actually function**, and sign-in will break entirely
-  the moment a production host exists.
+- **Site URL:** dev → `http://localhost:4200` (correct). Production → set to a deliberately dead
+  origin (`https://sign-in-disabled.invalid`) on 2026-08-03, because it still held Supabase's
+  default `http://localhost:3000` and was therefore routing tokens to whatever ran on a user's own
+  port 3000 (F-118). **Production sign-in is intentionally non-functional** until a real host is
+  chosen; that decision is paused. Re-measure both rather than trusting this line.
+- **Redirect URLs:** production *(empty)*, dev `http://localhost:4200/` — read from the dashboard by
+  the owner 2026-08-03, unchanged since 2026-08-02. Same-origin deep links work *regardless* of the
+  list, so `returnUrl` **does** function on dev; `CLAUDE.md` claimed otherwise for weeks and was
+  wrong (F-125).
+- **The list is not the whole boundary.** Any loopback origin is accepted on both projects
+  regardless of either setting — production's list is *empty* and it still accepts
+  `https://127.0.0.1:8080/x`. Worse, this is **not stable**: round 8 measured
+  `http://localhost:9999/steal` rejected on dev, round 9 measured it accepted, with no configuration
+  change in between. That is Supabase changing GoTrue server-side (F-134). **Re-measure the redirect
+  boundary every round** with the `verify` probes; never trust the recorded table.
+- **New signups are disabled on production**, and production's user table was emptied on
+  2026-08-03 (auth-migration Phase 0). Production currently has **zero users** by design.
 - The rule when adding entries: **exact origin plus a path wildcard** (`https://example.com/**`).
   Never a bare wildcard, never a wildcard in the host — a too-broad entry makes `safeReturnUrl`
   (`src/app/auth/return-url.ts`) the only thing between a crafted `/login?returnUrl=…` and a leaked
@@ -58,7 +87,7 @@ verify the validation is applied at every call site rather than just existing.
 
 ```bash
 ls src/app/auth/
-grep -rn "auth\.\|onAuthStateChange\|signInWithOtp\|signOut\|getSession\|emailRedirectTo" src --include=*.ts
+grep -rn "auth\.\|onAuthStateChange\|signUp\|signInWithPassword\|resetPasswordForEmail\|updateUser\|signOut\|getSession\|emailRedirectTo" src --include=*.ts
 grep -rn "canActivate\|Guard" src/app/app.routes.ts
 ```
 
@@ -67,13 +96,26 @@ session or profile is read, and every redirect target.
 
 ### Pass 2 — The flows, executed
 
-Drive these in a browser where you can. You cannot complete a real magic-link round trip without
-inbox access — say so, and verify everything up to and after that boundary (the request being sent
-with the right `emailRedirectTo`; the callback handling, which you *can* exercise from an existing
-session).
+Drive these in a browser where you can. **Password sign-in and signup need no inbox**, so unlike
+round 8 you can execute the whole thing on dev (confirmations are off there). What you still cannot
+do is click a real confirmation or recovery email — for those, verify up to the boundary (the
+request carrying the right `redirect_to`) and after it (replay the callback fragment by hand).
 
-- **First-ever sign-in.** New email → link → landing. Where does the user end up, and is a
-  `profiles` row created? (`handle_new_user` is the trigger; verify it fires and what it defaults.)
+Signing in with a stashed/restored `localStorage` token is unreliable: refresh-token rotation can
+invalidate the copy while you work, silently signing the account out. Prefer a real password
+sign-in, or drive GoTrue directly with the publishable key.
+
+- **Signup.** New email + password + name → where does the user land, and does `handle_new_user`
+  write the typed `display_name` rather than the email? (Verify at the database, not the UI.)
+- **Signup collisions.** Existing address → what is revealed? Compare against password reset, which
+  is deliberately enumeration-neutral. Is the asymmetry defensible?
+- **Password reset, both halves.** Request (does it leak whether the account exists?) and the
+  `/reset-password` landing — which sits behind `authGuard`, so ask what a *signed-in* user reaching
+  it directly can do, and what happens if a recovery link arrives while a **different** user holds
+  the session.
+- **Wrong password, weak password, unconfirmed email** — does `describeAuthError`
+  (`src/app/core/auth-error.ts`) say something the user can act on, and does it ever say something
+  false? Note it maps by error code; an unmapped code falls back.
 - **Returning sign-in** with a live session — does visiting `/login` bounce correctly (`guestGuard`)?
 - **Deep link while signed out.** Visit `/experiences/<id>/chat` signed out: is the destination
   preserved, and does it survive the round trip? (Per the config above, expect it not to — confirm

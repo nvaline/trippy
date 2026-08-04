@@ -5,8 +5,9 @@
 // files pointed at the same project, so every experience created while
 // developing and every migration tried out landed in production data.
 //
-// Its auth users are separate: signing in here means a magic link to the dev
-// project, independent of any production account.
+// Its auth users are separate: an account here is independent of any
+// production account, and dev has email confirmation off so signup completes
+// without an inbox.
 export const environment = {
   production: false,
   supabaseUrl: 'https://iyajwrexifaeqqnkepvy.supabase.co',

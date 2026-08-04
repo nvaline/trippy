@@ -89,9 +89,9 @@ Usually where the real findings are, because they're built last and looked at ne
 - **Error.** Every error message rendered — is it in the app's voice, does it say what to do, does
   it look like part of the product or like a stack trace?
 - **Overflow.** The longest realistic content: a 60-character experience name, a 1000-character
-  comment, a member with a long display name (which is often a raw email address, since magic-link
-  sign-in never collects a name — check what that does to avatars and layouts), forty itinerary
-  items in one day.
+  comment, a member with a long display name (which may still be a raw email address: signup has
+  collected a name since 2026-08-03, but older accounts never did — check what that does to avatars
+  and layouts), forty itinerary items in one day.
 - **One item.** A grid designed for many, holding one.
 
 ### Pass 4 — Mobile ergonomics

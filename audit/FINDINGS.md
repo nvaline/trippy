@@ -753,7 +753,7 @@ was sent**. Each row below says which side of that boundary its evidence comes f
 | F-122 | M1 | MEDIUM | auth | An expired session renders "Couldn't save your profile. Try again." — no call site checks 401 or `PGRST301`, so permanent failure reads as transient | `src/app/core/supabase-error.ts:46-54` + every store's fallback string | open | 2026-08-03 |
 | F-123 | M2 | MEDIUM | auth | `signOut()` is called with no options, and `auth-js` defaults to `{ scope: 'global' }` — signing out on one device revokes every other device, each of which then needs a fresh magic link through a rate-limited shared sender | `src/app/core/auth.service.ts:176-178` | open | 2026-08-03 |
 | F-124 | M3 | MEDIUM | auth | `display_name` defaults to the raw email (`handle_new_user`) and no name is ever collected, so `search_users`' "never returns the email" property and `ACCEPTED.md`'s "display-facing columns" reasoning are both defeated; Friends renders the full string | `supabase/schema.sql` (`handle_new_user`), `src/app/friends/friends.component.html:58,97,128,156` | open | 2026-08-03 |
-| F-125 | M4 | MEDIUM | auth | `CLAUDE.md`'s redirect-config section is wrong in both directions — deep links **do** work on dev, the allow-list is not what admits them, and production sign-in is broken *now* rather than "when a host is chosen"; no Site URL is recorded for either project | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)") | open | 2026-08-03 |
+| F-125 | M4 | MEDIUM | auth | `CLAUDE.md`'s redirect-config section is wrong in both directions — deep links **do** work on dev, the allow-list is not what admits them, and production sign-in is broken *now* rather than "when a host is chosen"; no Site URL is recorded for either project | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)") | fixed | 2026-08-03 |
 | F-126 | L1 | LOW | auth | The profile is re-read on every auth event with no filter or in-flight guard: **3** `profiles` selects on a cold load, **2** per `TOKEN_REFRESHED`, per tab — and a refresh landing after `updateProfile()` can overwrite the saved row | `src/app/core/auth.service.ts:42-52` | open | 2026-08-03 |
 | F-127 | L2 | LOW | auth | Sign-out clears only Supabase's own storage key: `trippy-theme` and the itinerary filters survive on a shared device, and a **production** session token from before the dev/prod split still sits in the dev origin's `localStorage` with nothing that will ever remove it | `src/app/core/auth.service.ts:176-178`, `src/app/profile/profile.component.ts:99-103` | open | 2026-08-03 |
 | F-128 | L3 | LOW | auth | `normalize_search_email` has no counterpart on the sign-in side — `a.u.d.i.t@x` and `audit@x` are one row to the search and two accounts to GoTrue — and `search_users` resolves the collision with `limit 1` and no `order by` | `supabase/schema.sql` (`normalize_search_email`, `search_users`) | open | 2026-08-03 |
@@ -875,18 +875,174 @@ the next auth audit knows the surface changed underneath it.
 
 ---
 
-## Open items carried into round 9
+## Round 9 — 2026-08-03 — `trippy-auth-auditor` (auth lane, second run)
 
-Corrected 2026-08-03 by the auth lane: the previous version of this table listed the round-5, -6 and
--7 blocks as wholly `open` when most of them had been fixed the same day by the branches recorded
+Report: `audit/2026-08-03-auth-2.md`. Delta run over `39ed5a2..dba14f6`, branch
+`auth-phase4-retirement`, against the new Phase 1 surface (`/signup`, `/forgot-password`,
+`/reset-password`, the profile's change-password section, `describeAuthError`, and `AuthService`'s
+four new methods) — **none of which had ever been audited.**
+
+The boundary that stopped round 8 is gone. Password sign-in needs no inbox and dev has confirmations
+off, so this run executed signup, sign-in, the password-reset request, the password change, a
+recovery-callback session swap, multi-tab sign-out and the whole `/join/:token` growth path
+end to end. Three of the four HIGHs came out of flows that were literally unreachable a round ago.
+What remains unexecutable is narrow and named in the report: a real click from a real inbox, and
+anything gated on production's confirm-email setting.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-130 | H1 | HIGH | auth | `/reset-password` re-passwords whatever session is live: it names no account, a recovery callback silently swaps a *different* signed-in user's session out (measured: `r9-throwaway@…` → `r9-recovery@…`, no notice), and an **expired** recovery link renders the form with no error at all — so B's dead link changes A's password on a shared device | `src/app/app.routes.ts:35-43`, `src/app/auth/reset-password.component.ts:7-12,42`, `src/app/auth/reset-password.component.html:8-9` | open | 2026-08-03 |
+| F-131 | H2 | HIGH | auth | `updatePassword` is a bare `updateUser({password})` — no current password, no reauthentication — so any live session converts to permanent takeover; and the global revocation it triggers is **refresh-token-only**: the revoked device kept writing (`"Profile saved."`) with ~58 min of access token left | `src/app/core/auth.service.ts:219-224`, `src/app/profile/profile.component.ts:108-127`, `src/app/auth/reset-password.component.ts:42` | open | 2026-08-03 |
+| F-132 | H3 | HIGH | auth | Sign-in navigates to `/profile` before the profile signal loads, so the form initialises from `null` and **saving deletes the payment handles**: seeded `r9-venmo/r9-cashapp/r9-paypal` → all four fields rendered empty, email shown as the name → after "Save changes" the row read back `null, null, null`. `ready` covers only the constructor's `getSession()` | `src/app/core/auth.service.ts:40-52`, `src/app/auth/auth.guard.ts:21`, `src/app/profile/profile.component.ts:41-46` | fixed | 2026-08-03 |
+| F-133 | H4 | HIGH | auth | Password reset for a **registered** address can fail permanently and says "Couldn't send the email. Try again." (`email_address_invalid`, unmapped), while an unregistered address gets the neutral "on its way" screen — so the only recovery path gives false advice *and* is an enumeration oracle, inverted from the one the code comment defends | `src/app/core/auth-error.ts:13-23`, `src/app/auth/forgot-password.component.ts:41` | open | 2026-08-03 |
+| F-134 | M1 | MEDIUM | auth | Redirect allow-list drift, invisible to CI: **both** projects admit any loopback origin on any port and path (production on any scheme too — `https://127.0.0.1:8080/x`, `http://[::1]:8080/x`, `http://127.0.0.2:8080/x`), and dev now admits `http://localhost:9999/steal` where round 8 measured it **rejected**. The rule `CLAUDE.md` records is incomplete, and F-118's dead-origin mitigation does not cover a crafted `redirect_to` | Supabase dashboard → URL Configuration, both projects; `CLAUDE.md` ("Supabase auth configuration") | open | 2026-08-03 |
+| F-135 | M2 | MEDIUM | auth | Signup's collision disclosure (`user_already_exists`) is dev's confirm-email setting talking, not a decision — production obfuscates and both forms go neutral; and the "check your inbox" branch, production's **only** terminal signup state, is one sentence with no resend, no address correction and no sign-in link, whose link today points at a `.invalid` origin | `src/app/core/auth.service.ts:173-196`, `src/app/auth/signup.component.ts:55-59`, `src/app/auth/signup.component.html:10-14` | open | 2026-08-03 |
+| F-136 | M3 | MEDIUM | auth | `describeAuthError` has nothing to map for the two states users actually reach: `AuthSessionMissingError` carries **no `code`**, so a dead session on either password form says "Try again"; and `weak_password`'s copy hard-codes "use at least 8 characters" while the error carries a `reasons` array — false the day required characters or leaked-password protection are enabled | `src/app/core/auth-error.ts:13-23,31-42` | open | 2026-08-03 |
+| F-137 | L1 | LOW | auth | `returnUrl` survives the straight invite path (executed: `/join/:token` → login → signup → **back to the join**) but is dropped by every detour — signup's "Sign in" link is a bare `/login`, and login's "Forgot password?" and the whole reset flow carry nothing | `src/app/auth/signup.component.html:87-88`, `src/app/auth/login.component.html`, `src/app/core/auth.service.ts:210-217` | open | 2026-08-03 |
+| F-138 | L2 | LOW | auth | A whitespace-only display name is accepted end to end: Angular's `Validators.required` passes `'   '`, `.trim()` writes `''`, and `profiles` has only a `<= 80` length constraint — verified by writing `''` and reverting | `src/app/auth/signup.component.ts:21,52`, `src/app/profile/profile.component.ts:42,67`, `supabase/schema.sql` (`profiles_display_name_length`) | open | 2026-08-03 |
+| F-139 | I1 | INFO | auth | The credential-stuffing surface passwords brought: 33 consecutive wrong-password attempts before a per-IP `over_request_rate_limit` 429, no captcha, no leaked-password protection, no per-account signal. INFO because production has zero users by design and the roadmap already names both toggles | dashboard (unconfigured), `src/app/auth/login.component.ts`, `docs/auth-roadmap.md:93-95` | open | 2026-08-03 |
+
+Notes on round 9:
+
+- **F-132 is the one to fix**, and it is a two-line change. `AuthService.ready` covers only the
+  constructor's `getSession()`; reassigning it inside the `onAuthStateChange` callback
+  (`this.ready = this.loadProfile(session)`) makes every guard's `await` cover the *current* auth
+  state instead of the boot one. It is the only finding here that destroys data, it does so silently,
+  and the data is what generates the settle-up payment links.
+- **F-130 and F-131 are the same underlying gap seen from two sides**: `updatePassword` trusts
+  whatever session is live and asks nothing else. F-131's half has a dashboard fix (Authentication →
+  Providers → Email → **Secure password change**) that should be turned on for both projects before
+  either code change lands.
+- **F-134 is this lane's structural blind spot doing exactly what it was predicted to do.** Round 8
+  measured `http://localhost:9999/steal` rejected on dev; the identical probe today says accepted.
+  Nothing in the repo changed and no CI check exists that could have caught it. The report's Pass 5
+  section names the one thing the owner must paste back: the verbatim **Redirect URLs** list for both
+  projects. Until then the *cause* is `PLAUSIBLE`, though every landing URL is `CONFIRMED`.
+- **F-121 holds at HIGH for a new reason.** Round 8 graded it on re-entry cost ("three more magic
+  links"). Passwords made re-entry cheap and multi-device normal, so the severity now rests on
+  revocation latency: a password change revokes every other device, and each of those devices keeps
+  writing successfully for up to an hour (F-131).
+- **F-123 should be reclassified LOW**, with a pointer to F-131. Its severity rested entirely on the
+  magic-link re-entry cost, which no longer exists; global sign-out is a defensible default now. Do
+  **not** "fix" it by switching to `scope: 'local'` — that would make F-131 strictly worse.
+- **F-125 is closed** by `dba14f6`, verified by reading the rewritten section against the
+  measurements that falsified the old one. Its replacement is itself incomplete (F-134), which is a
+  new finding rather than a regression: the claims F-125 named are genuinely gone.
+- **Dev writes disclosed.** Three dev auth users need owner deletion:
+  `r9-throwaway@trippy.local` (the deliberate throwaway), `r9-recovery@trippy.local` (created to hold
+  tokens for F-130's recovery-callback test), and **`nope@nope`, created by accident** — the probe
+  that found GoTrue accepts a single-label domain created the account before it could be stopped.
+  Angular's `Validators.email` accepts that address too, which is worth its own note. Also: the
+  owner's dev session was cleared from `localhost:4200`'s `localStorage` (sign in again; no
+  server-side revocation was performed for that account), and `trippy-theme` there now reads `system`
+  rather than `trippy` — which is F-127 demonstrated on the owner's own browser. Two real
+  password-reset emails were requested from the dev shared sender, both to `@trippy.local` addresses
+  that no inbox receives. Seven read-only `GET /auth/v1/verify` requests with a deliberately invalid
+  token were made against **production**, which send no mail, write nothing and consume nothing;
+  they are the only production traffic in this run and the source of the confirmed Site URL.
+
+### Regression pass, round 9 (auth lane)
+
+Delta run: every `fixed` **and** `open` row in this lane re-verified. `last verified` refreshed to
+2026-08-03 for each. **Nothing regressed.**
+
+| ID | Re-verified how | Result |
+|---|---|---|
+| F-036 | hostile `?returnUrl=https://evil.example/steal` submitted through `/signup`; captured request carried `redirect_to=http://localhost:4200/dashboard`. Nine `return-url.spec.ts` cases inside 122 passing specs | holds |
+| F-118 | measured production's Site URL by bogus-token `verify`: `https://sign-in-disabled.invalid`. The `localhost:3000` default is gone | mitigation in place, row stays `open` (no host chosen); F-134 shows the mitigation is narrower than believed |
+| F-119 | `return-url.ts:50-54` returns `pathname + search`; re-ran the poisoned `/reset-password#error=…` chain — `authGuard` still puts the fragment in `returnUrl`, but `safeReturnUrl` strips it before `emailRedirectTo` | holds |
+| F-120 | signed out, `/reset-password#error=access_denied&error_code=otp_expired&…` → `/login?…&authError=…` rendering "Email link is invalid or has expired", landing exactly once | holds — for signed-out users only; the signed-in gap is new, filed F-130 |
+| F-121 | two tabs, real password sign-in, real UI sign-out: other tab kept the full dashboard, bounced only on a top-level nav (`/login?returnUrl=%2Fcalendar`) | still present; re-graded above |
+| F-122 | `describeWriteError` untouched; the auth-side equivalent measured fresh as F-136 | still present |
+| F-123 | probe `auth-signout-with-no-args-is-global-scope` passes | still present; re-grade to LOW proposed above |
+| F-124 | the new throwaway's `profiles.display_name` reads `"Round Nine Throwaway"` at the database; probe still reports **2 of 5** whole-table rows are bare emails | narrowed as recorded, still open |
+| F-125 | read the rewritten `CLAUDE.md` section: both Site URLs recorded, measured origin rule stated, the "deep links don't work on dev" claim gone | **fixed** (`dba14f6`) |
+| F-126 | cold load of `/profile` → **3** `profiles` selects; `auth.service.ts:48-51` byte-identical to round 8 | still present |
+| F-127 | localStorage after a real UI sign-out still holds `trippy-theme`, both itinerary filters and `sb-mbbgexgpxcljjukjkgav-auth-token` | still present, with new evidence: the theme value itself carried a previous user's preference across sign-out |
+| F-128 | `search_users` still ends `limit 1` with no `order by`; both normalization probes pass | still present |
+| F-129 | `grep -rn "signInWithOtp\|shouldCreateUser" src` → no hits (typo-orphan half gone with the magic link); email still static text at `profile.component.ts:29`; no deletion flow anywhere | narrowed as recorded, still open |
+
+Neighbouring rows touched opportunistically:
+
+| ID | Re-verified how | Result |
+|---|---|---|
+| F-022 | `**` → `''` still at `app.routes.ts:134`; exercised by landing on `/join/r9-invite-token` and unknown fragments | holds |
+| F-026 | dev and production storage keys distinct; the dev origin talks only to `iyajwrexifaeqqnkepvy` | holds — the stale production token is still F-127 |
+
+### F-134's cause, resolved (2026-08-03) — it is platform drift, not configuration
+
+The report marked F-134 `PLAUSIBLE` on cause because the Redirect URLs lists could not be read. The
+owner has now read both from the dashboard:
+
+| project | Redirect URLs |
+|---|---|
+| production `mbbgexgpxcljjukjkgav` | *(empty)* |
+| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200/` |
+
+Both are **unchanged since 2026-08-02**, and neither contains `localhost:9999`, `127.0.0.1` or
+`[::1]`. So the allow-list was never what admitted them, and nothing in the dashboard changed between
+round 8 and round 9. **The cause is a server-side change by Supabase to how GoTrue treats loopback
+origins** — the boundary moved with nothing in this repo or the dashboard to record it, and no check
+that could have caught it. `PLAUSIBLE` → **CONFIRMED** on cause; severity unchanged.
+
+Two consequences worth keeping:
+
+- **An empty allow-list does not mean "Site URL only."** Production's list is empty and it still
+  accepts `https://127.0.0.1:8080/x`. Any future reasoning that treats an empty list as a closed
+  boundary is wrong.
+- **The redirect boundary is not a read-once fact.** `CLAUDE.md` now records all three rules and
+  says explicitly that rule 3 is unstable and must be re-measured. Every auth round should re-run
+  the `verify` probes rather than trusting the table.
+
+### Fixes applied after round 9 (2026-08-03, branch `auth-phase4-retirement`)
+
+Only F-132, taken ahead of the others because it silently destroys money-adjacent data on an
+ordinary path. The rest of round 9 is unfixed and awaits a plan.
+
+- **F-132** — `ready` is now a getter over a field the `onAuthStateChange` handler reassigns, so it
+  resolves when the profile for the **current** auth state has loaded rather than the boot one. That
+  closes the class rather than the instance: any component reading `profile()` at construction is
+  covered. A pristine-only `effect` in `ProfileComponent` re-syncs the form for profiles that arrive
+  *after* activation, which the guard cannot cover — the `TOKEN_REFRESHED` re-read in F-126 is the
+  live example.
+  - **The one assumption was verified by execution**, per the report's own caveat: auth-js delivers
+    `INITIAL_SESSION` and `SIGNED_IN` to the callback **before** `signInWithPassword` resolves, so
+    `ready` is the new promise by the time the router navigates. The fallback (have
+    `signInWithPassword` await its own load, at one extra select) was not needed.
+  - **Five specs, all discriminating** — against the old code the service spec fails on `ready`
+    still being the boot promise, and the form spec fails because the arriving profile never reaches
+    the inputs. 127 pass.
+  - **Not done, and deliberately**: `updateProfile` still writes all four fields unconditionally, so
+    any future bug that empties the form destroys the handles again. A dirty-field-only write is
+    real defence in depth but is a design change beyond this finding.
+  - **Verification note:** the browser round trip was not re-executed here. Reproducing it requires
+    typing the probe account's password into the sign-in form, which this session does not do; the
+    ordering assumption it existed to test was settled directly against GoTrue instead, and the
+    behavioural claims are covered by the five specs. The probe account's handles were seeded
+    (`f132-*`) and restored to `null` afterwards.
+
+---
+
+## Open items carried into round 10
+
+Auth-lane rows refreshed 2026-08-03 by round 9; other lanes' rows are unchanged from the previous
+revision of this table.
+
+Corrected 2026-08-03 by the auth lane: an earlier version listed the round-5, -6 and -7
+blocks as wholly `open` when most of them had been fixed the same day by the branches recorded
 above — 14 of the 15 round-5 rows, three of the four round-6 HIGHs, and three of the round-7 rows.
 Statuses below match the per-round tables.
 
 | ID | Sev | Summary | Blocked on |
 |---|---|---|---|
-| F-118 | CRITICAL | Production Site URL is `http://localhost:3000`; magic-link tokens land on the user's own machine and production sign-in cannot work | a dashboard change, and a decision about the production host |
-| F-121 | HIGH | No reaction to session loss — the one round-8 HIGH still open; F-119 and F-120 were fixed 2026-08-03 (`auth-phase0-link-fixes`) as Phase 0 of `docs/auth-roadmap.md` | the roadmap's Phase 4 era, or an auth pass |
-| F-122 … F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows above, all `open`. F-123 and F-126 are one-line changes. **F-124 and F-129 were narrowed by the auth migration's Phase 1** (2026-08-03) — see that section; both stay `open` for the populations it doesn't reach | an auth pass; F-124's remainder is Phase 2's `handle_new_user` migration |
+| F-118 | CRITICAL | Production Site URL **was** `http://localhost:3000`; set to `https://sign-in-disabled.invalid` 2026-08-03 and re-confirmed by measurement in round 9, so the default landing is safe. Still `open`: no real host, and F-134 shows the dead origin does not cover a crafted `redirect_to` | a decision about the production host |
+| F-132 | HIGH | ~~Saving your profile after signing in deletes your payment handles.~~ **Fixed 2026-08-03**, branch `auth-phase4-retirement` — see the fixes section above | — |
+| F-130 / F-131 | HIGH | `/reset-password` and `updatePassword` both act on whatever session is live, with no current password and no account named. One dashboard toggle (Secure password change) plus a form field | a plan; the dashboard half is owner-executed |
+| F-133 | HIGH | Password reset says "Try again" when the send has permanently failed, and the failure discloses that the account exists | a plan |
+| F-134 | MEDIUM | Redirect boundary admits all of loopback on both projects, including production whose list is **empty**. Cause **confirmed 2026-08-03**: a server-side Supabase change, not configuration — both lists are unchanged since 2026-08-02 | a decision about whether loopback acceptance is tolerable once production reopens; nothing in the repo can fix it's Pass 5 |
+| F-135 … F-139 | MEDIUM/LOW/INFO | The rest of the round-9 rows above | an auth pass |
+| F-121 | HIGH | No reaction to session loss — held at HIGH in round 9 for a **new** reason: revocation latency, not re-entry cost. A revoked device keeps writing for up to an hour | a fix plan; pairs with F-131 |
+| F-122 … F-124, F-126 … F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows, all still `open` and all re-verified in round 9. **F-125 is now `fixed`** (`dba14f6`). F-126 is a one-line change. **F-123 should be reclassified LOW** — its severity rested on the magic-link re-entry cost, which no longer exists; do not "fix" it with `scope: 'local'`, which would make F-131 worse | an auth pass; F-124's remainder is Phase 2's `handle_new_user` migration |
 | F-114 / F-115 / F-116 / F-117 | MEDIUM/LOW | The collab-lane round-7 rows still `open` — F-111, F-112 and F-113 were **fixed** in `collab-round7-fixes`. F-116 and F-117 are each under ten lines | a collab pass; F-115 needs a decision about ghost pages |
 | F-086 … F-089, F-091 … F-110 | MEDIUM/LOW/INFO | The ux-lane round-6 rows still `open` — F-083, F-084, F-085 and F-090 were **fixed** in `ux-round6-highs`. F-086 (nothing writes `cover_photo_url`) is the trust one | a UX pass; F-102 needs real design time |
 | F-082 | INFO | The `is_experience_member`/`is_experience_admin` revoke/grant pair — the only round-5 row still `open`; the other **fourteen** (F-068 … F-081) were fixed in `docs-truth-fixes` | `trippy-auditor`'s call; needs a read-path exercise, not a probe |
