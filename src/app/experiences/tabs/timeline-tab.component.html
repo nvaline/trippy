@@ -9,7 +9,7 @@
         [routerLink]="['/experiences', experienceId, 'photos', photo.id]"
         class="aspect-square rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 block"
       >
-        <img [src]="photo.url" alt="" loading="lazy" decoding="async" width="400" height="400" class="w-full h-full object-cover" />
+        <img [src]="photo.thumbUrl" alt="" loading="lazy" decoding="async" width="400" height="400" class="w-full h-full object-cover" />
       </a>
     }
   </div>

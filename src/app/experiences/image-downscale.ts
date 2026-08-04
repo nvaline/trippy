@@ -21,6 +21,17 @@ export interface DownscaleSpec {
  */
 export const FULL_IMAGE: DownscaleSpec = { maxEdge: 1600, quality: 0.8 };
 
+/**
+ * The variant the timeline grid serves.
+ *
+ * The grid is three columns, so a cell is ~113px on a 360px-wide phone; at
+ * device pixel ratio 2–3 the browser paints 226–339 real pixels into it, which
+ * is what 400px targets. Measured at ~19 KB against the same source photo —
+ * roughly a further 9× off the 1600px variant, on the most-viewed surface in
+ * the app (F-164).
+ */
+export const THUMBNAIL: DownscaleSpec = { maxEdge: 400, quality: 0.75 };
+
 export type DownscaleResult =
   /** Re-encoded successfully. */
   | { readonly kind: 'encoded'; readonly blob: Blob; readonly width: number; readonly height: number }

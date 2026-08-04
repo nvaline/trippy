@@ -29,6 +29,8 @@ interface PhotoDetail {
   url: string;
   caption: string | null;
   storagePath: string;
+  /** Null for photos predating thumbnails; deleting must remove it when present. */
+  thumbPath: string | null;
   uploadedBy: string;
 }
 
@@ -180,7 +182,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     // comment insert carry a mismatched experience_id/media_id pair.
     const { data, error } = await this.supabase.client
       .from('media')
-      .select('id, storage_path, caption, uploaded_by')
+      .select('id, storage_path, thumb_path, caption, uploaded_by')
       .eq('id', this.photoId)
       .eq('experience_id', this.experienceId)
       .single();
@@ -212,6 +214,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       url,
       caption: data.caption,
       storagePath: data.storage_path,
+      thumbPath: data.thumb_path,
       uploadedBy: data.uploaded_by,
     });
   }
@@ -461,7 +464,12 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     try {
       // Storage object first, then the media row — same ordering as the
       // removed store method, for the same RLS-subquery reason.
-      const { error: storageError } = await this.supabase.client.storage.from('media').remove([photo.storagePath]);
+      // Both objects, in one call. The thumbnail is only deletable because the
+      // uploader's storage policy matches thumb_path as well as storage_path —
+      // keyed on storage_path alone it would match no media row, and every
+      // deleted photo would strand an undeletable orphan (F-164).
+      const objects = photo.thumbPath ? [photo.storagePath, photo.thumbPath] : [photo.storagePath];
+      const { error: storageError } = await this.supabase.client.storage.from('media').remove(objects);
       if (storageError) {
         throw storageError;
       }
@@ -471,7 +479,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
         throw dbError;
       }
 
-      this.signedUrls.forget([photo.storagePath]);
+      this.signedUrls.forget(objects);
 
       await this.router.navigate(['/experiences', this.experienceId, 'timeline']);
     } catch {

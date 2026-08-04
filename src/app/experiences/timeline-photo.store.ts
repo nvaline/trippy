@@ -5,13 +5,20 @@ import { ExperienceContext } from './experience-context';
 import { RefreshGate } from './refresh-gate';
 import { fetchPage } from './page-query';
 import { SignedUrlCache } from './signed-url-cache';
-import { FULL_IMAGE, downscaleImage } from './image-downscale';
+import { FULL_IMAGE, THUMBNAIL, downscaleImage } from './image-downscale';
 
 export interface TimelinePhoto {
   id: string;
   url: string;
+  /**
+   * The ~400px variant for the grid. Falls back to `url` for photos uploaded
+   * before thumbnails existed, which have no `thumb_path` (F-164).
+   */
+  thumbUrl: string;
   caption: string | null;
   storagePath: string;
+  /** Null for rows predating thumbnails; both objects must be removed on delete. */
+  thumbPath: string | null;
   uploadedBy: string;
   /** Raw DB `created_at`, kept as the cursor for paging older (F-163). */
   createdAt: string;
@@ -20,6 +27,7 @@ export interface TimelinePhoto {
 interface MediaRow {
   id: string;
   storage_path: string;
+  thumb_path: string | null;
   caption: string | null;
   uploaded_by: string;
   created_at: string;
@@ -62,7 +70,7 @@ export class TimelinePhotoStore {
   /** Raw DB `created_at` of the oldest loaded photo — the paging cursor. */
   private oldestCreatedAt: string | null = null;
 
-  private readonly MEDIA_SELECT = 'id, storage_path, caption, uploaded_by, created_at';
+  private readonly MEDIA_SELECT = 'id, storage_path, thumb_path, caption, uploaded_by, created_at';
 
   private readonly refreshGate = new RefreshGate(() => void this.loadPhotos());
 
@@ -185,20 +193,40 @@ export class TimelinePhotoStore {
       return [];
     }
 
-    const urls = await this.signedUrls.signAll(rows.map((row) => row.storage_path));
+    // Both variants in one batch — the cache dedupes, so this is still a single
+    // request, and the grid needs the thumbnail while the photo page needs the
+    // full image.
+    const paths = rows.flatMap((row) => (row.thumb_path ? [row.storage_path, row.thumb_path] : [row.storage_path]));
+    const urls = await this.signedUrls.signAll(paths);
     if (!urls) {
       return null;
     }
 
+    const byPath = new Map<string, string>();
+    paths.forEach((path, i) => {
+      const url = urls[i];
+      if (url) {
+        byPath.set(path, url);
+      }
+    });
+
     return rows
-      .map((row, i) => ({
-        id: row.id,
-        url: urls[i] ?? '',
-        caption: row.caption,
-        storagePath: row.storage_path,
-        uploadedBy: row.uploaded_by,
-        createdAt: row.created_at,
-      }))
+      .map((row) => {
+        const url = byPath.get(row.storage_path) ?? '';
+        return {
+          id: row.id,
+          url,
+          // Falls back to the full image when the row predates thumbnails, or
+          // when the thumbnail object could not be signed — a missing thumb
+          // should cost bytes, never a blank grid cell.
+          thumbUrl: (row.thumb_path ? byPath.get(row.thumb_path) : null) ?? url,
+          caption: row.caption,
+          storagePath: row.storage_path,
+          thumbPath: row.thumb_path,
+          uploadedBy: row.uploaded_by,
+          createdAt: row.created_at,
+        };
+      })
       .filter((photo): photo is TimelinePhoto => !!photo.url);
   }
 
@@ -240,7 +268,8 @@ export class TimelinePhotoStore {
         const body = encoded ? downscaled.blob : file;
         const contentType = encoded ? 'image/jpeg' : file.type;
         const ext = encoded ? 'jpg' : (file.name.includes('.') ? file.name.split('.').pop() : 'jpg');
-        const path = `${experience.id}/${crypto.randomUUID()}.${ext}`;
+        const id = crypto.randomUUID();
+        const path = `${experience.id}/${id}.${ext}`;
 
         const { error: uploadError } = await this.supabase.client.storage
           .from('media')
@@ -250,10 +279,31 @@ export class TimelinePhotoStore {
           throw uploadError;
         }
 
+        // Derived from the 1600px variant rather than the original: one less
+        // full-size decode, and at a 4x reduction the source's JPEG artifacts
+        // average out well below what a 400px thumbnail can show.
+        const thumbnail = await downscaleImage(body, THUMBNAIL);
+        let thumbPath: string | null = null;
+
+        if (thumbnail.kind === 'encoded') {
+          const candidate = `${experience.id}/${id}.thumb.jpg`;
+          const { error: thumbError } = await this.supabase.client.storage
+            .from('media')
+            .upload(candidate, thumbnail.blob, { contentType: 'image/jpeg' });
+
+          // A failed thumbnail is not a failed upload: the row is written with
+          // thumb_path null and the grid falls back to the full image, exactly
+          // as it does for photos predating thumbnails.
+          if (!thumbError) {
+            thumbPath = candidate;
+          }
+        }
+
         const { error: insertError } = await this.supabase.client.from('media').insert({
           experience_id: experience.id,
           uploaded_by: userId,
           storage_path: path,
+          thumb_path: thumbPath,
           media_type: 'photo',
         });
 
