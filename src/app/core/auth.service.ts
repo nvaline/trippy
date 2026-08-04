@@ -37,17 +37,34 @@ export class AuthService {
   private readonly _profile = signal<Profile | null>(null);
   readonly profile = this._profile.asReadonly();
 
-  readonly ready: Promise<void>;
+  private _ready: Promise<void>;
+
+  /**
+   * Resolves when the profile for the *current* auth state has loaded — not
+   * the boot-time one.
+   *
+   * `authGuard` awaits this before letting a route activate, so it decides
+   * whether a component constructed by that route can trust `profile()`. It
+   * used to be built once in the constructor and never reassigned, which was
+   * invisible while every sign-in was a full page load: the constructor always
+   * ran after the session existed. Client-side sign-in broke that assumption —
+   * the guard awaited an already-resolved boot promise, `ProfileComponent`
+   * snapshotted a null profile into its form, and saving wrote four empty
+   * fields over the user's payment handles (F-132).
+   */
+  get ready(): Promise<void> {
+    return this._ready;
+  }
 
   constructor() {
-    this.ready = this.supabase.client.auth.getSession().then(({ data }) => {
+    this._ready = this.supabase.client.auth.getSession().then(({ data }) => {
       this._session.set(data.session);
       return this.loadProfile(data.session);
     });
 
     this.supabase.client.auth.onAuthStateChange((_event, session) => {
       this._session.set(session);
-      this.loadProfile(session);
+      this._ready = this.loadProfile(session);
     });
   }
 

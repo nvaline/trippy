@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
@@ -49,6 +49,27 @@ export class ProfileComponent {
   protected readonly saved = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly signingOut = signal(false);
+
+  constructor() {
+    // The form above is seeded from a one-time read, so it is empty whenever
+    // this component is constructed before the profile has loaded. `ready`
+    // now covers that for route activation (F-132), but the profile signal
+    // also changes *after* activation — a periodic TOKEN_REFRESHED re-reads it
+    // — and a form built once can't see that. Re-sync only while pristine, so
+    // an arriving profile can never overwrite something the user has typed.
+    effect(() => {
+      const profile = this.authService.profile();
+      if (!profile || !this.form.pristine) {
+        return;
+      }
+      this.form.setValue({
+        displayName: profile.display_name ?? '',
+        venmoHandle: profile.venmo_handle ?? '',
+        cashappHandle: profile.cashapp_handle ?? '',
+        paypalHandle: profile.paypal_handle ?? '',
+      });
+    });
+  }
 
   async save(): Promise<void> {
     if (this.form.invalid) {
