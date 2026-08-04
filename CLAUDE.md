@@ -289,7 +289,8 @@ The split happened 2026-08-03; rounds 1–4 were a single eight-dimension agent,
 rows carry no auditor attribution.
 
 ```
-npm run audit:probe        # RLS probe suite — dev only, always
+npm run audit:probe          # RLS probe suite — dev only, always
+npm run audit:check-ledger   # validates audit/FINDINGS.md against itself; also in CI
 ```
 
 Probes sign in to the **dev** project as a normal user and attempt writes that policies should
