@@ -39,6 +39,12 @@ const PATTERNS = {
   constraint: /\b(?:add\s+)?(constraint|drop\s+constraint)\s+(\w+)/gi,
   extension: /\b(create|drop)\s+extension\s+(?:if\s+not\s+exists\s+)?(\w+)/gi,
   table: /\b(create|drop)\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?(\w+)/gi,
+  // Added with F-151's migration. Without this the checker could not see
+  // indexes at all, so the annotated reference could silently drift on exactly
+  // the objects that finding adds. Handles the optional UNIQUE and
+  // CONCURRENTLY qualifiers so a future index of either kind is still tracked.
+  index:
+    /\b(create|drop)\s+(?:unique\s+)?index\s+(?:concurrently\s+)?(?:if\s+(?:not\s+)?exists\s+)?(?:public\.)?(\w+)/gi,
 };
 
 /**
@@ -132,5 +138,5 @@ if (problems.length > 0) {
 }
 
 console.log(
-  `${REFERENCE} matches ${MIGRATIONS_DIR} (policies, functions, constraints, extensions, tables, grants).`,
+  `${REFERENCE} matches ${MIGRATIONS_DIR} (policies, functions, constraints, extensions, tables, indexes, grants).`,
 );

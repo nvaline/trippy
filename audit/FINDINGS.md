@@ -1181,7 +1181,7 @@ few sites.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-151 | M1 | MEDIUM | code | Zero secondary indexes in the entire schema: every experience-scoped client query (`chat_messages`, `media`, `comments`, `expenses`, `itinerary_items`, `ideas`, `experience_invites`) is a sequential scan, no FK is indexed, and `check-schema-sync.mjs` has no `index` pattern so future indexes would be invisible to it | `supabase/schema.sql` (no `create index` anywhere), `scripts/check-schema-sync.mjs:36-42` | open | 2026-08-03 |
+| F-151 | M1 | MEDIUM | code | Zero secondary indexes in the entire schema: every experience-scoped client query (`chat_messages`, `media`, `comments`, `expenses`, `itinerary_items`, `ideas`, `experience_invites`) is a sequential scan, no FK is indexed, and `check-schema-sync.mjs` has no `index` pattern so future indexes would be invisible to it | `supabase/schema.sql` (no `create index` anywhere), `scripts/check-schema-sync.mjs:36-42` | fixed | 2026-08-03 |
 | F-152 | M2 | MEDIUM | code | The Supabase boundary is untyped: ungeneric `createClient`, hand-written `*Row` interfaces, `as unknown as` double-casts — no drift today (all shapes verified against schema this run), but nothing would catch a renamed/dropped column; `supabase gen types` is the systemic fix | `src/app/core/supabase.service.ts:7` + casts in `experience.service.ts:148,196,373`, `expenses.store.ts:161`, `itinerary.store.ts:125,139`, `ideas.store.ts:78`, `friends.service.ts:75,87,127` | open | 2026-08-03 |
 | F-153 | M3 | MEDIUM | code | User-scoped caches in root singletons never reset on auth change: after an in-tab account switch, user B renders user A's experiences and friend lists — `AuthService` resets its profile on every auth event, the other two identity-scoped caches have no reset path at all. The in-memory half of F-121/F-127 | `src/app/dashboard/experience.service.ts:93,115-119`, `src/app/friends/friends.service.ts:46-55` | fixed | 2026-08-03 |
 | F-154 | M4 | MEDIUM | code | `FriendsService` is the outlier to both established state conventions: a failed load renders as "no friends" (no `loadFailed`/`loading` signals — the F-033 class), and nothing ever re-reads (no `RefreshGate`, no `load()` call from the page — the F-113 class) | `src/app/friends/friends.service.ts:57-73`, `src/app/friends/friends.component.ts:21` | open | 2026-08-03 |
@@ -1319,6 +1319,49 @@ the feature working as designed, but it was their data.
 printing `NG04002` into the suite output were given a real `/login` route, since noise like that is
 what hides a real failure later.
 
+### F-151 fixed (2026-08-04, branch `db-indexes`)
+
+`20260804162302_add_secondary_indexes.sql` — 15 indexes where there were **zero**. Applied to dev and
+confirmed in the remote migration history; baseline probes 36/36 afterwards; `db:check-sync` green.
+
+**Why the gap stayed invisible, which is the part worth remembering:** the hottest path was covered by
+accident. `is_experience_member()` reads `experience_members`, whose `unique (experience_id, user_id)`
+happens to index the lookup column — so RLS felt fine while everything it guarded was scanning.
+
+**Two arguments, deliberately not collapsed into one list:**
+
+- **9 read paths**, one per *measured* client query, column order matching the filter-then-sort the
+  query actually issues. `chat_messages (experience_id, created_at)` also serves the realtime
+  publication's filter, which is evaluated per change on the fastest-growing table in the schema.
+- **6 delete paths** — cascade and set-null FKs, where an unindexed child makes the **parent** delete
+  scan the child. Postgres does not index foreign keys automatically.
+
+**Three of those delete-path indexes were not in the round-11 fix sketch.** Mapping every FK against
+existing unique coverage found `comments (experience_id)` (cascade), `itinerary_items
+(source_idea_id)` (set null, and deleting an idea is a live user action), and `notifications
+(experience_id)` (set null — the deletion trigger already writes those rows, so it is present cost
+rather than anticipated).
+
+**The forcing function landed in the same commit, as the report required.**
+`check-schema-sync.mjs` had no `index` pattern, so indexes were invisible to it and `schema.sql`
+could have drifted on exactly the objects this finding adds. Adding the pattern immediately reported
+all 15 as missing from the reference — the check working before it was satisfied. Its success line
+now names `indexes`, since it had been understating its own coverage.
+
+**Deliberately not indexed, and recorded rather than left to be rediscovered:** the ~18 `no action`
+FKs to `profiles`. They are F-162's restrict-by-omission and matter only for account deletion, which
+does not exist (F-129). Eighteen indexes carrying write cost for an unbuilt delete path is
+speculative. The reasoning sits in both the migration and `schema.sql`, so whoever builds that flow
+inherits the decision.
+
+**Note for future index work:** plain `CREATE INDEX` only — the Supabase CLI runs migrations inside a
+transaction and `CONCURRENTLY` cannot. Fine at present volumes; an index on a large hot table needs
+its own migration outside a transaction.
+
+**Handoff to `trippy-scale-auditor`:** this removes the defect, not the question. The growth curve —
+`chat_messages` volume and per-change realtime filter evaluation — is still that lane's to size, and
+it can now measure a schema that is indexed rather than one that is trivially slow everywhere.
+
 ---
 
 ## Open items carried into round 12
@@ -1351,7 +1394,7 @@ Statuses below match the per-round tables.
 | F-064 | — | Comment/media UPDATE and `delete_comment` membership re-check: **fixed** 2026-08-03 in `collab-round7-fixes` (`20260803234212_require_membership_for_content_writes.sql`) | nothing — listed only because the previous table still called it open |
 | F-027 / F-045 | INFO | **Obsolete as rows** — decomposed by round 10 into F-141 (reactions, HIGH) and F-143 (notifications, MEDIUM). Payment deep-links (MVP 4) shipped 2026-08-03; `documents` was cut and its table dropped | — |
 | F-140 … F-150 | HIGH…INFO | The round-10 feature-lane rows, all `open`: video (F-140) and reactions (F-141) are the unfinished halves of MVP item 2; F-142…F-145 are the edit/roster/notification gaps; F-146…F-150 the LOW/INFO tail | product decisions; F-140 and F-141 are the ones to take first |
-| F-151, F-152, F-154 … F-162 | MEDIUM…INFO | The round-11 code-lane rows still `open`. **F-151 (zero indexes) is the one to take next** — one migration, plus an `index` pattern in `check-schema-sync.mjs`, which cannot currently see them; it also gates the scale lane, which has never run and would otherwise re-find it. F-152 (untyped Supabase boundary) wants `supabase gen types`. **F-153 fixed 2026-08-04** | an index migration; a types-generation step |
+| F-152, F-154 … F-162 | MEDIUM…INFO | The round-11 code-lane rows still `open`. **F-151 (zero indexes) fixed 2026-08-04** — the scale lane can now measure an indexed schema rather than one that is trivially slow everywhere. **F-152 (untyped Supabase boundary) is the one to take next** and wants `supabase gen types`; **F-161 is graded LOW but means users with emails over 80 characters cannot sign up**, since `handle_new_user`'s email fallback violates `profiles_display_name_length` | a types-generation step; F-161 is a one-line trigger fix |
 | F-028 / F-046 | INFO | **Obsolete as rows** — decomposed by round 10: experiences UPDATE → F-142, itinerary UPDATE → F-145; the rest decided (`ACCEPTED.md`) or resolved (`accept_friend_request`) | — |
 | F-029 / F-047 | INFO | **Obsolete as rows** — decomposed by round 10 into F-144 (roster: leave/removal/roles, MEDIUM) and F-145 (item editing, MEDIUM) | — |
 | F-056 | INFO | Timeline ordered by upload time, not capture time — also blocks the photo↔day edge in F-149 | nobody has asked |
