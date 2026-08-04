@@ -747,8 +747,8 @@ was sent**. Each row below says which side of that boundary its evidence comes f
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
 | F-118 | C1 | CRITICAL | auth | Production's Site URL is `http://localhost:3000` (the Supabase default), and GoTrue admits **any path** on the Site URL's origin regardless of the allow-list — so a production magic link delivers its token to whatever the user runs on their own port 3000 | Supabase dashboard, project `mbbgexgpxcljjukjkgav` → URL Configuration; consumed by `src/app/core/auth.service.ts:163-169` | open | 2026-08-03 |
-| F-119 | H1 | HIGH | auth | An expired link poisons every later link: `state.url` carries the error fragment into `returnUrl`, `safeReturnUrl` preserves the hash, GoTrue merges its callback params into it, and `auth-js` refuses any fragment containing `error_description` before reading `access_token` | `src/app/auth/auth.guard.ts:28`, `src/app/auth/return-url.ts:50`, `src/app/core/auth.service.ts:164` | open | 2026-08-03 |
-| F-120 | H2 | HIGH | auth | A failed magic link landing on `/` — the Site-URL fallback, and today the only landing production can produce — renders the marketing welcome screen with no error; `authErrorFromUrl()` is only ever called from `authGuard` | `src/app/auth/auth.guard.ts:10-14,26` vs `src/app/app.routes.ts:13,19` | open | 2026-08-03 |
+| F-119 | H1 | HIGH | auth | An expired link poisons every later link: `state.url` carries the error fragment into `returnUrl`, `safeReturnUrl` preserves the hash, GoTrue merges its callback params into it, and `auth-js` refuses any fragment containing `error_description` before reading `access_token` | `src/app/auth/auth.guard.ts:28`, `src/app/auth/return-url.ts:50`, `src/app/core/auth.service.ts:164` | fixed | 2026-08-03 |
+| F-120 | H2 | HIGH | auth | A failed magic link landing on `/` — the Site-URL fallback, and today the only landing production can produce — renders the marketing welcome screen with no error; `authErrorFromUrl()` is only ever called from `authGuard` | `src/app/auth/auth.guard.ts:10-14,26` vs `src/app/app.routes.ts:13,19` | fixed | 2026-08-03 |
 | F-121 | H3 | HIGH | auth | Nothing reacts to session loss: after `SIGNED_OUT` (which supabase-js broadcasts to every other tab on any sign-out) a tab keeps rendering 40 chat messages and an enabled composer, and `/profile` keeps the user's email on screen; only a *top-level* navigation bounces, because `authGuard` sits on the parent route | `src/app/core/auth.service.ts:48-51`, `src/app/app.routes.ts:55` | open | 2026-08-03 |
 | F-122 | M1 | MEDIUM | auth | An expired session renders "Couldn't save your profile. Try again." — no call site checks 401 or `PGRST301`, so permanent failure reads as transient | `src/app/core/supabase-error.ts:46-54` + every store's fallback string | open | 2026-08-03 |
 | F-123 | M2 | MEDIUM | auth | `signOut()` is called with no options, and `auth-js` defaults to `{ scope: 'global' }` — signing out on one device revokes every other device, each of which then needs a fresh magic link through a rate-limited shared sender | `src/app/core/auth.service.ts:176-178` | open | 2026-08-03 |
@@ -819,6 +819,29 @@ regressed.**
 | F-026 | dev and production storage keys are distinct; the dev origin talks only to `iyajwrexifaeqqnkepvy` | holds — but the stale production token in that origin is F-127 |
 | F-053 | read `experience-chat.store.ts` — `removeChannel`, not `unsubscribe` | holds (by reading; execution is the collab lane's) |
 
+### Fixes applied after round 8 (2026-08-03, branch `auth-phase0-link-fixes`)
+
+The two HIGHs that are Phase 0 prerequisites of the auth-migration roadmap (`docs/auth-roadmap.md`),
+each verified by re-executing the audit's own sequence in a browser against dev, signed out via the
+audit's stash-the-token technique, with `window.fetch` intercepted so **no sign-in mail was sent**.
+
+- **F-119** — `safeReturnUrl` returns `pathname + search`, deliberately no fragment; the
+  "preserves fragments" spec asserted the bug and is now two specs asserting stripping, one of them
+  the audit's literal poisoned input. Re-ran the audit's chain: `/dashboard#error=…` → login with
+  error → submit → captured `redirect_to` is **31 chars** (the clean base the audit measured inside
+  its 129-char poisoned one), no `#`, no `error_description`. 100 specs pass.
+- **F-120** — `guestGuard` now reads `authErrorFromUrl()` and redirects signed-out landings to
+  `/login` with `authError` set. No helper move was needed (both guards already share
+  `auth.guard.ts`). Two details beyond the audit's sketch, found in implementation:
+  - **A loop guard** on `route.queryParamMap.has('authError')`: guards run before the browser URL
+    commits, so `window.location.hash` still holds the old fragment when the guard re-runs for its
+    own redirect — without the check, `/login#error=…` redirects to itself forever. Verified: it
+    lands exactly once, `/login?authError=…`, page responsive.
+  - **Scoped to signed-out users.** A signed-in user landing with an error fragment still forwards
+    to `/dashboard`: routing them to `/login` would bounce straight back through this guard, and
+    their dominant case is a double-clicked link that already succeeded. If that ever deserves a
+    surface, it is a banner, not a guard — left open deliberately, noted in the code.
+
 ---
 
 ## Open items carried into round 9
@@ -831,7 +854,7 @@ Statuses below match the per-round tables.
 | ID | Sev | Summary | Blocked on |
 |---|---|---|---|
 | F-118 | CRITICAL | Production Site URL is `http://localhost:3000`; magic-link tokens land on the user's own machine and production sign-in cannot work | a dashboard change, and a decision about the production host |
-| F-119 / F-120 / F-121 | HIGH | Auth-lane round-8 rows — expired-link retry poisoning, silent link failure on `/`, no reaction to session loss. Each is under ten lines | an auth pass |
+| F-121 | HIGH | No reaction to session loss — the one round-8 HIGH still open; F-119 and F-120 were fixed 2026-08-03 (`auth-phase0-link-fixes`) as Phase 0 of `docs/auth-roadmap.md` | the roadmap's Phase 4 era, or an auth pass |
 | F-122 … F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows above, all `open`. F-123 and F-126 are one-line changes; F-124 is a decision about what a default name should be | an auth pass |
 | F-114 / F-115 / F-116 / F-117 | MEDIUM/LOW | The collab-lane round-7 rows still `open` — F-111, F-112 and F-113 were **fixed** in `collab-round7-fixes`. F-116 and F-117 are each under ten lines | a collab pass; F-115 needs a decision about ghost pages |
 | F-086 … F-089, F-091 … F-110 | MEDIUM/LOW/INFO | The ux-lane round-6 rows still `open` — F-083, F-084, F-085 and F-090 were **fixed** in `ux-round6-highs`. F-086 (nothing writes `cover_photo_url`) is the trust one | a UX pass; F-102 needs real design time |

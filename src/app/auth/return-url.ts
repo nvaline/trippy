@@ -47,7 +47,11 @@ export function safeReturnUrl(raw: string | null | undefined): string {
     if (resolved.origin !== base) {
       return DEFAULT_RETURN_URL;
     }
-    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+    // Deliberately no fragment: this value becomes `emailRedirectTo`, and the
+    // fragment is where Supabase delivers the callback. A returnUrl that
+    // brings its own `#` gets GoTrue's params merged into it, and auth-js
+    // refuses any callback whose fragment carries `error_description` (F-119).
+    return `${resolved.pathname}${resolved.search}`;
   } catch {
     return DEFAULT_RETURN_URL;
   }
