@@ -1191,7 +1191,7 @@ few sites.
 | F-158 | L4 | LOW | code | `ExperienceChatStore`'s provider-placement comment promises a channel that "stays joined while you're looking at another tab", but the store is constructed lazily on first Chat open — nothing on the shell injects it (round 7's handoff, observed live there) | `experience-chat.store.ts:8-17` vs `experience-detail.component.ts:83-94`, `chat-tab.component.ts:29` | open | 2026-08-03 |
 | F-159 | L5 | LOW | code | `layoutDayItems` — overlap-group chaining + greedy column assignment, the app's most intricate pure algorithm — sits inline in a component with zero specs, against the codebase's own extract-and-spec convention (`expense-math`, `payment-links`, `member-filter`…) | `src/app/experiences/tabs/itinerary-tab.component.ts:67-119` | open | 2026-08-03 |
 | F-160 | L6 | LOW | code | Ten inline check constraints are unnamed (`role`, `media_type`, `amount > 0`, `split_method`, `share_amount >= 0`, `end_time > start_time`, attendee `status`, friendship `status`/ordering/`requested_by`) and therefore invisible to `db:check-sync` — the blind spot the naming convention exists to close, covering the money and roster rules | `supabase/schema.sql` (those checks), `scripts/check-schema-sync.mjs:39` | open | 2026-08-03 |
-| F-161 | L7 | LOW | code | `handle_new_user`'s fallback (`coalesce(display_name, new.email)`) violates `profiles_display_name_length` for any email over 80 chars on a path without metadata (direct API signup; Phase 2 Google, whose metadata uses `full_name`) — the trigger aborts the auth insert and signup fails with "Database error saving new user" | `supabase/schema.sql` (`handle_new_user`, `profiles_display_name_length`) | open | 2026-08-03 |
+| F-161 | L7 | LOW | code | `handle_new_user`'s fallback (`coalesce(display_name, new.email)`) violates `profiles_display_name_length` for any email over 80 chars on a path without metadata (direct API signup; Phase 2 Google, whose metadata uses `full_name`) — the trigger aborts the auth insert and signup fails with "Database error saving new user" | `supabase/schema.sql` (`handle_new_user`, `profiles_display_name_length`) | fixed | 2026-08-03 |
 | F-162 | I1 | INFO | code | The on-delete posture of ~18 profile FKs is undeclared (restrict-by-omission), so the account-deletion path F-060's cascade was built for is still blocked by every content table; each FK needs a decided cascade/`set null`/restrict when deletion is built (F-129) | `supabase/schema.sql` (every `references profiles (id)` without an `on delete` clause) | open | 2026-08-03 |
 
 Notes on round 11:
@@ -1407,6 +1407,51 @@ is closed either way and the restructuring is not worth the churn today.
 
 158 specs, lint, typecheck, build, `db:check-sync`, `audit:check-ledger` all green.
 
+### F-161 fixed (2026-08-04, branch `fix-long-email-signup`)
+
+`20260804170419_truncate_display_name_fallback.sql` — `handle_new_user` now wraps its whole
+`coalesce` in `left(…, 80)`. Applied to dev.
+
+**Upgraded PLAUSIBLE → CONFIRMED first.** Round 11 filed this by reading, and left a note that a
+probe would settle it. Running it was free, because a *failing* signup creates nothing:
+
+```
+status 500
+{"code":"23514","message":"new row for relation \"profiles\" violates check
+ constraint \"profiles_display_name_length\""}
+```
+
+A 94-character address, HTTP **500**, no account created — on the one flow with no signed-in user to
+show an error to. The probe lives at
+`audit/probes/archive/code/2026-08-04-f161-long-email-signup.mjs` and is written to be re-runnable:
+it asserts signup *succeeds*, so it fails while the bug exists and passes once fixed. Same test
+before and after — `deny` → `allow`.
+
+**The fix is wider than the finding.** Round 11 named only the email fallback, but the *metadata*
+branch is unbounded too: the signup form caps that field at 80, a direct API signup does not. The
+truncation wraps the whole `coalesce`, so both paths are covered.
+
+**It changes nothing that currently works.** `left()` on a value already inside the limit returns it
+unchanged, so every successful signup produces a byte-identical `display_name`. Only the broken case
+behaves differently. Verified the stored row rather than trusting the absence of an error: the
+resulting `display_name` is exactly 80 characters.
+
+**A process note worth keeping.** The probe was re-run before the migration had been pushed and
+failed identically — and the first check of `db:status` appeared to show it applied, because a bare
+grep matched the *local* column. `{"local":"…","remote":""}` is the thing to read. The probe and the
+migration state agreeing is itself evidence the probe measures the live database rather than
+anything cached.
+
+**Left open, and adjacent rather than the same bug:** an empty-string `display_name` still passes the
+length check (F-138), and a raw email as a display name is still shown to every co-member (F-124,
+closed for app signups by collecting a name at registration).
+
+**Owner cleanup:** delete dev auth user
+`f161-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@trippy.local`.
+The two pre-fix runs created nothing; only the passing run leaves a row.
+
+Baseline probes 36/36 afterwards, `db:check-sync` green.
+
 ---
 
 ## Open items carried into round 12
@@ -1439,7 +1484,7 @@ Statuses below match the per-round tables.
 | F-064 | — | Comment/media UPDATE and `delete_comment` membership re-check: **fixed** 2026-08-03 in `collab-round7-fixes` (`20260803234212_require_membership_for_content_writes.sql`) | nothing — listed only because the previous table still called it open |
 | F-027 / F-045 | INFO | **Obsolete as rows** — decomposed by round 10 into F-141 (reactions, HIGH) and F-143 (notifications, MEDIUM). Payment deep-links (MVP 4) shipped 2026-08-03; `documents` was cut and its table dropped | — |
 | F-140 … F-150 | HIGH…INFO | The round-10 feature-lane rows, all `open`: video (F-140) and reactions (F-141) are the unfinished halves of MVP item 2; F-142…F-145 are the edit/roster/notification gaps; F-146…F-150 the LOW/INFO tail | product decisions; F-140 and F-141 are the ones to take first |
-| F-154 … F-162 | MEDIUM…INFO | The round-11 code-lane rows still `open`. **F-151 (indexes) and F-152 (untyped Supabase boundary) both fixed 2026-08-04.** **F-161 is graded LOW but means users with emails over 80 characters cannot sign up** — `handle_new_user`'s email fallback violates `profiles_display_name_length`, and it is a one-line trigger fix. F-155 (write-path error policy stops at 7 of 10 call sites) is the next-largest | a one-line migration for F-161; an auth/stores pass for F-155 |
+| F-154 … F-160, F-162 | MEDIUM…INFO | The round-11 code-lane rows still `open`. **F-151 (indexes), F-152 (untyped boundary) and F-161 (long-email signup) all fixed 2026-08-04.** F-155 (write-path error policy stops at 7 of 10 call sites) is the largest remaining — same class as F-122, which was closed on the auth side only | a stores pass for F-155 |
 | F-028 / F-046 | INFO | **Obsolete as rows** — decomposed by round 10: experiences UPDATE → F-142, itinerary UPDATE → F-145; the rest decided (`ACCEPTED.md`) or resolved (`accept_friend_request`) | — |
 | F-029 / F-047 | INFO | **Obsolete as rows** — decomposed by round 10 into F-144 (roster: leave/removal/roles, MEDIUM) and F-145 (item editing, MEDIUM) | — |
 | F-056 | INFO | Timeline ordered by upload time, not capture time — also blocks the photo↔day edge in F-149 | nobody has asked |
