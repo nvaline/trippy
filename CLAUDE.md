@@ -110,16 +110,22 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 ## Verified working
 
-**Verified 2026-08-04** (at `c184d97`, on `main`): `npm run lint`, `npm run typecheck`, **168
-specs** via `npm run test:ci`, the production build (551 kB raw / 138 kB transfer initial),
-`npm run db:check-sync` (now including indexes), `npm run audit:check-ledger` (175 findings, one
-canonical row each), and `npm audit --omit=dev` (0 vulnerabilities) all pass. RLS probes **36/36
-baseline, zero skips**, against dev.
+**Verified 2026-08-04** (at `9a4a711`, on `main`): `npm run lint`, `npm run typecheck`, **209
+specs** via `npm run test:ci`, the production build (551.88 kB raw / 138.49 kB transfer initial —
+unchanged by the photo pipeline work, which lands in the lazy experiences chunk),
+`npm run db:check-sync`, `npm run audit:check-ledger` (178 findings, one canonical row each), and
+`npm audit --omit=dev` (0 vulnerabilities) all pass. RLS probes **36/36 baseline, zero skips**,
+against dev — re-run this pass because the `media_thumbnails` migration changed a storage policy.
 
-**19 migrations, all 19 applied to both projects.** Dev checked by `db:status` this run; production
-verified the same day when the owner pushed the two pending migrations (`20260804162302` indexes,
-`20260804170419` trigger fix) after a dry-run preview — the drift F-170 recorded is closed, though
-nothing yet *enforces* parity (F-170's open half).
+**21 migrations, all 21 applied to both projects** — and this time that claim was checked the
+expensive way. `db:status` reports 21/21 on each, *and* a full type-level diff of the two **live**
+schemas (`supabase gen types --linked` against each) returns nothing. Those are different claims,
+which is the day's main lesson: both projects sat at matching migration history this morning while
+their schemas differed in two places, in opposite directions. Dev carried a `media.thumb_path`
+column no migration declared (F-176); production carried a `default auth.uid()` on
+`itinerary_item_attendees.invited_by` that no migration declared (F-177). Both were hand-applied,
+both are now reconciled — and **nothing in CI could have found either** (F-178, open). A green
+`db:check-sync` compares two files; it has never compared either one to a database.
 
 Not re-run this pass: the auth/password-change/reset-enumeration probe suites
 (`audit/probes/suites/`), last green 2026-08-04 during the F-130…F-136 work — the
@@ -129,8 +135,13 @@ What this section still cannot tell you: the toolchain being green says nothing 
 **dashboard** configuration, which lives in no file here — and round 9 showed it says nothing about
 Supabase's *own* behaviour either, which changed the redirect boundary server-side between two
 audits with nothing in this repo to record it (F-134). A fully green verification run coexisted with
-production's Site URL being `http://localhost:3000` (F-118) for as long as this section existed.
-Green means the code compiles and behaves; it never meant the system is sound.
+production's Site URL being `http://localhost:3000` (F-118) for as long as this section existed, and
+with two undeclared schema objects for as long as F-176/F-177 went unnoticed. Green means the code
+compiles and behaves; it never meant the system is sound.
+
+Also unverified here: the two projects run **different PostgREST versions** (dev 14.15, production
+14.5, observed 2026-08-04). Supabase manages that, nothing in this repo pins it, and it means dev can
+behave differently from production for reasons no file here records — the F-134 pattern again.
 
 Date this section whenever it's re-verified, and say what you *didn't* check. An undated "it works"
 claim can't decay visibly: this one previously described only the scaffold's Welcome screen and
@@ -275,9 +286,19 @@ npm run db:check-sync      # also runs in CI
 It compares the objects each side declares — policies, functions, named constraints, extensions,
 tables, **indexes**, and grant/revoke atoms (per privilege, object and role) — and fails naming exactly what's
 missing from which side. It does **not** compare either file against the live database; only the
-probes do that. Constraints in `schema.sql` must be
+probes do that, and they test *behaviour*, not shape. Constraints in `schema.sql` must be
 **named** (`constraint foo_length check (...)`) or the check can't see them. This exists because the
 hand-sync promise lasted exactly one migration before the file went stale.
+
+**That caveat is not theoretical, and it cost real time on 2026-08-04.** Both databases were carrying
+an object no migration declared — dev a `media.thumb_path` column, production a `default auth.uid()`
+on `itinerary_item_attendees.invited_by` — with `db:check-sync`, `tsc`, `db:status` and CI all green
+throughout. The dev one surfaced only because a new migration adding the same column failed with
+`42701`; the production one only because that prompted a manual `gen types` diff of the two projects.
+Both are reconciled (F-176, F-177). **The gap that hid them is open (F-178)**: the fix is a
+`db:check-live` diffing a linked project's `information_schema` and `pg_policies` against what the
+migrations declare, run per project. Until it exists, "applied to both projects" means the migration
+*lists* match, not the schemas — and today those were different things.
 
 Why this matters: before migrations existed, changes were hand-applied with no record. A block of
 policy fixes was handed over as SQL, believed applied, and silently wasn't — leaving the client
