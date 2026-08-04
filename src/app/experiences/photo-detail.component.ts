@@ -21,7 +21,7 @@ import { ExperienceService } from '../dashboard/experience.service';
 import { Experience, ExperienceMember } from '../dashboard/experience';
 // Shared with the timeline grid so the two signed-URL paths can't drift apart —
 // this page had its own copy still set to one hour after the grid's was raised.
-import { SIGNED_URL_TTL_SECONDS } from './timeline-photo.store';
+import { SIGNED_URL_TTL_SECONDS, SignedUrlCache } from './signed-url-cache';
 
 
 interface PhotoDetail {
@@ -55,6 +55,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   private readonly experienceService = inject(ExperienceService);
   private readonly authService = inject(AuthService);
   private readonly supabase = inject(SupabaseService);
+  private readonly signedUrls = inject(SignedUrlCache);
 
   // Navigating between two photos (Next/Previous) matches the same route
   // config with only :photoId changing, so Angular reuses this component
@@ -194,11 +195,12 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const { data: signed, error: signError } = await this.supabase.client.storage
-      .from('media')
-      .createSignedUrl(data.storage_path, SIGNED_URL_TTL_SECONDS);
+    // Shares the timeline's cache: arriving here by tapping a grid photo
+    // reuses the URL the grid already holds, so the browser serves the image
+    // it just downloaded instead of re-fetching it under a new token (F-165).
+    const url = await this.signedUrls.sign(data.storage_path);
 
-    if (signError || !signed) {
+    if (!url) {
       this.photo.set(null);
       // The row exists — only the URL signing failed. Definitely not deleted.
       this.photoLoadFailed.set(true);
@@ -207,7 +209,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
     this.photo.set({
       id: data.id,
-      url: signed.signedUrl,
+      url,
       caption: data.caption,
       storagePath: data.storage_path,
       uploadedBy: data.uploaded_by,
@@ -427,6 +429,10 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.downloadLoading.set(true);
     this.photoDownloadError.set(null);
 
+    // Deliberately not cached: `download: true` signs a *different* URL for the
+    // same object (it carries a content-disposition), so caching it under the
+    // path would hand the `<img>` a URL that downloads instead of displaying.
+    // It is also one-shot and user-initiated, so there is nothing to reuse.
     const { data, error } = await this.supabase.client.storage
       .from('media')
       .createSignedUrl(photo.storagePath, SIGNED_URL_TTL_SECONDS, { download: true });
@@ -464,6 +470,8 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       if (dbError) {
         throw dbError;
       }
+
+      this.signedUrls.forget([photo.storagePath]);
 
       await this.router.navigate(['/experiences', this.experienceId, 'timeline']);
     } catch {

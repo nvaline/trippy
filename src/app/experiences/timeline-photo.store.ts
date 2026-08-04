@@ -4,6 +4,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { ExperienceContext } from './experience-context';
 import { RefreshGate } from './refresh-gate';
 import { fetchPage } from './page-query';
+import { SignedUrlCache } from './signed-url-cache';
 
 export interface TimelinePhoto {
   id: string;
@@ -26,15 +27,6 @@ interface MediaRow {
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 
 /**
- * Comfortably longer than any plausible session. This store lives as long as
- * ExperienceDetailComponent, which is the shell for all five tabs and is not
- * destroyed by switching between them — at the previous one-hour TTL, leaving
- * the app open on a trip page (the exact thing it's for) turned every timeline
- * thumbnail into a broken image until a full reload.
- */
-export const SIGNED_URL_TTL_SECONDS = 60 * 60 * 12;
-
-/**
  * The experience's photo timeline. The `media` bucket is private, so every
  * image is served through a time-limited signed URL rather than a public one.
  *
@@ -48,6 +40,7 @@ export class TimelinePhotoStore {
   private readonly supabase = inject(SupabaseService);
   private readonly authService = inject(AuthService);
   private readonly context = inject(ExperienceContext);
+  private readonly signedUrls = inject(SignedUrlCache);
 
   readonly photos = signal<TimelinePhoto[]>([]);
   readonly photosLoading = signal(false);
@@ -179,27 +172,27 @@ export class TimelinePhotoStore {
     }
   }
 
-  /** Signs a window of media rows, or null if the batch sign call failed. */
+  /**
+   * Signs a window of media rows, or null if the batch sign call failed.
+   *
+   * Goes through SignedUrlCache so a refresh reuses the URLs it already handed
+   * out: a re-signed URL is a different string, which changes every `<img>`
+   * `[src]` and re-downloads the whole grid (F-165).
+   */
   private async signRows(rows: MediaRow[]): Promise<TimelinePhoto[] | null> {
     if (rows.length === 0) {
       return [];
     }
 
-    const { data: signedUrls, error } = await this.supabase.client.storage
-      .from('media')
-      .createSignedUrls(
-        rows.map((row) => row.storage_path),
-        SIGNED_URL_TTL_SECONDS,
-      );
-
-    if (error || !signedUrls) {
+    const urls = await this.signedUrls.signAll(rows.map((row) => row.storage_path));
+    if (!urls) {
       return null;
     }
 
     return rows
       .map((row, i) => ({
         id: row.id,
-        url: signedUrls[i]?.signedUrl ?? '',
+        url: urls[i] ?? '',
         caption: row.caption,
         storagePath: row.storage_path,
         uploadedBy: row.uploaded_by,
