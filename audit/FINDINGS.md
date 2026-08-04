@@ -731,25 +731,125 @@ regressed.**
 
 ---
 
-## Open items carried into round 8
+## Round 8 — auth lane — `2026-08-03-auth.md`
+
+First run of `trippy-auth-auditor`. Full run at `39ed5a2`. The instruments for this lane were a live
+browser against **dev** (two tabs, the signed-in dev account), a new 7-probe suite
+(`audit/probes/2026-08-03-auth.mjs`), and read-only `GET /auth/v1/verify` calls with a deliberately
+invalid token — the technique that makes GoTrue's redirect allow-list decision *observable* from
+outside the dashboard, since the landing URL is the answer. `npm run typecheck` and 98 specs pass;
+the 36-probe baseline was green afterwards.
+
+**No magic-link round trip was completed** — that needs an inbox this lane has no access to. Every
+login-form submission was intercepted at `window.fetch` and answered locally, so **no sign-in email
+was sent**. Each row below says which side of that boundary its evidence comes from.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-118 | C1 | CRITICAL | auth | Production's Site URL is `http://localhost:3000` (the Supabase default), and GoTrue admits **any path** on the Site URL's origin regardless of the allow-list — so a production magic link delivers its token to whatever the user runs on their own port 3000 | Supabase dashboard, project `mbbgexgpxcljjukjkgav` → URL Configuration; consumed by `src/app/core/auth.service.ts:163-169` | open | 2026-08-03 |
+| F-119 | H1 | HIGH | auth | An expired link poisons every later link: `state.url` carries the error fragment into `returnUrl`, `safeReturnUrl` preserves the hash, GoTrue merges its callback params into it, and `auth-js` refuses any fragment containing `error_description` before reading `access_token` | `src/app/auth/auth.guard.ts:28`, `src/app/auth/return-url.ts:50`, `src/app/core/auth.service.ts:164` | open | 2026-08-03 |
+| F-120 | H2 | HIGH | auth | A failed magic link landing on `/` — the Site-URL fallback, and today the only landing production can produce — renders the marketing welcome screen with no error; `authErrorFromUrl()` is only ever called from `authGuard` | `src/app/auth/auth.guard.ts:10-14,26` vs `src/app/app.routes.ts:13,19` | open | 2026-08-03 |
+| F-121 | H3 | HIGH | auth | Nothing reacts to session loss: after `SIGNED_OUT` (which supabase-js broadcasts to every other tab on any sign-out) a tab keeps rendering 40 chat messages and an enabled composer, and `/profile` keeps the user's email on screen; only a *top-level* navigation bounces, because `authGuard` sits on the parent route | `src/app/core/auth.service.ts:48-51`, `src/app/app.routes.ts:55` | open | 2026-08-03 |
+| F-122 | M1 | MEDIUM | auth | An expired session renders "Couldn't save your profile. Try again." — no call site checks 401 or `PGRST301`, so permanent failure reads as transient | `src/app/core/supabase-error.ts:46-54` + every store's fallback string | open | 2026-08-03 |
+| F-123 | M2 | MEDIUM | auth | `signOut()` is called with no options, and `auth-js` defaults to `{ scope: 'global' }` — signing out on one device revokes every other device, each of which then needs a fresh magic link through a rate-limited shared sender | `src/app/core/auth.service.ts:176-178` | open | 2026-08-03 |
+| F-124 | M3 | MEDIUM | auth | `display_name` defaults to the raw email (`handle_new_user`) and no name is ever collected, so `search_users`' "never returns the email" property and `ACCEPTED.md`'s "display-facing columns" reasoning are both defeated; Friends renders the full string | `supabase/schema.sql` (`handle_new_user`), `src/app/friends/friends.component.html:58,97,128,156` | open | 2026-08-03 |
+| F-125 | M4 | MEDIUM | auth | `CLAUDE.md`'s redirect-config section is wrong in both directions — deep links **do** work on dev, the allow-list is not what admits them, and production sign-in is broken *now* rather than "when a host is chosen"; no Site URL is recorded for either project | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)") | open | 2026-08-03 |
+| F-126 | L1 | LOW | auth | The profile is re-read on every auth event with no filter or in-flight guard: **3** `profiles` selects on a cold load, **2** per `TOKEN_REFRESHED`, per tab — and a refresh landing after `updateProfile()` can overwrite the saved row | `src/app/core/auth.service.ts:42-52` | open | 2026-08-03 |
+| F-127 | L2 | LOW | auth | Sign-out clears only Supabase's own storage key: `trippy-theme` and the itinerary filters survive on a shared device, and a **production** session token from before the dev/prod split still sits in the dev origin's `localStorage` with nothing that will ever remove it | `src/app/core/auth.service.ts:176-178`, `src/app/profile/profile.component.ts:99-103` | open | 2026-08-03 |
+| F-128 | L3 | LOW | auth | `normalize_search_email` has no counterpart on the sign-in side — `a.u.d.i.t@x` and `audit@x` are one row to the search and two accounts to GoTrue — and `search_users` resolves the collision with `limit 1` and no `order by` | `supabase/schema.sql` (`normalize_search_email`, `search_users`) | open | 2026-08-03 |
+| F-129 | I1 | INFO | auth | The "email is the account" dead ends, in one row: `create_user:true` means a typo silently creates an orphan account with a `profiles` row, there is no email-change flow, and there is no account-deletion flow | `src/app/auth/login.component.ts`, `src/app/profile/profile.component.ts:28` | open | 2026-08-03 |
+
+Notes on round 8:
+
+- **F-118 is the one to fix**, and it is a dashboard setting rather than a commit. It was found by
+  measuring rather than reading: `GET /auth/v1/verify?token=<bogus>&type=magiclink&redirect_to=<x>`
+  redirects to `<x>` when the allow-list accepts it and to the **Site URL** when it doesn't, so the
+  landing URL names the Site URL. Production's is `http://localhost:3000`. Dev's is
+  `http://localhost:4200`, which is right. On both projects a *deep path* on the Site URL's origin
+  was accepted while the same host on another port (`:9999`) and the same origin on another scheme
+  (`https://`) were rejected — so the rule is **exact scheme+host+port grants every path**, and the
+  Redirect URLs list only governs other origins.
+- **This retires the ledger's own "deliberately not re-litigated" note** at the bottom of round 7,
+  which said the allow-lists have "no `/**` path wildcard and no production origin" and treated the
+  consequence as understood. The first half is true and the *consequence drawn from it was wrong*:
+  deep links work anyway. The note is replaced below.
+- **F-119 is the highest-value client fix**, and it is one line plus a spec change: `safeReturnUrl`
+  should stop preserving `resolved.hash`, because that value becomes `emailRedirectTo` and the
+  fragment is the callback's own channel. `return-url.spec.ts:53-56` currently asserts the buggy
+  behaviour ("preserves query strings and fragments").
+- **F-121's evidence is a broadcast this lane sent by hand**, and it is byte-identical to the real
+  one: `_removeSession()` ends with `_notifyAllSubscribers('SIGNED_OUT', null)`, which posts
+  `{ event, session }` to the `BroadcastChannel` named after the storage key
+  (`GoTrueClient.js:4322-4324`, `:4403`). Sending it directly avoided destroying the user's dev
+  session, which a real sign-out would have done irreversibly without inbox access.
+- **F-124 is the consequence half of the `profiles` entry in `ACCEPTED.md`**, raised per that file's
+  Scope rule rather than as a re-report. The entry accepts world-readable *display-facing* columns;
+  what it did not anticipate is that `display_name` **is** the email for every account that never
+  edited it. Measured on dev: 1 of 2 rows in the whole table is a bare address.
+- **One suspected finding was dropped because execution disagreed with reading.**
+  `AuthService.loadProfile` ignores `error` and does `_profile.set(data)`, which reads like a
+  transient failure would blank the profile. Forced to 503 across a full refresh cycle, the rendered
+  profile kept its previous value both times. Recorded in the report's "Checked and not reported"
+  section so a later round doesn't re-derive it.
+- **Stated positively rather than filed**: `safeReturnUrl` is applied at both call sites and again
+  inside `signInWithMagicLink`, so a future caller passing an unchecked path is still safe; the nine
+  hostile-shape specs pass; case-insensitive identity is clean on both sides; the avatar path
+  `<user_id>/avatar` is device-independent and correctly scoped by all three storage policies;
+  `onAuthStateChange` is subscribed exactly once on a root singleton; the back button after sign-out
+  correctly re-runs the guards; and inside an experience the app renders **initials only**, never a
+  full name.
+- Dev writes disclosed per operating rule 2: the audit user's sessions were revoked once, by the
+  probe that is F-123's evidence (not cleanable, not harmful — the account has a password, and the
+  baseline suite passed 36/36 afterwards). The dev auth token was temporarily removed from
+  `localStorage` to reach the signed-out screens and restored; `localStorage` ends the run with the
+  same five keys. **No rows were created or deleted in either project, and no email was sent.**
+  Two read-only GETs were made against **production** GoTrue (`/auth/v1/verify`, invalid token,
+  nothing written or consumed) — the only way to learn the production Site URL without dashboard
+  access, and the source of F-118.
+
+### Regression pass, round 8 (auth lane)
+
+The auth lane owns one prior row. `last verified` is refreshed to 2026-08-03 for each. **Nothing
+regressed.**
+
+| ID | Re-verified how | Result |
+|---|---|---|
+| F-036 | read both call sites (`login.component.ts:34`, `auth.service.ts:164`); ran the nine `return-url.spec.ts` cases inside 98 passing specs | holds — the fragment gap (F-119) is a different class, filed new |
+| F-022 | `**` → `''` still present (`app.routes.ts:112`); exercised by landing on `/join/abc123token` and on unknown fragments | holds |
+| F-026 | dev and production storage keys are distinct; the dev origin talks only to `iyajwrexifaeqqnkepvy` | holds — but the stale production token in that origin is F-127 |
+| F-053 | read `experience-chat.store.ts` — `removeChannel`, not `unsubscribe` | holds (by reading; execution is the collab lane's) |
+
+---
+
+## Open items carried into round 9
+
+Corrected 2026-08-03 by the auth lane: the previous version of this table listed the round-5, -6 and
+-7 blocks as wholly `open` when most of them had been fixed the same day by the branches recorded
+above — 14 of the 15 round-5 rows, three of the four round-6 HIGHs, and three of the round-7 rows.
+Statuses below match the per-round tables.
 
 | ID | Sev | Summary | Blocked on |
 |---|---|---|---|
-| F-111 … F-117 | HIGH/MEDIUM/LOW | The collab-lane round-7 rows above — all `open`. F-111, F-112, F-116 and F-117 are each under ten lines | a collab pass; F-113 and F-115 need a decision about how a page re-reads |
-| F-083 … F-110 | HIGH/MEDIUM/LOW/INFO | The ux-lane round-6 rows above — all `open`. F-083, F-084, F-089, F-090 and F-095 are each a few lines | a UX pass; F-085 and F-102 are the two that need real design time |
-| F-068 … F-082 | MEDIUM/LOW/INFO | The docs-lane round-5 rows above — all `open`, all one-commit fixes | a docs pass; F-068 also needs an `angular.json` change |
+| F-118 | CRITICAL | Production Site URL is `http://localhost:3000`; magic-link tokens land on the user's own machine and production sign-in cannot work | a dashboard change, and a decision about the production host |
+| F-119 / F-120 / F-121 | HIGH | Auth-lane round-8 rows — expired-link retry poisoning, silent link failure on `/`, no reaction to session loss. Each is under ten lines | an auth pass |
+| F-122 … F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows above, all `open`. F-123 and F-126 are one-line changes; F-124 is a decision about what a default name should be | an auth pass |
+| F-114 / F-115 / F-116 / F-117 | MEDIUM/LOW | The collab-lane round-7 rows still `open` — F-111, F-112 and F-113 were **fixed** in `collab-round7-fixes`. F-116 and F-117 are each under ten lines | a collab pass; F-115 needs a decision about ghost pages |
+| F-086 … F-089, F-091 … F-110 | MEDIUM/LOW/INFO | The ux-lane round-6 rows still `open` — F-083, F-084, F-085 and F-090 were **fixed** in `ux-round6-highs`. F-086 (nothing writes `cover_photo_url`) is the trust one | a UX pass; F-102 needs real design time |
+| F-082 | INFO | The `is_experience_member`/`is_experience_admin` revoke/grant pair — the only round-5 row still `open`; the other **fourteen** (F-068 … F-081) were fixed in `docs-truth-fixes` | `trippy-auditor`'s call; needs a read-path exercise, not a probe |
 | F-054 | LOW | `notifications` UPDATE pins only `recipient_id` | the notifications UI |
 | F-043 | LOW | Zoneless flip not made | a decision, not work |
-| F-044 | LOW | No host, SPA rewrite rule, CSP; console-only monitoring | choosing a host |
-| F-027 / F-045 | INFO | `reactions` and `notifications` unbuilt. **Payment deep-links (MVP 4) shipped 2026-08-03**, so the profile handles are no longer dead data. `documents` was cut from scope 2026-08-02 and its table dropped — no longer a gap | product sequencing |
-| F-028 / F-046 | INFO | Tables with operations no policy permits — the remaining absences are all deliberate; `media.caption` editing and comment edit/delete were built 2026-08-03 | intentional until a feature needs them |
+| F-044 | LOW | No host, SPA rewrite rule, CSP; console-only monitoring | choosing a host — and see F-118, which is the same decision |
+| F-064 | — | Comment/media UPDATE and `delete_comment` membership re-check: **fixed** 2026-08-03 in `collab-round7-fixes` (`20260803234212_require_membership_for_content_writes.sql`) | nothing — listed only because the previous table still called it open |
+| F-027 / F-045 | INFO | `reactions` and `notifications` unbuilt. Payment deep-links (MVP 4) shipped 2026-08-03. `documents` was cut from scope and its table dropped | product sequencing |
+| F-028 / F-046 | INFO | Tables with operations no policy permits — the remaining absences are all deliberate | intentional until a feature needs them |
 | F-029 / F-047 | INFO | Member removal, leave-experience, itinerary item editing | nobody has asked |
 | F-056 | INFO | Timeline ordered by upload time, not capture time | nobody has asked |
-| F-064 | LOW | Comment/media UPDATE and `delete_comment` don't re-check membership. **Executed 2026-08-03 (collab lane): reachable today** — an owner can delete a member row from a console (`admins can remove non-owners` has no UI), and `delete_comment` then **accepted** the removed member's call. The two UPDATE policies did *not* apply, being scoped by the SELECT policy | nothing — the `delete_comment` half is live now |
-| F-065 / F-066 / F-067 | INFO | Blank comment bodies, no comment realtime, caption rendered only on the detail page. **F-066's INFO grading understates it** (collab lane, 2026-08-03): an open reader keeps seeing the full body of a comment its author has deleted, indefinitely | nobody has asked |
+| F-065 / F-066 / F-067 | INFO | Blank comment bodies, no comment realtime, caption rendered only on the detail page. F-066's INFO grading understates it | nobody has asked |
 
-Also known and deliberately not re-litigated each round: the Supabase auth redirect allow-lists have
-no `/**` path wildcard and no production origin (documented in `CLAUDE.md`). The long-standing "CI
-has never run on an actual runner" caveat is retired: verified 2026-08-02 on PR #1, the workflow
-runs on GitHub Actions for both `push` and `pull_request` events, and both jobs (`verify`,
-`timezone-check`) pass.
+The old note that "the Supabase auth redirect allow-lists have no `/**` path wildcard and no
+production origin" is **retired as misleading**. Both halves are still true and the conclusion drawn
+from them was wrong: the Site URL's origin admits every path on it by itself, so deep links work on
+dev, and production's problem is not a missing allow-list entry but a Site URL of
+`http://localhost:3000`. See F-118 and F-125. The "CI has never run on an actual runner" caveat
+remains retired: verified 2026-08-02 on PR #1, both jobs (`verify`, `timezone-check`) pass on
+GitHub Actions for `push` and `pull_request`.

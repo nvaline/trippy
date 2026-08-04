@@ -76,13 +76,24 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 ## Verified working
 
-**Verified 2026-08-03** (at `90ae068`): `npm run lint`, `npm run typecheck`, 78 specs via
-`npm run test:ci`, the production build, and `npm run db:check-sync` all pass. 16 migrations applied
-to both Supabase projects. The RLS probe suites pass against dev — 36/36 baseline, zero skips.
+**Verified 2026-08-03** (at `39ed5a2`): `npm run lint`, `npm run typecheck`, 98 specs via
+`npm run test:ci`, the production build, `npm run db:check-sync`, and `npm audit --omit=dev`
+(0 vulnerabilities) all pass. 17 migrations, all 17 applied to **both** projects — checked by
+relinking and running `npm run db:status` against each, local and remote lists identical on both.
+That includes `20260803234212_require_membership_for_content_writes.sql`, the F-064 fix.
 
-Date this section whenever it's re-verified. An undated "it works" claim can't decay visibly: this
-one previously described only the scaffold's Welcome screen and survived unchanged through 18
-components and 17 routes.
+The RLS probes were re-run by the auth lane rather than by this pass: **36/36 baseline, zero skips**,
+plus a new 7-probe auth suite (`audit/probes/2026-08-03-auth.mjs`), 7/7. Both against dev.
+
+What this section still cannot tell you: the toolchain being green says nothing about the
+**dashboard** configuration, which lives in no file here. As of the round-8 auth audit, production's
+Site URL is `http://localhost:3000` and production sign-in is broken — see F-118. A fully green
+verification run coexisted with that for as long as the section has existed.
+
+Date this section whenever it's re-verified, and say what you *didn't* check. An undated "it works"
+claim can't decay visibly: this one previously described only the scaffold's Welcome screen and
+survived unchanged through 18 components and 17 routes. The spec count sat at 78 for three merges
+that added twenty.
 
 ## Supabase projects
 
