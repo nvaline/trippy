@@ -1,0 +1,24 @@
+-- Reconcile production's undeclared default on itinerary_item_attendees.invited_by (F-177).
+--
+-- Production carried `default auth.uid()` on this column. No migration ever
+-- declared it, schema.sql does not have it, and dev does not have it — so the
+-- two databases had drifted from the repo in opposite directions on the same
+-- day (dev's undeclared media.thumb_path was the other, F-176). Neither was
+-- detectable by anything in CI, which is F-178.
+--
+-- Measured, not assumed:
+--   select column_name, column_default, is_nullable from information_schema.columns
+--   where table_schema='public' and table_name='itinerary_item_attendees'
+--     and column_name='invited_by';
+--   -> {"column_default": "auth.uid()", "is_nullable": "NO"}
+--
+-- The default was unreachable. Every insert path supplies invited_by
+-- explicitly: three client sites in itinerary.store.ts and the
+-- handle_new_itinerary_item() trigger. Dev has run without it throughout.
+-- It was also harmless where it could have applied — both insert policies pin
+-- `invited_by = auth.uid()`, which is exactly what the default produced.
+--
+-- Removed rather than adopted into the schema because the migrations are the
+-- source of truth: the repo declares this column with no default and dev
+-- matches, so production is the outlier to correct. A no-op on dev.
+alter table itinerary_item_attendees alter column invited_by drop default;

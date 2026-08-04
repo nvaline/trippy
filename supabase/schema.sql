@@ -310,6 +310,10 @@ create table itinerary_item_attendees (
   itinerary_item_id uuid not null references itinerary_items (id) on delete cascade,
   user_id uuid not null references profiles (id),
   status text not null default 'accepted' check (status in ('pending', 'accepted')),
+  -- Deliberately no default. Every insert supplies it: three client sites and
+  -- handle_new_itinerary_item() below. Production carried an undeclared
+  -- `default auth.uid()` here until 2026-08-04 — unreachable, but drift
+  -- (F-177); the drop_invited_by_default migration removed it.
   invited_by uuid not null references profiles (id),
   joined_at timestamptz not null default now(),
   unique (itinerary_item_id, user_id)
