@@ -50,9 +50,24 @@ describe('safeReturnUrl', () => {
     expect(safeReturnUrl('/experiences/abc-123/timeline')).toBe('/experiences/abc-123/timeline');
   });
 
-  it('preserves query strings and fragments', () => {
+  it('preserves query strings', () => {
     expect(safeReturnUrl('/experiences/abc?tab=1')).toBe('/experiences/abc?tab=1');
-    expect(safeReturnUrl('/experiences/abc?tab=1#photos')).toBe('/experiences/abc?tab=1#photos');
+  });
+
+  it('strips fragments — the callback delivers its params there', () => {
+    // The value becomes `emailRedirectTo`. GoTrue merges its callback params
+    // into a redirect_to that already carries a fragment, and auth-js refuses
+    // any callback whose fragment contains error_description — so a preserved
+    // fragment turns one failed link into a permanently failing retry loop.
+    expect(safeReturnUrl('/experiences/abc?tab=1#photos')).toBe('/experiences/abc?tab=1');
+  });
+
+  it('strips the exact poisoned fragment an expired link leaves behind (F-119)', () => {
+    expect(
+      safeReturnUrl(
+        '/dashboard#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
+      ),
+    ).toBe('/dashboard');
   });
 
   it('keeps an @ inside a path, which is legal and harmless there', () => {
