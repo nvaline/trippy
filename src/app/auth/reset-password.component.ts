@@ -6,10 +6,9 @@ import { describeAuthError } from '../core/auth-error';
 
 /**
  * Where the recovery link lands. The link's callback fragment signs the user
- * in on the way here (the same mechanics the magic-link flow used), so this
- * page sits behind authGuard and only ever has to do one thing: set the new
- * password. A signed-in user navigating here deliberately just gets a
- * change-password form, which is harmless.
+ * in on the way here, so this page sits behind authGuard and only ever has to
+ * do one thing: set the new password. A signed-in user navigating here
+ * deliberately just gets a change-password form, which is harmless.
  */
 @Component({
   selector: 'app-reset-password',

@@ -2,8 +2,8 @@ import { safeReturnUrl } from './return-url';
 
 /**
  * Every rejected string here is a real way to change the host of
- * `origin + returnUrl`, which is where the magic link — and the victim's auth
- * token — gets delivered.
+ * `origin + returnUrl`, which is where a confirmation or recovery link — and
+ * the victim's auth token — gets delivered.
  */
 describe('safeReturnUrl', () => {
   it('rejects a value that reads as userinfo when concatenated', () => {

@@ -96,8 +96,10 @@ about and that limits change.
   channel; a group of 8 with tabs open is 8 connections for one experience.
 - **Database connections:** PostgREST pools, but a burst matters.
 - **Storage:** total bytes, and per-file limits vs the client's 15MB cap.
-- **Auth:** the shared email sender rate-limits magic links — the practical ceiling on how fast a
-  group can onboard, and a launch-day risk worth naming.
+- **Auth:** sign-in is email/password since 2026-08-03 and costs no email, so the old
+  every-sign-in-is-an-email ceiling is gone. The shared sender still gates **signup confirmation
+  and password reset**, with no custom SMTP configured — size the onboarding burst against that,
+  and note it is the same limit for a launch-day rush and a password-reset storm.
 - **API requests** per month, against the app's per-page-load request count. Count them: load the
   dashboard and an experience page and see how many requests each costs.
 

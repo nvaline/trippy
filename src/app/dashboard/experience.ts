@@ -24,7 +24,11 @@ export function colorForId(id: string): string {
   return MEMBER_COLOR_PALETTE[hash % MEMBER_COLOR_PALETTE.length];
 }
 
-/** display_name is often just an email (magic-link sign-in never collects a real name). */
+/**
+ * display_name may still be a raw email: signup has collected a name since
+ * 2026-08-03, but accounts created before that never did, so initials can be
+ * the first two characters of an address (F-124).
+ */
 export function initialsForName(displayName: string): string {
   return displayName.trim().slice(0, 2).toUpperCase() || '?';
 }

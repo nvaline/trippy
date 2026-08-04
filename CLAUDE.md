@@ -108,28 +108,49 @@ build uses the other.
 | **dev** | `iyajwrexifaeqqnkepvy` | `environment.development.ts`, i.e. `ng serve` and `npm test` |
 | **production** | `mbbgexgpxcljjukjkgav` | `environment.ts`, i.e. `ng build` |
 
-Real user data lives in production only. Dev starts empty and has its own auth users — signing in
-there means a magic link from the dev project, unrelated to any production account.
+Dev has its own auth users, unrelated to any production account. Production's user table was
+emptied on 2026-08-03 (`docs/auth-roadmap.md` Phase 0) and new signups are disabled there, so
+**neither project currently holds real user data** — that changes the moment production reopens.
 
 ## Supabase auth configuration (dashboard-only)
 
-Authentication → URL Configuration, per project. Recorded here because it exists nowhere else in the
-repo, and it is the setting that decides whether an off-origin `emailRedirectTo` is ever honoured.
+Per project, under Authentication. Recorded here because it exists nowhere else in the repo, it can
+drift with no CI check noticing, and **the Site URL alone can be the whole vulnerability** — which
+is exactly what F-118 was.
 
-| project | Redirect URLs |
-|---|---|
-| production `mbbgexgpxcljjukjkgav` | *(empty)* |
-| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200/` |
+| | Site URL | Redirect URLs | new signups | confirm email |
+|---|---|---|---|---|
+| production `mbbgexgpxcljjukjkgav` | `https://sign-in-disabled.invalid` | *(unread)* | **off** | on |
+| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200` | *(unread)* | on | **off** |
 
-Verified 2026-08-02. Site URL values not recorded — check the dashboard before relying on them.
+Verified 2026-08-03. Site URLs were **measured**, not read (see below); the Redirect URLs lists have
+never been read — nobody with dashboard access has recorded them.
 
-Two consequences of the current state:
+**The rule GoTrue actually applies**, measured in round 8 rather than assumed: a redirect to *any
+path* on the Site URL's **exact scheme+host+port** is accepted regardless of the Redirect URLs list;
+that list only governs *other* origins. Same host on another port, or the same origin on another
+scheme, is rejected. A redirect GoTrue declines falls back to the Site URL — which is how the Site
+URL can be measured without dashboard access:
 
-- **Deep links after sign-in do not work.** Neither list contains a path wildcard, so an
-  `emailRedirectTo` of `http://localhost:4200/dashboard` matches nothing and Supabase falls back to the
-  Site URL. The link lands on `/`, `guestGuard` forwards a signed-in user to `/dashboard`, and it looks
-  like it worked. Adding `http://localhost:4200/**` would make `returnUrl` actually function.
-- **Sign-in will break the moment a production host is chosen**, since no production origin is listed.
+```
+GET https://<ref>.supabase.co/auth/v1/verify?token=<bogus>&type=magiclink&redirect_to=<candidate>
+```
+
+The landing URL is the allow-list's answer. Read-only: an invalid token consumes nothing and sends
+no mail.
+
+Consequences of the current state:
+
+- **Production sign-in is deliberately non-functional.** Its Site URL is a reserved `.invalid`
+  domain that can never resolve, set 2026-08-03 to replace Supabase's default `http://localhost:3000`
+  — which was delivering auth tokens to whatever a user happened to run on their own port 3000
+  (F-118). Production also has **zero users** and signups **off**, both deliberate
+  (`docs/auth-roadmap.md` Phase 0). Re-enabling sign-in is a rollout step gated on choosing a host.
+- **Deep links after sign-in do work on dev**, because of the exact-origin rule above — no path
+  wildcard needed. `CLAUDE.md` asserted the opposite for weeks; it was wrong (F-125).
+- **Dev has email confirmations off**, so signup completes with no inbox. Production keeps them on,
+  so `signUpWithPassword`'s "check your inbox" branch **has never run against a live production
+  signup**.
 
 The rule when adding entries: **exact origin plus a path wildcard** — `https://example.com/**`. Never a
 bare wildcard, and never a wildcard in the host. A too-broad entry is what would make
@@ -228,7 +249,7 @@ probe-backed core.
 | `trippy-ux-auditor` | visual design, layout, copy, mobile ergonomics (drives a browser) |
 | `trippy-collab-auditor` | two-client races, realtime, permissions in practice |
 | `trippy-scale-auditor` | cost, quotas, growth curves, performance at volume |
-| `trippy-auth-auditor` | magic-link flow, sessions, tokens, redirect config |
+| `trippy-auth-auditor` | password sign-in/signup/reset, sessions, tokens, redirect config |
 | `trippy-docs-auditor` | whether this file and the other prose match executable truth |
 
 Three files support them:

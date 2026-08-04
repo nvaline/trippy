@@ -49,9 +49,13 @@ already accepted:
 - **Production `environment.ts` is committed with live values.** The publishable key is
   publishable-by-design (on the ledger); the question is whether anything else has joined it.
 - **Error monitoring is an `ErrorHandler` that calls `console.error`.**
-- **Auth redirect allow-lists** have no path wildcard and no production origin — recorded in
-  `CLAUDE.md`, so report only if something changed or the consequence has grown.
-- **Supabase's shared email sender** rate-limits sign-ins, and magic link is the only way in.
+- **Auth redirect configuration** is recorded in `CLAUDE.md` — report only if something changed or
+  the consequence has grown. Note production's Site URL is a deliberately dead `.invalid` origin and
+  production sign-in is intentionally off, pending the paused hosting decision (F-118).
+- **Supabase's shared email sender** rate-limits email. Since 2026-08-03 sign-in is
+  email/password, so daily sign-in no longer depends on it — but **signup confirmation and password
+  reset still do**, and no custom SMTP is configured (Resend chosen, not set up:
+  `docs/auth-roadmap.md` Phase 0). That is a launch blocker, not a nuisance.
 
 ## Method
 

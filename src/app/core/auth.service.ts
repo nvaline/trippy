@@ -182,8 +182,8 @@ export class AuthService {
       options: {
         // handle_new_user reads display_name from raw_user_meta_data, so the
         // profiles row is born with the typed name instead of the raw email
-        // (F-124). The confirmation link, when one is sent, lands like a
-        // magic link did — same origin-pinned redirect construction.
+        // (F-124). The confirmation link, when one is sent, goes through the
+        // same origin-pinned redirect construction as every other link.
         data: { display_name: displayName },
         emailRedirectTo: this.emailRedirectTo(redirectPath),
       },

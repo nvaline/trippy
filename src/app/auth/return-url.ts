@@ -14,9 +14,9 @@ const STRIPPED_BY_BROWSERS = /[\t\r\n]/;
  *
  * The value arrives from the query string, so it is attacker-controlled: anyone
  * can send a victim a link to /login?returnUrl=<anything>. It ends up in
- * `emailRedirectTo`, which is where the magic link — and with it the victim's
- * auth token — is delivered. A value that escapes the origin is account
- * takeover, from a link whose visible domain is correct.
+ * `emailRedirectTo`, which is where a confirmation or recovery link — and with
+ * it the victim's auth token — is delivered. A value that escapes the origin is
+ * account takeover, from a link whose visible domain is correct.
  *
  * Rejected shapes, each of which changes the host once parsed:
  *   "@attacker.example"    -> origin + value reads as userinfo@host
