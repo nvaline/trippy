@@ -14,6 +14,16 @@ line number. `schema.sql` is annotated continuously and its line numbers rot wit
 here cited lines that, one day later, pointed at unrelated SQL (F-079). Line numbers are fine for
 TypeScript, which moves less.
 
+**This file is checked, not trusted.** `npm run audit:check-ledger` (also in CI) validates it against
+itself: exactly one canonical row per finding, no gaps in the `F-nnn` sequence, only the statuses and
+severities below, every referenced id defined, every cited report and probe file present, and — the
+check it was written for — no "carried into round N" row listing a finding whose canonical status is
+closed. That last one has drifted twice: the round-8 table listed fourteen fixed round-5 rows as
+open.
+
+The rule it enforces: **a finding's status lives in exactly one row.** Every other mention is a
+reference. If you find yourself editing status in two places, one of them is wrong.
+
 **Status values**
 
 | status | meaning |

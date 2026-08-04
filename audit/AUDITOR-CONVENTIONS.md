@@ -160,5 +160,12 @@ Number findings stably within the report (`C1`, `H3`) **and** carry the global `
 
 **Then update `audit/FINDINGS.md`.** The report is a snapshot; the ledger is the memory.
 
+**Then run `npm run audit:check-ledger`, and don't finish until it passes.** It is also in CI, so a
+broken ledger blocks the merge either way. It enforces one rule above all: a finding's status lives
+in **exactly one row** — the canonical row in its round's table — and every other mention is a
+reference. Writing a status into a regression table or a "carried into round N" row is how the
+ledger has twice ended up claiming that finished work was still open. If the check fails on a row
+you didn't touch, that is the point; fix it rather than working around it.
+
 Finally, report back in chat: counts by severity, the top 3 findings in one line each, anything that
 regressed, and anything you couldn't verify and why. Keep it short — the report holds the detail.

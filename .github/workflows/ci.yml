@@ -31,6 +31,12 @@ jobs:
       # stale. This compares the objects each side declares.
       - run: npm run db:check-sync
 
+      # audit/FINDINGS.md is hand-maintained across nine lanes, and status is
+      # written in more places than it is defined. It has already drifted twice
+      # — a table once listed fourteen fixed findings as still open. Same
+      # argument as db:check-sync above, applied to the ledger.
+      - run: npm run audit:check-ledger
+
       - run: npm run build
 
       # ChromeHeadless is preinstalled on ubuntu-latest runners.
