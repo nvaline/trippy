@@ -18,6 +18,10 @@ const BY_CODE: Record<string, string> = {
   weak_password: 'That password is too weak — use at least 8 characters.',
   same_password: 'Your new password must be different from the current one.',
   signup_disabled: 'Sign-ups are currently closed.',
+  // Supabase's "Secure password change" setting refuses updateUser({password})
+  // unless the session is recent. The in-app current-password field usually
+  // gets there first; this is what the user sees when it doesn't (F-131).
+  reauthentication_needed: 'For your security, sign in again before changing your password.',
   over_request_rate_limit: 'Too many attempts — wait a few minutes and try again.',
   over_email_send_rate_limit: 'Too many attempts — wait a few minutes and try again.',
 };

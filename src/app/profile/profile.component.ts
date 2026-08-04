@@ -119,6 +119,7 @@ export class ProfileComponent {
   }
 
   protected readonly passwordForm = this.fb.nonNullable.group({
+    currentPassword: ['', [Validators.required]],
     password: ['', [Validators.required, Validators.minLength(8)]],
   });
 
@@ -136,8 +137,10 @@ export class ProfileComponent {
     this.passwordChanged.set(false);
     this.passwordError.set(null);
 
+    const { currentPassword, password } = this.passwordForm.getRawValue();
+
     try {
-      await this.authService.updatePassword(this.passwordForm.getRawValue().password);
+      await this.authService.changePassword(currentPassword, password);
       this.passwordForm.reset();
       this.passwordChanged.set(true);
     } catch (err) {

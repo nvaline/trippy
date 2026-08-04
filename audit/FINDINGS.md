@@ -891,8 +891,8 @@ anything gated on production's confirm-email setting.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-130 | H1 | HIGH | auth | `/reset-password` re-passwords whatever session is live: it names no account, a recovery callback silently swaps a *different* signed-in user's session out (measured: `r9-throwaway@…` → `r9-recovery@…`, no notice), and an **expired** recovery link renders the form with no error at all — so B's dead link changes A's password on a shared device | `src/app/app.routes.ts:35-43`, `src/app/auth/reset-password.component.ts:7-12,42`, `src/app/auth/reset-password.component.html:8-9` | open | 2026-08-03 |
-| F-131 | H2 | HIGH | auth | `updatePassword` is a bare `updateUser({password})` — no current password, no reauthentication — so any live session converts to permanent takeover; and the global revocation it triggers is **refresh-token-only**: the revoked device kept writing (`"Profile saved."`) with ~58 min of access token left | `src/app/core/auth.service.ts:219-224`, `src/app/profile/profile.component.ts:108-127`, `src/app/auth/reset-password.component.ts:42` | open | 2026-08-03 |
+| F-130 | H1 | HIGH | auth | `/reset-password` re-passwords whatever session is live: it names no account, a recovery callback silently swaps a *different* signed-in user's session out (measured: `r9-throwaway@…` → `r9-recovery@…`, no notice), and an **expired** recovery link renders the form with no error at all — so B's dead link changes A's password on a shared device | `src/app/app.routes.ts:35-43`, `src/app/auth/reset-password.component.ts:7-12,42`, `src/app/auth/reset-password.component.html:8-9` | fixed | 2026-08-03 |
+| F-131 | H2 | HIGH | auth | `updatePassword` is a bare `updateUser({password})` — no current password, no reauthentication — so any live session converts to permanent takeover; and the global revocation it triggers is **refresh-token-only**: the revoked device kept writing (`"Profile saved."`) with ~58 min of access token left | `src/app/core/auth.service.ts:219-224`, `src/app/profile/profile.component.ts:108-127`, `src/app/auth/reset-password.component.ts:42` | fixed | 2026-08-03 |
 | F-132 | H3 | HIGH | auth | Sign-in navigates to `/profile` before the profile signal loads, so the form initialises from `null` and **saving deletes the payment handles**: seeded `r9-venmo/r9-cashapp/r9-paypal` → all four fields rendered empty, email shown as the name → after "Save changes" the row read back `null, null, null`. `ready` covers only the constructor's `getSession()` | `src/app/core/auth.service.ts:40-52`, `src/app/auth/auth.guard.ts:21`, `src/app/profile/profile.component.ts:41-46` | fixed | 2026-08-03 |
 | F-133 | H4 | HIGH | auth | Password reset for a **registered** address can fail permanently and says "Couldn't send the email. Try again." (`email_address_invalid`, unmapped), while an unregistered address gets the neutral "on its way" screen — so the only recovery path gives false advice *and* is an enumeration oracle, inverted from the one the code comment defends | `src/app/core/auth-error.ts:13-23`, `src/app/auth/forgot-password.component.ts:41` | open | 2026-08-03 |
 | F-134 | M1 | MEDIUM | auth | Redirect allow-list drift, invisible to CI: **both** projects admit any loopback origin on any port and path (production on any scheme too — `https://127.0.0.1:8080/x`, `http://[::1]:8080/x`, `http://127.0.0.2:8080/x`), and dev now admits `http://localhost:9999/steal` where round 8 measured it **rejected**. The rule `CLAUDE.md` records is incomplete, and F-118's dead-origin mitigation does not cover a crafted `redirect_to` | Supabase dashboard → URL Configuration, both projects; `CLAUDE.md` ("Supabase auth configuration") | open | 2026-08-03 |
@@ -1021,6 +1021,48 @@ ordinary path. The rest of round 9 is unfixed and awaits a plan.
     behavioural claims are covered by the five specs. The probe account's handles were seeded
     (`f132-*`) and restored to `null` afterwards.
 
+### F-130 and F-131 fixed (2026-08-03, branch `auth-r9-highs`)
+
+Taken together because they are one defect seen from both ends: `updatePassword` was a single bare
+call serving two call sites with **opposite** trust models. The recovery landing legitimately skips
+the current password — ownership was proved by receiving the email, and the user does not know the
+old one — while the profile form had only a live session, which is not ownership. Split into
+`setPasswordFromRecovery` and `changePassword`, so the precondition travels with the name.
+
+- **F-130** — `/reset-password` is now **unguarded**, and the component owns three states.
+  `authGuard` was the cause rather than the protection: it offered the form to any live session and
+  read the error fragment only on its *deny* branch, which a session short-circuits. Verified in a
+  browser, all three: signed-in + expired link renders "This link didn't work" and **no form** (it
+  previously offered "set a new password to finish"); the form names the account it will act on;
+  signed-out gets instructions instead of a dead end.
+  - **The audit's `PASSWORD_RECOVERY` gate was deliberately not built.** Its own confidence note
+    records that the event was never observed — the recovery fragment it tested was minted by
+    password sign-in. A gate on an unobserved event fails toward "nobody can reset their password",
+    and the fallback for that is the flow that just failed. All three measured defects are fixed
+    without it. If the event is ever observed for real, the gate becomes cheap hardening.
+- **F-131 — half fixed, half accepted.** The profile form gained a current-password field, verified
+  on an isolated client (`persistSession: false`, no auth events) so checking a password cannot
+  rotate the caller's real session as a side effect; `reauthentication_needed` is mapped. Supabase's
+  **"Secure password change"** was turned on for both projects — that setting is the real boundary,
+  and the field exists so a user meets a labelled input rather than a refusal.
+  - **The revocation-latency half is accepted, not fixed** (`ACCEPTED.md`, "An access token stays
+    valid for up to an hour"). Stateless JWTs; unfixable from the client. Shortening expiry was
+    declined while F-126 still re-reads the profile on every refresh. Re-measured by probe each run:
+    `refresh revoked=true; access token still accepted=true; ~60 min of life remained`.
+
+**New probe suite** `audit/probes/2026-08-03-password-change.mjs`, 1 passed / 1 skipped:
+
+- `access-token-outlives-its-revocation` passes and exists to *measure* the accepted window, so the
+  acceptance can be re-examined against a number rather than a memory.
+- `password-change-requires-reauthentication` **skips, and the skip is the finding**: the audit
+  user's password is 7 characters, below dev's own minimum of 8, so GoTrue answers `weak_password`
+  before it ever evaluates reauthentication. The safe same-password no-op is therefore unavailable.
+  It must not be "fixed" by sending a different strong password — if the setting were ever off, that
+  would really change the password, and the restore would fail the same length rule and lock the
+  `.env.audit` credential out permanently. **Owner action to enable it: set a ≥8-character password
+  on the dev audit user and update `.env.audit`.** Until then, "Secure password change" is on by the
+  owner's report and unverified by probe.
+
 ---
 
 ## Open items carried into round 10
@@ -1037,7 +1079,7 @@ Statuses below match the per-round tables.
 |---|---|---|---|
 | F-118 | CRITICAL | Production Site URL **was** `http://localhost:3000`; set to `https://sign-in-disabled.invalid` 2026-08-03 and re-confirmed by measurement in round 9, so the default landing is safe. Still `open`: no real host, and F-134 shows the dead origin does not cover a crafted `redirect_to` | a decision about the production host |
 | F-132 | HIGH | ~~Saving your profile after signing in deletes your payment handles.~~ **Fixed 2026-08-03**, branch `auth-phase4-retirement` — see the fixes section above | — |
-| F-130 / F-131 | HIGH | `/reset-password` and `updatePassword` both act on whatever session is live, with no current password and no account named. One dashboard toggle (Secure password change) plus a form field | a plan; the dashboard half is owner-executed |
+| F-130 / F-131 | HIGH | ~~`/reset-password` and `updatePassword` both act on whatever session is live~~ **Fixed 2026-08-03** (`auth-r9-highs`). F-131 half accepted: revocation latency, see `ACCEPTED.md` | — |
 | F-133 | HIGH | Password reset says "Try again" when the send has permanently failed, and the failure discloses that the account exists | a plan |
 | F-134 | MEDIUM | Redirect boundary admits all of loopback on both projects, including production whose list is **empty**. Cause **confirmed 2026-08-03**: a server-side Supabase change, not configuration — both lists are unchanged since 2026-08-02 | a decision about whether loopback acceptance is tolerable once production reopens; nothing in the repo can fix it's Pass 5 |
 | F-135 … F-139 | MEDIUM/LOW/INFO | The rest of the round-9 rows above | an auth pass |

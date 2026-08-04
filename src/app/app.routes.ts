@@ -33,11 +33,13 @@ export const routes: Routes = [
       import('./auth/forgot-password.component').then((m) => m.ForgotPasswordComponent),
   },
   {
-    // The recovery link lands here already signed in (its callback fragment
-    // carries the session), so this sits behind authGuard, not guestGuard.
+    // Deliberately unguarded. authGuard offered the form to any live session
+    // and never read the error fragment (it only checks on its deny branch),
+    // so an expired link plus someone else's session re-passworded the wrong
+    // account (F-130). The component decides between error, form and
+    // instructions instead.
     path: 'reset-password',
     title: 'New password · trippy',
-    canActivate: [authGuard],
     loadComponent: () =>
       import('./auth/reset-password.component').then((m) => m.ResetPasswordComponent),
   },
