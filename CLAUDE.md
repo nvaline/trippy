@@ -69,6 +69,30 @@ npm run typecheck        # tsc --noEmit; catches what the build tolerates
 
 Repo was initialized automatically by `ns create` with an initial commit; the project was later pivoted from a NativeScript mobile app (Android/iOS) to a plain Angular web app, dropping all NativeScript/native-platform scaffolding.
 
+## Long-term production goals
+
+- **Native Android/iOS apps** — a stated long-term goal, evaluated 2026-08-04 in
+  `docs/mobile-evaluation.md`. Recommendation is a sequence, not a single decision: PWA first, then
+  Capacitor once store presence is wanted, and **not** a NativeScript return or a React Native
+  rewrite — 21 templates and 492 Tailwind attributes now exist that did not when this repo pivoted
+  away from NativeScript on 2026-07-29, so that move is no longer cheap in reverse.
+
+  Four things follow from it that affect work happening now, listed here because they are easy to
+  forget while doing something else:
+
+  - The **hosting decision gates mobile too**, not just web launch: universal links (iOS) and app
+    links (Android) both need a verified domain, and email confirmation/reset links must deep-link
+    back into the app. Same decision as F-118 and F-044.
+  - **Several open findings are mobile-blocking**, and are on the backlog for web reasons anyway:
+    F-147 (HEIC — a certainty on iOS, where phones shoot HEIC by default), F-140 (video promised,
+    absent), F-151 (zero indexes; worse on mobile networks), F-127 (session storage hygiene —
+    `localStorage` in a WebView is neither secure nor durable).
+  - **Push notifications and offline** are the two large additions mobile actually requires. The
+    `notifications` table already exists and nothing reads it; on mobile that stops being an
+    afterthought and becomes the reason an app stays installed.
+  - **Retiring magic link removed a mobile blocker** without setting out to — email-link sign-in on
+    mobile needs the universal-link machinery for *every sign-in*, not just recovery.
+
 ## Open decisions
 
 - **Payment provider integrations** — deep-links shipped 2026-08-03 (`src/app/experiences/payment-links.ts`); still **no** direct payment API integration, since each provider's policies/APIs vary and trippy deliberately handles no funds and no credentials. See the payment-link entry in `audit/ACCEPTED.md` for what leaves the app.
@@ -79,7 +103,10 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
   `full_name` handling yet; Facebook (Phase 3) is deferred. Re-enabling production sign-in is a
   rollout step gated on the hosting decision via F-118, and production signups are currently **off**
   with zero users by design.
-- **Hosting** — not yet chosen for the deployed web app (e.g. Vercel, Netlify, Cloudflare Pages all support Angular's static/SSR output).
+- **Hosting** — not yet chosen for the deployed web app (e.g. Vercel, Netlify, Cloudflare Pages all
+  support Angular's static/SSR output). **This is the most blocking open decision in the project**:
+  it gates production sign-in (F-118), the SPA rewrite/CSP/monitoring work (F-044), and — per
+  `docs/mobile-evaluation.md` — the universal links any future mobile app needs.
 
 ## Verified working
 
