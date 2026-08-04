@@ -893,7 +893,7 @@ anything gated on production's confirm-email setting.
 |---|---|---|---|---|---|---|---|
 | F-130 | H1 | HIGH | auth | `/reset-password` re-passwords whatever session is live: it names no account, a recovery callback silently swaps a *different* signed-in user's session out (measured: `r9-throwaway@…` → `r9-recovery@…`, no notice), and an **expired** recovery link renders the form with no error at all — so B's dead link changes A's password on a shared device | `src/app/app.routes.ts:35-43`, `src/app/auth/reset-password.component.ts:7-12,42`, `src/app/auth/reset-password.component.html:8-9` | open | 2026-08-03 |
 | F-131 | H2 | HIGH | auth | `updatePassword` is a bare `updateUser({password})` — no current password, no reauthentication — so any live session converts to permanent takeover; and the global revocation it triggers is **refresh-token-only**: the revoked device kept writing (`"Profile saved."`) with ~58 min of access token left | `src/app/core/auth.service.ts:219-224`, `src/app/profile/profile.component.ts:108-127`, `src/app/auth/reset-password.component.ts:42` | open | 2026-08-03 |
-| F-132 | H3 | HIGH | auth | Sign-in navigates to `/profile` before the profile signal loads, so the form initialises from `null` and **saving deletes the payment handles**: seeded `r9-venmo/r9-cashapp/r9-paypal` → all four fields rendered empty, email shown as the name → after "Save changes" the row read back `null, null, null`. `ready` covers only the constructor's `getSession()` | `src/app/core/auth.service.ts:40-52`, `src/app/auth/auth.guard.ts:21`, `src/app/profile/profile.component.ts:41-46` | open | 2026-08-03 |
+| F-132 | H3 | HIGH | auth | Sign-in navigates to `/profile` before the profile signal loads, so the form initialises from `null` and **saving deletes the payment handles**: seeded `r9-venmo/r9-cashapp/r9-paypal` → all four fields rendered empty, email shown as the name → after "Save changes" the row read back `null, null, null`. `ready` covers only the constructor's `getSession()` | `src/app/core/auth.service.ts:40-52`, `src/app/auth/auth.guard.ts:21`, `src/app/profile/profile.component.ts:41-46` | fixed | 2026-08-03 |
 | F-133 | H4 | HIGH | auth | Password reset for a **registered** address can fail permanently and says "Couldn't send the email. Try again." (`email_address_invalid`, unmapped), while an unregistered address gets the neutral "on its way" screen — so the only recovery path gives false advice *and* is an enumeration oracle, inverted from the one the code comment defends | `src/app/core/auth-error.ts:13-23`, `src/app/auth/forgot-password.component.ts:41` | open | 2026-08-03 |
 | F-134 | M1 | MEDIUM | auth | Redirect allow-list drift, invisible to CI: **both** projects admit any loopback origin on any port and path (production on any scheme too — `https://127.0.0.1:8080/x`, `http://[::1]:8080/x`, `http://127.0.0.2:8080/x`), and dev now admits `http://localhost:9999/steal` where round 8 measured it **rejected**. The rule `CLAUDE.md` records is incomplete, and F-118's dead-origin mitigation does not cover a crafted `redirect_to` | Supabase dashboard → URL Configuration, both projects; `CLAUDE.md` ("Supabase auth configuration") | open | 2026-08-03 |
 | F-135 | M2 | MEDIUM | auth | Signup's collision disclosure (`user_already_exists`) is dev's confirm-email setting talking, not a decision — production obfuscates and both forms go neutral; and the "check your inbox" branch, production's **only** terminal signup state, is one sentence with no resend, no address correction and no sign-in link, whose link today points at a `.invalid` origin | `src/app/core/auth.service.ts:173-196`, `src/app/auth/signup.component.ts:55-59`, `src/app/auth/signup.component.html:10-14` | open | 2026-08-03 |
@@ -969,6 +969,33 @@ Neighbouring rows touched opportunistically:
 | F-022 | `**` → `''` still at `app.routes.ts:134`; exercised by landing on `/join/r9-invite-token` and unknown fragments | holds |
 | F-026 | dev and production storage keys distinct; the dev origin talks only to `iyajwrexifaeqqnkepvy` | holds — the stale production token is still F-127 |
 
+### Fixes applied after round 9 (2026-08-03, branch `auth-phase4-retirement`)
+
+Only F-132, taken ahead of the others because it silently destroys money-adjacent data on an
+ordinary path. The rest of round 9 is unfixed and awaits a plan.
+
+- **F-132** — `ready` is now a getter over a field the `onAuthStateChange` handler reassigns, so it
+  resolves when the profile for the **current** auth state has loaded rather than the boot one. That
+  closes the class rather than the instance: any component reading `profile()` at construction is
+  covered. A pristine-only `effect` in `ProfileComponent` re-syncs the form for profiles that arrive
+  *after* activation, which the guard cannot cover — the `TOKEN_REFRESHED` re-read in F-126 is the
+  live example.
+  - **The one assumption was verified by execution**, per the report's own caveat: auth-js delivers
+    `INITIAL_SESSION` and `SIGNED_IN` to the callback **before** `signInWithPassword` resolves, so
+    `ready` is the new promise by the time the router navigates. The fallback (have
+    `signInWithPassword` await its own load, at one extra select) was not needed.
+  - **Five specs, all discriminating** — against the old code the service spec fails on `ready`
+    still being the boot promise, and the form spec fails because the arriving profile never reaches
+    the inputs. 127 pass.
+  - **Not done, and deliberately**: `updateProfile` still writes all four fields unconditionally, so
+    any future bug that empties the form destroys the handles again. A dirty-field-only write is
+    real defence in depth but is a design change beyond this finding.
+  - **Verification note:** the browser round trip was not re-executed here. Reproducing it requires
+    typing the probe account's password into the sign-in form, which this session does not do; the
+    ordering assumption it existed to test was settled directly against GoTrue instead, and the
+    behavioural claims are covered by the five specs. The probe account's handles were seeded
+    (`f132-*`) and restored to `null` afterwards.
+
 ---
 
 ## Open items carried into round 10
@@ -984,7 +1011,7 @@ Statuses below match the per-round tables.
 | ID | Sev | Summary | Blocked on |
 |---|---|---|---|
 | F-118 | CRITICAL | Production Site URL **was** `http://localhost:3000`; set to `https://sign-in-disabled.invalid` 2026-08-03 and re-confirmed by measurement in round 9, so the default landing is safe. Still `open`: no real host, and F-134 shows the dead origin does not cover a crafted `redirect_to` | a decision about the production host |
-| F-132 | HIGH | **Saving your profile after signing in deletes your payment handles.** Silent, on a common path, two-line fix (`ready` must be reassigned on every auth event) | nothing — this is the next thing to do |
+| F-132 | HIGH | ~~Saving your profile after signing in deletes your payment handles.~~ **Fixed 2026-08-03**, branch `auth-phase4-retirement` — see the fixes section above | — |
 | F-130 / F-131 | HIGH | `/reset-password` and `updatePassword` both act on whatever session is live, with no current password and no account named. One dashboard toggle (Secure password change) plus a form field | a plan; the dashboard half is owner-executed |
 | F-133 | HIGH | Password reset says "Try again" when the send has permanently failed, and the failure discloses that the account exists | a plan |
 | F-134 | MEDIUM | Redirect allow-list drift: both projects admit any loopback origin; dev's behaviour changed since round 8 with nothing in the repo to explain it | the owner pasting both Redirect URLs lists — see the round-9 report's Pass 5 |

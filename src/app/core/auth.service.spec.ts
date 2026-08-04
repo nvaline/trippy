@@ -16,7 +16,6 @@ import { SupabaseService } from './supabase.service';
  */
 describe('AuthService.ready', () => {
   let authStateCallback: (event: string, session: Session | null) => void;
-  let profileRows: Profile[];
   let selectCount: number;
   let resolveSelect: ((value: { data: Profile | null }) => void) | null;
 
@@ -37,7 +36,6 @@ describe('AuthService.ready', () => {
   }
 
   beforeEach(() => {
-    profileRows = [];
     selectCount = 0;
     resolveSelect = null;
 
