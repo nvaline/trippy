@@ -34,6 +34,10 @@ export class ExpensesTabComponent {
   protected readonly confirmingDeleteId = signal<string | null>(null);
 
   constructor() {
+    // This component is constructed per navigation; ExpensesStore is not, so
+    // this is what makes switching tabs re-read the money (F-113).
+    this.expenses.refresh();
+
     // Fetch payment handles for whoever is on either side of an unsettled
     // share, once there is one. Reads the two lists so it re-runs when
     // settling changes who is involved; loadHandles skips ids it already has.

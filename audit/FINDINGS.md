@@ -246,7 +246,7 @@ failed, 2 skipped** across three suites — the baseline plus two new ones writt
 | F-061 | L2 | LOW | The three new photo-detail write paths bypass `describeWriteError` | `src/app/experiences/photo-detail.component.ts:279,322,358` | fixed | 2026-08-03 |
 | F-062 | L3 | LOW | Entering an inline caption/comment edit (or a delete confirm) destroys the focused button and moves focus nowhere | `src/app/experiences/photo-detail.component.html:36,179,218,234` | fixed | 2026-08-03 |
 | F-063 | L4 | LOW | A failed photo or signed-URL fetch renders "Photo not found — it may have been deleted" | `src/app/experiences/photo-detail.component.ts:152-164` | fixed | 2026-08-03 |
-| F-064 | L5 | LOW | The new comment/media UPDATE policies and `delete_comment` drop the membership check their INSERT counterparts carry | `supabase/schema.sql` (comments/media UPDATE policies, `delete_comment`) | open | 2026-08-03 |
+| F-064 | L5 | LOW | The new comment/media UPDATE policies and `delete_comment` drop the membership check their INSERT counterparts carry | `supabase/schema.sql` (comments/media UPDATE policies, `delete_comment`) | fixed | 2026-08-03 |
 | F-065 | I1 | INFO | A whitespace-only comment body is accepted by the database; the non-empty rule is client-side only | `supabase/schema.sql` (`comments` constraints) | open | 2026-08-03 |
 | F-066 | I2 | INFO | Photo comments have no realtime channel, so an edit or a tombstone is invisible to anyone with the page already open | `src/app/experiences/photo-detail.component.ts:213-236` | open | 2026-08-03 |
 | F-067 | I3 | INFO | `media.caption` is selected by the timeline store and rendered nowhere but the photo's own page | `src/app/experiences/timeline-photo.store.ts:68,105` | open | 2026-08-03 |
@@ -607,10 +607,135 @@ The ux lane owns no prior rows. The six `fixed` rows closest to its surface were
 
 ---
 
-## Open items carried into round 7
+## Round 7 — collab lane — `2026-08-03-collab.md`
+
+First run of `trippy-collab-auditor`. Full run at `137febd`, with **two live clients**: client A a
+Chrome tab signed in as the seed owner (`6f232ea7…`), client B a node supabase-js client signed in as
+`audit@trippy.local` (`d353db3f…`) through `scripts/audit-probe.mjs`. Both members of `[seed] Kyoto
+Autumn 2026`. Every race was scheduled against a shared wall clock — both clients busy-wait to the
+same epoch-ms instant — so "simultaneous" in the report means fired within the same millisecond, and
+the observed offsets are quoted. Twelve probe suites in `audit/probes/2026-08-03-collab-*.mjs`; the
+36-probe baseline suite was green afterwards. **Every row below is CONFIRMED by execution**; the lane
+files nothing it did not run.
+
+The database layer came out clean: `mark_split_paid` under 4-way concurrency,
+`join_experience_by_token` under 6-way concurrency, concurrent `create_expense`, concurrent votes, and
+every stale action the UI still offered — all correct. Every finding here is client-side, and six of
+the seven share one root: **nothing but a full page load ever re-reads anything.** Tab navigation
+inside an experience issues zero network requests (measured).
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-111 | H1 | HIGH | collab | A realtime reconnect never backfills: a chat message posted during a drop is invisible in that tab forever, channel `joined`, `chatError` null | `src/app/experiences/experience-chat.store.ts:32-42,169` | fixed | 2026-08-03 |
+| F-112 | H2 | HIGH | collab | Accepting an itinerary invite whose item was just deleted silently "succeeds" — PostgREST returns `200 []` for the zero-row UPDATE and the client shows the user attending a nonexistent event | `src/app/experiences/itinerary.store.ts:361-380` | fixed | 2026-08-03 |
+| F-113 | H3 | HIGH | collab | Balances (and itinerary/ideas/timeline) are read once per page load and never again — not even on tab navigation; A read "You owe $40.00" against a truth of "+$10.00 owed to A", and a 38-minute-old tab read "Everyone's settled up" against three live expenses | `src/app/experiences/expenses.store.ts:70-74` + the three sibling stores, `experience-detail.component.ts:71-79` | fixed | 2026-08-03 |
+| F-114 | M1 | MEDIUM | collab | Chat delivers a live "X added to the itinerary" announcement for an item the itinerary store will never load; clicking it navigates and renders no modal and no message | `supabase/schema.sql` (`notify_chat_of_new_itinerary_item`), `tabs/chat-tab.component.ts:92-103`, `experience-detail.component.html:172` | open | 2026-08-03 |
+| F-115 | M2 | MEDIUM | collab | A deleted photo or deleted experience leaves a fully-rendered ghost page — "You owe $4.00" for an experience that no longer exists — whose every action fails with transient-sounding "Try again" copy | `src/app/experiences/photo-detail.component.ts`, `experience-detail.component.*` | open | 2026-08-03 |
+| F-116 | M3 | MEDIUM | collab | "Mark paid" has no in-flight guard or `[disabled]`; a double-click renders `Couldn't mark that as paid. Try again.` beside the row it just settled | `tabs/expenses-tab.component.html:161-166`, `expenses.store.ts:263-273` | open | 2026-08-03 |
+| F-117 | L1 | LOW | collab | The realtime INSERT handler appends without re-sorting while the fetch sorts by `created_at`, so live order and reloaded order disagree when two messages commit out of timestamp order (observed at 5 ms apart) | `src/app/experiences/experience-chat.store.ts:125-140` vs `:94` | open | 2026-08-03 |
+
+### Fixes applied after round 7 (2026-08-03, branch `collab-round7-fixes`)
+
+The three HIGHs and F-064, all verified by re-running the sequence that produced the finding.
+
+- **F-064 — and the deferral rationale was wrong.** Earlier the same day this was deferred to
+  "whenever member removal ships", on the stated grounds that *no code path in the app produces a
+  former member*. `admins can remove non-owners` has no UI but is a live policy, so an owner can
+  remove someone from a console — which the collab lane then did.
+  `20260803234212_require_membership_for_content_writes.sql` adds `is_experience_member(...)` to
+  both UPDATE policies, the media DELETE policy, and `delete_comment`'s lookup. Verified
+  cross-client (`audit/probes/2026-08-03-collab-15-f064-membership.mjs`, three steps): with B's
+  membership row deleted by the owner, `stillMember=false · rpc=REFUSED (No comment of yours to
+  delete)`; membership restored, `survivedTheAttack=true · memberCanStillDelete=true`. Baseline
+  36/36 throughout, so a current member's write paths are untouched.
+  - Two of the four were already unreachable through PostgREST — a filtered UPDATE is scoped by the
+    SELECT policy, which does check membership — and were fixed anyway. Relying on the shape of
+    someone else's query planner is not a boundary. `delete_comment` was the live one precisely
+    *because* a definer RPC never passes through the SELECT policy.
+  - The lesson for this ledger: "unreachable" was an inference about the UI, and the policy surface
+    is wider than the UI. It deserved a probe, not a rationale.
+- **F-111** — `subscribeToChatMessages` now re-fetches on every `SUBSCRIBED`, not just the first.
+  Re-ran the audit's sequence: 63 messages rendered, socket dropped, B inserted during the gap
+  (absent, as before), reconnected → **64 with the gap message present, no page load**.
+- **F-112** — `finalizeAcceptInvite` reads the row back and treats zero rows as failure. Re-ran the
+  race (item created and invite issued by B, item deleted while A held the modal open, A clicked
+  Accept): the error renders, `hasJoined` stays **false**, and "Leave event" never appears.
+  `deleteAttendeeRow` keeps its blind spot deliberately, with a comment saying why.
+- **F-113** — the four experience stores gained a `refresh()` behind a shared `RefreshGate`
+  (`refresh-gate.ts`, 6 specs). Tab components call it on construction; the shell calls it for all
+  four on `visibilitychange`, which is the case tab-switching never reaches. Measured with a
+  patched `window.fetch`: tab navigation now issues `expenses` / `itinerary_items` requests where
+  it previously issued **zero**, and three `refresh()` calls in a burst collapse to one request.
+  Chat is excluded on purpose — it has realtime, and F-111 gives it a backfill.
+  - Deliberately *not* adding these tables to `supabase_realtime`: that needs a per-table "does RLS
+    actually scope this?" check and adds connection load the scale lane hasn't sized.
+
+Notes on round 7:
+
+- **F-111 is the one to fix**, and it is a four-line change: call `loadChatMessages()` from the
+  `subscribe()` status callback on `SUBSCRIBED`. `loadChatMessages` already merges by id, so it is a
+  no-op on the first join and the backfill on every later one. It is the same defect class as
+  **F-008** on the path F-008's fix never covered — F-008 itself was re-verified and **holds**.
+- **F-112 is the PostgREST zero-row trap** that `AUDITOR-CONVENTIONS.md:109-111` warns probes about,
+  shipped in production client code. Note the contrast proved in the same run: **Join** on the same
+  dead item is correctly refused with `403`, because it is an INSERT and RLS has something to reject.
+  Only the accept path is blind.
+- **F-064 is real, reachable, and narrower than recorded.** Executed rather than reasoned about:
+  A (owner ⇒ `is_experience_admin`) deleted B's `experience_members` row from a devtools console —
+  `create policy "admins can remove non-owners"` exists with no UI behind it — and then B called
+  `delete_comment`, which **succeeded**: `deleted_at 2026-08-03T23:11:52.592942+00:00`, `deleted_by
+  d353db3f…`, body cleared and archived, at a moment B was not a member. The *other* half of F-064 is
+  **not** exploitable: `UPDATE comments.body` and `UPDATE media.caption` both returned `204` and did
+  not apply, because PostgREST's filtered UPDATE is scoped by the SELECT policy, which does check
+  membership. So the row's "unreachable only because member removal doesn't exist" is false at the
+  API layer, and its two UPDATE policies are protected by something other than themselves. Filed as a
+  **handoff to `trippy-auditor`** rather than a new ID, per the no-duplicates rule.
+- **F-066 is understated at INFO.** With A's photo page open, B edited one comment and tombstoned
+  another; 15 s later and indefinitely A was still shown the pre-edit text *and the full body of a
+  comment its author had deleted*. A retraction that does not take effect for anyone already reading
+  is more than "an edit is invisible".
+- **Nothing in the client reads the `notifications` table.** `notify_members_of_experience_deletion`
+  wrote a correct row for both members when an experience was deleted and no code path renders it —
+  the one mechanism that would soften F-115. Handed to `trippy-feature-auditor` (relates to F-045).
+- **Clean races worth recording as clean**, because a future change could break any of them: four
+  simultaneous `mark_split_paid` (one winner, three `No unsettled share to mark paid`); six
+  simultaneous `join_experience_by_token` on one token (exactly one membership row); delete-expense
+  racing mark-paid (no orphan); concurrent `create_expense` from both members (both persisted,
+  balances converge); four concurrent votes (one row, three unique-violations); two tabs of the same
+  user (one channel each, one render each); a token refresh with an open channel (delivery survived);
+  and realtime delivery to a tab reporting `visibilityState: "hidden"` — which was every realtime
+  observation in this run.
+- **`ExperienceChatStore` is constructed lazily.** Nothing on the experience shell injects it, so a
+  member who never opens the Chat tab holds no realtime channel at all — observed in a 38-minute-old
+  tab (`realtime.channels === []`, `connectionState "closed"`). Its provider-placement comment is
+  only true after the tab has been opened once. Handed to `trippy-code-auditor`.
+- Dev writes disclosed per operating rule 2. Everything with a delete path was cleaned up (expenses 0,
+  ideas back to the 3 seed rows, itinerary back to 5, `media` 0, `comments` back to 1, both scratch
+  experiences deleted, roster restored). Not removable: **18 `[collab]` chat messages** in the Kyoto
+  seed experience (`chat_messages` has no delete policy; two of them are author-less system messages
+  for itinerary items that no longer exist, so they render as tombstoned "Event removed" links),
+  **2 `deleted_comments` archive rows**, and **B's `experience_members` row is new** — `joined_at`
+  moved from `19:15:54.011498+00` to `23:16:14.797686+00` and its `id` changed, because B was removed
+  and re-joined three times during Pass 3. Role and experience unchanged.
+
+### Regression pass, round 7 (collab lane)
+
+First run; the lane owns no prior rows. The three rows on its surface were re-verified. **Nothing
+regressed.**
+
+| ID | Re-verified how | Result |
+|---|---|---|
+| F-008 | read `experience-chat.store.ts:32-42` and `:89-95` — subscribe still precedes fetch, merge still by id | holds; F-111 is the reconnect path, which that fix never covered |
+| F-064 | executed both halves against a genuinely removed member (see notes) | still open, **and reachable**; `last verified` 2026-08-03 |
+| F-066 | executed: B edited and tombstoned comments with A's page open | still open; INFO understates it |
+
+---
+
+## Open items carried into round 8
 
 | ID | Sev | Summary | Blocked on |
 |---|---|---|---|
+| F-111 … F-117 | HIGH/MEDIUM/LOW | The collab-lane round-7 rows above — all `open`. F-111, F-112, F-116 and F-117 are each under ten lines | a collab pass; F-113 and F-115 need a decision about how a page re-reads |
 | F-083 … F-110 | HIGH/MEDIUM/LOW/INFO | The ux-lane round-6 rows above — all `open`. F-083, F-084, F-089, F-090 and F-095 are each a few lines | a UX pass; F-085 and F-102 are the two that need real design time |
 | F-068 … F-082 | MEDIUM/LOW/INFO | The docs-lane round-5 rows above — all `open`, all one-commit fixes | a docs pass; F-068 also needs an `angular.json` change |
 | F-054 | LOW | `notifications` UPDATE pins only `recipient_id` | the notifications UI |
@@ -620,8 +745,8 @@ The ux lane owns no prior rows. The six `fixed` rows closest to its surface were
 | F-028 / F-046 | INFO | Tables with operations no policy permits — the remaining absences are all deliberate; `media.caption` editing and comment edit/delete were built 2026-08-03 | intentional until a feature needs them |
 | F-029 / F-047 | INFO | Member removal, leave-experience, itinerary item editing | nobody has asked |
 | F-056 | INFO | Timeline ordered by upload time, not capture time | nobody has asked |
-| F-064 | LOW | Comment/media UPDATE and `delete_comment` don't re-check membership — deferral reaffirmed 2026-08-03; fix lands *with* member removal | member removal (F-047) |
-| F-065 / F-066 / F-067 | INFO | Blank comment bodies, no comment realtime, caption rendered only on the detail page | nobody has asked |
+| F-064 | LOW | Comment/media UPDATE and `delete_comment` don't re-check membership. **Executed 2026-08-03 (collab lane): reachable today** — an owner can delete a member row from a console (`admins can remove non-owners` has no UI), and `delete_comment` then **accepted** the removed member's call. The two UPDATE policies did *not* apply, being scoped by the SELECT policy | nothing — the `delete_comment` half is live now |
+| F-065 / F-066 / F-067 | INFO | Blank comment bodies, no comment realtime, caption rendered only on the detail page. **F-066's INFO grading understates it** (collab lane, 2026-08-03): an open reader keeps seeing the full body of a comment its author has deleted, indefinitely | nobody has asked |
 
 Also known and deliberately not re-litigated each round: the Supabase auth redirect allow-lists have
 no `/**` path wildcard and no production origin (documented in `CLAUDE.md`). The long-standing "CI

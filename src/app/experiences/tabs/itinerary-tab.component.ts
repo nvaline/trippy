@@ -20,6 +20,13 @@ interface ItineraryLayoutEntry {
 })
 export class ItineraryTabComponent {
   protected readonly itinerary = inject(ItineraryStore);
+
+  constructor() {
+    // Constructed per navigation; the store is not — this is what makes
+    // switching tabs re-read instead of showing whatever was fetched on entry
+    // into the experience (F-113).
+    this.itinerary.refresh();
+  }
   protected readonly context = inject(ExperienceContext);
 
   protected readonly addingForDate = signal<string | null>(null);

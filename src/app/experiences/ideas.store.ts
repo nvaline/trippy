@@ -4,6 +4,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { ExperienceContext } from './experience-context';
 import { ItineraryStore } from './itinerary.store';
 import { Idea } from '../dashboard/experience';
+import { RefreshGate } from './refresh-gate';
 
 interface IdeaRow {
   id: string;
@@ -29,10 +30,18 @@ export class IdeasStore {
   private readonly context = inject(ExperienceContext);
   private readonly itineraryStore = inject(ItineraryStore);
 
+  private readonly refreshGate = new RefreshGate(() => void this.loadIdeas());
+
   constructor() {
     if (this.context.experience) {
       this.loadIdeas();
+      this.refreshGate.markLoaded();
     }
+  }
+
+  /** Re-read on tab entry / regained visibility — see RefreshGate (F-113). */
+  refresh(): void {
+    this.refreshGate.run();
   }
 
   // Ideas

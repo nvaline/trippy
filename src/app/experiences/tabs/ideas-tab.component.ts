@@ -14,6 +14,11 @@ import { ItineraryStore } from '../itinerary.store';
 })
 export class IdeasTabComponent {
   protected readonly ideas = inject(IdeasStore);
+
+  constructor() {
+    // Constructed per navigation; the store is not (F-113).
+    this.ideas.refresh();
+  }
   protected readonly context = inject(ExperienceContext);
   // Only to open a scheduled idea's itinerary item; the component mediates so
   // neither store reaches into the other's UI state.

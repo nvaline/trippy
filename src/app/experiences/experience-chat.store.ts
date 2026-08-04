@@ -166,7 +166,20 @@ export class ExperienceChatStore implements OnDestroy {
           );
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        // Backfill on every join, not just the first. A dropped socket — a
+        // laptop lid, a wifi handoff, a phone waking up — delivers nothing that
+        // arrived while it was down, and the channel comes back reporting
+        // `joined` with no error, so neither the user nor the store can tell
+        // the transcript has a hole in it (F-111). loadChatMessages merges by
+        // id, so this is a no-op on the first join and the repair on the rest.
+        //
+        // F-008 fixed the same class of gap on the initial-fetch path; this is
+        // the reconnect path that fix didn't reach.
+        if (status === 'SUBSCRIBED') {
+          void this.loadChatMessages();
+        }
+      });
   }
 
   async sendMessage(text: string): Promise<boolean> {

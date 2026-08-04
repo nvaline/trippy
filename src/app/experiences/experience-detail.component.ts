@@ -87,6 +87,10 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   protected readonly itinerary = inject(ItineraryStore);
   // Only for the tab-bar dot — the Expenses tab injects the same instance.
   protected readonly expenses = inject(ExpensesStore);
+  // Not rendered here; injected so the visibility handler below can refresh
+  // every store the shell provides, including tabs that aren't currently open.
+  private readonly ideas = inject(IdeasStore);
+  private readonly photos = inject(TimelinePhotoStore);
   protected readonly context = inject(ExperienceContext);
   private readonly router = inject(Router);
 
@@ -202,6 +206,26 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
 
   private readonly onResize = (): void => this.measureHeader();
 
+  /**
+   * A tab left open goes stale silently — the audit measured one showing
+   * "Everyone's settled up" against three live expenses after 38 minutes, which
+   * no amount of tab-switching would have corrected (F-113). Coming back to the
+   * window is the moment to re-read; each store rate-limits itself.
+   *
+   * Chat is excluded deliberately: it has a realtime channel, and that channel
+   * backfills on rejoin (F-111).
+   */
+  private readonly onVisibilityChange = (): void => {
+    if (document.visibilityState !== 'visible') {
+      return;
+    }
+
+    this.expenses.refresh();
+    this.itinerary.refresh();
+    this.ideas.refresh();
+    this.photos.refresh();
+  };
+
   ngAfterViewInit(): void {
     this.measureHeader();
 
@@ -209,6 +233,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     // first rendered — resize a phone-width window to desktop, or rotate a
     // phone, and it stays pinned at the old measurement (F-083).
     window.addEventListener('resize', this.onResize);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
 
     const scrollEl = this.scrollArea()?.nativeElement;
     if (scrollEl) {
@@ -226,6 +251,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   ngOnDestroy(): void {
     this.navigationSubscription?.unsubscribe();
     window.removeEventListener('resize', this.onResize);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
 
     const scrollEl = this.scrollArea()?.nativeElement;
     if (scrollEl) {

@@ -701,8 +701,11 @@ create policy "members can view media" on media for select to authenticated
   using (is_experience_member(experience_id));
 create policy "members can upload media" on media for insert to authenticated
   with check (is_experience_member(experience_id) and uploaded_by = auth.uid());
+-- Authorship is not permanent: every one of these also requires *current*
+-- membership, so a removed member cannot reach back into an experience's
+-- content (F-064, proven reachable via the admin-removal policy).
 create policy "uploader can delete their media" on media for delete to authenticated
-  using (uploaded_by = auth.uid());
+  using (uploaded_by = auth.uid() and is_experience_member(experience_id));
 
 -- media/comments UPDATE uses column-level grants to pin every column but the
 -- one being edited. RLS WITH CHECK sees only the new row, so a plain UPDATE
@@ -719,8 +722,8 @@ revoke update on table public.media from anon, authenticated;
 grant update (caption) on table public.media to authenticated;
 
 create policy "uploader can edit their media caption" on media for update to authenticated
-  using (uploaded_by = auth.uid())
-  with check (uploaded_by = auth.uid());
+  using (uploaded_by = auth.uid() and is_experience_member(experience_id))
+  with check (uploaded_by = auth.uid() and is_experience_member(experience_id));
 
 create policy "members can view comments" on comments for select to authenticated
   using (is_experience_member(experience_id));
@@ -733,8 +736,8 @@ grant update (body) on table public.comments to authenticated;
 -- The deleted_at guard matters: body is a granted column, so without it an
 -- author could edit a tombstoned comment's text back to life.
 create policy "author can edit their comment" on comments for update to authenticated
-  using (author_id = auth.uid() and deleted_at is null)
-  with check (author_id = auth.uid() and deleted_at is null);
+  using (author_id = auth.uid() and deleted_at is null and is_experience_member(experience_id))
+  with check (author_id = auth.uid() and deleted_at is null and is_experience_member(experience_id));
 
 -- comments has NO delete policy, and needs none: deletion goes through
 -- delete_comment (security definer, below) so it can archive the text and
@@ -783,6 +786,10 @@ begin
   where id = p_comment_id
     and author_id = auth.uid()
     and deleted_at is null
+    -- Current membership, not just authorship: a definer function does its own
+    -- lookup and never passes through the SELECT policy, which is why this was
+    -- the one path a removed member could still use (F-064).
+    and is_experience_member(experience_id)
   for update;
 
   if not found then

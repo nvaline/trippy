@@ -11,6 +11,11 @@ import { TimelinePhotoStore } from '../timeline-photo.store';
 })
 export class TimelineTabComponent {
   protected readonly photos = inject(TimelinePhotoStore);
+
+  constructor() {
+    // Constructed per navigation; the store is not (F-113).
+    this.photos.refresh();
+  }
   protected readonly experienceId = inject(ExperienceContext).experience?.id ?? '';
 
   onFilesSelected(event: Event): void {
