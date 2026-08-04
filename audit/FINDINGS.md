@@ -842,6 +842,37 @@ audit's stash-the-token technique, with `window.fetch` intercepted so **no sign-
     their dominant case is a double-clicked link that already succeeded. If that ever deserves a
     surface, it is a banner, not a guard — left open deliberately, noted in the code.
 
+### Auth migration, Phase 1 (2026-08-03, branch `auth-phase1-password`)
+
+Not a fix round — a feature phase from `docs/auth-roadmap.md` that moves two rows. Recorded here so
+the next auth audit knows the surface changed underneath it.
+
+- **F-124 — narrowed, not closed, and deliberately left `open`.** Signup now collects a display
+  name and passes it as user metadata, which `handle_new_user` already reads, so every account
+  created from here on has a real name. Proven at the database against dev: the throwaway's
+  `profiles.display_name` is `"Phase One Throwaway"`, not its address. It stays `open` because two
+  populations still carry email display names — accounts predating this commit (both dev test
+  users), and Google accounts in Phase 2, whose metadata uses `full_name`/`name` rather than
+  `display_name`. The Phase 2 migration to coalesce those is already in the roadmap.
+- **F-129 — the typo-orphan half is gone**, since `signInWithOtp`'s `create_user: true` left with
+  the magic link; a typo now fails to sign in rather than silently creating an account. The
+  email-change and account-deletion halves are untouched, so the row stays `open`.
+- **The magic-link flow no longer exists in the client**, which retires the *mechanism* behind
+  F-119's original evidence path. The fix itself still stands and matters: confirmation and
+  recovery links traverse the same callback, which is exactly why Phase 0 fixed it first.
+- **New surface for a future auth round**, none of it audited yet: `/signup`, `/forgot-password`,
+  `/reset-password`, the profile's change-password form, and `describeAuthError`'s code mapping.
+  `reset-password` sits behind `authGuard` because the recovery link arrives already signed in —
+  worth an adversarial look at what a signed-in user reaching it directly can do.
+- **Dev project configuration changed** (owner-executed): email confirmations **off**, minimum
+  password length 8. Production keeps confirmations **on**, so `signUpWithPassword`'s two branches
+  diverge by environment — the "check your inbox" branch is spec-covered but has never run against
+  a live production signup.
+- **Dev writes disclosed**: one throwaway auth user, `phase1-throwaway@trippy.local`, with its
+  `profiles` row. Not removable by this session — deleting an auth user needs the dashboard or a
+  service-role key, and the probes deliberately hold neither. **Owner cleanup:** dashboard →
+  Authentication → Users → delete that user; the `profiles` row cascades.
+
 ---
 
 ## Open items carried into round 9
@@ -855,7 +886,7 @@ Statuses below match the per-round tables.
 |---|---|---|---|
 | F-118 | CRITICAL | Production Site URL is `http://localhost:3000`; magic-link tokens land on the user's own machine and production sign-in cannot work | a dashboard change, and a decision about the production host |
 | F-121 | HIGH | No reaction to session loss — the one round-8 HIGH still open; F-119 and F-120 were fixed 2026-08-03 (`auth-phase0-link-fixes`) as Phase 0 of `docs/auth-roadmap.md` | the roadmap's Phase 4 era, or an auth pass |
-| F-122 … F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows above, all `open`. F-123 and F-126 are one-line changes; F-124 is a decision about what a default name should be | an auth pass |
+| F-122 … F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows above, all `open`. F-123 and F-126 are one-line changes. **F-124 and F-129 were narrowed by the auth migration's Phase 1** (2026-08-03) — see that section; both stay `open` for the populations it doesn't reach | an auth pass; F-124's remainder is Phase 2's `handle_new_user` migration |
 | F-114 / F-115 / F-116 / F-117 | MEDIUM/LOW | The collab-lane round-7 rows still `open` — F-111, F-112 and F-113 were **fixed** in `collab-round7-fixes`. F-116 and F-117 are each under ten lines | a collab pass; F-115 needs a decision about ghost pages |
 | F-086 … F-089, F-091 … F-110 | MEDIUM/LOW/INFO | The ux-lane round-6 rows still `open` — F-083, F-084, F-085 and F-090 were **fixed** in `ux-round6-highs`. F-086 (nothing writes `cover_photo_url`) is the trust one | a UX pass; F-102 needs real design time |
 | F-082 | INFO | The `is_experience_member`/`is_experience_admin` revoke/grant pair — the only round-5 row still `open`; the other **fourteen** (F-068 … F-081) were fixed in `docs-truth-fixes` | `trippy-auditor`'s call; needs a read-path exercise, not a probe |
