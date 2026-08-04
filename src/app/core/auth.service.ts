@@ -149,7 +149,7 @@ export class AuthService {
   }
 
   /**
-   * `redirectPath` decides where the emailed link lands, which is where the
+   * `redirectPath` decides where an emailed link lands, which is where the
    * user's auth token is delivered — so it is never concatenated onto the
    * origin. `https://host` + `@attacker.example` parses as host
    * attacker.example, and the path originates in a query parameter anyone can
@@ -160,14 +160,64 @@ export class AuthService {
    * check lives here as well as at the call site so a future caller passing an
    * unchecked path is still safe.
    */
-  async signInWithMagicLink(email: string, redirectPath = '/dashboard'): Promise<void> {
-    const emailRedirectTo = new URL(safeReturnUrl(redirectPath), window.location.origin).toString();
+  private emailRedirectTo(redirectPath: string): string {
+    return new URL(safeReturnUrl(redirectPath), window.location.origin).toString();
+  }
 
-    const { error } = await this.supabase.client.auth.signInWithOtp({
+  /**
+   * Returns true when Supabase created a live session (email confirmations
+   * off — dev), false when the account exists but awaits its confirmation
+   * link (confirmations on — production). Callers render "check your inbox"
+   * for the latter.
+   */
+  async signUpWithPassword(
+    email: string,
+    password: string,
+    displayName: string,
+    redirectPath = '/dashboard',
+  ): Promise<boolean> {
+    const { data, error } = await this.supabase.client.auth.signUp({
       email,
-      options: { emailRedirectTo },
+      password,
+      options: {
+        // handle_new_user reads display_name from raw_user_meta_data, so the
+        // profiles row is born with the typed name instead of the raw email
+        // (F-124). The confirmation link, when one is sent, lands like a
+        // magic link did — same origin-pinned redirect construction.
+        data: { display_name: displayName },
+        emailRedirectTo: this.emailRedirectTo(redirectPath),
+      },
     });
 
+    if (error) {
+      throw error;
+    }
+    return data.session !== null;
+  }
+
+  async signInWithPassword(email: string, password: string): Promise<void> {
+    const { error } = await this.supabase.client.auth.signInWithPassword({ email, password });
+    if (error) {
+      throw error;
+    }
+  }
+
+  /**
+   * Fixed landing: the recovery link signs the user in via the callback
+   * fragment and must arrive where the new-password form is, nowhere else —
+   * so no caller-supplied path at all.
+   */
+  async requestPasswordReset(email: string): Promise<void> {
+    const { error } = await this.supabase.client.auth.resetPasswordForEmail(email, {
+      redirectTo: this.emailRedirectTo('/reset-password'),
+    });
+    if (error) {
+      throw error;
+    }
+  }
+
+  async updatePassword(newPassword: string): Promise<void> {
+    const { error } = await this.supabase.client.auth.updateUser({ password: newPassword });
     if (error) {
       throw error;
     }

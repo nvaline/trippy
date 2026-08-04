@@ -3,7 +3,8 @@ import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 
 /**
- * Supabase reports a failed magic-link exchange (expired, already used, etc.)
+ * Supabase reports a failed email-link exchange — confirmation or recovery
+ * link expired, already used, etc. —
  * by appending error params to the URL fragment instead of throwing — surface
  * that instead of silently bouncing back to a blank login form.
  */

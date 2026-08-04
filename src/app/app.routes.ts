@@ -20,6 +20,28 @@ export const routes: Routes = [
     loadComponent: () => import('./auth/login.component').then((m) => m.LoginComponent),
   },
   {
+    path: 'signup',
+    title: 'Create account · trippy',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./auth/signup.component').then((m) => m.SignupComponent),
+  },
+  {
+    path: 'forgot-password',
+    title: 'Reset password · trippy',
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./auth/forgot-password.component').then((m) => m.ForgotPasswordComponent),
+  },
+  {
+    // The recovery link lands here already signed in (its callback fragment
+    // carries the session), so this sits behind authGuard, not guestGuard.
+    path: 'reset-password',
+    title: 'New password · trippy',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./auth/reset-password.component').then((m) => m.ResetPasswordComponent),
+  },
+  {
     path: 'dashboard',
     title: 'Your experiences · trippy',
     canActivate: [authGuard],

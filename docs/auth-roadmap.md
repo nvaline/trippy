@@ -61,10 +61,13 @@ different-email case. B's UI can be added without rework on top of A.
 3. ~~Fix F-119 and F-120 first, not as cleanup.~~ **Done 2026-08-03**, branch
    `auth-phase0-link-fixes`, plan approved beforehand; both re-verified in-browser against the
    audit's own sequences. See "Fixes applied after round 8" in `audit/FINDINGS.md`.
-4. **Delete production users** (owner-executed, destructive, confirm counts first).
-   `profiles.id references auth.users on delete cascade` (`schema.sql:22`) and content cascades
-   from profiles/experiences, so deleting the auth users empties the project. Rehearse on a
-   throwaway dev account first and verify the F-060 `deleted_comments` archive cascade fires.
+4. ~~Delete production users.~~ **Done 2026-08-03** (owner-executed SQL, one implicit
+   transaction: experiences → notifications → friendships → auth.users; verify query returned
+   zero across all seven tables). Storage buckets emptied; **"Allow new users to sign up" is OFF
+   on production** — re-enable it as part of the Phase 1/2 production rollout, or sign-up will
+   mysteriously fail. The planned dev rehearsal was dropped: the FK order was derived from the
+   schema directly, and batch atomicity made a failed run harmless. Paste lesson recorded: no
+   `--` comments in runbook SQL — a paste can collapse lines and silently comment out the rest.
 
 ## Phase 1 — Email/password (~3 days)
 
