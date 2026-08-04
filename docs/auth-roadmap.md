@@ -55,12 +55,12 @@ different-email case. B's UI can be added without rework on top of A.
    correct, measured in round 8). **The paused production-host decision gates every production
    rollout step in this roadmap.** Interim: set production's Site URL to a dead origin so it
    stops pointing magic-link tokens at users' local dev servers.
-2. **Custom SMTP** (Resend / Postmark / SES — dashboard + DNS verification, has lead time).
-   Password auth still sends email for signup confirmation and password reset, and the shared
-   sender's ~2–4/hour limit doesn't survive real users resetting passwords.
-3. **Fix F-119 and F-120 first, not as cleanup.** Recovery and confirmation links traverse the
-   exact callback path that expired links poison today. Each is under ten lines per the round-8
-   report ("fix sketch" sections). These need their own approved plan before code.
+2. **Custom SMTP: Resend** (chosen 2026-08-03; dashboard + DNS verification on `itrippy.net`,
+   has lead time). Password auth still sends email for signup confirmation and password reset, and
+   the shared sender's ~2–4/hour limit doesn't survive real users resetting passwords.
+3. ~~Fix F-119 and F-120 first, not as cleanup.~~ **Done 2026-08-03**, branch
+   `auth-phase0-link-fixes`, plan approved beforehand; both re-verified in-browser against the
+   audit's own sequences. See "Fixes applied after round 8" in `audit/FINDINGS.md`.
 4. **Delete production users** (owner-executed, destructive, confirm counts first).
    `profiles.id references auth.users on delete cascade` (`schema.sql:22`) and content cascades
    from profiles/experiences, so deleting the auth users empties the project. Rehearse on a
