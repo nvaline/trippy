@@ -61,9 +61,16 @@ come from time passing, not from the happy path.
   default `http://localhost:3000` and was therefore routing tokens to whatever ran on a user's own
   port 3000 (F-118). **Production sign-in is intentionally non-functional** until a real host is
   chosen; that decision is paused. Re-measure both rather than trusting this line.
-- **Redirect URLs:** contents unread by round 8 (no dashboard access) and unchanged since. Note the
-  measured rule above: same-origin deep links work *regardless* of the list, so `returnUrl` **does**
-  function on dev — `CLAUDE.md` claimed otherwise for weeks and was wrong (F-125).
+- **Redirect URLs:** production *(empty)*, dev `http://localhost:4200/` — read from the dashboard by
+  the owner 2026-08-03, unchanged since 2026-08-02. Same-origin deep links work *regardless* of the
+  list, so `returnUrl` **does** function on dev; `CLAUDE.md` claimed otherwise for weeks and was
+  wrong (F-125).
+- **The list is not the whole boundary.** Any loopback origin is accepted on both projects
+  regardless of either setting — production's list is *empty* and it still accepts
+  `https://127.0.0.1:8080/x`. Worse, this is **not stable**: round 8 measured
+  `http://localhost:9999/steal` rejected on dev, round 9 measured it accepted, with no configuration
+  change in between. That is Supabase changing GoTrue server-side (F-134). **Re-measure the redirect
+  boundary every round** with the `verify` probes; never trust the recorded table.
 - **New signups are disabled on production**, and production's user table was emptied on
   2026-08-03 (auth-migration Phase 0). Production currently has **zero users** by design.
 - The rule when adding entries: **exact origin plus a path wildcard** (`https://example.com/**`).

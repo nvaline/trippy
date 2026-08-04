@@ -969,6 +969,31 @@ Neighbouring rows touched opportunistically:
 | F-022 | `**` → `''` still at `app.routes.ts:134`; exercised by landing on `/join/r9-invite-token` and unknown fragments | holds |
 | F-026 | dev and production storage keys distinct; the dev origin talks only to `iyajwrexifaeqqnkepvy` | holds — the stale production token is still F-127 |
 
+### F-134's cause, resolved (2026-08-03) — it is platform drift, not configuration
+
+The report marked F-134 `PLAUSIBLE` on cause because the Redirect URLs lists could not be read. The
+owner has now read both from the dashboard:
+
+| project | Redirect URLs |
+|---|---|
+| production `mbbgexgpxcljjukjkgav` | *(empty)* |
+| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200/` |
+
+Both are **unchanged since 2026-08-02**, and neither contains `localhost:9999`, `127.0.0.1` or
+`[::1]`. So the allow-list was never what admitted them, and nothing in the dashboard changed between
+round 8 and round 9. **The cause is a server-side change by Supabase to how GoTrue treats loopback
+origins** — the boundary moved with nothing in this repo or the dashboard to record it, and no check
+that could have caught it. `PLAUSIBLE` → **CONFIRMED** on cause; severity unchanged.
+
+Two consequences worth keeping:
+
+- **An empty allow-list does not mean "Site URL only."** Production's list is empty and it still
+  accepts `https://127.0.0.1:8080/x`. Any future reasoning that treats an empty list as a closed
+  boundary is wrong.
+- **The redirect boundary is not a read-once fact.** `CLAUDE.md` now records all three rules and
+  says explicitly that rule 3 is unstable and must be re-measured. Every auth round should re-run
+  the `verify` probes rather than trusting the table.
+
 ### Fixes applied after round 9 (2026-08-03, branch `auth-phase4-retirement`)
 
 Only F-132, taken ahead of the others because it silently destroys money-adjacent data on an
@@ -1014,7 +1039,7 @@ Statuses below match the per-round tables.
 | F-132 | HIGH | ~~Saving your profile after signing in deletes your payment handles.~~ **Fixed 2026-08-03**, branch `auth-phase4-retirement` — see the fixes section above | — |
 | F-130 / F-131 | HIGH | `/reset-password` and `updatePassword` both act on whatever session is live, with no current password and no account named. One dashboard toggle (Secure password change) plus a form field | a plan; the dashboard half is owner-executed |
 | F-133 | HIGH | Password reset says "Try again" when the send has permanently failed, and the failure discloses that the account exists | a plan |
-| F-134 | MEDIUM | Redirect allow-list drift: both projects admit any loopback origin; dev's behaviour changed since round 8 with nothing in the repo to explain it | the owner pasting both Redirect URLs lists — see the round-9 report's Pass 5 |
+| F-134 | MEDIUM | Redirect boundary admits all of loopback on both projects, including production whose list is **empty**. Cause **confirmed 2026-08-03**: a server-side Supabase change, not configuration — both lists are unchanged since 2026-08-02 | a decision about whether loopback acceptance is tolerable once production reopens; nothing in the repo can fix it's Pass 5 |
 | F-135 … F-139 | MEDIUM/LOW/INFO | The rest of the round-9 rows above | an auth pass |
 | F-121 | HIGH | No reaction to session loss — held at HIGH in round 9 for a **new** reason: revocation latency, not re-entry cost. A revoked device keeps writing for up to an hour | a fix plan; pairs with F-131 |
 | F-122 … F-124, F-126 … F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows, all still `open` and all re-verified in round 9. **F-125 is now `fixed`** (`dba14f6`). F-126 is a one-line change. **F-123 should be reclassified LOW** — its severity rested on the magic-link re-entry cost, which no longer exists; do not "fix" it with `scope: 'local'`, which would make F-131 worse | an auth pass; F-124's remainder is Phase 2's `handle_new_user` migration |

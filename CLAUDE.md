@@ -120,17 +120,30 @@ is exactly what F-118 was.
 
 | | Site URL | Redirect URLs | new signups | confirm email |
 |---|---|---|---|---|
-| production `mbbgexgpxcljjukjkgav` | `https://sign-in-disabled.invalid` | *(unread)* | **off** | on |
-| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200` | *(unread)* | on | **off** |
+| production `mbbgexgpxcljjukjkgav` | `https://sign-in-disabled.invalid` | *(empty)* | **off** | on |
+| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200` | `http://localhost:4200/` | on | **off** |
 
-Verified 2026-08-03. Site URLs were **measured**, not read (see below); the Redirect URLs lists have
-never been read — nobody with dashboard access has recorded them.
+Verified 2026-08-03. Site URLs were **measured** (see below); the Redirect URLs lists were read from
+the dashboard by the owner, and are unchanged since 2026-08-02.
 
-**The rule GoTrue actually applies**, measured in round 8 rather than assumed: a redirect to *any
-path* on the Site URL's **exact scheme+host+port** is accepted regardless of the Redirect URLs list;
-that list only governs *other* origins. Same host on another port, or the same origin on another
-scheme, is rejected. A redirect GoTrue declines falls back to the Site URL — which is how the Site
-URL can be measured without dashboard access:
+**The rule GoTrue actually applies**, measured rather than assumed:
+
+1. Any *path* on the Site URL's **exact scheme+host+port** is accepted, regardless of the Redirect
+   URLs list. Same host on another port, or the same origin on another scheme, is rejected.
+2. The Redirect URLs list governs *other* origins.
+3. **Any loopback address is accepted regardless of either** — `http://localhost:9999/steal`,
+   `http://127.0.0.1:8080/deep`, `http://[::1]:8080/x`, and on production `https://127.0.0.1:8080/x`
+   on a project whose list is **empty**. So an empty allow-list does not mean "Site URL only"; it
+   means "Site URL plus all of loopback". Non-loopback lookalikes (`http://evil.localhost:4200/x`,
+   `http://127.0.0.1.attacker.example/x`) are correctly rejected.
+
+Rule 3 is **not stable**: round 8 measured `http://localhost:9999/steal` as *rejected* on dev, and
+round 9 measured the identical probe as *accepted*, with both lists unchanged in between. That is a
+server-side change by Supabase, invisible to this repo and to the dashboard (F-134). Treat the
+redirect boundary as something to re-measure, not something to read once.
+
+A redirect GoTrue declines falls back to the Site URL — which is how the Site URL can be measured
+without dashboard access:
 
 ```
 GET https://<ref>.supabase.co/auth/v1/verify?token=<bogus>&type=magiclink&redirect_to=<candidate>
