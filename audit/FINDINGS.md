@@ -1639,6 +1639,18 @@ Notes on round 13:
   corroborated by the live Resend DNS records; F-118 unchanged (not re-measured — the `verify`
   probes are the auth lane's instrument).
 
+### F-170's live half closed (2026-08-04, same day as the finding)
+
+The two pending migrations were pushed to production by the owner (dry-run previewed first, exactly
+the two expected files) and re-verified by `db:status`: both now show a matching `remote` — **19/19
+on both projects**. That closes the finding's live consequence: the F-161 signup-500 and the missing
+indexes are no longer production-only gaps, and F-151/F-161's `fixed` statuses are true of both
+projects again.
+
+**F-170 stays `open` for its structural half**: nothing but memory enforces parity, and this drift
+accumulated in under a day. The fix it names — a parity check, or at minimum a documented
+push-to-both workflow step — has not been built.
+
 ---
 
 ## Open items carried into round 12
