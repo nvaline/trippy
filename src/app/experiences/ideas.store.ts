@@ -6,13 +6,6 @@ import { ItineraryStore } from './itinerary.store';
 import { Idea } from '../dashboard/experience';
 import { RefreshGate } from './refresh-gate';
 
-interface IdeaRow {
-  id: string;
-  body: string;
-  suggested_by: string;
-  idea_votes: { user_id: string }[];
-}
-
 /**
  * The suggestion board: ideas, votes, and promoting an idea into a real
  * itinerary item.
@@ -75,7 +68,7 @@ export class IdeasStore {
     }
 
     this.ideas.set(
-      (data as unknown as IdeaRow[]).map((row) => ({
+      data.map((row) => ({
         id: row.id,
         text: row.body,
         suggestedBy: this.context.resolveAuthor(row.suggested_by),

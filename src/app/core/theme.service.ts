@@ -1,15 +1,14 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { AuthService } from './auth.service';
-
-export type ThemePreference = 'light' | 'dark' | 'system' | 'trippy';
+import { toThemePreference, type ThemePreference } from './theme-preference';
+// Re-exported so existing importers (and future ones reaching for the obvious
+// place) don't need to know the type moved to break an import cycle.
+export type { ThemePreference };
 
 const STORAGE_KEY = 'trippy-theme';
 
 function readStoredPreference(): ThemePreference {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  return stored === 'light' || stored === 'dark' || stored === 'system' || stored === 'trippy'
-    ? stored
-    : 'system';
+  return toThemePreference(localStorage.getItem(STORAGE_KEY));
 }
 
 @Injectable({ providedIn: 'root' })

@@ -4,6 +4,7 @@ import { describeWriteError } from '../core/supabase-error';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceMember } from '../dashboard/experience';
 import { ExperienceContext } from './experience-context';
+import { toSplitMethod } from '../core/db-enums';
 import { Share, SplitMethod, balanceParticipants, netBalances, toCents } from './expense-math';
 import { PaymentHandles } from './payment-links';
 import { RefreshGate } from './refresh-gate';
@@ -29,16 +30,6 @@ export interface MemberBalance {
   member: ExperienceMember;
   /** Positive: owed to them. Negative: owed by them. */
   cents: number;
-}
-
-interface ExpenseRow {
-  id: string;
-  description: string;
-  amount: string | number;
-  expense_date: string;
-  paid_by: string;
-  split_method: SplitMethod;
-  expense_splits: { id: string; user_id: string; share_amount: string | number; is_paid: boolean }[];
 }
 
 const EXPENSE_SELECT =
@@ -158,13 +149,13 @@ export class ExpensesStore {
     }
 
     this.expenses.set(
-      (data as unknown as ExpenseRow[]).map((row) => ({
+      data.map((row) => ({
         id: row.id,
         description: row.description,
         amountCents: toCents(Number(row.amount)),
         date: row.expense_date,
         paidBy: this.member(row.paid_by),
-        splitMethod: row.split_method,
+        splitMethod: toSplitMethod(row.split_method),
         splits: row.expense_splits.map((split) => ({
           id: split.id,
           member: this.member(split.user_id),
