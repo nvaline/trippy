@@ -5,6 +5,7 @@ import { ExperienceContext } from './experience-context';
 import { RefreshGate } from './refresh-gate';
 import { fetchPage } from './page-query';
 import { SignedUrlCache } from './signed-url-cache';
+import { FULL_IMAGE, downscaleImage } from './image-downscale';
 
 export interface TimelinePhoto {
   id: string;
@@ -211,6 +212,7 @@ export class TimelinePhotoStore {
     this.uploadingPhotos.set(true);
     this.photoError.set(null);
     let skipped = false;
+    let unreadable = false;
 
     try {
       for (const file of files) {
@@ -219,12 +221,30 @@ export class TimelinePhotoStore {
           continue;
         }
 
-        const ext = file.name.includes('.') ? file.name.split('.').pop() : 'jpg';
+        // Re-encode before upload: a phone photo stored at full resolution is
+        // ~17× the bytes of the 1600px variant, and the timeline paints it into
+        // a ~130px grid cell either way (F-164).
+        const downscaled = await downscaleImage(file, FULL_IMAGE);
+
+        if (downscaled.kind === 'undecodable') {
+          // Uploading it would "succeed" and render as a broken image for most
+          // viewers, which is exactly what F-147 describes. Refusing it here is
+          // the first point where the user can be told.
+          unreadable = true;
+          continue;
+        }
+
+        // A canvas or encoder failure must not cost the user their photo: fall
+        // back to the original, which is the behaviour before this existed.
+        const encoded = downscaled.kind === 'encoded';
+        const body = encoded ? downscaled.blob : file;
+        const contentType = encoded ? 'image/jpeg' : file.type;
+        const ext = encoded ? 'jpg' : (file.name.includes('.') ? file.name.split('.').pop() : 'jpg');
         const path = `${experience.id}/${crypto.randomUUID()}.${ext}`;
 
         const { error: uploadError } = await this.supabase.client.storage
           .from('media')
-          .upload(path, file, { contentType: file.type });
+          .upload(path, body, { contentType });
 
         if (uploadError) {
           throw uploadError;
@@ -242,8 +262,14 @@ export class TimelinePhotoStore {
         }
       }
 
-      if (skipped) {
-        this.photoError.set('Some files were skipped (not an image, or over 15MB).');
+      if (skipped || unreadable) {
+        this.photoError.set(
+          unreadable && skipped
+            ? "Some files were skipped (not an image, or over 15MB), and some couldn't be opened."
+            : unreadable
+              ? "Some files couldn't be opened. HEIC photos aren't supported on this browser — try JPEG or PNG."
+              : 'Some files were skipped (not an image, or over 15MB).',
+        );
       }
 
       await this.loadPhotos();
