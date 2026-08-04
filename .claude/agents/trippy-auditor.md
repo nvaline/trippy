@@ -89,7 +89,7 @@ name · `set search_path`? · re-checks authorization internally? · `revoke`/`g
   `create_expense` is the worked example: membership, amount, share sum, and participant membership
   all checked before either insert.
 - **Probe every client-callable RPC as an unauthenticated user and as a non-member.** The suite
-  `audit/probes/2026-08-03-round4-anon-rpc.mjs` is the regression test for the anon case; a refusal
+  `audit/probes/archive/core/2026-08-03-round4-anon-rpc.mjs` is the regression test for the anon case; a refusal
   coming from the function's own body rather than the privilege system is a finding.
 
 **1c. Policy logic traps.**
