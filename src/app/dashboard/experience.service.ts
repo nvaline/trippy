@@ -169,7 +169,7 @@ export class ExperienceService {
       }
 
       this._loadFailed.set(false);
-      this._experiences.set(sortByStartDate((data as unknown as ExperienceRow[]).map(toExperience)));
+      this._experiences.set(sortByStartDate(data.map(toExperience)));
     } finally {
       this._loading.set(false);
     }
@@ -217,7 +217,7 @@ export class ExperienceService {
       throw error ?? new Error('Failed to load created experience');
     }
 
-    const experience = toExperience(data as unknown as ExperienceRow);
+    const experience = toExperience(data);
     this._experiences.update((experiences) => sortByStartDate([experience, ...experiences]));
     return experience;
   }
@@ -324,10 +324,14 @@ export class ExperienceService {
       throw selectError;
     }
 
-    let token = existing?.token;
-    let expiresAt = existing?.expires_at;
+    // Held as a pair rather than two independent locals: token and expires_at
+    // are only ever set together, and splitting them left the compiler unable
+    // to prove expires_at was defined at the return — which the typed client
+    // surfaced (F-152). The runtime behaviour was already correct; this makes
+    // the guarantee visible.
+    let invite = existing;
 
-    if (!token) {
+    if (!invite) {
       const { data: userData } = await this.supabase.client.auth.getUser();
       const userId = userData.user?.id;
       if (!userId) {
@@ -348,11 +352,13 @@ export class ExperienceService {
         throw insertError ?? new Error('Failed to create invite link');
       }
 
-      token = inserted.token;
-      expiresAt = inserted.expires_at;
+      invite = inserted;
     }
 
-    return { url: `${location.origin}/join/${token}`, expiresAt: new Date(expiresAt) };
+    return {
+      url: `${location.origin}/join/${invite.token}`,
+      expiresAt: new Date(invite.expires_at),
+    };
   }
 
   /**
@@ -394,7 +400,7 @@ export class ExperienceService {
       throw error ?? new Error('Failed to load joined experience');
     }
 
-    const experience = toExperience(data as unknown as ExperienceRow);
+    const experience = toExperience(data);
     this._experiences.update((experiences) =>
       sortByStartDate([experience, ...experiences.filter((e) => e.id !== experience.id)]),
     );

@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import type { Session } from '@supabase/supabase-js';
 import { safeReturnUrl } from '../auth/return-url';
 import { SupabaseService } from './supabase.service';
-import type { ThemePreference } from './theme.service';
+import { toThemePreference, type ThemePreference } from './theme-preference';
 
 export interface Profile {
   id: string;
@@ -24,6 +24,20 @@ export interface ProfileUpdate {
 
 const PROFILE_SELECT =
   'id, display_name, avatar_url, venmo_handle, cashapp_handle, paypal_handle, theme_preference';
+
+/**
+ * Narrows a profiles row to the app's Profile.
+ *
+ * The only difference is theme_preference: the column is text with a check
+ * constraint rather than an enum, so the generated types report string. This
+ * is the one place that gap is resolved, instead of four call sites each
+ * asserting it away (F-152).
+ */
+type ProfileRow = Omit<Profile, 'theme_preference'> & { theme_preference: string };
+
+function toProfile(row: ProfileRow | null): Profile | null {
+  return row ? { ...row, theme_preference: toThemePreference(row.theme_preference) } : null;
+}
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
@@ -141,7 +155,7 @@ export class AuthService {
       .eq('id', session.user.id)
       .single();
 
-    this._profile.set(data);
+    this._profile.set(toProfile(data));
   }
 
   async updateProfile(patch: ProfileUpdate): Promise<void> {
@@ -161,7 +175,7 @@ export class AuthService {
       throw error ?? new Error('Failed to update profile');
     }
 
-    this._profile.set(data);
+    this._profile.set(toProfile(data));
   }
 
   async uploadAvatar(file: File): Promise<void> {
@@ -203,7 +217,7 @@ export class AuthService {
       throw error ?? new Error('Failed to save avatar');
     }
 
-    this._profile.set(data);
+    this._profile.set(toProfile(data));
   }
 
   async updateThemePreference(preference: ThemePreference): Promise<void> {
@@ -223,7 +237,7 @@ export class AuthService {
       throw error ?? new Error('Failed to save theme preference');
     }
 
-    this._profile.set(data);
+    this._profile.set(toProfile(data));
   }
 
   /**

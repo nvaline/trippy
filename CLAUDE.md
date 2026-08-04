@@ -222,6 +222,7 @@ npm run db:seed            # seed dev with test data (refuses anything that isn'
 npm run db:seed:dry        # preview the seed
 npm run db:link:dev        # switch the link to dev
 npm run db:link:prod       # switch the link to production
+npm run db:gen-types       # regenerate database.types.ts — after any table change
 ```
 
 **The link is global state** in `supabase/.temp/project-ref` — there is no per-command target. So
@@ -267,7 +268,7 @@ npm run db:check-sync      # also runs in CI
 ```
 
 It compares the objects each side declares — policies, functions, named constraints, extensions,
-tables, and grant/revoke atoms (per privilege, object and role) — and fails naming exactly what's
+tables, **indexes**, and grant/revoke atoms (per privilege, object and role) — and fails naming exactly what's
 missing from which side. It does **not** compare either file against the live database; only the
 probes do that. Constraints in `schema.sql` must be
 **named** (`constraint foo_length check (...)`) or the check can't see them. This exists because the
@@ -276,6 +277,29 @@ hand-sync promise lasted exactly one migration before the file went stale.
 Why this matters: before migrations existed, changes were hand-applied with no record. A block of
 policy fixes was handed over as SQL, believed applied, and silently wasn't — leaving the client
 calling an RPC that didn't exist. Nothing could have detected that. Don't go back to that workflow.
+
+**A migration that changes a table also changes the TypeScript.** Regenerate in the same commit:
+
+```
+npm run db:gen-types       # rewrites src/app/core/database.types.ts from the linked project
+```
+
+`src/app/core/database.types.ts` is generated — never hand-edit it — and the Supabase client is
+typed with it (`SupabaseClient<Database>`), so a renamed or dropped column becomes a **build
+failure** instead of a runtime one. Before this existed, every `.from().select()` returned
+effectively `any` and each store asserted its own hand-copied row shape through `as unknown as`,
+which meant `npm run typecheck` stayed green while the app broke (F-152). Verified by simulation: a
+renamed column produces 8 type errors.
+
+Two consequences worth knowing:
+
+- **`schema.sql` and `database.types.ts` are guarded by different things.** `db:check-sync` compares
+  the reference against the migrations; `tsc` compares the *client code* against the generated
+  types. Neither checks the other, and neither reads the live database — only the probes do.
+- **Columns constrained by `check (x in (…))` rather than a Postgres enum arrive as `string`.** The
+  narrowing lives in `src/app/core/db-enums.ts` and `theme-preference.ts`, one function per column,
+  each falling back to the column's default. Add a value to a check constraint and that is the file
+  to update.
 
 If you ever do need the user to run SQL directly (something migrations can't express, or a one-off
 inspection query):

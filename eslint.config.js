@@ -6,6 +6,12 @@ const angular = require("angular-eslint");
 
 module.exports = defineConfig([
   {
+    // Written by `npm run db:gen-types` from the live schema. Its style is the
+    // generator's business, and lint failures here would only ever be fixed by
+    // hand edits that the next regeneration discards.
+    ignores: ["src/app/core/database.types.ts"],
+  },
+  {
     files: ["**/*.ts"],
     extends: [
       eslint.configs.recommended,

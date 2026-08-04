@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../../environments/environment';
+import type { Database } from './database.types';
 
 /**
  * A 401 from PostgREST or storage means the JWT is gone or expired — the
@@ -25,7 +26,7 @@ export class SupabaseService {
    */
   private onSessionLoss: () => void = () => undefined;
 
-  readonly client: SupabaseClient = createClient(
+  readonly client: SupabaseClient<Database> = createClient<Database>(
     environment.supabaseUrl,
     environment.supabasePublishableKey,
     {
@@ -60,8 +61,8 @@ export class SupabaseService {
    * user: verifying a current password before changing it would otherwise
    * replace the caller's own session as a side effect of checking it.
    */
-  createIsolatedClient(): SupabaseClient {
-    return createClient(environment.supabaseUrl, environment.supabasePublishableKey, {
+  createIsolatedClient(): SupabaseClient<Database> {
+    return createClient<Database>(environment.supabaseUrl, environment.supabasePublishableKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
   }

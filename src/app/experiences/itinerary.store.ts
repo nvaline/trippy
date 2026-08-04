@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { toAttendeeStatus } from '../core/db-enums';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceContext } from './experience-context';
@@ -36,7 +37,10 @@ interface ItineraryItemRow {
   is_private: boolean;
   created_by: string;
   source_idea_id: string | null;
-  itinerary_item_attendees: { id: string; user_id: string; status: 'pending' | 'accepted' }[];
+  // status is `text` + a check constraint in Postgres, so it arrives as a bare
+  // string; toAttendeeStatus narrows it. This interface describes the row as
+  // the database returns it, not as the app wants it.
+  itinerary_item_attendees: { id: string; user_id: string; status: string }[];
 }
 
 const ITINERARY_ITEM_SELECT =
@@ -97,7 +101,7 @@ export class ItineraryStore {
       attendees: row.itinerary_item_attendees.map((a) => ({
         id: a.id,
         member: this.context.resolveAuthor(a.user_id),
-        status: a.status,
+        status: toAttendeeStatus(a.status),
       })),
     };
   }
@@ -122,7 +126,7 @@ export class ItineraryStore {
       return;
     }
 
-    this.itinerary.set((data as unknown as ItineraryItemRow[]).map((row) => this.toItineraryItem(row)));
+    this.itinerary.set(data.map((row) => this.toItineraryItem(row)));
   }
 
   private async fetchItineraryItem(id: string): Promise<ItineraryItem | null> {
@@ -136,7 +140,7 @@ export class ItineraryStore {
       return null;
     }
 
-    return this.toItineraryItem(data as unknown as ItineraryItemRow);
+    return this.toItineraryItem(data);
   }
 
   readonly itineraryDays = computed<ItineraryDay[]>(() => {
