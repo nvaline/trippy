@@ -1811,9 +1811,14 @@ database today, and they test behaviour, not shape.
 
 ### Dev writes, disclosed (operating rule 2)
 
-Dev held **zero** photos before this work. Created through the real UI and **removed**: six batch
-test photos (12 storage objects, 6 `media` rows) and one thumbnail-delete test photo (2 objects),
-all confirmed gone by listing the folder. **Deliberately kept:** two photos in
-`[seed] Kyoto Autumn 2026` — one full-resolution 4032×3024 original and one 1600px re-encode, both
-with `thumb_path` null — retained as the before/after evidence for the numbers above and as the live
-fallback case. The seed experience and both dev accounts are otherwise untouched.
+Dev held **zero** photos before this work and holds **zero** after it. Everything created through
+the real UI was removed: six batch test photos (12 storage objects, 6 `media` rows), one
+thumbnail-delete test photo (2 objects), and the two photos that carried the before/after evidence —
+a 4032×3024 original and a 1600px re-encode, both `thumb_path` null, which were the live case for
+the no-backfill fallback. Confirmed by listing the folder (empty) and counting `media` rows across
+**all** experiences (0). The seed experience and both dev accounts are otherwise untouched.
+
+Consequence worth stating: the fallback path — `thumb_path` null renders `storage_path` — no longer
+has a live example in dev, and it has no unit spec either (`TimelinePhotoStore` has no spec file).
+It was verified against those two rows before they were deleted; re-verifying it means uploading a
+photo and clearing its `thumb_path`, or writing the spec.
