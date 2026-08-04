@@ -21,7 +21,7 @@ import { ExperienceService } from '../dashboard/experience.service';
 import { Experience, ExperienceMember } from '../dashboard/experience';
 // Shared with the timeline grid so the two signed-URL paths can't drift apart —
 // this page had its own copy still set to one hour after the grid's was raised.
-import { SIGNED_URL_TTL_SECONDS } from './timeline-photo.store';
+import { SIGNED_URL_TTL_SECONDS, SignedUrlCache } from './signed-url-cache';
 
 
 interface PhotoDetail {
@@ -29,6 +29,8 @@ interface PhotoDetail {
   url: string;
   caption: string | null;
   storagePath: string;
+  /** Null for photos predating thumbnails; deleting must remove it when present. */
+  thumbPath: string | null;
   uploadedBy: string;
 }
 
@@ -55,6 +57,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   private readonly experienceService = inject(ExperienceService);
   private readonly authService = inject(AuthService);
   private readonly supabase = inject(SupabaseService);
+  private readonly signedUrls = inject(SignedUrlCache);
 
   // Navigating between two photos (Next/Previous) matches the same route
   // config with only :photoId changing, so Angular reuses this component
@@ -179,7 +182,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     // comment insert carry a mismatched experience_id/media_id pair.
     const { data, error } = await this.supabase.client
       .from('media')
-      .select('id, storage_path, caption, uploaded_by')
+      .select('id, storage_path, thumb_path, caption, uploaded_by')
       .eq('id', this.photoId)
       .eq('experience_id', this.experienceId)
       .single();
@@ -194,11 +197,12 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const { data: signed, error: signError } = await this.supabase.client.storage
-      .from('media')
-      .createSignedUrl(data.storage_path, SIGNED_URL_TTL_SECONDS);
+    // Shares the timeline's cache: arriving here by tapping a grid photo
+    // reuses the URL the grid already holds, so the browser serves the image
+    // it just downloaded instead of re-fetching it under a new token (F-165).
+    const url = await this.signedUrls.sign(data.storage_path);
 
-    if (signError || !signed) {
+    if (!url) {
       this.photo.set(null);
       // The row exists — only the URL signing failed. Definitely not deleted.
       this.photoLoadFailed.set(true);
@@ -207,9 +211,10 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
     this.photo.set({
       id: data.id,
-      url: signed.signedUrl,
+      url,
       caption: data.caption,
       storagePath: data.storage_path,
+      thumbPath: data.thumb_path,
       uploadedBy: data.uploaded_by,
     });
   }
@@ -427,6 +432,10 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.downloadLoading.set(true);
     this.photoDownloadError.set(null);
 
+    // Deliberately not cached: `download: true` signs a *different* URL for the
+    // same object (it carries a content-disposition), so caching it under the
+    // path would hand the `<img>` a URL that downloads instead of displaying.
+    // It is also one-shot and user-initiated, so there is nothing to reuse.
     const { data, error } = await this.supabase.client.storage
       .from('media')
       .createSignedUrl(photo.storagePath, SIGNED_URL_TTL_SECONDS, { download: true });
@@ -455,7 +464,12 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     try {
       // Storage object first, then the media row — same ordering as the
       // removed store method, for the same RLS-subquery reason.
-      const { error: storageError } = await this.supabase.client.storage.from('media').remove([photo.storagePath]);
+      // Both objects, in one call. The thumbnail is only deletable because the
+      // uploader's storage policy matches thumb_path as well as storage_path —
+      // keyed on storage_path alone it would match no media row, and every
+      // deleted photo would strand an undeletable orphan (F-164).
+      const objects = photo.thumbPath ? [photo.storagePath, photo.thumbPath] : [photo.storagePath];
+      const { error: storageError } = await this.supabase.client.storage.from('media').remove(objects);
       if (storageError) {
         throw storageError;
       }
@@ -464,6 +478,8 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       if (dbError) {
         throw dbError;
       }
+
+      this.signedUrls.forget(objects);
 
       await this.router.navigate(['/experiences', this.experienceId, 'timeline']);
     } catch {

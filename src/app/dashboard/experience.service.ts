@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { clearOnUserChange } from '../core/user-scoped';
+import { SignedUrlCache } from '../experiences/signed-url-cache';
 import { Experience, ExperienceMember, colorForId, formatDateRange, initialsForName, sortByStartDate } from './experience';
 
 /** Supabase Storage caps how many objects one remove() call may name. */
@@ -90,6 +91,7 @@ function toExperience(row: ExperienceRow): Experience {
 @Injectable({ providedIn: 'root' })
 export class ExperienceService {
   private readonly supabase = inject(SupabaseService);
+  private readonly signedUrls = inject(SignedUrlCache);
 
   private readonly _experiences = signal<Experience[]>([]);
   readonly experiences = this._experiences.asReadonly();
@@ -288,15 +290,16 @@ export class ExperienceService {
         return;
       }
 
-      const { data: removed, error: removeError } = await this.supabase.client.storage
-        .from('media')
-        .remove(names.map((name) => `${experienceId}/${name}`));
+      const paths = names.map((name) => `${experienceId}/${name}`);
+      const { data: removed, error: removeError } = await this.supabase.client.storage.from('media').remove(paths);
 
       // No progress with files still present means RLS is refusing them, and
       // another pass would refuse them identically.
       if (removeError || (removed?.length ?? 0) === 0) {
         throw new ExperienceMediaDeleteError();
       }
+
+      this.signedUrls.forget(paths);
     }
   }
 

@@ -1470,10 +1470,10 @@ unpaginated fetches, and full-resolution photos against the free tier's 1 GB sto
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
 | F-163 | H1 | HIGH | scale | Every list query is unpaginated and PostgREST silently caps it at 1,000 rows: the chat backfill (ascending) returns the **oldest** 1,000 and drops the newest on every load with no error — measured `rows=1000 of 5000, first="msg 0", last="msg 999"`; an active trip crosses 1,000 messages in 3–10 days. Timeline gets the survivable direction (newest 1,000) | `src/app/experiences/experience-chat.store.ts:62-66`, `timeline-photo.store.ts:78-83` + every sibling list query (zero `.range()`, one `.limit(1)` in the client) | fixed | 2026-08-04 |
-| F-164 | H2 | HIGH | scale | Photos are stored and served at full upload resolution (no downscale, no thumbnails; transformations not in the free plan): one modeled trip ≈ 630 MB, so free storage (1 GB) holds ~1.5 trips and one group viewing its own timeline once ≈ 5 GB — the whole month's free egress. First cost ceiling by an order of magnitude | `timeline-photo.store.ts:147-149` (original file uploaded), `timeline-tab.component.html:12` (full-res into a ~130px grid cell) | open | 2026-08-04 |
-| F-165 | M1 | MEDIUM | scale | Every store refresh re-signs every photo URL and a re-signed URL differs (probed: two signings 1.1s apart), so tab entry / `visibilitychange` busts the browser cache and re-downloads the whole visible timeline at full resolution — multiplying F-164's egress by repeat visits. Signing itself is cheap (500 URLs in one 364ms request), answering round 11's TTL handoff | `timeline-photo.store.ts:98-103` via `refresh()` wiring at `tabs/timeline-tab.component.ts:17`, `experience-detail.component.ts:223-226,236` | open | 2026-08-04 |
+| F-164 | H2 | HIGH | scale | Photos are stored and served at full upload resolution (no downscale, no thumbnails; transformations not in the free plan): one modeled trip ≈ 630 MB, so free storage (1 GB) holds ~1.5 trips and one group viewing its own timeline once ≈ 5 GB — the whole month's free egress. First cost ceiling by an order of magnitude | `timeline-photo.store.ts:147-149` (original file uploaded), `timeline-tab.component.html:12` (full-res into a ~130px grid cell) | fixed | 2026-08-04 |
+| F-165 | M1 | MEDIUM | scale | Every store refresh re-signs every photo URL and a re-signed URL differs (probed: two signings 1.1s apart), so tab entry / `visibilitychange` busts the browser cache and re-downloads the whole visible timeline at full resolution — multiplying F-164's egress by repeat visits. Signing itself is cheap (500 URLs in one 364ms request), answering round 11's TTL handoff | `timeline-photo.store.ts:98-103` via `refresh()` wiring at `tabs/timeline-tab.component.ts:17`, `experience-detail.component.ts:223-226,236` | fixed | 2026-08-04 |
 | F-166 | H3 | HIGH | scale | Production can onboard at most **2 users per hour**: signup confirmations on, no custom SMTP, and the built-in sender's project-wide cap is 2 emails/hour (signup + recover + email change combined; only custom SMTP raises it) — an 8-person group takes 4 hours, a 400-signup launch over a week, and a password-reset storm shares the same bucket | Supabase built-in email provider (docs read 2026-08-04); consumed by `src/app/core/auth.service.ts` signup/reset paths | fixed | 2026-08-04 |
-| F-167 | L1 | LOW | scale | Photo upload is a serial two-requests-per-file loop — 50 photos ≈ 100 sequential round trips (~2.5 min modeled at 3 MB/photo on 10 Mbps) under one "Uploading…" label; the media rows could be one bulk insert (a 500-row insert measured 438ms) | `timeline-photo.store.ts:138-165` | open | 2026-08-04 |
+| F-167 | L1 | LOW | scale | Photo upload is a serial two-requests-per-file loop — 50 photos ≈ 100 sequential round trips (~2.5 min modeled at 3 MB/photo on 10 Mbps) under one "Uploading…" label; the media rows could be one bulk insert (a 500-row insert measured 438ms) | `timeline-photo.store.ts:138-165` | fixed | 2026-08-04 |
 
 ### Follow-up filed during the F-166 fix (2026-08-04, branch `resend-smtp`)
 
@@ -1696,3 +1696,129 @@ dev, and production's problem is not a missing allow-list entry but a Site URL o
 `http://localhost:3000`. See F-118 and F-125. The "CI has never run on an actual runner" caveat
 remains retired: verified 2026-08-02 on PR #1, both jobs (`verify`, `timezone-check`) pass on
 GitHub Actions for `push` and `pull_request`.
+
+---
+
+## Photo pipeline fixes — F-164 / F-165 / F-167 (2026-08-04, branch `photo-signed-url-cache`)
+
+Not an audit round: the three open scale-lane photo findings, taken as one piece of work because
+they compound. Four commits, each independently shippable. Spec count 168 → **209**; `lint`,
+`typecheck`, `db:check-sync` and `audit:check-ledger` green throughout; dev at **20/20** migrations.
+
+**The headline number, measured on one photo through the real UI rather than modelled:** what the
+timeline grid downloads per photo went **712,725 B → 20,034 B**, a 35× cut. Against the scale
+report's own model (8 members viewing a 210-photo trip once ≈ 5.0 GB, the whole monthly free
+egress) that becomes ~145 MB, and free-tier storage goes from ~1.5 trips to ~24.
+
+### F-165 fixed (`69afd74`)
+
+`SignedUrlCache`, root-provided, caching by storage path and re-signing only past half the 12-hour
+TTL. The point is URL *stability*, not saving the signing call: a re-signed URL is a different
+string, so every `<img [src]>` changed on refresh and the browser cache was bypassed.
+
+**Verified in-browser, not just by spec.** A real Timeline → Chat → Timeline round-trip spaced past
+the `RefreshGate` window: the `media` select fired (`limit=51`, so the refresh genuinely ran), the
+`<img src>` was byte-identical token and all, and **zero** `createSignedUrls` calls and zero storage
+GETs appeared in the network log. The refresh happening while the signing does not is precisely the
+split the finding described.
+
+Root-provided rather than store-owned because `PhotoDetailComponent` is a sibling route that can
+inject neither the store nor `ExperienceContext` — so it also stops double-signing an object the
+grid already holds. It clears on user change (`clearOnUserChange`): a signed URL is a bearer
+capability that outlives sign-out, the F-153/F-127 class.
+
+`downloadPhoto()` deliberately still signs directly — `{ download: true }` is a different URL for
+the same object, and caching it under the path key would hand the `<img>` a downloading URL.
+
+### F-164 fixed (`3957763` downscale, `3308abf` thumbnails)
+
+1600px/q0.80 for the photo page, 400px/q0.75 for the grid, both written at upload. Constants chosen
+by comparing 1:1 crops of a 4032×3024 photo at q0.70/q0.80/q0.85 — q0.80 is indistinguishable from
+q0.85 at 1:1 and 34 KB smaller, with headroom kept for high-frequency detail the comparison shot
+lacked. Output size tracks output dimensions rather than source size, so a 3 MB phone photo lands at
+the same ~175 KB as a 700 KB one: ~17× against real phone photos, not the 4× the test source showed.
+
+**The plan was wrong that this was client-only, and the error would have shipped a permanent
+orphan.** The uploader's storage DELETE policy matched `storage.objects.name` against
+`media.storage_path` only, so a thumbnail matched no `media` row and its own uploader could not
+delete it — every deleted photo would have stranded an undeletable, quota-consuming object.
+Migration `20260804202538_media_thumbnails.sql` adds nullable `thumb_path` and widens the policy to
+accept either column. Verified by attempting it: upload produced two objects, delete removed both.
+
+`thumb_path` is nullable with **no backfill** — rows predating thumbnails fall back to
+`storage_path`, confirmed live against the two such rows in dev.
+
+Two things landed better than planned. **EXIF is stripped**, including GPS: phone photos carry the
+coordinates of wherever they were taken and those were reaching storage — spec-pinned, marker
+present before and absent after. And the re-encode bakes in EXIF **orientation**, spec-pinned with a
+hand-built orientation-tagged JPEG (600×800 tagged "rotate 90° CW" → 400×300 with the colour band
+correctly moved from top edge to right edge).
+
+### F-167 fixed (`ad16caa`)
+
+Files run 3-wide through `mapWithConcurrency`, rows go in one insert, and partial success is real:
+each file reports its own outcome, successes are inserted, and the message says how many were
+skipped / unopenable / failed. Previously any single failure threw, abandoned the batch, orphaned
+whatever had already uploaded, and told the user "couldn't upload one or more photos" even when most
+had worked.
+
+Concurrency is 3 rather than higher because each in-flight file holds a decoded bitmap (~48 MB for a
+12MP photo) and phones are the primary device. Verified with a six-file batch: the label stepped
+`0/6 → 2/6 → … → 6/6`, all six landed with thumbnails via one insert.
+
+### The Web Worker that was proposed and then measured away
+
+The plan called for moving the downscale into a worker, on a reading of ~300 ms per photo. That
+number was `performance.now()` around an **awaited** call — wall clock, which swallowed Chrome's
+off-thread decode/resize/encode. Measured against a 6 ms idle baseline, the pipeline blocks the main
+thread for **54–71 ms** per photo. The worker was dropped: a second tsconfig, a message protocol, a
+fallback path and untestable plumbing, to remove blocks already interleaved with network I/O. The
+six-file progress counter repainting every tick is the confirmation.
+
+Recorded because the mistake is reusable: a wall-clock timing around an async browser API is not a
+main-thread cost, and this repo's own performance notes should not be read as if it were.
+
+A second correction of the same kind: EXIF orientation was flagged in the plan as a near-certain
+regression (sideways portrait photos). Chrome 150's `createImageBitmap` already defaults to
+`from-image` — verified against a hand-built tagged JPEG, where the default, the explicit option and
+the `<img>` tag all agreed. The explicit option stays, for older Safari/Firefox and for intent, but
+the hazard was overstated.
+
+### Notes on adjacent open findings (status unchanged)
+
+| ID | note |
+|---|---|
+| F-147 | Materially improved, **not closed**. Through the app, HEIC is now transcoded to JPEG on Safari (where it decodes) and explicitly refused elsewhere with a message, instead of uploading "successfully" and rendering broken. The bucket's `allowed_mime_types` still lists `image/heic`, so a direct API upload can still store one — that half is untouched |
+| F-174 | The orphan surface **grew**: a photo is now two objects, so an interrupted upload can strand a thumbnail as well. Bounded by the same sweep, and the row's reconciliation gap is unchanged in kind |
+| F-170 | Its open half is worse than filed — see F-178. Both projects sat at matching migration history while holding objects the migrations never declared, so a parity check comparing migration *lists* would have passed all day |
+
+### New findings from this work
+
+Filed against the lane that owns the subject matter; all three were found while pushing the
+thumbnails migration, not by a lane's own pass.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-176 | — | MEDIUM | code | Dev's `media` table carried a `thumb_path` column that no migration declared, `schema.sql` never mentioned, and the committed `database.types.ts` did not contain — a hand-applied change, discovered only because a migration adding the same column failed with `42701`. The exact workflow `CLAUDE.md` says never to return to ("hand-applied with no record… nothing could have detected that") | dev `iyajwrexifaeqqnkepvy`, `public.media`; reconciled by the `media_thumbnails` migration | fixed | 2026-08-04 |
+| F-177 | — | MEDIUM | prod | Production's `itinerary_item_attendees.invited_by` has a **DEFAULT** that no migration declares and dev does not have — the repo declares `not null references profiles (id)` with no default, which dev matches and production does not. The two databases have drifted from the repo in *opposite* directions. Impact is likely benign (both insert policies pin `invited_by = auth.uid()`, so a non-`auth.uid()` default would fail RLS rather than slip through) but the value is **unread**: confirming it needs `information_schema` in the production SQL editor, which no tooling here can reach | production `mbbgexgpxcljjukjkgav`, `public.itinerary_item_attendees`; measured via `supabase gen types --linked` (Insert optional on prod, required on dev) | open | 2026-08-04 |
+| F-178 | — | MEDIUM | code | **Nothing compares the declared schema against a live database.** `db:check-sync` compares `schema.sql` to the migrations; `tsc` compares client code to the generated types; neither reads a database, and `db:status` compares only migration *lists*. So an object added by hand is invisible to every check in CI — which is not hypothetical: F-176 and F-177 are one each, in different directions, both under fully green CI. The gap also means a `fixed` status in this ledger can be true of one project and false of the other (F-170's open half) | `scripts/check-schema-sync.mjs` (reads two files, never a database), `db:status`; the guarantee `CLAUDE.md` claims for the pair | open | 2026-08-04 |
+
+**F-178 is the one to fix**, and it subsumes the other two: with it, F-176 and F-177 would have been
+caught the day they were made rather than by a migration failing weeks later. The shape is a
+`db:check-live` that diffs the linked project's `information_schema` (plus `pg_policies`) against
+what the migrations declare, run per project — the probes are the only thing that touches the live
+database today, and they test behaviour, not shape.
+
+### Dev writes, disclosed (operating rule 2)
+
+Dev held **zero** photos before this work and holds **zero** after it. Everything created through
+the real UI was removed: six batch test photos (12 storage objects, 6 `media` rows), one
+thumbnail-delete test photo (2 objects), and the two photos that carried the before/after evidence —
+a 4032×3024 original and a 1600px re-encode, both `thumb_path` null, which were the live case for
+the no-backfill fallback. Confirmed by listing the folder (empty) and counting `media` rows across
+**all** experiences (0). The seed experience and both dev accounts are otherwise untouched.
+
+Consequence worth stating: the fallback path — `thumb_path` null renders `storage_path` — no longer
+has a live example in dev, and it has no unit spec either (`TimelinePhotoStore` has no spec file).
+It was verified against those two rows before they were deleted; re-verifying it means uploading a
+photo and clearing its `thumb_path`, or writing the spec.

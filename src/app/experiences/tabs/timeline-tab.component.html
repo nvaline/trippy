@@ -9,7 +9,7 @@
         [routerLink]="['/experiences', experienceId, 'photos', photo.id]"
         class="aspect-square rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 block"
       >
-        <img [src]="photo.url" alt="" loading="lazy" decoding="async" width="400" height="400" class="w-full h-full object-cover" />
+        <img [src]="photo.thumbUrl" alt="" loading="lazy" decoding="async" width="400" height="400" class="w-full h-full object-cover" />
       </a>
     }
   </div>
@@ -29,7 +29,7 @@
     class="block w-full text-center bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors cursor-pointer"
     [class.opacity-60]="photos.uploadingPhotos()"
   >
-    {{ photos.uploadingPhotos() ? 'Uploading…' : 'Add Photos' }}
+    {{ photos.uploadLabel() }}
     <input
       type="file"
       accept="image/*"
@@ -59,7 +59,7 @@
       class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors cursor-pointer"
       [class.opacity-60]="photos.uploadingPhotos()"
     >
-      {{ photos.uploadingPhotos() ? 'Uploading…' : 'Add Photos' }}
+      {{ photos.uploadLabel() }}
       <input
         type="file"
         accept="image/*"

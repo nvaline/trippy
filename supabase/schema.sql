@@ -140,6 +140,11 @@ create table media (
   experience_id uuid not null references experiences (id) on delete cascade,
   uploaded_by uuid not null references profiles (id),
   storage_path text not null,
+  -- The ~400px variant the timeline grid serves, written alongside the full
+  -- image at upload. Nullable because rows predating thumbnails have none; the
+  -- client falls back to storage_path, so those photos keep working and simply
+  -- keep paying full price in the grid. No backfill was run (F-164).
+  thumb_path text,
   media_type text not null check (media_type in ('photo', 'video')),
   caption text,
   taken_at timestamptz,
@@ -1258,13 +1263,19 @@ create policy "experience creator can delete its media files"
     )
   );
 
+-- Matches *either* stored path, because a photo is two objects: the full image
+-- and its grid thumbnail. Keyed only on storage_path, a thumbnail would match
+-- no media row and the uploader could not delete it — every deleted photo
+-- would strand a permanently undeletable, quota-consuming orphan. The
+-- creator-side policy above needs no equivalent: it matches on the folder, so
+-- it already covers everything in the experience.
 create policy "uploader can delete their media file"
   on storage.objects for delete to authenticated
   using (
     bucket_id = 'media'
     and exists (
       select 1 from public.media
-      where media.storage_path = storage.objects.name
+      where (media.storage_path = storage.objects.name or media.thumb_path = storage.objects.name)
         and media.uploaded_by = auth.uid()
     )
   );

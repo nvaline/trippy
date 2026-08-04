@@ -666,6 +666,7 @@ export type Database = {
           media_type: string
           storage_path: string
           taken_at: string | null
+          thumb_path: string | null
           uploaded_by: string
         }
         Insert: {
@@ -676,6 +677,7 @@ export type Database = {
           media_type: string
           storage_path: string
           taken_at?: string | null
+          thumb_path?: string | null
           uploaded_by: string
         }
         Update: {
@@ -686,6 +688,7 @@ export type Database = {
           media_type?: string
           storage_path?: string
           taken_at?: string | null
+          thumb_path?: string | null
           uploaded_by?: string
         }
         Relationships: [
