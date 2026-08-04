@@ -86,9 +86,17 @@ export class AuthService {
       this._ready = this.loadProfile(session);
 
       // Only a real transition out of a session, so the null -> null of a cold
-      // load on a signed-out browser never redirects.
-      if (had && session === null && !this.signOutIsDeliberate) {
-        void this.redirectToLogin();
+      // load on a signed-out browser does nothing.
+      if (had && session === null) {
+        // Runs for *both* kinds of ending, unlike the redirect below. A
+        // sign-out on another device is exactly the shared-device case F-127
+        // is about: this tab is told the session is over, and one person's
+        // preferences must not be waiting for the next (F-127).
+        this.clearUserScopedStorage();
+
+        if (!this.signOutIsDeliberate) {
+          void this.redirectToLogin();
+        }
       }
     });
 
@@ -337,6 +345,31 @@ export class AuthService {
     const { error } = await this.supabase.client.auth.updateUser({ password: newPassword });
     if (error) {
       throw error;
+    }
+  }
+
+  /**
+   * App-owned keys that describe *this user's* choices and must not survive
+   * them on a shared device (F-127).
+   *
+   * `trippy-theme` is deliberately absent. It is user-scoped enough that one
+   * person's theme persists for the next, but it is also the pre-auth fast path
+   * that stops every cold load flashing the wrong theme before the profile
+   * arrives — clearing it would make F-089 worse for everyone to fix a
+   * cosmetic leak for a few. Decided 2026-08-04; revisit if F-089 is fixed,
+   * which removes the objection.
+   *
+   * Supabase's own `sb-<ref>-auth-token` is cleared by `signOut()` itself. A
+   * *different* project's token in this origin (the dev/prod artifact the
+   * round-9 audit found) is deliberately left alone: this app never wrote it,
+   * and sweeping storage that isn't ours would be surprising behaviour.
+   */
+  private clearUserScopedStorage(): void {
+    const userScoped = Object.keys(localStorage).filter((key) =>
+      key.startsWith('trippy-itinerary-filter'),
+    );
+    for (const key of userScoped) {
+      localStorage.removeItem(key);
     }
   }
 

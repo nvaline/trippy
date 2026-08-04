@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
+import { clearOnUserChange } from '../core/user-scoped';
 import { Experience, ExperienceMember, colorForId, formatDateRange, initialsForName, sortByStartDate } from './experience';
 
 /** Supabase Storage caps how many objects one remove() call may name. */
@@ -112,10 +113,33 @@ export class ExperienceService {
    * photo detail page — has to wait for this first. The experiencesLoaded
    * route resolver is what makes that wait happen.
    */
-  readonly ready: Promise<void>;
+  private _ready: Promise<void>;
+
+  /**
+   * Resolves once the fetch for the *current* user has settled.
+   *
+   * Reassignable, not a constructor-once promise: when the signed-in user
+   * changes, the resolver awaiting this must wait for the new user's data, not
+   * for a promise that resolved against the previous one. That is the same
+   * defect `AuthService.ready` carried in F-132, which is what made a stale
+   * profile look like a live one — worth avoiding a second time rather than
+   * rediscovering.
+   */
+  get ready(): Promise<void> {
+    return this._ready;
+  }
 
   constructor() {
-    this.ready = this.load();
+    this._ready = this.load();
+
+    clearOnUserChange((userId) => {
+      this._experiences.set([]);
+      this._loadFailed.set(false);
+      // A signed-out cache has nothing to fetch, and asking would 401 — which
+      // AuthService now turns into a redirect. Resolve immediately instead so
+      // anything awaiting `ready` is not left hanging on the way out.
+      this._ready = userId ? this.load() : Promise.resolve();
+    });
   }
 
   /**

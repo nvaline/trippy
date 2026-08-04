@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { AuthService } from '../core/auth.service';
+import { clearOnUserChange } from '../core/user-scoped';
 import { colorForId, initialsForName } from '../dashboard/experience';
 import {
   FriendRequestSummary,
@@ -52,6 +53,11 @@ export class FriendsService {
 
   constructor() {
     this.load();
+
+    // load() already clears all three signals when there is no user, so a
+    // sign-out is covered by calling it — but only a *change* should trigger
+    // that, which is what this adds (F-153).
+    clearOnUserChange(() => void this.load());
   }
 
   async load(): Promise<void> {

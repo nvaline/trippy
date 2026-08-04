@@ -66,7 +66,10 @@ describe('AuthService.ready', () => {
 
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([]),
+        // The sign-out case below is a real session transition, so the F-121
+        // redirect fires. A real /login route keeps NG04002 out of the suite
+        // output.
+        provideRouter([{ path: 'login', children: [] }]),
         {
           provide: SupabaseService,
           useValue: { client, registerSessionLossHandler: () => undefined },
