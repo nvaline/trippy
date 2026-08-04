@@ -72,6 +72,9 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 - **Payment provider integrations** — deep-links shipped 2026-08-03 (`src/app/experiences/payment-links.ts`); still **no** direct payment API integration, since each provider's policies/APIs vary and trippy deliberately handles no funds and no credentials. See the payment-link entry in `audit/ACCEPTED.md` for what leaves the app.
 - **AI provider** — not yet chosen (OpenAI suggested in original planning) for post-MVP receipt scanning/search/highlights.
+- **Auth migration** — magic link → email/password + Google, roadmap in `docs/auth-roadmap.md`
+  (2026-08-03). All three of its decisions are made (hard cut, Facebook deferred, auto-linking
+  only); production rollout is gated on the hosting decision via F-118.
 - **Hosting** — not yet chosen for the deployed web app (e.g. Vercel, Netlify, Cloudflare Pages all support Angular's static/SSR output).
 
 ## Verified working

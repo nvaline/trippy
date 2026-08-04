@@ -1,0 +1,149 @@
+# Auth migration roadmap — magic link → email/password + Google
+
+**Written:** 2026-08-03, at `f6edc3e` · **Status:** approved as a roadmap; no code yet
+**Informed by:** the round-8 auth audit (`audit/2026-08-03-auth.md`, F-118…F-129)
+
+This document is written to be followed from a fresh session. Per the project's standing rule,
+each phase still gets a detailed implementation plan approved **before** any code — this file
+decides *what and in which order*, not the line-level *how*.
+
+## Why
+
+Magic-link-only sign-in couples every login to an email round trip through a rate-limited shared
+sender (the 429 copy in `login.component.ts:46` exists because it was hit), cannot be probed
+end-to-end by the audit (no inbox access — see "The one thing that cannot be executed" in the
+round-8 report), and carries the expired-link failure modes F-119/F-120. Password + OAuth sign-in
+removes email from the daily path entirely.
+
+## Decisions
+
+| # | decision | state |
+|---|---|---|
+| D1 | Existing accounts: **hard cut.** Production users are deleted (owner-executed). Magic link is removed outright — no fallback, no migration UI. An account without a password self-serves through the password-reset flow, which *is* the "force password on next sign-in" mechanism with zero throwaway code. The two dev test accounts stay: the probe user already has a password (`.env.audit`); the second account sets one via reset or dashboard | **decided** 2026-08-03 |
+| D2 | Facebook: **deferred.** Code is one `signInWithOAuth` call, but Meta requires app review, business verification, a hosted privacy policy and a data-deletion callback — none exist (production lane's unrun legal surface). Facebook accounts can also carry **no email**, which breaks `search_users` / `normalize_search_email` and the app's email-is-the-account model (F-129). Revive only when: production origin exists, privacy policy hosted, data-deletion endpoint designed | **decided** 2026-08-03 |
+| D3 | Account-linking policy: **A — automatic linking only**, the platform default. B (a manual link/unlink UI for different-email identities) is the designated later enhancement and layers on without rework; revisit when a real user hits the different-email second-account case | **decided** 2026-08-03 |
+
+### D3 options (A chosen; kept for the record)
+
+Background: Supabase links an OAuth identity onto an existing account automatically when the
+emails match and are verified. That default is the platform's grain; the options differ in what
+gets added around it. Whichever is chosen, Phase 2 includes a deliberate two-account test on dev,
+because the observed behavior — not the docs — is what gets recorded here.
+
+- **A. Automatic linking only (platform default, least code).** Same verified email = one
+  account, whichever button was pressed. Matches the existing email-is-the-account model. Gap: a
+  user whose Google address differs from their signup address silently gets **two** accounts,
+  two profiles, two membership sets — and `search_users` can only find one per address.
+- **B. Automatic + a manual link/unlink UI in the profile.** Everything in A, plus
+  `linkIdentity()`/`unlinkIdentity()` behind the dashboard's manual-linking toggle, so a
+  signed-in user can attach a Google identity with a *different* email to their existing
+  account. Closes A's gap. Cost: profile UI + the must-keep-one-identity guard rail (~1 extra
+  day), and unlink is a new destructive action needing confirm (per the app's own conventions,
+  F-101).
+- **C. One method per account (no linking).** Not cleanly supported on hosted Supabase — the
+  automatic link is not a dashboard toggle, so this means custom pre-signup checks fighting the
+  platform, and it contradicts `normalize_search_email` treating variants as one identity
+  (F-128). Listed for completeness; **recommended against.**
+
+Recommendation: **A for Phase 2, with B as a later enhancement** once real users demonstrate the
+different-email case. B's UI can be added without rework on top of A.
+
+## Phase 0 — Unblockers (~1 day of code; dashboard/DNS work is owner-executed)
+
+1. **F-118 / Site URL.** OAuth is a redirect flow; it cannot ship to a project whose Site URL is
+   `http://localhost:3000`. Dev work proceeds against `localhost:4200` (dev's Site URL is
+   correct, measured in round 8). **The paused production-host decision gates every production
+   rollout step in this roadmap.** Interim: set production's Site URL to a dead origin so it
+   stops pointing magic-link tokens at users' local dev servers.
+2. **Custom SMTP** (Resend / Postmark / SES — dashboard + DNS verification, has lead time).
+   Password auth still sends email for signup confirmation and password reset, and the shared
+   sender's ~2–4/hour limit doesn't survive real users resetting passwords.
+3. **Fix F-119 and F-120 first, not as cleanup.** Recovery and confirmation links traverse the
+   exact callback path that expired links poison today. Each is under ten lines per the round-8
+   report ("fix sketch" sections). These need their own approved plan before code.
+4. **Delete production users** (owner-executed, destructive, confirm counts first).
+   `profiles.id references auth.users on delete cascade` (`schema.sql:22`) and content cascades
+   from profiles/experiences, so deleting the auth users empties the project. Rehearse on a
+   throwaway dev account first and verify the F-060 `deleted_comments` archive cascade fires.
+
+## Phase 1 — Email/password (~3 days)
+
+Dashboard: confirm-email ON; set minimum password length; note (don't block on) captcha
+(Turnstile/hCaptcha) and leaked-password protection — production-hardening items once real
+signups exist, since passwords open a credential-stuffing surface magic links never had.
+
+Code, all of it in the two files that own auth today plus new siblings:
+
+- **`AuthService`** (`src/app/core/auth.service.ts`): add `signUpWithPassword` (display name into
+  `options.data.display_name` — `handle_new_user` already reads it, `schema.sql:83`, closing
+  F-124 for every new user), `signInWithPassword`, `requestPasswordReset`, `updatePassword`;
+  **delete `signInWithMagicLink`**. Every redirect construction keeps the `safeReturnUrl`
+  discipline documented at `auth.service.ts:151-162`.
+- **Login rework** (`src/app/auth/login.component.*`): password form, link to signup and reset;
+  the `sent` state and shared-sender 429 copy go away; `authError` rendering stays (F-120's fix
+  routes here).
+- **Signup page** (new): email + password + display name, confirmation-email sent state.
+- **Reset flow** (new, two halves): request page (`resetPasswordForEmail` with `redirectTo`
+  through `safeReturnUrl`), and a set-new-password page that handles the recovery-session
+  landing (`PASSWORD_RECOVERY` event) — a route/guard state the app has never had; design it
+  against F-119's fragment handling explicitly.
+- **Change password** in the profile page.
+- **`returnUrl` threading** through signup and reset — every new flow is a new place a crafted
+  `/login?returnUrl=` can point (the threat model in the `return-url.spec.ts` nine cases).
+- **Specs** for each new component/service path; **probes**: extend
+  `audit/probes/2026-08-03-auth.mjs`-style coverage with password sign-in probes. Password auth
+  is fully probe-able end-to-end (no inbox boundary), which permanently strengthens the auth
+  lane.
+
+## Phase 2 — Google OAuth (~1–1.5 days; +~1 day if D3 = B)
+
+- Google Cloud Console OAuth client (owner-executed; write a runbook when this phase's plan is
+  drawn), provider config in Supabase dashboard.
+- **Migration**: `handle_new_user` currently coalesces `display_name` → email. Google populates
+  `full_name` / `name` / `avatar_url`(`picture`), not `display_name`, so today's trigger gives
+  Google users an email display name (F-124's door, reopened). Migrate to coalesce
+  `display_name` → `full_name` → `name` → email. Same-commit `schema.sql` sync; `db:check-sync`
+  enforces.
+- Sign-in button + `signInWithOAuth({ provider: 'google' })` with `redirectTo` through
+  `safeReturnUrl`.
+- **The D3 test, executed not assumed**: with the two dev accounts, sign up via password, then
+  OAuth with the same email (expect link), then OAuth with a different email (expect second
+  account under A) — record observed behavior in the phase's report/commit.
+
+## Phase 3 — Facebook: deferred per D2
+
+Do not start. Revival conditions listed in D2.
+
+## Phase 4 — Retirement + audit (~1 day)
+
+- Remove every magic-link vestige (grep `signInWithOtp|magic`); `shouldCreateUser` disappears
+  with the OTP path, closing F-129's typo-creates-orphan-account half.
+- Rewrite `CLAUDE.md`'s auth sections: the sign-in flow description, and the dashboard-config
+  table — which must now record **Site URL and enabled providers**, the omission that let F-118
+  survive (F-125).
+- Update the RLS/auth probe suites; baseline must stay green.
+- Run a **`trippy-auth-auditor` delta**: F-119/F-120 should verify fixed; F-121 (no reaction to
+  session loss) and F-123 (global sign-out) both become *more* user-visible with multi-device
+  password sign-in — expect them re-graded, plan their fixes in this era.
+
+## Effort summary
+
+| slice | effort |
+|---|---|
+| Phase 0 (code portion) | ~1 day + dashboard/DNS lead time |
+| Phase 1 email/password | ~3 days |
+| Phase 2 Google | ~1–1.5 days (+~1 if D3 = B) |
+| Phase 4 retirement + audit delta | ~1 day |
+| **Total, dev-complete** | **~6–7 days** |
+| Production rollout | **gated on the host / Site-URL decision (F-118)** |
+| Facebook | +0.5 days code, weeks of Meta process — deferred |
+
+## Findings interplay (so the audit ledger stays coherent)
+
+| finding | effect of this roadmap |
+|---|---|
+| F-118 | prerequisite; unresolved until the host decision returns |
+| F-119, F-120 | prerequisites, fixed in Phase 0 |
+| F-121, F-123 | unchanged by migration but more visible after it; fix in Phase 4 era |
+| F-124 | closed for new users (Phase 1) and OAuth users (Phase 2 migration) |
+| F-129 | typo-orphan half closed in Phase 4; email-change/account-deletion halves remain |
