@@ -104,6 +104,108 @@ export function runPgTool(tool, args, password, opts = {}) {
   };
 }
 
+/**
+ * The grant/revoke statements supabase/schema.sql declares, in file order.
+ *
+ * A restore cannot be trusted to carry these. pg_dump's ACL output is purely
+ * additive — it emits GRANTs and no REVOKE for public tables — while
+ * `pg_restore --clean` re-CREATEs every object, at which point Supabase's
+ * ALTER DEFAULT PRIVILEGES hand anon and authenticated ALL over again. Nothing
+ * in the dump can narrow that back, so every privilege a migration revoked
+ * comes back on restore. That is F-215: it silently un-hardened dev on
+ * 2026-08-05, including F-186's payment-handle scoping and F-057's anon
+ * EXECUTE revokes.
+ *
+ * schema.sql is the source read rather than the migrations because
+ * db:check-sync already proves the two agree, and one readable file beats
+ * replaying 23 of them. Statements are replayed verbatim in order: grants and
+ * revokes are idempotent, so applying them to an already-correct project is a
+ * no-op.
+ */
+export function declaredGrantStatements(schemaSql) {
+  const withoutComments = schemaSql
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('--'))
+    .join('\n');
+
+  return [...withoutComments.matchAll(/\b(?:grant|revoke)\b[^;]*;/gi)]
+    .map((match) => match[0].replace(/\s+/g, ' ').trim());
+}
+
+/**
+ * Re-applies those statements. Returns them so a caller can log what it ran.
+ * Ordering matters (a revoke then a narrower grant), hence sequential.
+ */
+export async function applyDeclaredGrants(client, schemaSql) {
+  const statements = declaredGrantStatements(schemaSql);
+  for (const statement of statements) {
+    await client.query(statement);
+  }
+  return statements;
+}
+
+/**
+ * The names schema.sql revokes something from, derived from the declared
+ * statements rather than hardcoded, so a new RPC is covered the moment its
+ * revoke/grant pair is added to the reference.
+ */
+export function guardedObjects(schemaSql) {
+  const tables = new Set();
+  const functions = new Set();
+
+  for (const statement of declaredGrantStatements(schemaSql)) {
+    if (!/^revoke/i.test(statement)) continue;
+    const table = statement.match(/on table public\.(\w+)/i);
+    if (table) tables.add(table[1]);
+    const fn = statement.match(/on function public\.(\w+)/i);
+    if (fn) functions.add(fn[1]);
+  }
+
+  return { tables: [...tables].sort(), functions: [...functions].sort() };
+}
+
+/**
+ * The privileges anon/authenticated actually hold on the objects schema.sql
+ * restricts — the shape F-215 silently changed.
+ *
+ * Deliberately narrow: only the objects a declared revoke names. A
+ * whole-catalog ACL diff would report Supabase's own objects, and the
+ * deliberately anon-executable helpers on ACCEPTED.md's list (F-195), as drift
+ * on every run — and a noisy check gets ignored, which is worse than no check.
+ */
+export async function restrictedPrivileges(client, schemaSql) {
+  const { tables, functions } = guardedObjects(schemaSql);
+
+  const { rows: tableRows } = await client.query(
+    `select table_name, grantee, privilege_type
+       from information_schema.table_privileges
+      where table_schema = 'public'
+        and table_name = any($1)
+        and privilege_type in ('SELECT', 'UPDATE')
+        and grantee in ('anon', 'authenticated')
+      order by table_name, grantee, privilege_type`,
+    [tables],
+  );
+
+  // `anon=` catches the explicit grant Supabase's defaults hand every new
+  // function; `{=X` catches execute left open to PUBLIC. Both are what the
+  // declared revokes exist to remove.
+  const { rows: functionRows } = await client.query(
+    `select p.proname
+       from pg_proc p
+      where p.pronamespace = 'public'::regnamespace
+        and p.proname = any($1)
+        and (p.proacl is null or p.proacl::text like '%anon=%' or p.proacl::text like '{=X%')
+      order by p.proname`,
+    [functions],
+  );
+
+  return {
+    tableGrants: tableRows.map((r) => `${r.table_name}.${r.privilege_type} -> ${r.grantee}`),
+    functionsExecutableByAnon: functionRows.map((r) => r.proname),
+  };
+}
+
 /** Tables whose row counts anchor the manifest. auth/storage are named
  *  explicitly; public is discovered live so new tables are never silently
  *  excluded from verification. */

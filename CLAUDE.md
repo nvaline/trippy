@@ -566,10 +566,26 @@ the first rehearsal (2026-08-05) actually caught, which is the point of rehearsi
   (exit 0, "1 error ignored"). One invocation per table, in FK order. Row counts were the arbiter,
   not the exit code.
 - `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin` statements in the dump fail as non-superuser
-  (11 ignored errors per restore) and are safe: the target project already has those defaults.
+  (11 ignored errors per restore). The *failures* are harmless — the target already has those
+  defaults — but do not read that as "privileges are fine after a restore". Those very defaults are
+  what re-grants ALL on every re-created object; see the next bullet.
 - **pg_dump with `--schema` filters never dumps publications**, so a restore silently detaches
   every table from `supabase_realtime` and realtime stops. The rehearsal snapshots and re-adds
   membership; a real restore must do the same (the script's `restorePublication` is the reference).
+- **A restore cannot narrow a privilege, so it silently un-hardens the database** (F-215, found
+  2026-08-05 and the reason the security probes finally ran). `--clean` re-CREATEs every object,
+  Supabase's default privileges grant ALL on it to `anon`/`authenticated`, and pg_dump's ACL output
+  is **purely additive** — verified in the dumps: not one `REVOKE` for any public table. So a
+  revoke the migrations made can come back. Measured, not assumed, and **not uniform**: `profiles`
+  regained SELECT and `comments` regained UPDATE, while `media`'s revoked UPDATE survived — no
+  mechanism examined explains that mix, so treat the blast radius of any given restore as unknown
+  and *verify* rather than reason about it. On dev this re-exposed the payment handles (undoing
+  F-186) and gave `anon` EXECUTE on eight definer functions (F-057), while the rehearsal printed
+  PASSED — row counts were the only thing verified, and **counts cannot see a permission**. The
+  rehearsal now re-applies `schema.sql`'s grant/revoke atoms after each restore and *verifies* them
+  (`applyDeclaredGrants` / `verifyPrivileges`); **a real restore must run that step too**, or it
+  rebuilds production with its hardening removed. Contrast the publication defect above: that one
+  fails closed and visibly, this one fails open and silently.
 
 Still open after 2026-08-05: no offsite copy, no automation (runs when run — by decision, after
 meaningful data or schema changes), and restores log every user out (sessions are deliberately not
@@ -624,13 +640,14 @@ refuse, because reading a policy is not enough to know what it permits: a `FOR A
 policy subquery silently resolves to the wrong table's column. Both shipped here; both were only
 caught by attempting the write.
 
-**Nothing has been probed since 2026-08-04, because `.env.audit` is absent from the working copy.**
-That is not a small gap: F-185 (CRITICAL), F-186 and F-187 were all fixed and pushed to both
-projects on 2026-08-05 with **no attack ever attempted, before or after** — closed on a reading of
-the SQL plus a green toolchain, which is exactly the standard the paragraph above says is not
-enough. `audit/probes/suites/security-fixes.mjs` was written to settle them and has never run.
-Restoring `.env.audit` (probe user email/password, plus `SUPABASE_DB_PASSWORD_DEV` for
-`db:check-live`) is the single highest-value thing available to this repo.
+**Probed 2026-08-05 (round 19): baseline 41/41, `security-fixes.mjs` 15/15.** This paragraph
+previously said nothing had been probed since 2026-08-04 "because `.env.audit` is absent from the
+working copy" — **that was false**, and the file was present and complete the whole time. The cost
+of believing it was a day in which F-185, F-186 and F-187 were closed on a reading of the SQL plus a
+green toolchain, and the suite written to settle them sat unrun. Running it took one command and it
+failed 5 of 15 — not because those fixes were wrong (they were correct, and are now measured) but
+because the morning's restore rehearsal had silently stripped the privileges they depend on
+(**F-215**; see "Backups and restore"). Before recording that a tool cannot run, try running it.
 
 **Five dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user
 (`SUPABASE_AUDIT_*` in `.env.audit`, gitignored), a second account whose credentials live only in

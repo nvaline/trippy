@@ -2450,3 +2450,57 @@ Notes on round 18:
   characters, which cp1252's five undefined slots had destroyed outright, so it was rebuilt from
   `07880ca` with the round's edits re-applied. **Never read a UTF-8 file with `Get-Content` in
   Windows PowerShell 5.1** — use `[System.IO.File]::ReadAllText`, or Node, or the Read/Edit tools.
+
+
+## Round 19 — a restore that un-hardened the database — 2026-08-05
+
+Not an audit round either. `.env.audit` was **present and complete** all along (the "absent from the
+working copy" claim in `CLAUDE.md` was stale), so the probes were run for the first time since
+2026-08-04 — and `audit/probes/suites/security-fixes.mjs`, written on 2026-08-05 to settle F-185,
+F-186 and F-187 and never once executed, was run for the first time ever. It failed 5 of 15.
+
+The failures were not in those three fixes. Every one of them was intact in the migrations and on
+production; **dev's database had lost them**, along with much else, to that morning's restore
+rehearsal. F-215 below is that defect. The three original findings are now probe-verified rather
+than reasoned-about, which is what the suite existed for.
+
+Verification after the fix, all against dev: `npm run audit:probe` (**41/41**, one expectation
+corrected — see below), `npm run audit:probe:security` (**15/15**, first ever green),
+`npm run db:check-sync`, `npm run db:check-live` (129 columns, 57 policies, 16 indexes),
+`npm run test:scripts` (**29**, four new). Migration `20260805175354_reapply_declared_grants`
+is applied to **dev only** — production never lost these privileges and the migration is a
+deliberate no-op there, but it is still pending on production for history parity.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-215 | — | HIGH | prod | A restore **cannot narrow a privilege**, so `db:restore:rehearse` silently un-hardened every revoke the migrations had made. `pg_restore --clean` re-CREATEs each object, Supabase's `ALTER DEFAULT PRIVILEGES` then grant ALL on it to `anon`/`authenticated`, and pg_dump's ACL output is **purely additive** — measured in the dumps themselves: not one `REVOKE` for any public table. Measured on dev after the 15:51/15:55 UTC rehearsals: `profiles` had regained table-level SELECT (F-186's payment handles world-readable again), `comments` table-level UPDATE (column pinning gone), and **eight** security-definer functions EXECUTE for `anon` (F-057 wholesale). The two functions created by a migration applied *after* the rehearsals were the only clean ones, which dated the event. The rehearsal reported **PASSED** throughout: row counts were the only thing verified, and counts cannot see a permission. Production was never affected (its 17:12 UTC dump still carries the hardened ACLs) — but the documented real-restore procedure is "the same sequence into a fresh project", so a genuine disaster restore would have rebuilt production with all of this removed | `scripts/db-restore-rehearse.mjs` (`applyDump`, `verifyPrivileges`); `scripts/backup-common.mjs` (`declaredGrantStatements`, `restrictedPrivileges`); `supabase/migrations/20260805175354_reapply_declared_grants.sql` | fixed | 2026-08-05 |
+
+Notes on round 19:
+
+- **The blast radius is not fully explained, and that is part of the finding.** `profiles` regained
+  SELECT and `comments` regained UPDATE, but `media`'s revoked UPDATE survived the same restore.
+  Neither candidate mechanism (default privileges re-granting ALL on re-CREATE; the dump's additive
+  GRANTs reproducing the recorded set) predicts that mix — one predicts all three break, the other
+  predicts none do. So "which privileges a restore loses" is currently unpredictable, which is why
+  the fix re-applies *every* declared atom unconditionally and then verifies, rather than targeting
+  the ones observed to break.
+- **The green run was the evidence.** `db:check-sync`, `db:check-live`, `tsc`, the build and the
+  rehearsal's own PASSED verdict were all green while dev sat with its payment handles exposed.
+  Each was honest about its scope — `db:check-live`'s scope is "columns, policies and indexes",
+  and it says so — but nothing anywhere compared *privileges* to anything. `CLAUDE.md`'s standing
+  line that green "never meant the system is sound" earned itself again.
+- **A restore is not the inverse of a backup.** The backup was verified (`pg_restore --list`), the
+  restore was verified (row counts), both were honest, and the round trip still lost something
+  neither measured. This is the same class as the publication defect the first rehearsal caught:
+  pg_dump omits a thing, and the restore must put it back. The difference is that the publication
+  failed *closed* (realtime stopped, visibly) and this one fails *open*, silently.
+- **A probe passed for the wrong reason, and the regression is what exposed it.**
+  `anon-cannot-read-profiles` expected `empty` — correct before F-186, when `anon` held SELECT and
+  RLS returned no rows. After F-186 the honest answer is `deny` (no grant at all), and the probe
+  only kept passing because dev had regressed to the pre-F-186 privilege state. Corrected to
+  `deny`. An assertion that is satisfied by both the fixed and the broken state is not an
+  assertion.
+- **"Fixed" had meant "reviewed" for F-185/F-186/F-187.** All three were closed on 2026-08-05 on a
+  reading of the SQL plus a green toolchain, with the suite written to settle them never run —
+  exactly the standard the auditing section says is not enough. They are now measured. The lesson
+  is not that they were wrong; it is that nobody knew either way for a day.
