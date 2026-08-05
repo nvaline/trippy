@@ -214,22 +214,24 @@ the verified local build is `main-JTA3RCIJ.js`. So the sentence below is now mea
 billing cycle resets or the team upgrades, no production deploy path works at all** — the pause is
 team-wide and the CLI is not an escape hatch from it.
 
-**Auto-publishing is now UNLOCKED**, and that is a side effect worth knowing about rather than a
-decision. The CLI asks "unlock deployments for production context?" *before* discovering it cannot
-deploy, so answering yes flips the switch and then fails — leaving the protection off with nothing
-gained. Verified through the API: published deploy `6a7339eae2563300083c8e35` (`304ecf4`) reports
-`locked: false` where it had been locked.
-
-Nothing can publish while **builds remain Stopped**, so the immediate risk is nil. The risk is
-deferred and easy to walk into: re-enable builds later without re-locking and auto-publish-on-push
-resumes, which is what consumed August's credits in four days. Re-lock in the dashboard, or:
+**Watch the order of operations if you try the CLI.** It asks "unlock deployments for production
+context?" *before* discovering it cannot deploy, so answering yes flips the switch and the deploy
+then fails — protection off, nothing gained. That happened on 2026-08-05 and was put back the same
+day; published deploy `6a7339eae2563300083c8e35` (`304ecf4`) is **LOCKED** again, verified by
+reading the deploy list rather than trusting the call:
 
 ```
-npx netlify api lockDeploy --data '{"deploy_id":"6a7339eae2563300083c8e35"}'
+npx netlify api lockDeploy   --data '{"deploy_id":"6a7339eae2563300083c8e35"}'
+npx netlify api listSiteDeploys --data '{"site_id":"2a0e7031-4e97-4b9b-9709-1d2086c2797b"}'
 ```
+
+So **both** protections are on: builds Stopped *and* the published deploy locked. Either alone
+would hold today; together they mean re-enabling builds later cannot silently resume
+auto-publish-on-push, which is what consumed August's credits in four days.
 
 All of this is dashboard state, recorded here only — which is precisely why it drifted within a day
-of being written down.
+of being written down, and why the two commands above exist as the way to check rather than
+remember.
 
 Also observed 2026-08-04/05: routine bot probes against the live domain — `POST /xmlrpc.php`,
 `GET /wp-admin/install.php` from rotating IPs with WordPress-scanner user agents — all 404ing
