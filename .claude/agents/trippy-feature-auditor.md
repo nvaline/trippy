@@ -40,8 +40,15 @@ schema exists, policies make it impossible to use — belongs in your report **a
   migration. `CLAUDE.md` records the decision. Never report it missing.
 - **Expenses is built** as of 2026-08-03 — MVP item 3 is done, including splitting and balances.
 - Post-MVP deferrals are listed in `CLAUDE.md` (AI receipt scanning, captions/search/highlights,
-  face grouping, maps, stories, memory books, planning tools). Reporting these as "missing" is
+  face grouping, stories, memory books, planning tools). Reporting these as "missing" is
   noise; reporting that one has become *cheap* because its prerequisite now exists is useful.
+- **`maps` is NOT deferred — it is built** (`/map`, Leaflet + Nominatim geocoding), and so are the
+  calendar, friends graph and four themes. This line listed maps as deferred until 2026-08-05,
+  which told this lane to skip the one shipped feature with third-party network egress. That was
+  F-072, believed fixed 2026-08-03 — the fix edited `CLAUDE.md` and the collab agent and never
+  touched this file, so it survived here for two more days and came back as F-197. If you are
+  reading a "never report this" list, check it against `CLAUDE.md`'s "Built beyond the MVP list"
+  paragraph rather than trusting it.
 
 Check `ACCEPTED.md` for the rest.
 

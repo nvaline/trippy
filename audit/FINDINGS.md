@@ -387,21 +387,21 @@ Rows from here carry an **Auditor** column; rounds 1–4 predate the split and w
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-068 | M1 | MEDIUM | docs | `CLAUDE.md` says `npm test` runs against dev; `ng test` has no `fileReplacements` and compiles the **production** environment | `CLAUDE.md:75` vs `angular.json:81-100` | fixed | 2026-08-03 |
-| F-069 | M2 | MEDIUM | docs | `schema.sql` still asserts `db:check-sync` does not track grants — it has since F-059 | `supabase/schema.sql` (media/comments grant block), `CLAUDE.md` | fixed | 2026-08-03 |
-| F-070 | M3 | MEDIUM | docs | `ACCEPTED.md`'s `expense_splits` entry: `Revisit when` came true, and its `Scope` line instructs all nine auditors to report "expenses cannot be built as designed" — built 2026-08-03 | `audit/ACCEPTED.md:158-170` | fixed | 2026-08-03 |
-| F-071 | M4 | MEDIUM | docs | The probe harness documents `npm run audit:probe -- --file <path>`, which in PowerShell silently runs the baseline suite and reports it green | `scripts/audit-probe.mjs:25-27` | fixed | 2026-08-03 |
-| F-072 | M5 | MEDIUM | docs | `CLAUDE.md` lists maps as deferred post-MVP; the map view is built, routed and in the bundle — and `trippy-feature-auditor` inherits the error | `CLAUDE.md:18`, `.claude/agents/trippy-feature-auditor.md:42-44` | fixed | 2026-08-03 |
-| F-073 | M6 | MEDIUM | docs | `seed.sql` promises "re-running replaces the seeded experience"; `db:seed` executed nothing, twice | `supabase/seed.sql:29-32` | fixed | 2026-08-03 |
-| F-074 | M7 | MEDIUM | docs | `trippy-collab-auditor` is told `CLAUDE.md` records a second test account; it does not, and the lane is instructed to stop without two identities | `.claude/agents/trippy-collab-auditor.md:37-39` | fixed | 2026-08-03 |
-| F-075 | L1 | LOW | docs | `ng version → 20.0.2` (actual 20.3.32); the CLI is also a devDependency, so `npm run` uses the local copy | `CLAUDE.md:51-52` | fixed | 2026-08-03 |
-| F-076 | L2 | LOW | docs | Directory layout calls `supabase/` "draft schema", omitting `migrations/` and `seed.sql` — contradicts `CLAUDE.md:153` | `CLAUDE.md:37` | fixed | 2026-08-03 |
-| F-077 | L3 | LOW | docs | "Common commands" omits `lint`, `typecheck`, `test:ci`, `db:seed`, `db:seed:dry` | `CLAUDE.md:42-47` | fixed | 2026-08-03 |
-| F-078 | L4 | LOW | docs | "Verified working" is undated and describes the scaffold, while every other dated claim in the file carries its date | `CLAUDE.md:64-66` | fixed | 2026-08-03 |
-| F-079 | L5 | LOW | docs | Ledger line references into `schema.sql` are stale — four sampled (F-048, F-049, F-057, F-065), four land on unrelated SQL | `audit/FINDINGS.md:118,119,236,244` | fixed | 2026-08-03 |
-| F-080 | L6 | LOW | docs | The UX lane's screen inventory omits the welcome screen (`''`) and names a not-found route that only redirects | `.claude/agents/trippy-ux-auditor.md:65-66` | fixed | 2026-08-03 |
-| F-081 | L7 | LOW | docs | `trippy-feature-auditor` cites an `ACCEPTED.md` entry for expense delete-and-re-add; no such entry exists | `.claude/agents/trippy-feature-auditor.md:90` | fixed | 2026-08-03 |
-| F-082 | I1 | INFO | docs | `ACCEPTED.md`'s `is_experience_member`/`is_experience_admin` entry: its `Revisit when` fired when F-057 made the same change against dev, and these two were not included | `audit/ACCEPTED.md:116-127` | open | 2026-08-03 |
+| F-068 | M1 | MEDIUM | docs | `CLAUDE.md` says `npm test` runs against dev; `ng test` has no `fileReplacements` and compiles the **production** environment | `CLAUDE.md:75` vs `angular.json:81-100` | fixed | 2026-08-05 |
+| F-069 | M2 | MEDIUM | docs | `schema.sql` still asserts `db:check-sync` does not track grants — it has since F-059 | `supabase/schema.sql` (media/comments grant block), `CLAUDE.md` | fixed | 2026-08-05 |
+| F-070 | M3 | MEDIUM | docs | `ACCEPTED.md`'s `expense_splits` entry: `Revisit when` came true, and its `Scope` line instructs all nine auditors to report "expenses cannot be built as designed" — built 2026-08-03 | `audit/ACCEPTED.md:158-170` | fixed | 2026-08-05 |
+| F-071 | M4 | MEDIUM | docs | The probe harness documents `npm run audit:probe -- --file <path>`, which in PowerShell silently runs the baseline suite and reports it green | `scripts/audit-probe.mjs:25-27` | fixed | 2026-08-05 |
+| F-072 | M5 | MEDIUM | docs | `CLAUDE.md` lists maps as deferred post-MVP; the map view is built, routed and in the bundle — and `trippy-feature-auditor` inherits the error. **Regressed 2026-08-05 (F-197):** only the `CLAUDE.md` half was ever corrected — `.claude/agents/trippy-feature-auditor.md` has not been edited since `88d3242`, so it still lists maps under "never report these as gaps". Round 5's own fix note claimed only `CLAUDE.md`; the overclaim was in this status, not in that prose. Re-reported at +1 severity as F-197 | `CLAUDE.md:18`, `.claude/agents/trippy-feature-auditor.md:42-44` | regressed | 2026-08-05 |
+| F-073 | M6 | MEDIUM | docs | `seed.sql` promises "re-running replaces the seeded experience"; `db:seed` executed nothing, twice | `supabase/seed.sql:29-32` | fixed | 2026-08-05 |
+| F-074 | M7 | MEDIUM | docs | `trippy-collab-auditor` is told `CLAUDE.md` records a second test account; it does not, and the lane is instructed to stop without two identities | `.claude/agents/trippy-collab-auditor.md:37-39` | fixed | 2026-08-05 |
+| F-075 | L1 | LOW | docs | `ng version → 20.0.2` (actual 20.3.32); the CLI is also a devDependency, so `npm run` uses the local copy | `CLAUDE.md:51-52` | fixed | 2026-08-05 |
+| F-076 | L2 | LOW | docs | Directory layout calls `supabase/` "draft schema", omitting `migrations/` and `seed.sql` — contradicts `CLAUDE.md:153` | `CLAUDE.md:37` | fixed | 2026-08-05 |
+| F-077 | L3 | LOW | docs | "Common commands" omits `lint`, `typecheck`, `test:ci`, `db:seed`, `db:seed:dry` | `CLAUDE.md:42-47` | fixed | 2026-08-05 |
+| F-078 | L4 | LOW | docs | "Verified working" is undated and describes the scaffold, while every other dated claim in the file carries its date | `CLAUDE.md:64-66` | fixed | 2026-08-05 |
+| F-079 | L5 | LOW | docs | Ledger line references into `schema.sql` are stale — four sampled (F-048, F-049, F-057, F-065), four land on unrelated SQL | `audit/FINDINGS.md:118,119,236,244` | fixed | 2026-08-05 |
+| F-080 | L6 | LOW | docs | The UX lane's screen inventory omits the welcome screen (`''`) and names a not-found route that only redirects | `.claude/agents/trippy-ux-auditor.md:65-66` | fixed | 2026-08-05 |
+| F-081 | L7 | LOW | docs | `trippy-feature-auditor` cites an `ACCEPTED.md` entry for expense delete-and-re-add; no such entry exists | `.claude/agents/trippy-feature-auditor.md:90` | fixed | 2026-08-05 |
+| F-082 | I1 | INFO | docs | `ACCEPTED.md`'s `is_experience_member`/`is_experience_admin` entry: its `Revisit when` fired when F-057 made the same change against dev, and these two were not included | `audit/ACCEPTED.md:116-127` | open | 2026-08-05 |
 
 ### Fixes applied after round 5 (2026-08-03, branch `docs-truth-fixes`)
 
@@ -2284,3 +2284,115 @@ Notes on round 16:
 - **What the next run of this lane must do first:** restore `.env.audit`. F-185, F-187 and F-193 are
   precisely the shape the probe suite exists for — "the policy reads like it refuses this" — and all
   three went unprobed. They should be promoted into `audit/probes/suites/` once they can run.
+
+---
+
+## Round 17 — docs lane — `2026-08-05-docs.md`
+
+Second run of `trippy-docs-auditor`, and the first since round 5 (`88d3242`, 2026-08-03). **Delta**,
+scoped to the 2026-08-04/05 launch window, at `3a8562c`. Report:
+`audit/reports/docs/2026-08-05-docs.md`.
+
+Instruments — every documented command was executed rather than read: `lint`, `typecheck`, `test:ci`
+(226/226), `build`, `check:deploy`, `test:scripts` (17/17), `db:check-sync`, `audit:check-ledger`,
+`db:which`, `db:push:dry`, `npm audit --omit=dev`, `npx ng version`, a `--configuration development`
+build to check preview filenames, ten live HTTP measurements against `https://itrippy.net`, and five
+`dig` queries including one straight at `nsc1.squarespacedns.com`. **`db:status` was run against both
+projects** by relinking to `mbbgexgpxcljjukjkgav` read-only and relinking to dev afterwards — which is
+how F-205 below could be measured at all. All production traffic was read-only; nothing was pushed
+anywhere.
+
+**Three instruments were unavailable and it bounds the round.** `.env.audit` does not exist, so
+`audit:probe`, `audit:probe:security` and `db:check-live` all refused — no probe of any kind ran, and no
+live *schema* was compared to `schema.sql`. No browser, so nothing was driven through the UI. Each
+refusal was itself checked against its documentation and matched.
+
+Headline: the prose written during the launch is unusually accurate — every documented command does what
+it says, the whole Netlify section survived live measurement including its DNS and splat lessons, and the
+file's most load-bearing caveat ("nothing has been probed since 2026-08-04 … three security fixes closed
+on a reading of the SQL") is right in every clause. What failed is *lag*: sections written before the
+launch that the launch made false, and two `ACCEPTED.md` entries whose premises flipped on 2026-08-04.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-197 | H1 | HIGH | docs | `trippy-feature-auditor` still lists **maps** under "Known scope decisions — never report these as gaps", so the feature lane is told not to audit a shipped feature with third-party network egress. This is **F-072 re-reported at +1 severity** (MEDIUM → HIGH, convention 7; F-072's own row is now `regressed`): that row cites this exact file and these exact lines and had said `fixed` since 2026-08-03, but `git log -- .claude/agents/trippy-feature-auditor.md` returns **one** commit (`88d3242`) and `git log -S'face grouping, maps, stories'` the same one — the fix commit `1420f4c` edited `CLAUDE.md` and the *collab* agent and missed this file. `CLAUDE.md:18-23` now says the opposite and names this precise harm. **Verified present at `3a8562c`, the audited commit.** An *uncommitted* working-tree edit removing `maps` from that list appeared during this run, authored by neither this lane nor the coordinator; left in place rather than reverted, but not credited as a fix — confirming it is the next docs regression pass's job, against a commit | `.claude/agents/trippy-feature-auditor.md:42-44` vs `CLAUDE.md:18-23`; original F-072 | fixed | 2026-08-05 |
+| F-198 | M1 | MEDIUM | docs | "It does **not** compare either file against the live database; only the probes do that" is asserted in three places, and `db:check-live` — documented twelve lines below one of them — reads `information_schema.columns`, `pg_policies` and `pg_indexes` from the linked project and diffs them against `schema.sql`. The third reference case in this lane's charter reproduced exactly: a caveat true when written, falsified by a fix, left standing in the direction that discourages using the fix. F-176/F-177 are what the absence of a live check cost | `CLAUDE.md:433-434`, `CLAUDE.md:492`, `supabase/schema.sql:819-821` vs `scripts/check-live-schema.mjs` | open | 2026-08-05 |
+| F-199 | M2 | MEDIUM | docs | `Verified working` is dated 2026-08-04 at `9a4a711` and every number in it has moved 30 commits later: **209 specs** (measured 226), **21 migrations "all 21 applied to both projects"** (25, and 25/25 on both — measured by relinking), **178 findings** (196), **551.88 kB / 138.49 kB** initial bundle (553.11 / 138.57), **36/36 baseline probes** (the suite is 41). Parity does still hold, but the file cannot be the reason anyone believes that. The section's own closing paragraph is the argument against its current state | `CLAUDE.md:130-168` | open | 2026-08-05 |
+| F-200 | M3 | MEDIUM | docs | `ACCEPTED.md`'s `profiles` entry still reads as an unqualified acceptance of "readable by every authenticated user", with its payment-handle trigger written as not yet fired — when both of its revisit conditions fired (deep-links 2026-08-03, public signups 2026-08-04), the result was reported at HIGH as F-186, and the tradeoff was **reversed** on both projects by a column-level grant. `schema.sql:590-605` says all of this explicitly and names the entry; the entry says none of it. This is the file `AUDITOR-CONVENTIONS.md` rule 5 makes all ten lanes read first, and column grants are invisible to a policy read — so it is also the only place a contributor would look before restoring a table-wide `grant select`, which re-opens F-186 verbatim | `audit/ACCEPTED.md:34-47` vs `supabase/schema.sql:590-605`, migration `20260805052014` (present on both projects) | open | 2026-08-05 |
+| F-201 | M4 | MEDIUM | docs | `ACCEPTED.md`'s access-token-window entry declines a shorter expiry partly because "the app currently has zero production users to protect" — false since production reopened on 2026-08-04, which is also the entry's own stated revisit condition ("or when real users exist"). `CLAUDE.md:180-184` names the general hazard ("every 'zero users, so low stakes' judgement … should be re-read") without applying it here. The most dangerous shape of stale doc in this repo's taxonomy: an accepted tradeoff whose stated reason is false, in the file that tells every lane not to re-report it | `audit/ACCEPTED.md:290-320` vs `CLAUDE.md:180-184` | open | 2026-08-05 |
+| F-202 | M5 | MEDIUM | docs | `CLAUDE.md`'s mobile bullet lists F-151 and F-127 among "**open** findings [that] are mobile-blocking" and parenthesises F-151 as "zero indexes". Both are `fixed` (F-151 2026-08-04, F-127 2026-08-03) and `grep -c '^create index' supabase/schema.sql` returns **15**, applied to both projects. Half of a four-item list is closed, and the false half undercuts the two items that are still open (F-147, F-140) | `CLAUDE.md:102-105` vs ledger rows F-151/F-127, `supabase/schema.sql` (Indexes block) | open | 2026-08-05 |
+| F-203 | M6 | MEDIUM | docs | "Preview builds use the development configuration, so their filenames are **unhashed**" is false for `chunk-*`. Measured: `ng build --configuration development` emits `main.js`/`polyfills.js`/`styles.css` unhashed but `chunk-2MZNRL47.js`, `chunk-ZVDVWA43.js` … hashed, because the development configuration does not override `outputHashing`. The paragraph exists to say how to test the asset-404 rules on a branch preview; `/chunk-*` is the rule all 19 lazy routes depend on and is the one that *is* testable there, so the doc sends you to skip the only pre-production check of the launch-day defect class | `CLAUDE.md:256-258` vs `angular.json:60-71` and a measured development build | open | 2026-08-05 |
+| F-204 | M7 | MEDIUM | docs | F-181's canonical row leads with evidence that is no longer true — "`main-6V42CWBM.js` and `chunk-FM3HJAJR.js` both return `200 text/html`" — where `/main-DEADBEEF.js` and `/chunk-DEADBEEF.js` now both measure **404** on the live origin, fixed by `1fa18be`/`5794656`. What remains open is the row's other half (no `withNavigationErrorHandler`; `grep` confirms). Round 16's regression table meanwhile records "F-181 … holds — the trailing-splat fix works" against a row whose canonical status is `open`, a shape `audit:check-ledger` does not catch because it only guards the inverse. Bookkeeping only — the status call belongs to `trippy-production-auditor` | `audit/FINDINGS.md` (F-181's canonical row, and round 16's regression table); live `https://itrippy.net`; `src/app/app.config.ts` | open | 2026-08-05 |
+| F-205 | M8 | MEDIUM | docs | F-170's "concretely today" clause is void, and it is the part that makes a HIGH read as urgent: it says the repo holds **22** migrations and that "production's migration state **could not be measured** — no link, no access token". Measured today — `supabase projects list` succeeds, the repo holds 25, and production reports **25 local / 25 remote, identical to dev**, including the reactions migration the clause worried was missing behind the live bundle's DELETE call. F-170's structural half (nothing *enforces* parity; the client deploys itself and the schema does not) is untouched and still real | `audit/FINDINGS.md` (F-170's canonical row) vs `supabase migration list --linked` on `mbbgexgpxcljjukjkgav` | open | 2026-08-05 |
+| F-206 | L1 | LOW | docs | Nine of the ten agent definitions tell their lane to write `audit/YYYY-MM-DD-<lane>.md`; `AUDITOR-CONVENTIONS.md:144` mandates `audit/reports/<lane>/YYYY-MM-DD-<lane>.md`, which is what every report on disk actually uses. Only `trippy-security-auditor.md:295`, the newest file, is right. Low because each sentence defers to the conventions file — but the foldering exists so a run can find the previous report in its lane, and nine files point away from it | the Output section of every `.claude/agents/trippy-*-auditor.md` except `trippy-security-auditor.md`, vs `audit/AUDITOR-CONVENTIONS.md:144` | open | 2026-08-05 |
+| F-207 | L2 | LOW | docs | The roster is ten and five places still say nine — including this ledger's own header, which is where a lane learns it shares one `F-nnn` space, and the docs lane's own definition, twice. `CLAUDE.md`, `AUDITOR-CONVENTIONS.md` and `audit/README.md` all correctly say ten. (`audit/README.md:30`'s "predate the nine-lane split" is correct history and should stay) | `audit/FINDINGS.md:41`, `.claude/agents/trippy-docs-auditor.md:12` and `:70`, `.github/workflows/ci.yml:34`, `scripts/check-ledger.mjs:5-6` | open | 2026-08-05 |
+| F-208 | L3 | LOW | docs | `audit/README.md`'s suite table says `baseline.mjs` is "36 probes". It holds 42 named entries (one a cleanup) and this ledger records "Five probes added to the baseline suite — **41/41** passing" at the reactions fix. The count is how a lane knows it ran the whole suite, and with `.env.audit` absent it is currently the only handle on completeness | `audit/README.md:59` vs `audit/probes/suites/baseline.mjs`, and the reactions fix section of this ledger | open | 2026-08-05 |
+| F-209 | L4 | LOW | docs | `CLAUDE.md` says "Still open from that cluster: F-044's monitoring half (**F-171**)". This ledger says twice that F-044's console-only-monitoring clause carries on as **F-180**; F-171 is the separate server-side uptime row, recorded as *partly answered*, so the citation reads as "being handled" when the F-171 row itself says the workflow would have stayed green through the unstyled outage. `grep -n 'F-180' CLAUDE.md` returns nothing, although `CLAUDE.md:272-274` describes F-180's content exactly | `CLAUDE.md:128` vs F-044's canonical row and round 15's carried-items entry in this ledger | open | 2026-08-05 |
+| F-210 | L5 | LOW | docs | `schema.sql`'s `experience_members` header still says "owners/admins can manage it". After F-187 the table has no INSERT policy and no UPDATE policy; the only write is `"admins can remove non-owners"`. The 30 lines beneath the header explain the truth thoroughly, which is why this is LOW — but the header is the line that gets skimmed, and "manage it" is precisely what F-187 removed | `supabase/schema.sql:693` (the `experience_members` policy block header) | open | 2026-08-05 |
+| F-211 | L6 | LOW | docs | `ACCEPTED.md` addresses itself to one auditor — "`trippy-auditor` reads this before every run" — where `AUDITOR-CONVENTIONS.md` rule 5 binds all ten. And two entries' "**Watch this one**" triggers fired on launch day without being recorded in the entries: the Nominatim entry still calls a CSP "an open item (audit I3)" and the payment-links entry still says "when a host is chosen, a CSP must still permit these outbound navigations". Both fired 2026-08-04 and both landed benign — recorded only in round 15's notes here, so the next lane re-derives them | `audit/ACCEPTED.md:3`, `:68-82`, `:191-212` | open | 2026-08-05 |
+| F-212 | L7 | LOW | docs | `Common commands` omits `check:deploy`, `verify:deploy` and `test:scripts` — all three in `package.json`, two of them CI steps, and `check:deploy` the one command that would have caught two of the three launch-day defects. `Directory layout` describes `scripts/` as four things where nine files live, and has no entry for `docs/`, `netlify.toml`, `public/_headers`, `public/_redirects` or `.nvmrc`, all load-bearing per the Hosting section. F-077's class recurring | `CLAUDE.md:49-59`, `CLAUDE.md:37-47` vs `package.json`, `ls scripts/` | open | 2026-08-05 |
+| F-213 | I1 | INFO | docs | The live origin is not serving HEAD. A production build at `3a8562c` emits `main-O62IJXWK.js` and `styles-ZZPSIMAT.css`; the live `index.html` (fetched `Cache-Control: no-cache`, `age: 0`) references `main-PNUMAR2U.js` and `styles-UCDLSUMH.css`, and both HEAD artifacts **404**. The build is reproducible — `polyfills-5CFQRCPP.js` and all seven `modulepreload` chunks are byte-identical to the HEAD build — so the two that differ are exactly the two `3a8562c` would change. `origin/main == main == 3a8562c`, nothing unpushed; the commit landed 22 minutes before the measurement, so this may be deploy lag. F-188's and F-157's fixes *are* live (the deployed map chunk contains the `textContent` tooltip construction a pre-F-188 build lacks). Filed here only because round 15's "a build at HEAD reproduces the live `index.html` byte for byte" is not currently true and nothing in the repo would say so | `https://itrippy.net` vs a build at `3a8562c`; round 15's notes above | open | 2026-08-05 |
+
+### Regression pass, round 17 (docs lane — F-068…F-082)
+
+| ID | How re-verified | Result |
+|---|---|---|
+| F-068 | `angular.json` test target carries `fileReplacements` to `environment.development.ts`; `CLAUDE.md:177` says dev serves `ng serve` **and** `npm test` | holds |
+| F-069 | `schema.sql:819-820` now states grants **are** compared as per-role atoms; `db:check-sync` output names `grants` | holds — but the next sentence of the same comment is a fresh instance of the same class, filed as F-198 |
+| F-070 | `ACCEPTED.md:176-184` carries the "Resolved 2026-08-03" paragraph; `expense_splits` still has no INSERT/UPDATE policy | holds |
+| F-071 | `scripts/audit-probe.mjs:20-32` documents the direct `node … --file` form and guards the `--` form | holds |
+| F-072 | `CLAUDE.md:18-23` fixed; `.claude/agents/trippy-feature-auditor.md:42-44` unchanged since `88d3242` and still lists maps | **regressed** — its canonical row above moves `fixed` → `regressed`, and it is re-reported at HIGH as **F-197**. Strictly, the fix never landed at one of the two locations the row cites |
+| F-073 | `supabase/seed.sql:8-18` carries the hash-clearing procedure and the "Seeding data from…" proof-string | holds |
+| F-074 | `CLAUDE.md:562-566` records both dev test accounts and where each credential lives | holds |
+| F-075 | `npx ng version` → CLI 20.3.32, Angular 20.3.27, byte-matching `CLAUDE.md:78-79` | holds |
+| F-076 | `Directory layout` names `migrations/`, `schema.sql` and `seed.sql` with correct roles | holds — stale in a new direction (F-212) |
+| F-077 | `lint`, `typecheck`, `test:ci`, `db:seed`, `db:seed:dry` all documented | holds for those five; recurs for the three new scripts (F-212) |
+| F-078 | `Verified working` is dated and states what it did not check | holds as a form; contents 30 commits stale (F-199) |
+| F-079 | Four `Where` citations into `schema.sql` sampled from recent rows (F-185, F-186, F-187, F-193): all four name **objects**, not lines, per this file's rule at `:12-15` | holds — the convention took |
+| F-080 | `trippy-ux-auditor.md:65-68` lists welcome and denies a not-found screen; `app.routes.ts` agrees | holds |
+| F-081 | `ACCEPTED.md:216-238` is the delete-and-re-add entry the agent file cites | holds |
+| F-082 | `ACCEPTED.md:116-136`'s amendment intact, still declining the grant pair | still open, unchanged — now cross-referenced by F-195, which found a third unrevoked function no entry covers |
+
+Notes on round 17:
+
+- **One regression, and it is the interesting one.** F-072 was closed against two locations and only one was
+  edited; its canonical row above is now `regressed`, with F-197 carrying the +1 severity. The sharp detail:
+  round 5's *fix note* (`Fixes applied after round 5`) only ever claimed `CLAUDE.md`, and listed F-074/F-080
+  — not F-072 — under "agent definitions corrected". So the prose was accurate the whole time and the
+  overclaim lived purely in the status column. Nothing in the repo could have caught it: `audit:check-ledger`
+  verifies that cited *files* exist, not that they contain the fix, and the docs lane had not run since.
+  Every `fixed` docs row whose `Where` names an agent definition is worth this check, because those files
+  are edited rarely — five of the ten have been touched exactly once, ever.
+- **Two bookkeeping hazards this run hit directly, recorded because they affect how much to trust it.**
+  First, an earlier append of this very section did not persist: it was written, `audit:check-ledger`
+  printed 213 findings, and the file was later found back at 196 with `git status` clean. Second,
+  `.claude/agents/trippy-feature-auditor.md` acquired an uncommitted edit *during* the run which removes
+  `maps` from the never-report list — i.e. applies F-197's fix. Neither was this lane's doing. F-197 stays
+  `open` against the audited commit `3a8562c` because an uncommitted, unattributed working-tree change is
+  not a fix a lane may close on; the next docs run should re-verify it against committed code, and if it
+  holds, close F-197 and move F-072 from `regressed` to `fixed` in the same pass.
+- **The security fixes are `fixed` on both projects and unprobed, and the docs say so accurately.** F-185,
+  F-186 and F-187's migrations were confirmed present in production's history by measurement, and their SQL
+  matches `schema.sql`, which `db:check-sync` confirms matches the migrations. No attack was attempted before
+  or after. `CLAUDE.md:554-560` states this in full and correctly, including that
+  `audit/probes/suites/security-fixes.mjs` (15 probes, six of them deliberate allow-cases) has never run.
+  Verified as *bookkeeping*, not as security: the row claims match the code. `trippy-security-auditor` owns
+  whether that is enough.
+- **F-182, F-188, F-157 and F-116 were spot-checked against the code and all four hold.** `check:deploy`
+  exists, runs green, is wired into `ci.yml` after the build, and asserts each of the four things F-182's
+  fix needed; `map.component.ts` builds tooltips as DOM nodes and nulls `this.map` behind a `destroyed`
+  flag with `clearTimeout` on the pending delay; `expenses-tab.component.html:163` carries
+  `[disabled]="expenses.settling().has(split.id)"` against the `settling` signal in `expenses.store.ts:280`.
+- **Stated positively rather than filed:** every documented command behaves as documented — `db:push:dry`
+  prints both the banner and `"dryRun": true`; `db:check-live`, `audit:probe` and `audit:probe:security`
+  each refuse with exactly the message and the variable name their docs promise; `db:status` prints the ref
+  first. The whole Netlify section survived live measurement, including CSP byte-identity, HSTS without
+  `includeSubDomains`, the `www` 301, the trailing-splat 404s, the four hashed prefixes, the authoritative
+  `nsc1-4.squarespacedns.com` records and the `*.netlify.app` wildcard lesson. `schema.sql`'s reasoning
+  comments for F-185, F-186, F-187 and F-151 are current and cross-reference the ledger correctly — the
+  annotated reference is in better shape than `CLAUDE.md`. The GoTrue rule set matches the auth lane's 60
+  measurements clause by clause, and the "exactly one drift event" correction is exactly what that lane
+  prescribed.
+- **The lane's own definition is stale** (`nine agent definitions`, and the pre-foldering report path), which
+  is in F-206 and F-207. Recorded explicitly because an auditor correcting its own brief is the one case
+  where "verify before reporting, and not from your own agent file" has to be applied to itself.
