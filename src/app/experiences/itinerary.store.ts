@@ -24,7 +24,16 @@ export type PendingConflict =
       conflicts: ItineraryItem[];
     }
   | { kind: 'join'; itemId: string; conflicts: ItineraryItem[] }
-  | { kind: 'acceptInvite'; itemId: string; attendeeId: string; conflicts: ItineraryItem[] };
+  | { kind: 'acceptInvite'; itemId: string; attendeeId: string; conflicts: ItineraryItem[] }
+  | {
+      kind: 'edit';
+      itemId: string;
+      date: string;
+      startTime: string;
+      endTime: string;
+      title: string;
+      conflicts: ItineraryItem[];
+    };
 
 const DEFAULT_DURATION_MINUTES = 60;
 
@@ -178,12 +187,14 @@ export class ItineraryStore {
     this.selectedItemId.set(itemId);
     this.confirmingDelete.set(false);
     this.invitingToItemId.set(null);
+    this.editingItemId.set(null);
   }
 
   closeItemModal() {
     this.selectedItemId.set(null);
     this.confirmingDelete.set(false);
     this.invitingToItemId.set(null);
+    this.editingItemId.set(null);
   }
 
   hasJoined(item: ItineraryItem): boolean {
@@ -332,6 +343,85 @@ export class ItineraryStore {
     inviteeIds: string[] = [],
   ) {
     this.tryCreateItineraryItem(date, startTime, endTime, title, isPrivate, inviteeIds);
+  }
+
+  // Editing an item (F-145)
+  readonly editingItemId = signal<string | null>(null);
+  readonly savingItem = signal(false);
+
+  startEditingSelectedItem(): void {
+    const item = this.selectedItem();
+    if (!item || !this.context.isMe(item.owner)) {
+      return;
+    }
+    this.itineraryError.set(null);
+    this.confirmingDelete.set(false);
+    this.editingItemId.set(item.id);
+  }
+
+  cancelEditingItem(): void {
+    this.editingItemId.set(null);
+  }
+
+  /**
+   * Saves an edit, routing through the same conflict check as creating.
+   *
+   * The item excludes itself from that check (see findConflicts), so only a
+   * genuine clash with something else the user is attending stops the save.
+   */
+  editItem(itemId: string, date: string, startTime: string, endTime: string, title: string): void {
+    const conflicts = this.findConflicts(date, startTime, endTime, itemId);
+
+    if (conflicts.length === 0) {
+      void this.finalizeEditItineraryItem(itemId, date, startTime, endTime, title);
+      return;
+    }
+
+    this.pendingConflict.set({ kind: 'edit', itemId, date, startTime, endTime, title, conflicts });
+  }
+
+  private async finalizeEditItineraryItem(
+    itemId: string,
+    date: string,
+    startTime: string,
+    endTime: string,
+    title: string,
+  ): Promise<void> {
+    this.savingItem.set(true);
+    await this.updateItineraryItem(itemId, date, startTime, endTime, title);
+    this.savingItem.set(false);
+  }
+
+  private async updateItineraryItem(
+    itemId: string,
+    date: string,
+    startTime: string,
+    endTime: string,
+    title: string,
+  ): Promise<void> {
+    // Only the four columns the client holds a grant for. Naming any other —
+    // is_private, experience_id, created_by — would fail at the privilege
+    // layer rather than silently succeed, which is the point of pinning them
+    // there instead of in the policy.
+    const { data, error } = await this.supabase.client
+      .from('itinerary_items')
+      .update({ title, item_date: date, start_time: startTime, end_time: endTime })
+      .eq('id', itemId)
+      .select('id');
+
+    // Same read-back as finalizeAcceptInvite (F-112): a zero-row update is a
+    // 200 with an empty body, not an error, so RLS refusing the write and the
+    // item having been deleted both look like success from the status alone.
+    if (error || !data || data.length === 0) {
+      this.itineraryError.set("Couldn't save that event. It may have been deleted — reload to check.");
+      return;
+    }
+
+    this.itineraryError.set(null);
+    this.editingItemId.set(null);
+    this.itinerary.update((items) =>
+      items.map((i) => (i.id === itemId ? { ...i, date, startTime, endTime, title } : i)),
+    );
   }
 
   // Invites
@@ -493,21 +583,29 @@ export class ItineraryStore {
     if (!pending) {
       return null;
     }
-    if (pending.kind === 'create') {
+    if (pending.kind === 'create' || pending.kind === 'edit') {
       return { title: pending.title, date: pending.date, startTime: pending.startTime, endTime: pending.endTime };
     }
     const item = this.itinerary().find((i) => i.id === pending.itemId);
     return item ? { title: item.title, date: item.date, startTime: item.startTime, endTime: item.endTime } : null;
   });
 
-  private findConflicts(date: string, startTime: string, endTime: string): ItineraryItem[] {
+  /**
+   * Items the current user is already attending that overlap this slot.
+   *
+   * `exceptItemId` excludes the item being edited: it is on the calendar
+   * already and the user is its attendee, so without this every edit — even
+   * one that only fixes a typo — would report the item as conflicting with
+   * itself and offer to delete it.
+   */
+  private findConflicts(date: string, startTime: string, endTime: string, exceptItemId?: string): ItineraryItem[] {
     const start = timeToMinutes(startTime);
     const end = timeToMinutes(endTime);
     const myId = this.authService.userId();
 
     return this.itinerary().filter((item) => {
       const amAttending = item.attendees.some((a) => a.member.id === myId && a.status === 'accepted');
-      if (item.date !== date || !myId || !amAttending) {
+      if (item.id === exceptItemId || item.date !== date || !myId || !amAttending) {
         return false;
       }
       const itemStart = timeToMinutes(item.startTime);
@@ -616,6 +714,14 @@ export class ItineraryStore {
         pending.private,
         pending.inviteeIds,
         pending.sourceIdeaId,
+      );
+    } else if (pending.kind === 'edit') {
+      await this.finalizeEditItineraryItem(
+        pending.itemId,
+        pending.date,
+        pending.startTime,
+        pending.endTime,
+        pending.title,
       );
     } else if (pending.kind === 'join') {
       await this.addAttendee(pending.itemId);

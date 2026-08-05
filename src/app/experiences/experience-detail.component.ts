@@ -12,20 +12,20 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { dateRangeValidator } from './date-range-validator';
 import { countItemsOutsideRange } from './items-outside-range';
 import type { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
-import { formatDayHeader, formatTime } from '../dashboard/experience';
+import { ItineraryItem, formatDayHeader, formatTime, timeToMinutes } from '../dashboard/experience';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
 import { ExpensesStore } from './expenses.store';
 import { IdeasStore } from './ideas.store';
-import { ItineraryStore } from './itinerary.store';
+import { ItineraryStore, PendingConflict } from './itinerary.store';
 import { ModalDirective } from '../shared/modal.directive';
 import { TimelinePhotoStore } from './timeline-photo.store';
 
@@ -70,7 +70,7 @@ function naturalHeightOf(element: HTMLElement): number {
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule, FormsModule],
   // ExperienceContext must be listed before the stores that inject it.
   providers: [
     ExperienceContext,
@@ -166,6 +166,62 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
       endDate: experience.endDate === experience.startDate ? '' : experience.endDate,
     });
     this.store.openEditExperience();
+  }
+
+  /**
+   * What the conflict dialog's confirm button finishes doing, per action.
+   *
+   * A method rather than a ternary chain in the template: with four kinds the
+   * chain silently fell through to "accept" for the one added last (F-145),
+   * which promised the wrong outcome on a button that deletes events first.
+   */
+  protected conflictActionLabel(kind: PendingConflict['kind']): string {
+    switch (kind) {
+      case 'create':
+        return 'continue';
+      case 'edit':
+        return 'save';
+      case 'join':
+        return 'join';
+      case 'acceptInvite':
+        return 'accept';
+    }
+  }
+
+  // ---- edit itinerary item (F-145) ---------------------------------------
+
+  protected editItemTitle = '';
+  protected editItemDate = '';
+  protected editItemStartTime = '';
+  protected editItemEndTime = '';
+  protected readonly editItemError = signal<string | null>(null);
+
+  protected startItemEdit(item: ItineraryItem): void {
+    this.editItemTitle = item.title;
+    this.editItemDate = item.date;
+    this.editItemStartTime = item.startTime;
+    this.editItemEndTime = item.endTime;
+    this.editItemError.set(null);
+    this.itinerary.startEditingSelectedItem();
+  }
+
+  protected saveItemEdit(item: ItineraryItem): void {
+    const title = this.editItemTitle.trim();
+    if (!title) {
+      this.editItemError.set('Give the event a title.');
+      return;
+    }
+
+    // The database's check (end_time > start_time) would refuse this anyway,
+    // but as a raw constraint error rather than something actionable — the
+    // same reason the add form validates it here (F-145 shares add's rule).
+    if (timeToMinutes(this.editItemEndTime) <= timeToMinutes(this.editItemStartTime)) {
+      this.editItemError.set('End time must be after the start time.');
+      return;
+    }
+
+    this.editItemError.set(null);
+    this.itinerary.editItem(item.id, this.editItemDate, this.editItemStartTime, this.editItemEndTime, title);
   }
 
   protected async submitEditExperience(): Promise<void> {

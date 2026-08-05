@@ -1135,10 +1135,10 @@ writes. Headline: **MVP items 1 and 2 are partially shipped** — "Photo/video u
 |---|---|---|---|---|---|---|---|
 | F-140 | H1 | HIGH | feature | Video upload (MVP item 2) is impossible at three layers — the media bucket's mime list refuses `video/mp4` (probed), the client filters to `image/*`, the timeline queries photos only — while `media.media_type` was designed for it | `supabase/schema.sql` (media bucket `allowed_mime_types` vs `media` type check), `src/app/experiences/timeline-photo.store.ts:82,139` | open | 2026-08-03 |
 | F-141 | H2 | HIGH | feature | Reactions (MVP item 2) have a table, policies and zero client code — and no DELETE policy, so even as designed a reaction is irrevocable (probed: insert allowed, delete impossible). Decomposed from F-027; policy half handed to `trippy-auditor`. **Two further gaps found on fixing**: `emoji` was unbounded text (the text-limits migration skipped it, since nothing wrote to the table) and the table had no index | `supabase/schema.sql` (`reactions` policies) | fixed | 2026-08-05 |
-| F-142 | M1 | MEDIUM | feature | An experience can never be edited (MVP 1's "CRUD" has no U): no UPDATE path, no UI, and the frozen `start_date..end_date` bricks the itinerary day grid for a rescheduled trip; the only correction path destroys all content. The schema comment already designs the fix (whitelisting definer RPC) | `supabase/schema.sql` (`experiences` no-UPDATE comment), `src/app/dashboard/experience.ts` (`experienceDays`) | open | 2026-08-03 |
+| F-142 | M1 | MEDIUM | feature | An experience can never be edited (MVP 1's "CRUD" has no U): no UPDATE path, no UI, and the frozen `start_date..end_date` bricks the itinerary day grid for a rescheduled trip; the only correction path destroys all content. The schema comment already designs the fix (whitelisting definer RPC). **Built 2026-08-05 exactly as that comment prescribed** — `update_experience`, creator-only, five columns, still no UPDATE policy; it also clears the cached lat/lng when the location text changes, since those are a geocode of the old string. `ExperienceContext.experience` was a snapshot captured at construction and is now a getter, without which the edit persisted correctly while the open page kept rendering the old name and dates | `supabase/migrations/20260805181153_update_experience.sql`; `supabase/schema.sql` (`update_experience`); `src/app/experiences/experience-context.ts`; `audit/probes/suites/experience-edit.mjs` (14/14) | fixed | 2026-08-05 |
 | F-143 | M2 | MEDIUM | feature | Notifications are half-built with live data: the deletion trigger writes rows (real rows found in dev this run), nothing reads them, and no DELETE policy means they could never be dismissed — an experience deletion is silent for every member. Decomposed from F-045; unblocks F-054's probe | `supabase/schema.sql` (`notifications`, `notify_members_of_experience_deletion`) | open | 2026-08-03 |
 | F-144 | M3 | MEDIUM | feature | The roster is a one-way door for everyone: no self-leave policy exists at all, member removal has a live policy and no UI (the F-064 vector), and the `admin` role is unreachable, leaving two policies dead code. Decomposed from F-029/F-047 | `supabase/schema.sql` (`experience_members` policies), `src/app/experiences/experience-detail.component.html` (member row) | open | 2026-08-03 |
-| F-145 | M4 | MEDIUM | feature | Itinerary items can't be edited; the delete-and-recreate workaround drops every attendee and pending invite (cascade) and writes two permanent chat messages per typo fix — worse collateral than the *decided* expense case in `ACCEPTED.md`. Decomposed from F-029/F-047 | `supabase/schema.sql` (`itinerary_items` policies, chat triggers) | open | 2026-08-03 |
+| F-145 | M4 | MEDIUM | feature | Itinerary items can't be edited; the delete-and-recreate workaround drops every attendee and pending invite (cascade) and writes two permanent chat messages per typo fix — worse collateral than the *decided* expense case in `ACCEPTED.md`. Decomposed from F-029/F-047. **Fixed 2026-08-05** with column grants rather than an RPC (the opposite choice from F-142 next door, because the rule here is "the creator, and only these four columns" rather than anything procedural): `title`/`item_date`/`start_time`/`end_time` are granted, and `is_private`/`experience_id`/`created_by`/`source_idea_id` are unwritable at the privilege layer — each attacked individually in the probe, since RLS WITH CHECK sees only the new row and cannot tell which columns moved. An after-update trigger rewrites the item's existing system chat message **in place**, so the transcript stays truthful without the second message that was the original complaint | `supabase/migrations/20260805182001_edit_itinerary_items.sql`; `supabase/schema.sql` ("creator can edit their itinerary item", `sync_chat_with_itinerary_item`); `audit/probes/suites/itinerary-edit.mjs` (14/14) | fixed | 2026-08-05 |
 | F-146 | L1 | LOW | feature | Chat messages can be neither edited nor deleted — the only permanent-by-accident content in the app, an unexplained asymmetry with comments' edit/soft-delete (round 7's uncleanable `[collab]` messages are the proof by consequence) | `supabase/schema.sql` (`chat_messages` policies) | open | 2026-08-03 |
 | F-147 | L2 | LOW | feature | `image/heic` is accepted end-to-end (client filter and bucket both admit it) and renders as a broken `<img>` in Chrome/Edge/Firefox — the upload appears to succeed and most viewers get a dead thumbnail | `supabase/schema.sql` (media bucket mime list), `src/app/experiences/tabs/timeline-tab.component.html:24` | open | 2026-08-03 |
 | F-148 | I1 | INFO | feature | Dead designed columns with no write path anywhere: `expenses.category` (probed — RLS refuses, RPC takes no parameter), `expenses.receipt_url`, `experiences.description` — each a feature waiting on a decision | `supabase/schema.sql` (those columns, `create_expense` signature) | open | 2026-08-03 |
@@ -2504,3 +2504,51 @@ Notes on round 19:
   reading of the SQL plus a green toolchain, with the suite written to settle them never run —
   exactly the standard the auditing section says is not enough. They are now measured. The lesson
   is not that they were wrong; it is that nobody knew either way for a day.
+
+
+## Round 20 — feature work, not an audit — the edit cluster, 2026-08-05
+
+`F-142` (edit an experience) and `F-145` (edit an itinerary item) were built at the user's request;
+both canonical rows above are now `fixed`. Between them they close MVP item 1's missing "U" and the
+worst correction path in the app — until today, fixing a typo in an event's start time meant
+deleting it, which cascaded away every attendee and pending invite and left two permanent system
+messages in chat.
+
+The two were deliberately built **differently**, and the contrast is the round's main note. F-142
+went through a security-definer RPC because an experience edit is procedural: it has to be
+creator-only and re-derive state (clearing the geocode cache). F-145 went through column grants
+because an item edit is a plain UPDATE whose only rule is "the creator, and only these four
+columns". Reaching for the same tool twice would have been wrong once: an RPC for the item would
+have re-implemented an UPDATE, and a policy for the experience could not have expressed "clear
+latitude when location changed" at all.
+
+What neither approach can do is pin columns in RLS. `WITH CHECK` sees only the new row, so it
+cannot tell which columns moved — which is why F-145's four pinned columns live in the grant and
+are attacked one at a time in the probe, and why F-142 has no UPDATE policy even now.
+
+Verification, all against dev: two new suites — `audit/probes/suites/experience-edit.mjs`
+(**14/14**) and `audit/probes/suites/itinerary-edit.mjs` (**14/14**) — plus `npm run audit:probe`
+(**41/41**), `npm run test:ci` (**255 specs**, up from 240), `npm run db:check-live` (129 columns,
+**58** policies, 16 indexes), `db:check-sync`, lint and typecheck. Both migrations are applied to
+**dev only**; production has neither.
+
+Notes on round 20:
+
+- **Read-backs are the arbiter, again.** A `void` RPC returns no rows and an RLS-filtered UPDATE
+  answers 204, so neither verdict alone can distinguish success from silent refusal. Both suites
+  therefore re-read every row they touch, and two probes exist only to assert that the *refused*
+  writes changed nothing — the check that separates "denied" from "denied, but applied anyway".
+- **A probe suite that litters the shared fixture is a probe suite that gets deleted.** The first
+  version of the itinerary suite ran against the seeded Kyoto experience and left a tombstoned
+  system message behind on every run, because a system message has `author_id = null` and the chat
+  delete policy correctly refuses to let any member remove one. It now creates its own experience
+  and deletes that, which cascades everything — and asserts the cascade actually emptied.
+- **A four-branch ternary in a template fell through silently.** The conflict dialog's confirm
+  button labelled itself from a nested ternary over the `PendingConflict` kinds; adding `edit` made
+  it read "Remove conflicting events & accept" on a button that saves. Replaced with an exhaustive
+  `switch`, which the compiler checks. The button deletes events the user is attending, so a wrong
+  verb there is not cosmetic.
+- **Still not done for either finding: nobody who is not the creator has been tested.** Both
+  suites are single-user, so "another member cannot edit my experience / my item" is asserted by
+  reading the policy and the grant, not by attempting it. That needs the three-account suite and
+  is the obvious next probe.

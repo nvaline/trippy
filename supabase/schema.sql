@@ -389,6 +389,48 @@ create trigger on_itinerary_item_created_chat_message
   after insert on public.itinerary_items
   for each row execute procedure public.notify_chat_of_new_itinerary_item();
 
+-- Keeps that system message truthful when the item is edited (F-145), by
+-- rewriting it in place rather than posting a second one. Posting again is
+-- what delete-and-recreate effectively did, and is the collateral F-145 was
+-- filed about. The wording is deliberately identical to the insert-time
+-- message above: it stays accurate, since the event *is* now at the new time,
+-- and a second format would make an edited event read as a different kind of
+-- thing in the transcript.
+create function public.sync_chat_with_itinerary_item()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  update public.chat_messages
+  set body = new.title || ' added to the itinerary for ' ||
+    to_char(new.item_date, 'FMDy, FMMon FMDD') || ', ' ||
+    to_char(new.start_time, 'FMHH12:MI AM') || ' – ' ||
+    to_char(new.end_time, 'FMHH12:MI AM')
+  where itinerary_item_id = new.id
+    -- Only the author-less system announcement; a member's own message that
+    -- links to the item is theirs, not ours to rewrite. And never a tombstoned
+    -- one, which records that the item was deleted.
+    and author_id is null
+    and itinerary_item_deleted_at is null;
+  return new;
+end;
+$$;
+
+create trigger on_itinerary_item_updated_chat_message
+  after update on public.itinerary_items
+  for each row
+  when (
+    not new.is_private
+    and (
+      old.title is distinct from new.title
+      or old.item_date is distinct from new.item_date
+      or old.start_time is distinct from new.start_time
+      or old.end_time is distinct from new.end_time
+    )
+  )
+  execute procedure public.sync_chat_with_itinerary_item();
+
 -- Tombstones any chat message(s) referencing an item right before it's
 -- deleted (before insert, so old.id can still be matched), recording who
 -- deleted it and when. Lets the client tell a clicked-but-since-deleted
@@ -1310,6 +1352,24 @@ create policy "members can create itinerary items" on itinerary_items for insert
   with check (is_experience_member(experience_id) and created_by = auth.uid());
 create policy "creator can delete their itinerary item" on itinerary_items for delete to authenticated
   using (created_by = auth.uid());
+
+-- Editing an item (F-145). Column grants below pin which columns may move;
+-- this policy pins who may move them. RLS WITH CHECK sees only the new row and
+-- cannot tell which columns changed, which is why the two halves are needed —
+-- the same split media.caption and comments.body use.
+--
+-- is_private is deliberately not editable: flipping an item private would
+-- strand its attendees and pending invites behind a select policy that only
+-- shows it to its creator, and flipping it public would publish a private
+-- item's guest list. experience_id/created_by/source_idea_id are likewise
+-- unwritable — an item that could change experience would escape the
+-- membership check that authorised it. The existing check (end_time >
+-- start_time) applies to UPDATE unchanged.
+create policy "creator can edit their itinerary item" on itinerary_items for update to authenticated
+  using (created_by = auth.uid())
+  with check (created_by = auth.uid());
+revoke update on table public.itinerary_items from anon, authenticated;
+grant update (title, item_date, start_time, end_time) on table public.itinerary_items to authenticated;
 
 -- itinerary_item_attendees: visibility follows the parent item's privacy
 -- rule; joining/leaving only affects the caller's own attendance row.

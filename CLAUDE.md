@@ -12,7 +12,8 @@ The differentiator vs. plain photo-sharing or expense-splitting apps: it unifies
 
 1. Experience CRUD + invite link + membership (plus **in-app friend invites** since 2026-08-05 —
    `experience_member_invites`, accepted via `accept_experience_invite()`; the share link remains
-   for people who aren't on trippy yet)
+   for people who aren't on trippy yet). The **U** was missing until 2026-08-05 and is now
+   `update_experience` (F-142); itinerary items became editable the same day (F-145)
 2. Photo/video upload, shared chronological timeline, comments/reactions
 3. Expenses: manual entry, split evenly / by amount / by percentage, running balances
 4. Payment deep-links (Venmo/Cash App/PayPal) + mark-paid
@@ -631,6 +632,8 @@ rows carry no auditor attribution.
 ```
 npm run audit:probe            # baseline RLS suite — dev only, always
 npm run audit:probe:security   # the 2026-08-05 security fixes (F-185/186/187)
+npm run audit:probe:edit       # update_experience — the edit-experience RPC (F-142)
+npm run audit:probe:itinerary-edit  # itinerary item edit: pinned columns + chat rewrite (F-145)
 npm run audit:check-ledger     # validates audit/FINDINGS.md against itself; also in CI
 ```
 
