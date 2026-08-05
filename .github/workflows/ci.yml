@@ -46,6 +46,15 @@ jobs:
 
       - run: npm run build
 
+      # The build and the Netlify config that serves it, compared. Three
+      # defects reached production on 2026-08-04 because nothing did this:
+      # the critical-CSS inliner emitting a CSP-blocked inline handler, a
+      # `/*.js` redirect rule Netlify never matches, and the hashed-prefix
+      # list going stale. All three were valid config that described
+      # something the build did not produce (F-182). Runs after build
+      # because it reads dist/.
+      - run: npm run check:deploy
+
       # ChromeHeadless is preinstalled on ubuntu-latest runners.
       - run: npm run test:ci
 

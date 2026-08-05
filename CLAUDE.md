@@ -229,8 +229,25 @@ deploys without complaint and silently does nothing, which is how F-181's first 
 production looking correct and changing no behaviour. Asset rules must use trailing-splat
 prefixes (`/main-*`, `/chunk-*`, `/polyfills-*`, `/styles-*` — the four hashed prefixes the
 production build emits). Same lesson as the inliner above, one layer out: **a config file that
-parses is not a config file that works**, and only a deployed URL can tell you which you have
-(F-182).
+parses is not a config file that works.**
+
+Both of those are now checked, so neither has to be remembered:
+
+```
+npm run check:deploy       # against an existing dist/; also runs in CI after build
+npm run verify:deploy      # build, then check
+```
+
+`scripts/check-deploy-config.mjs` compares the **built output** against the config that will serve
+it: every inline `<script>` has a matching `sha256-` in `script-src`, the built HTML contains no
+inline event handlers at all, every hashed filename prefix the build emits has a `_redirects` rule
+(and no rule uses the dead `/*.ext` shape), the SPA fallback is present and unforced, and every
+external origin in the source is allowed by some CSP fetch directive. Each check was verified by
+reintroducing the real defect and watching it fail.
+
+It reads only repo files, so it proves the build and the config agree — **not** that Netlify
+honours them. That still needs a deployed URL, which is the standing lesson from all three of the
+launch-day defects.
 
 **Branch deploys are on, and they are the way to test any of this.** Push a branch and it builds
 at `https://<branch>--itrippy.netlify.app`, on the *dev* Supabase project per `netlify.toml`.

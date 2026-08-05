@@ -10,6 +10,8 @@
     "test": "ng test",
     "test:ci": "ng test --watch=false --browsers=ChromeHeadless",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "check:deploy": "node scripts/check-deploy-config.mjs",
+    "verify:deploy": "npm run build && node scripts/check-deploy-config.mjs",
     "db:check-sync": "node scripts/check-schema-sync.mjs",
     "db:check-live": "node scripts/check-live-schema.mjs",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
