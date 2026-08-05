@@ -60,10 +60,25 @@ npm run typecheck        # tsc --noEmit; catches what the build tolerates
 
 ## Dependencies
 
-- Node v22.16.0, npm 11.4.2
+- **Node v22.12.0, npm 10.9.0** (measured 2026-08-04). This file previously said v22.16.0 / npm
+  11.4.2; that version is not installed on this machine and nothing depended on the difference.
+- **Node version is managed by nvm, and the version floor is a real tripwire.** The Angular CLI
+  refuses to run below `v20.19` or `v22.12` — it exits with a "Please update your Node.js version"
+  message *instead of* the usual CLI output, so `npm start` fails with nothing that looks like a
+  build error. nvm's `default` alias was `20.9.0` on 2026-08-04, which is under the floor and made
+  every `ng` command in a fresh shell fail this way. Fixed by pointing the alias at the already
+  installed 22.12.0 (`nvm alias default 22.12.0`) and adding **`.nvmrc`** pinning `22.12.0`, so
+  `nvm use` in the repo selects it without argument.
+
+  Two things this means in practice: nvm's default lives in `~/.nvm/alias/default` (outside the
+  repo, so no CI check can see it drift), and `node --version` inside an already-running shell
+  reflects the `PATH` that shell started with — verify a version change with a *new* login shell,
+  not the current one.
 - Angular CLI 20.3.x as a **devDependency**, so every `npm run` script and CI use the local copy;
   a global `npm install -g @angular/cli` is optional convenience. `npx ng version` → CLI 20.3.32,
-  Angular 20.3.27.
+  Angular 20.3.27. There is **no** global `ng`, which is why `~/.zshrc` guards its
+  `source <(ng completion script)` line with `command -v ng` — unguarded, it printed
+  `command not found: ng` in every new shell.
 
 ## Git
 
