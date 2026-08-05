@@ -239,6 +239,7 @@ npm run db:seed:dry        # preview the seed
 npm run db:link:dev        # switch the link to dev
 npm run db:link:prod       # switch the link to production
 npm run db:gen-types       # regenerate database.types.ts — after any table change
+npm run db:check-live      # does the LINKED project's real schema match schema.sql? (F-178)
 ```
 
 **The link is global state** in `supabase/.temp/project-ref` — there is no per-command target. So
@@ -295,10 +296,33 @@ an object no migration declared — dev a `media.thumb_path` column, production 
 on `itinerary_item_attendees.invited_by` — with `db:check-sync`, `tsc`, `db:status` and CI all green
 throughout. The dev one surfaced only because a new migration adding the same column failed with
 `42701`; the production one only because that prompted a manual `gen types` diff of the two projects.
-Both are reconciled (F-176, F-177). **The gap that hid them is open (F-178)**: the fix is a
-`db:check-live` diffing a linked project's `information_schema` and `pg_policies` against what the
-migrations declare, run per project. Until it exists, "applied to both projects" means the migration
-*lists* match, not the schemas — and today those were different things.
+Both are reconciled (F-176, F-177), and the check that would have caught them now exists:
+
+```
+npm run db:check-live     # compares the LINKED project's real schema to schema.sql
+```
+
+It reads `information_schema.columns`, `pg_policies` and `pg_indexes` from the linked project and
+diffs them against what `schema.sql` declares — columns (type, nullability, default), policy names,
+index names. Since `db:check-sync` already proves `schema.sql` and the migrations agree, matching the
+live database against `schema.sql` gives live-vs-migrations transitively, without replaying SQL.
+
+Three things to know before relying on it:
+
+- **It checks whatever is linked**, and prints the ref first for the same reason `db:push` does. To
+  cover both projects you run it twice, either side of a link switch.
+- **It needs a database password**, in `.env.audit` as `SUPABASE_DB_PASSWORD_DEV` /
+  `SUPABASE_DB_PASSWORD_PROD` (Project Settings → Database → Database password). The pooler URL
+  `supabase link` writes carries only the user and host; the CLI keeps the password in the OS
+  credential store, which this script deliberately does not read.
+- **It cannot run in CI**, for that reason — so F-178 is *reduced, not closed*. Getting it into CI
+  means database credentials in repo secrets, a decision nobody has made. `npm run test:scripts`
+  (its unit tests) does run in CI; the live check does not.
+
+Scope is columns, policies and indexes. Constraints, functions, grants and extensions are not
+compared — each normalises badly (Postgres rewrites check expressions and reformats function bodies)
+and a noisy check gets ignored, which is worse than no check. Both projects were verified clean by it
+on 2026-08-04: **124 columns, 53 policies, 14 indexes**, identical on each.
 
 Why this matters: before migrations existed, changes were hand-applied with no record. A block of
 policy fixes was handed over as SQL, believed applied, and silently wasn't — leaving the client

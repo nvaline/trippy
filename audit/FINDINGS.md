@@ -1801,7 +1801,7 @@ thumbnails migration, not by a lane's own pass.
 |---|---|---|---|---|---|---|---|
 | F-176 | — | MEDIUM | code | Dev's `media` table carried a `thumb_path` column that no migration declared, `schema.sql` never mentioned, and the committed `database.types.ts` did not contain — a hand-applied change, discovered only because a migration adding the same column failed with `42701`. The exact workflow `CLAUDE.md` says never to return to ("hand-applied with no record… nothing could have detected that") | dev `iyajwrexifaeqqnkepvy`, `public.media`; reconciled by the `media_thumbnails` migration | fixed | 2026-08-04 |
 | F-177 | — | MEDIUM | prod | Production's `itinerary_item_attendees.invited_by` has a **DEFAULT** that no migration declares and dev does not have — the repo declares `not null references profiles (id)` with no default, which dev matches and production does not. The two databases have drifted from the repo in *opposite* directions. **Measured 2026-08-04**: the default is `auth.uid()`, column `not null`. Benign and in fact unreachable — every insert supplies `invited_by` explicitly (three sites in `itinerary.store.ts`, plus `handle_new_itinerary_item()`), and both insert policies pin `invited_by = auth.uid()`, exactly what the default produced. Drift, not a defect. Migration `drop_invited_by_default` removes it, restoring the outlier to what the repo declares and dev already matched — applied to both projects 2026-08-04 (21/21 each), after which a full type-level diff of the two **live** schemas returns nothing | production `mbbgexgpxcljjukjkgav`, `public.itinerary_item_attendees`; `information_schema.columns` read in the production SQL editor, after `supabase gen types --linked` showed Insert optional on prod and required on dev | fixed | 2026-08-04 |
-| F-178 | — | MEDIUM | code | **Nothing compares the declared schema against a live database.** `db:check-sync` compares `schema.sql` to the migrations; `tsc` compares client code to the generated types; neither reads a database, and `db:status` compares only migration *lists*. So an object added by hand is invisible to every check in CI — which is not hypothetical: F-176 and F-177 are one each, in different directions, both under fully green CI. The gap also means a `fixed` status in this ledger can be true of one project and false of the other (F-170's open half) | `scripts/check-schema-sync.mjs` (reads two files, never a database), `db:status`; the guarantee `CLAUDE.md` claims for the pair | open | 2026-08-04 |
+| F-178 | — | MEDIUM | code | **Nothing compares the declared schema against a live database.** `db:check-sync` compares `schema.sql` to the migrations; `tsc` compares client code to the generated types; neither reads a database, and `db:status` compares only migration *lists*. So an object added by hand is invisible to every check in CI — which is not hypothetical: F-176 and F-177 are one each, in different directions, both under fully green CI. The gap also means a `fixed` status in this ledger can be true of one project and false of the other (F-170's open half) | `scripts/check-schema-sync.mjs` (reads two files, never a database), `db:status`; the guarantee `CLAUDE.md` claims for the pair | fixed | 2026-08-04 |
 
 **F-178 is the one to fix**, and it subsumes the other two: with it, F-176 and F-177 would have been
 caught the day they were made rather than by a migration failing weeks later. The shape is a
@@ -1822,3 +1822,78 @@ Consequence worth stating: the fallback path — `thumb_path` null renders `stor
 has a live example in dev, and it has no unit spec either (`TimelinePhotoStore` has no spec file).
 It was verified against those two rows before they were deleted; re-verifying it means uploading a
 photo and clearing its `thumb_path`, or writing the spec.
+
+---
+
+## F-178 fixed — `db:check-live` (2026-08-04, branch `db-check-live`)
+
+`npm run db:check-live` reads `information_schema.columns`, `pg_policies` and `pg_indexes` from the
+**linked** project and diffs them against what `supabase/schema.sql` declares. Since `db:check-sync`
+already proves `schema.sql` and the migrations agree, live-vs-`schema.sql` gives live-vs-migrations
+transitively — without replaying SQL to compute a schema, which would mean reimplementing Postgres.
+
+**Verified by reproducing the drift, not by passing on a clean database.** A green check against a
+correct schema proves nothing about detection, so both findings were recreated against dev and
+reverted, each in a `finally`:
+
+| reproduced | what the check said |
+|---|---|
+| F-176 — a column no migration declares | `in the database but NOT DECLARED in supabase/schema.sql: column media.scratch_drift_col` |
+| F-177 — a default no migration declares | `default differs: column itinerary_item_attendees.invited_by — schema.sql says no default, database has auth.uid()` |
+| a policy no migration declares (stage 2) | `in the database but NOT DECLARED in supabase/schema.sql: policy "scratch drift policy"` |
+
+7 of 7 assertions passed: clean baseline, each drift detected and named, and clean again after each
+revert. The scratch policy used `using (false)` so it granted nothing for the second it existed.
+
+Both projects then verified clean by it, at identical counts — **124 columns, 53 policies, 14
+indexes** each — which independently confirms the same day's F-176/F-177 reconciliation by a route
+that does not trust migration history.
+
+### Why this is `fixed` and not a full close
+
+**The check cannot run in CI.** It needs a linked project and a database password, so what F-178
+described — "invisible to every check in CI" — is *reduced to one command*, not eliminated. Closing
+that means database credentials in GitHub Actions secrets, which is a decision nobody has made and
+which F-175 (no branch protection on the current plan) makes less attractive. Its **unit tests** do
+run in CI (`npm run test:scripts`), so the parsing cannot rot silently; the live comparison is
+manual. Anyone reading `fixed` here should read it as "the check exists and is proven to work",
+not "drift is now impossible to ship".
+
+Second limit: scope is columns, policies and indexes. Constraints, functions, grants and extensions
+are not compared — Postgres rewrites check expressions and reformats function bodies, so each needs
+normalisation with real false-positive risk, and a noisy check gets ignored. That was stage 3 of the
+plan and was deliberately not built.
+
+### What the build actually cost, which is the reusable part
+
+The SQL was trivial. **Every difficulty was in parsing `schema.sql`**, and the first run against a
+*correct* database produced ~100 false positives — the exact failure mode that makes a checker
+worthless. Three bugs, all now unit-tested:
+
+- The type pattern `[\w ]+` swallowed modifiers, reading `timestamptz not null default now()` as a
+  type name. Types now stop at the first modifier keyword.
+- `alter table … add column` was not read at all, so `chat_messages`' three `itinerary_item_*`
+  columns — declared that way in `schema.sql`, mirroring the migration — reported as undeclared
+  drift. It is a first-class declaration form here, not an afterthought.
+- A default ran past an inline named constraint, so `profiles.theme_preference` read as
+  `systemconstraintprofiles_theme_preference_check`.
+
+Plus two normalisation gaps that survived to the second run: Postgres elides `extensions.` from
+`extensions.gen_random_bytes(...)`, and renders `interval '7 days'` as `'7 days'::interval`. Both are
+narrowly stripped; `auth.uid()` deliberately stays qualified, since "no default vs `auth.uid()`" is
+precisely F-177.
+
+**A plan error worth recording**, in the same spirit as the photo pipeline's: the plan claimed this
+needed "no new credential to manage" because `supabase/.temp/pooler-url` held a connection string. It
+holds `postgresql://<user>@<host>:5432/postgres` — user and host, **no password**. The CLI keeps the
+password in the OS credential store, which the script deliberately does not read. So the check does
+need a credential, in `.env.audit` per project, and that is what makes the CI story a decision rather
+than a detail.
+
+### Dev writes, disclosed (operating rule 2)
+
+Three scratch objects created against dev and removed in the same run: a `media.scratch_drift_col`
+column, a `default auth.uid()` on `itinerary_item_attendees.invited_by`, and a
+`"scratch drift policy"` on `public.media` (`using (false)`, granting nothing). Each reverted in a
+`finally`, and `db:check-live` confirmed the database clean again after every one. Production was
+read only — never written, and the link returned to dev after each read.
