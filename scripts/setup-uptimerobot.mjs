@@ -166,13 +166,35 @@ if (dryRun) {
 // outcome indistinguishable from not having set this up at all.
 const contactsReply = await call('getAlertContacts', {});
 const contacts = contactsReply.alert_contacts ?? [];
-const usable = contacts.filter((c) => String(c.status) === '2'); // 2 = active
+
+// 0 = not activated (the address has never confirmed), 1 = paused,
+// 2 = active. Only 2 actually delivers, so only 2 counts as usable.
+const STATUS = { 0: 'not activated — the confirmation email was never clicked', 1: 'paused', 2: 'active' };
+const usable = contacts.filter((c) => String(c.status) === '2');
 
 if (usable.length === 0) {
+  // Distinguish "you have none" from "you have one that will not fire" — the
+  // fix is completely different, and the second is the easy state to reach by
+  // signing up and not clicking the confirmation mail.
+  const detail = contacts.length
+    ? 'Found ' +
+      contacts.length +
+      ', none of them active:\n' +
+      contacts
+        .map((c) => `  • ${c.friendly_name || c.value || `id ${c.id}`} — status ${c.status} (${STATUS[c.status] ?? 'unknown'})`)
+        .join('\n') +
+      '\n\nActivate it in UptimeRobot → My Settings → Alert Contacts (a "not activated"\n' +
+      'contact needs the confirmation email clicking; a paused one needs resuming),\n' +
+      'then re-run.'
+    : 'The account has no alert contact at all. Add and confirm one in\n' +
+      'UptimeRobot → My Settings → Alert Contacts, then re-run.';
+
   console.error(
-    'setup-uptimerobot: the account has no *active* alert contact.\n' +
-      'Add and verify one (UptimeRobot → My Settings → Alert Contacts) before running this,\n' +
-      'or every monitor created here would fail silently.',
+    'setup-uptimerobot: no *active* alert contact, so nothing was created.\n\n' +
+      detail +
+      '\n\nRefusing rather than proceeding on purpose: monitors attached to no working\n' +
+      'contact watch in silence, which looks exactly like a working setup until the\n' +
+      'outage nobody is told about.',
   );
   process.exit(1);
 }
