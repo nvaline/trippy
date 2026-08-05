@@ -1,23 +1,23 @@
-﻿# trippy findings ledger
+# trippy findings ledger
 
 Every finding any audit round has reported, with a stable global ID and its current status. This is
 the auditor's memory: reports are snapshots of one run, and without this file each round has to
 re-derive what was already known and can silently let a closed finding come back.
 
-**How to use it.** Every audit run updates this file â€” including a run that finds nothing new, which
-still refreshes *last verified*. IDs (`F-001`â€¦) never change or get reused; a finding that comes back
+**How to use it.** Every audit run updates this file — including a run that finds nothing new, which
+still refreshes *last verified*. IDs (`F-001`…) never change or get reused; a finding that comes back
 keeps its ID and moves to `regressed`. Report-local IDs (`C1`, `M4`) are only unique within a report,
 which is why they're recorded as a reference rather than used as the key.
 
-**Citing `Where`.** For SQL, name the **object** â€” the policy, function, table or constraint â€” not a
+**Citing `Where`.** For SQL, name the **object** — the policy, function, table or constraint — not a
 line number. `schema.sql` is annotated continuously and its line numbers rot within a day: four rows
 here cited lines that, one day later, pointed at unrelated SQL (F-079). Line numbers are fine for
 TypeScript, which moves less.
 
 **This file is checked, not trusted.** `npm run audit:check-ledger` (also in CI) validates it against
 itself: exactly one canonical row per finding, no gaps in the `F-nnn` sequence, only the statuses and
-severities below, every referenced id defined, every cited report and probe file present, and â€” the
-check it was written for â€” no "carried into round N" row listing a finding whose canonical status is
+severities below, every referenced id defined, every cited report and probe file present, and — the
+check it was written for — no "carried into round N" row listing a finding whose canonical status is
 closed. That last one has drifted twice: the round-8 table listed fourteen fixed round-5 rows as
 open.
 
@@ -30,7 +30,7 @@ reference. If you find yourself editing status in two places, one of them is wro
 |---|---|
 | `open` | reported, still present, not accepted |
 | `fixed` | verified absent in current code, with the commit that closed it |
-| `accepted` | a deliberate tradeoff â€” see the linked entry in `ACCEPTED.md` |
+| `accepted` | a deliberate tradeoff — see the linked entry in `ACCEPTED.md` |
 | `regressed` | was `fixed`, found present again; re-reported at +1 severity |
 | `obsolete` | the code it described no longer exists, so it can't recur |
 
@@ -38,38 +38,38 @@ reference. If you find yourself editing status in two places, one of them is wro
 *findings* and their state. An `accepted` row points at the relevant entry there rather than
 restating it.
 
-**One ledger, nine auditors.** As of 2026-08-03 the audit is split into lanes â€” see
+**One ledger, nine auditors.** As of 2026-08-03 the audit is split into lanes — see
 `audit/AUDITOR-CONVENTIONS.md` for the roster and who owns what. They **share this file and one
 `F-nnn` space**, because a finding is a finding regardless of which lane found it, and fragmenting
 the ledger would break the regression pass, which is the whole point of having it. Rounds from here
-on record an **Auditor** column so a lane can find its own rows; rounds 1â€“4 predate the split and
+on record an **Auditor** column so a lane can find its own rows; rounds 1–4 predate the split and
 were all `trippy-auditor`. Each auditor's regression pass covers the rows in its lane; nobody files
-outside their lane â€” cross-lane observations travel as a "Handoffs" line in the report.
+outside their lane — cross-lane observations travel as a "Handoffs" line in the report.
 
 **Regression pass.** A full run re-verifies every `fixed` row against current code. A delta run
 re-verifies the `fixed` rows whose files appear in the diff. Anything found present again is filed as
-a new finding one severity step higher, cross-referenced to its original ID â€” a fix that didn't hold
+a new finding one severity step higher, cross-referenced to its original ID — a fix that didn't hold
 is worse than the original, because it was believed closed.
 
 ---
 
-## Round 1 â€” `2026-08-02-audit.md`
+## Round 1 — `2026-08-02-audit.md`
 
 | ID | Ref | Sev | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|
 | F-001 | C1 | CRITICAL | Refresh or deep-link of any experience/photo page shows "Experience not found" | `src/app/experiences/experiences-loaded.resolver.ts` | fixed | 2026-08-02 |
 | F-002 | H1 | HIGH | `itinerary_item_attendees` UPDATE policy pins only `status`, leaving the row rewritable | `supabase/schema.sql` (attendee update policy) | fixed | 2026-08-02 |
-| F-003 | H2 | HIGH | `experienceDays()` mixes local parsing with UTC serialization â€” grid off by one day east of UTC | `src/app/dashboard/experience.ts:103` | fixed | 2026-08-02 |
+| F-003 | H2 | HIGH | `experienceDays()` mixes local parsing with UTC serialization — grid off by one day east of UTC | `src/app/dashboard/experience.ts:103` | fixed | 2026-08-02 |
 | F-004 | H3 | HIGH | Invite links never expire and cannot be revoked | `supabase/schema.sql` (`experience_invites`) | fixed | 2026-08-02 |
 | F-005 | M1 | MEDIUM | `friendships` UPDATE policy has the same column-pinning gap as F-002 | `supabase/schema.sql` (friendships policies) | fixed | 2026-08-02 |
 | F-006 | M2 | MEDIUM | `isUpcoming`/`isCompleted` compare a local date against UTC "today" | `src/app/dashboard/experience.ts:141` | fixed | 2026-08-02 |
 | F-007 | M3 | MEDIUM | Any event starting at 23:00 or later fails to save with a generic error | `src/app/dashboard/experience.ts:178` | fixed | 2026-08-02 |
-| F-008 | M4 | MEDIUM | Chat subscribes to realtime after the initial fetch â€” a message in the gap is lost | `src/app/experiences/experience-chat.store.ts` | fixed | 2026-08-02 |
+| F-008 | M4 | MEDIUM | Chat subscribes to realtime after the initial fetch — a message in the gap is lost | `src/app/experiences/experience-chat.store.ts` | fixed | 2026-08-02 |
 | F-009 | M5 | MEDIUM | Photo signed URLs expire after an hour and are never refreshed | `src/app/experiences/timeline-photo.store.ts:23` | fixed | 2026-08-02 |
 | F-010 | M6 | MEDIUM | Leaflet JS and CSS ship in the initial bundle for one route | `angular.json`, `src/app/map/` | fixed | 2026-08-03 |
 | F-011 | M7 | MEDIUM | Angular 20.2.4 carries published XSS and DoS advisories | `package.json` | fixed | 2026-08-02 |
 | F-012 | M8 | MEDIUM | `expense_splits` has no INSERT policy, so MVP item 3 can't be built as designed | `supabase/schema.sql` | accepted | 2026-08-02 |
-| F-013 | M9 | MEDIUM | `experiences` UPDATE policy has no `WITH CHECK` â€” `created_by` reassignable | `supabase/schema.sql` | fixed | 2026-08-02 |
+| F-013 | M9 | MEDIUM | `experiences` UPDATE policy has no `WITH CHECK` — `created_by` reassignable | `supabase/schema.sql` | fixed | 2026-08-02 |
 | F-014 | M10 | MEDIUM | `ExperienceDetailStore` is 1,143 lines owning six concerns and all its data access | `src/app/experiences/` | fixed | 2026-08-03 |
 | F-015 | M11 | MEDIUM | Failures in six store operations are swallowed, leaving stale UI with no error | `src/app/experiences/*.store.ts` | fixed | 2026-08-03 |
 | F-016 | M12 | MEDIUM | Zero tests, no lint, no CI | `package.json`, `.github/workflows/` | fixed | 2026-08-03 |
@@ -85,23 +85,23 @@ is worse than the original, because it was believed closed.
 | F-026 | L9 | LOW | Dev and production share one Supabase project; no host, no error monitoring | `src/environments/` | fixed | 2026-08-02 |
 | F-027 | I1 | INFO | Designed in the schema, absent from the app | `supabase/schema.sql` | obsolete | 2026-08-03 |
 | F-028 | I2 | INFO | Operations with no policy, so the corresponding edit can never exist | `supabase/schema.sql` | obsolete | 2026-08-03 |
-| F-029 | I3 | INFO | Smaller gaps the code implies but nobody has asked for | â€” | obsolete | 2026-08-03 |
+| F-029 | I3 | INFO | Smaller gaps the code implies but nobody has asked for | — | obsolete | 2026-08-03 |
 
 `F-012` is on the ledger as `accepted` rather than `fixed` on purpose: `expense_splits` still has no
-INSERT policy, and that is now the deliberate answer â€” `create_expense` owns the write so the
+INSERT policy, and that is now the deliberate answer — `create_expense` owns the write so the
 shares-sum-to-total invariant can be enforced where the whole set is visible. See **`expense_splits`
 has no INSERT policy** in `ACCEPTED.md`.
 
 `F-026` is split by outcome: the dev/production project split shipped, but the host and error
 monitoring half carried forward and is tracked as `F-045`.
 
-## Round 2 â€” `2026-08-02-audit-2.md`
+## Round 2 — `2026-08-02-audit-2.md`
 
 | ID | Ref | Sev | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|
 | F-030 | H1 | HIGH | Chat opens on the oldest message and never scrolls to new ones | `src/app/experiences/tabs/chat-tab.component.ts` | fixed | 2026-08-03 |
-| F-031 | M1 | MEDIUM | Deleting an experience orphans every photo file â€” unreadable and undeletable | `src/app/experiences/experience-detail.store.ts` | fixed | 2026-08-02 |
-| F-032 | M2 | MEDIUM | Invite expiry enforced by a column default, not RLS â€” a member can mint a long-lived token | `supabase/migrations/20260802233405_*` | fixed | 2026-08-02 |
+| F-031 | M1 | MEDIUM | Deleting an experience orphans every photo file — unreadable and undeletable | `src/app/experiences/experience-detail.store.ts` | fixed | 2026-08-02 |
+| F-032 | M2 | MEDIUM | Invite expiry enforced by a column default, not RLS — a member can mint a long-lived token | `supabase/migrations/20260802233405_*` | fixed | 2026-08-02 |
 | F-033 | M3 | MEDIUM | Dashboard, Calendar and Map render "you have nothing" when the fetch failed | `src/app/shared/experience-load-state.component.ts` | fixed | 2026-08-02 |
 | F-034 | M4 | MEDIUM | Four inputs bind to length-constrained columns with no `maxlength` | various templates | fixed | 2026-08-03 |
 | F-035 | M5 | MEDIUM | `schema.sql` has already drifted from the migrations it claims to mirror | `scripts/check-schema-sync.mjs` | fixed | 2026-08-03 |
@@ -113,28 +113,28 @@ monitoring half carried forward and is tracked as `F-045`.
 | F-041 | L5 | LOW | The itinerary member filter permanently hides anyone who joins later | `src/app/experiences/tabs/member-filter.ts` | fixed | 2026-08-02 |
 | F-042 | L6 | LOW | The invite modal always claims seven days, including for a reused token | `src/app/experiences/experience-detail.component.html` | fixed | 2026-08-02 |
 | F-043 | L7 | LOW | Zoneless is blocked by three plain fields | `src/app/app.config.ts:15` | open | 2026-08-03 |
-| F-044 | L8 | LOW | No host, no SPA rewrite rule, no CSP; error monitoring is a `console.error`. **Closed 2026-08-04 by the Netlify launch**: `itrippy.net` is live, `public/_redirects` carries the SPA fallback and `public/_headers` the CSP â€” all three verified on the live origin by the round-15 production lane. The fourth clause (console-only monitoring) is **not** fixed and is split out as **F-180**, rather than left dangling under a title that is now mostly false | `src/app/core/app-error-handler.ts`; `netlify.toml`, `public/_headers`, `public/_redirects` | fixed | 2026-08-04 |
+| F-044 | L8 | LOW | No host, no SPA rewrite rule, no CSP; error monitoring is a `console.error`. **Closed 2026-08-04 by the Netlify launch**: `itrippy.net` is live, `public/_redirects` carries the SPA fallback and `public/_headers` the CSP — all three verified on the live origin by the round-15 production lane. The fourth clause (console-only monitoring) is **not** fixed and is split out as **F-180**, rather than left dangling under a title that is now mostly false | `src/app/core/app-error-handler.ts`; `netlify.toml`, `public/_headers`, `public/_redirects` | fixed | 2026-08-04 |
 | F-045 | I1 | INFO | What is still designed-but-unbuilt | `supabase/schema.sql` | obsolete | 2026-08-03 |
 | F-046 | I2 | INFO | Operations with no policy, so the corresponding edit still cannot exist | `supabase/schema.sql` | obsolete | 2026-08-03 |
-| F-047 | I3 | INFO | Smaller gaps the code implies | â€” | obsolete | 2026-08-03 |
+| F-047 | I3 | INFO | Smaller gaps the code implies | — | obsolete | 2026-08-03 |
 
 `F-043`'s blockers were removed (the three plain fields are signals now); what remains is the
 decision to call `provideZonelessChangeDetection()`, not work. `F-044` is **closed as of 2026-08-04**:
 the host decision it waited on was made (Netlify, `itrippy.net`), and the SPA rewrite and CSP shipped
-with it. Its console-only-monitoring clause was never fixed and continues as `F-180` â€” the same
+with it. Its console-only-monitoring clause was never fixed and continues as `F-180` — the same
 split-by-outcome treatment `F-026` got, for the same reason: a row whose title is three-quarters
 false stops being findable.
 
-## Round 3 â€” `2026-08-02-audit-3.md`
+## Round 3 — `2026-08-02-audit-3.md`
 
 Full run at `2ec3734`. Toolchain entirely green (lint, typecheck, 72 specs, build, `db:check-sync`,
-`npm audit`) and 36 probes passed across three suites. **No regressions** â€” all 44 `fixed` rows
+`npm audit`) and 36 probes passed across three suites. **No regressions** — all 44 `fixed` rows
 re-verified against current source.
 
 | ID | Ref | Sev | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|
 | F-048 | H1 | HIGH | `expenses` has a direct INSERT policy, so any member can bypass `create_expense` and plant a splitless expense nobody else can delete | `supabase/schema.sql` (`expenses` insert policy) | fixed | 2026-08-02 |
-| F-049 | M1 | MEDIUM | `experience_members` is `FOR ALL` with no `WITH CHECK` â€” pins no column, and self-demotion is a one-way door | `supabase/schema.sql` (`experience_members` management policy) | fixed | 2026-08-02 |
+| F-049 | M1 | MEDIUM | `experience_members` is `FOR ALL` with no `WITH CHECK` — pins no column, and self-demotion is a one-way door | `supabase/schema.sql` (`experience_members` management policy) | fixed | 2026-08-02 |
 | F-050 | M2 | MEDIUM | `error.message \|\|` short-circuits `describeWriteError`, so raw Postgres text (`numeric field overflow`) reaches the user | `src/app/experiences/expenses.store.ts:184` | fixed | 2026-08-03 |
 | F-051 | M3 | MEDIUM | The adjacent-photo query reports failure on the *comments* signal, and races `loadComments`'s reset | `src/app/experiences/photo-detail.component.ts:161` | fixed | 2026-08-03 |
 | F-052 | L1 | LOW | A failed friend search renders as "No users found."; the component's `searchError` branch is unreachable | `src/app/friends/friends.service.ts:117` | fixed | 2026-08-02 |
@@ -146,7 +146,7 @@ re-verified against current source.
 Notes on round 3:
 
 - **F-048 is the one to fix**, and it is a one-line `drop policy`. `create_expense` is `SECURITY
-  DEFINER` and already writes `expense_splits`, which has no INSERT policy at all â€” so the RPC is
+  DEFINER` and already writes `expense_splits`, which has no INSERT policy at all — so the RPC is
   unaffected by dropping the `expenses` one. This is the mirror image of `F-012`/`ACCEPTED.md`:
   that entry accepted *not adding* a write policy for an unbuilt feature; this is a write policy
   that was left behind after the feature was built a different way.
@@ -155,7 +155,7 @@ Notes on round 3:
 - **F-054 is `PLAUSIBLE`, not `CONFIRMED`.** The probe exists
   (`notification-body-is-rewritable-by-recipient`) and skipped: dev has no `notifications` rows,
   because creating one needs an experience with a second member. Re-run once the dev seed grows one.
-- **F-055 is not reachable today** â€” it needs member removal or leave-experience (F-047) to exist.
+- **F-055 is not reachable today** — it needs member removal or leave-experience (F-047) to exist.
   Recorded now because both M1's fix and that feature land in the same area.
 - Two new probe suites are kept as regression tests the next round inherits:
   `audit/probes/archive/core/2026-08-02-round3.mjs` (expenses write path, error text, `documents`) and
@@ -165,27 +165,27 @@ Notes on round 3:
 
 Seven of the nine round-3 findings were fixed the same day, per an approved plan:
 
-- **F-048** â€” the `expenses` INSERT policy dropped (`20260803034302_audit_round3_policy_fixes.sql`);
+- **F-048** — the `expenses` INSERT policy dropped (`20260803034302_audit_round3_policy_fixes.sql`);
   `expenses` now matches `expense_splits`, RPC-only. Proven by probe `direct-expense-insert-denied`
   (now also in the baseline suite): `new row violates row-level security policy for table "expenses"`.
-- **F-049** â€” the `FOR ALL` policy split into pinned per-operation policies (same migration): INSERT
+- **F-049** — the `FOR ALL` policy split into pinned per-operation policies (same migration): INSERT
   at `role = 'member'` only, DELETE of non-owners only, no UPDATE at all. All eight probes in the
-  updated `2026-08-02-round3-members.mjs` pass, including `owner-self-demotion-ineffective` â€” the
+  updated `2026-08-02-round3-members.mjs` pass, including `owner-self-demotion-ineffective` — the
   one-way door is closed.
-- **F-050** â€” `expenses.store.ts` now prefers `error.message` only for SQLSTATE `P0001` (the RPC's
+- **F-050** — `expenses.store.ts` now prefers `error.message` only for SQLSTATE `P0001` (the RPC's
   own validation text); everything else routes through `describeWriteError`. The amount input also
   gained `max` and a client-side bound with a human message.
-- **F-051** â€” the adjacency query got its own `adjacentLoadFailed` signal, reset per navigation and
+- **F-051** — the adjacency query got its own `adjacentLoadFailed` signal, reset per navigation and
   rendered by the image rather than in the comments pane.
-- **F-052** â€” `searchUsers` throws on error; the component's existing `searchError` branch is now
+- **F-052** — `searchUsers` throws on error; the component's existing `searchError` branch is now
   reachable.
-- **F-053** â€” chat teardown uses `removeChannel` instead of bare `unsubscribe`.
-- **F-055** â€” the rendered balance list appends departed participants via the new pure
+- **F-053** — chat teardown uses `removeChannel` instead of bare `unsubscribe`.
+- **F-055** — the rendered balance list appends departed participants via the new pure
   `balanceParticipants` (`expense-math.ts`), with specs asserting the *rendered* projection sums to
   zero.
 
 Also in the same batch: the `documents` table was dropped outright
-(`20260803034303_drop_documents.sql`) â€” the feature was cut from scope, see `CLAUDE.md`. The
+(`20260803034303_drop_documents.sql`) — the feature was cut from scope, see `CLAUDE.md`. The
 round-3 probe suites were rewritten to post-fix expectations and verified against dev after the
 migrations applied: **39 passed, 0 failed, 1 skipped** (the F-054 probe, still waiting on a second
 dev member). Lint, typecheck, 74 specs, production build and `db:check-sync` all green.
@@ -207,17 +207,17 @@ which is correctly validated on *both* creation paths (`itinerary-tab.component.
 The two strands of F-046 that stranded a feature were built, per an approved plan
 (`20260803154250_media_caption_and_comment_edits.sql`):
 
-- **`media.caption` is writable by its uploader** â€” UPDATE policy plus a column-level grant
+- **`media.caption` is writable by its uploader** — UPDATE policy plus a column-level grant
   (`grant update (caption)`) so every other column stays pinned; a caption edit UI shipped in
   `photo-detail.component.*`. RLS `WITH CHECK` can't compare old vs. new rows, so the grant is
   what stops the uploader rewriting `storage_path` or re-pointing `experience_id`. *(Amended
   2026-08-03: this originally said `db:check-sync` does not track grants and that only same-commit
-  discipline kept them honest. True when written; F-059 made grants tracked the same day â€” see
+  discipline kept them honest. True when written; F-059 made grants tracked the same day — see
   F-069.)*
 - **Comments are editable and deletable by their author** (author-only delete was an explicit
   product decision this round; moderation was considered and deferred). `body` is the only granted
-  column; `edited_at` is stamped by the `comments_set_edited_at` BEFORE trigger â€” the client can
-  neither fake nor suppress it â€” and renders as "(edited)".
+  column; `edited_at` is stamped by the `comments_set_edited_at` BEFORE trigger — the client can
+  neither fake nor suppress it — and renders as "(edited)".
 
 Nine probes were added to the baseline suite covering the lifecycle: caption/body updates allowed
 for the owner, non-granted columns (`storage_path`, `author_id`) denied, `edited_at` set by the
@@ -231,7 +231,7 @@ intentional and argued in `schema.sql`.
 user. Hard delete left no trace in the thread and retained nothing, so
 `20260803163155_comment_soft_delete_tombstones.sql` replaced it with a soft delete through
 `delete_comment` (security definer): the row survives as a tombstone rendered "Comment deleted", the
-body is cleared, and the original text is archived in `deleted_comments` â€” RLS enabled, zero
+body is cleared, and the original text is archived in `deleted_comments` — RLS enabled, zero
 policies, so no client role can read it. The DELETE policy was dropped (a client could otherwise
 `.delete()` past the tombstone), the UPDATE policy gained a `deleted_at is null` guard (`body` is a
 granted column, so a tombstone could otherwise be edited back to life), and `set_comment_edited_at`
@@ -242,23 +242,23 @@ post-delete edit ineffective, archive unreadable.
 
 ---
 
-## Round 4 â€” `2026-08-03-audit.md`
+## Round 4 — `2026-08-03-audit.md`
 
-Delta run at `0d2b56e` over `03eb83b..HEAD` (PRs #2â€“#5: the F-046 build-out, comment soft-delete
+Delta run at `0d2b56e` over `03eb83b..HEAD` (PRs #2–#5: the F-046 build-out, comment soft-delete
 tombstones, the `db:push` dry-run wrapper, the composer `resetForm()` fix). Toolchain entirely green
 (lint, typecheck, 78 specs, production build, `db:check-sync`, `npm audit`). **57 probes passed, 0
-failed, 2 skipped** across three suites â€” the baseline plus two new ones written this round.
+failed, 2 skipped** across three suites — the baseline plus two new ones written this round.
 **No regressions**: the five `fixed` rows whose files appear in the diff were re-verified.
 
 | ID | Ref | Sev | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|
-| F-057 | M1 | MEDIUM | `revoke execute â€¦ from public` does not revoke `anon` â€” every client-callable RPC, including today's `delete_comment`, runs its body for an unauthenticated caller | `supabase/schema.sql` (the seven RPC revoke/grant pairs) | fixed | 2026-08-03 |
+| F-057 | M1 | MEDIUM | `revoke execute … from public` does not revoke `anon` — every client-callable RPC, including today's `delete_comment`, runs its body for an unauthenticated caller | `supabase/schema.sql` (the seven RPC revoke/grant pairs) | fixed | 2026-08-03 |
 | F-058 | M2 | MEDIUM | `npm run db:push -- --dry-run` still pushes for real; the wrapper ignores the `npm_config_dry_run` env var npm sets when it swallows the flag | `scripts/db-push.mjs:35-39` | fixed | 2026-08-03 |
 | F-059 | M3 | MEDIUM | `db:check-sync` compares no grants, and column grants are now the only thing pinning six columns on `media` and `comments` | `scripts/check-schema-sync.mjs:33-39` | fixed | 2026-08-03 |
 | F-060 | L1 | LOW | Archived comment text is erasable by nobody, pruned by nothing, and its `profiles` FK makes account deletion permanently unblockable | `supabase/schema.sql` (`deleted_comments`) | fixed | 2026-08-03 |
 | F-061 | L2 | LOW | The three new photo-detail write paths bypass `describeWriteError` | `src/app/experiences/photo-detail.component.ts:279,322,358` | fixed | 2026-08-03 |
 | F-062 | L3 | LOW | Entering an inline caption/comment edit (or a delete confirm) destroys the focused button and moves focus nowhere | `src/app/experiences/photo-detail.component.html:36,179,218,234` | fixed | 2026-08-03 |
-| F-063 | L4 | LOW | A failed photo or signed-URL fetch renders "Photo not found â€” it may have been deleted" | `src/app/experiences/photo-detail.component.ts:152-164` | fixed | 2026-08-03 |
+| F-063 | L4 | LOW | A failed photo or signed-URL fetch renders "Photo not found — it may have been deleted" | `src/app/experiences/photo-detail.component.ts:152-164` | fixed | 2026-08-03 |
 | F-064 | L5 | LOW | The new comment/media UPDATE policies and `delete_comment` drop the membership check their INSERT counterparts carry | `supabase/schema.sql` (comments/media UPDATE policies, `delete_comment`) | fixed | 2026-08-03 |
 | F-065 | I1 | INFO | A whitespace-only comment body is accepted by the database; the non-empty rule is client-side only | `supabase/schema.sql` (`comments` constraints) | open | 2026-08-03 |
 | F-066 | I2 | INFO | Photo comments have no realtime channel, so an edit or a tombstone is invisible to anyone with the page already open | `src/app/experiences/photo-detail.component.ts:213-236` | open | 2026-08-03 |
@@ -266,11 +266,11 @@ failed, 2 skipped** across three suites â€” the baseline plus two new ones 
 
 Notes on round 4:
 
-- **F-057 is the one to fix**, and it is one migration of seven `revoke â€¦ from anon` lines. It is filed
+- **F-057 is the one to fix**, and it is one migration of seven `revoke … from anon` lines. It is filed
   MEDIUM rather than higher on purpose: there is no exploit path today, because all seven functions
   re-check `auth.uid()` internally. What is wrong is that the layer `schema.sql`'s comments describe
   does not exist, so the next definer RPC written by copying those two lines may be reachable by
-  anyone holding the publishable key. `search_users` is the closest call â€” it refuses an anon caller
+  anyone holding the publishable key. `search_users` is the closest call — it refuses an anon caller
   only because `u.id <> auth.uid()` is NULL, which is SQL null semantics rather than a check.
   **This touches the `search_users` entry in `ACCEPTED.md`**: that entry reasons about a *signed-in*
   caller, and what changed is that the caller need not be signed in.
@@ -291,15 +291,15 @@ Notes on round 4:
 - Two new probe suites are kept as regression tests the next round inherits:
   `audit/probes/archive/core/2026-08-03-round4.mjs` (tombstone columns, the archive as a write target,
   over-length bounds, anon reachability of `delete_comment`) and
-  `audit/probes/archive/core/2026-08-03-round4-anon-rpc.mjs` (the F-057 evidence â€” its detail column flips from
+  `audit/probes/archive/core/2026-08-03-round4-anon-rpc.mjs` (the F-057 evidence — its detail column flips from
   `BODY RAN` to `PRIVILEGE` when F-057 is fixed).
 - ~~Two baseline probes still skip for want of a second-user comment in dev~~ **Closed
   2026-08-03**: the seed now adds every other auth user as a member (a reseed used to silently
   evict the probe user), one owner-authored comment, and one invite row. Both probes now run and
-  PASS â€” another user's comment cannot be rewritten (`update matched no rows`) and
-  `delete_comment` refuses it (`No comment of yours to delete`) â€” upgrading the last comment-surface
+  PASS — another user's comment cannot be rewritten (`update matched no rows`) and
+  `delete_comment` refuses it (`No comment of yours to delete`) — upgrading the last comment-surface
   claims from `PLAUSIBLE` to `CONFIRMED`. Baseline suite: **36/36, zero skips**. Found on the way:
-  the CLI never re-executes an *edited* seed file (silent "hash update" â€”
+  the CLI never re-executes an *edited* seed file (silent "hash update" —
   `supabase_migrations.seed_files` must be cleared first; documented in `seed.sql` and `CLAUDE.md`).
   F-054's probe still waits on a seeded `notifications` row.
 
@@ -307,123 +307,123 @@ Notes on round 4:
 
 The three MEDIUMs were fixed the same day, per an approved plan:
 
-- **F-057** â€” `20260803181440_revoke_anon_rpc_execute.sql`: seven `revoke execute â€¦ from anon`
+- **F-057** — `20260803181440_revoke_anon_rpc_execute.sql`: seven `revoke execute … from anon`
   lines, one per client-callable RPC. `schema.sql`'s pairs now read `from public, anon`, with the
   reference comment (at `set_experience_coordinates`) explaining why `from public` alone never
   excluded anon. Proven against dev: all seven probes in `2026-08-03-round4-anon-rpc.mjs` now
-  report `PRIVILEGE â€” permission denied for function â€¦`, and the suite was tightened into a true
-  regression test â€” a refusal from the function's own body now classifies as `allow` (wrong layer),
+  report `PRIVILEGE — permission denied for function …`, and the suite was tightened into a true
+  regression test — a refusal from the function's own body now classifies as `allow` (wrong layer),
   including for `search_users`, whose pre-fix accidental-NULL emptiness is no longer acceptable.
   The in-function `auth.uid()` guards all remain. Deliberately not done by altering default
   privileges: seven explicit revokes are auditable; rewiring schema-wide defaults risks
   Supabase-managed behaviour.
-- **F-058** â€” `scripts/db-push.mjs` refuses (exit 1, before connecting) when
-  `npm_config_dry_run=true` arrives without `--dry-run` in argv â€” the signature of npm having
+- **F-058** — `scripts/db-push.mjs` refuses (exit 1, before connecting) when
+  `npm_config_dry_run=true` arrives without `--dry-run` in argv — the signature of npm having
   swallowed the flag. Verified all four paths: both dangerous forms refuse under PowerShell;
   `db:push:dry` and Git Bash's forwarded form still produce a genuine `"dryRun": true`.
-- **F-059** â€” `check-schema-sync.mjs` gained a grant/revoke comparison: statements decompose into
+- **F-059** — `check-schema-sync.mjs` gained a grant/revoke comparison: statements decompose into
   per-role atoms (`revoke update on media from anon, authenticated` is two), privileges keep their
   column lists, and grant/revoke supersede each other per (privilege, object, role) in replay
   order, mirroring the create/drop model. Revokes are first-class atoms, not deletions of tracked
-  grants â€” most revokes strip privileges Supabase granted outside these files, and treating them
+  grants — most revokes strip privileges Supabase granted outside these files, and treating them
   as deletions would have made exactly the F-057 fix lines invisible. Deliberate-breakage check:
-  removing one `from â€¦ anon` from `schema.sql` fails the run naming
+  removing one `from … anon` from `schema.sql` fails the run naming
   `grant revoke execute on delete_comment(uuid) :: anon`. The checker still compares the two repo
-  files to each other, not to the live database â€” the probes remain the only evidence of that.
+  files to each other, not to the live database — the probes remain the only evidence of that.
 
 ### Low fixes applied after round 4 (2026-08-03, branch `audit-round4-lows`)
 
 Four of the five round-4 LOWs were fixed the same day, per an approved plan; **F-064 was explicitly
 deferred** (user decision, following the report's own advice): no reachable consequence exists until
-member removal (F-047) ships and no probe can verify the fix before then â€” it lands with that
+member removal (F-047) ships and no probe can verify the fix before then — it lands with that
 feature, not before.
 
-- **F-060** â€” both `deleted_comments` profile FKs now cascade
+- **F-060** — both `deleted_comments` profile FKs now cascade
   (`20260803185117_deleted_comments_cascade_on_account_deletion.sql`), named on both sides so
   `db:check-sync` tracks them. The decided retention story: archived text lives until the author's
-  account is deleted, then goes with it; **no time-based TTL, deliberately** â€” recorded in
+  account is deleted, then goes with it; **no time-based TTL, deliberately** — recorded in
   `ACCEPTED.md`, whose entry now marks the missing TTL as a choice rather than an omission.
-- **F-061** â€” all four photo-detail write paths (caption save, comment post, comment edit, comment
+- **F-061** — all four photo-detail write paths (caption save, comment post, comment edit, comment
   delete) route their errors through `describeWriteError`, so a future drift between an input's
   `maxlength` and its length constraint says "too long" instead of "try again".
-- **F-062** â€” entering an inline edit focuses its input; opening either delete confirm focuses
+- **F-062** — entering an inline edit focuses its input; opening either delete confirm focuses
   **Cancel**, deliberately not the destructive button. `afterNextRender` + injector, the shape
   `chat-tab.component.ts` already used. Verified in-browser via `document.activeElement` at all
   four sites (`INPUT[Photo caption]`, `INPUT[Edit comment]`, `BUTTON:Cancel` twice).
-- **F-063** â€” `loadPhoto` distinguishes PGRST116 (genuinely no row â†’ "Photo not found") from every
-  other failure, including `createSignedUrl` errors, which now render "Couldn't load this photo â€”
+- **F-063** — `loadPhoto` distinguishes PGRST116 (genuinely no row → "Photo not found") from every
+  other failure, including `createSignedUrl` errors, which now render "Couldn't load this photo —
   check your connection" via a new `photoLoadFailed` signal. The F-039/F-033 class is now closed at
   all three of the file's call sites.
 
 ### Regression pass, round 4
 
-Delta scope â€” the `fixed` rows whose files appear in `03eb83b..HEAD`. All re-verified against current
+Delta scope — the `fixed` rows whose files appear in `03eb83b..HEAD`. All re-verified against current
 source; `last verified` is refreshed to 2026-08-03 for each. **Nothing regressed.**
 
 | ID | Re-verified how | Result |
 |---|---|---|
 | F-039 | read `photo-detail.component.ts:221,225,189` + the two render sites | holds |
 | F-051 | read the two separate signals (`:94`, `:96`) and their per-navigation reset (`:116-119`) | holds |
-| F-053 | read `experience-chat.store.ts:48` â€” `removeChannel`, not `unsubscribe` | holds |
+| F-053 | read `experience-chat.store.ts:48` — `removeChannel`, not `unsubscribe` | holds |
 | F-034 | read both new inputs' `maxlength`; DB side re-proven by probes `r4-media-caption-over-500-denied` / `r4-comment-body-over-1000-denied` | holds |
 | F-030 | read `chat-tab.component.ts:56-70`; `chat-composer.spec.ts` now renders the component on every run | holds |
 
-Not re-verified this round (files outside the diff): every other `fixed` row from rounds 1â€“3, and the
+Not re-verified this round (files outside the diff): every other `fixed` row from rounds 1–3, and the
 round-3 probe suites `2026-08-02-round3.mjs` / `2026-08-02-round3-members.mjs`.
 
 ---
 
-## Round 5 â€” docs lane â€” `2026-08-03-docs.md`
+## Round 5 — docs lane — `2026-08-03-docs.md`
 
 First run of `trippy-docs-auditor`, and the first round after the nine-lane split (`88d3242`). Full
 run at `90ae068`. Toolchain entirely green (lint, typecheck, 78 specs, production build,
 `db:check-sync`, `npm audit --omit=dev`) and **77 probes passed, 0 failed, 1 skipped** across the
-baseline plus all four archived suites â€” the skip is F-054's, still waiting on a seeded
+baseline plus all four archived suites — the skip is F-054's, still waiting on a seeded
 `notifications` row. Both PowerShell traps were executed in a real PowerShell process rather than
 reasoned about.
 
-Rows from here carry an **Auditor** column; rounds 1â€“4 predate the split and were all
+Rows from here carry an **Auditor** column; rounds 1–4 predate the split and were all
 `trippy-auditor`.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
 | F-068 | M1 | MEDIUM | docs | `CLAUDE.md` says `npm test` runs against dev; `ng test` has no `fileReplacements` and compiles the **production** environment | `CLAUDE.md:75` vs `angular.json:81-100` | fixed | 2026-08-05 |
-| F-069 | M2 | MEDIUM | docs | `schema.sql` still asserts `db:check-sync` does not track grants â€” it has since F-059 | `supabase/schema.sql` (media/comments grant block), `CLAUDE.md` | fixed | 2026-08-05 |
-| F-070 | M3 | MEDIUM | docs | `ACCEPTED.md`'s `expense_splits` entry: `Revisit when` came true, and its `Scope` line instructs all nine auditors to report "expenses cannot be built as designed" â€” built 2026-08-03 | `audit/ACCEPTED.md:158-170` | fixed | 2026-08-05 |
+| F-069 | M2 | MEDIUM | docs | `schema.sql` still asserts `db:check-sync` does not track grants — it has since F-059 | `supabase/schema.sql` (media/comments grant block), `CLAUDE.md` | fixed | 2026-08-05 |
+| F-070 | M3 | MEDIUM | docs | `ACCEPTED.md`'s `expense_splits` entry: `Revisit when` came true, and its `Scope` line instructs all nine auditors to report "expenses cannot be built as designed" — built 2026-08-03 | `audit/ACCEPTED.md:158-170` | fixed | 2026-08-05 |
 | F-071 | M4 | MEDIUM | docs | The probe harness documents `npm run audit:probe -- --file <path>`, which in PowerShell silently runs the baseline suite and reports it green | `scripts/audit-probe.mjs:25-27` | fixed | 2026-08-05 |
-| F-072 | M5 | MEDIUM | docs | `CLAUDE.md` lists maps as deferred post-MVP; the map view is built, routed and in the bundle â€” and `trippy-feature-auditor` inherits the error. **Regressed 2026-08-05 (F-197):** only the `CLAUDE.md` half was ever corrected â€” `.claude/agents/trippy-feature-auditor.md` has not been edited since `88d3242`, so it still lists maps under "never report these as gaps". Round 5's own fix note claimed only `CLAUDE.md`; the overclaim was in this status, not in that prose. Re-reported at +1 severity as F-197 | `CLAUDE.md:18`, `.claude/agents/trippy-feature-auditor.md:42-44` | regressed | 2026-08-05 |
+| F-072 | M5 | MEDIUM | docs | `CLAUDE.md` lists maps as deferred post-MVP; the map view is built, routed and in the bundle — and `trippy-feature-auditor` inherits the error. **Regressed 2026-08-05 (F-197):** only the `CLAUDE.md` half was ever corrected — `.claude/agents/trippy-feature-auditor.md` has not been edited since `88d3242`, so it still lists maps under "never report these as gaps". Round 5's own fix note claimed only `CLAUDE.md`; the overclaim was in this status, not in that prose. Re-reported at +1 severity as F-197 | `CLAUDE.md:18`, `.claude/agents/trippy-feature-auditor.md:42-44` | regressed | 2026-08-05 |
 | F-073 | M6 | MEDIUM | docs | `seed.sql` promises "re-running replaces the seeded experience"; `db:seed` executed nothing, twice | `supabase/seed.sql:29-32` | fixed | 2026-08-05 |
 | F-074 | M7 | MEDIUM | docs | `trippy-collab-auditor` is told `CLAUDE.md` records a second test account; it does not, and the lane is instructed to stop without two identities | `.claude/agents/trippy-collab-auditor.md:37-39` | fixed | 2026-08-05 |
-| F-075 | L1 | LOW | docs | `ng version â†’ 20.0.2` (actual 20.3.32); the CLI is also a devDependency, so `npm run` uses the local copy | `CLAUDE.md:51-52` | fixed | 2026-08-05 |
-| F-076 | L2 | LOW | docs | Directory layout calls `supabase/` "draft schema", omitting `migrations/` and `seed.sql` â€” contradicts `CLAUDE.md:153` | `CLAUDE.md:37` | fixed | 2026-08-05 |
+| F-075 | L1 | LOW | docs | `ng version → 20.0.2` (actual 20.3.32); the CLI is also a devDependency, so `npm run` uses the local copy | `CLAUDE.md:51-52` | fixed | 2026-08-05 |
+| F-076 | L2 | LOW | docs | Directory layout calls `supabase/` "draft schema", omitting `migrations/` and `seed.sql` — contradicts `CLAUDE.md:153` | `CLAUDE.md:37` | fixed | 2026-08-05 |
 | F-077 | L3 | LOW | docs | "Common commands" omits `lint`, `typecheck`, `test:ci`, `db:seed`, `db:seed:dry` | `CLAUDE.md:42-47` | fixed | 2026-08-05 |
 | F-078 | L4 | LOW | docs | "Verified working" is undated and describes the scaffold, while every other dated claim in the file carries its date | `CLAUDE.md:64-66` | fixed | 2026-08-05 |
-| F-079 | L5 | LOW | docs | Ledger line references into `schema.sql` are stale â€” four sampled (F-048, F-049, F-057, F-065), four land on unrelated SQL | `audit/FINDINGS.md:118,119,236,244` | fixed | 2026-08-05 |
+| F-079 | L5 | LOW | docs | Ledger line references into `schema.sql` are stale — four sampled (F-048, F-049, F-057, F-065), four land on unrelated SQL | `audit/FINDINGS.md:118,119,236,244` | fixed | 2026-08-05 |
 | F-080 | L6 | LOW | docs | The UX lane's screen inventory omits the welcome screen (`''`) and names a not-found route that only redirects | `.claude/agents/trippy-ux-auditor.md:65-66` | fixed | 2026-08-05 |
 | F-081 | L7 | LOW | docs | `trippy-feature-auditor` cites an `ACCEPTED.md` entry for expense delete-and-re-add; no such entry exists | `.claude/agents/trippy-feature-auditor.md:90` | fixed | 2026-08-05 |
 | F-082 | I1 | INFO | docs | `ACCEPTED.md`'s `is_experience_member`/`is_experience_admin` entry: its `Revisit when` fired when F-057 made the same change against dev, and these two were not included | `audit/ACCEPTED.md:116-127` | open | 2026-08-05 |
 
 ### Fixes applied after round 5 (2026-08-03, branch `docs-truth-fixes`)
 
-Fourteen of fifteen fixed the same day; **F-082 stays open by design** â€” it is an `ACCEPTED.md`
+Fourteen of fifteen fixed the same day; **F-082 stays open by design** — it is an `ACCEPTED.md`
 entry whose revisit condition fired, and the entry is now amended to say why F-057 deliberately
 excluded `is_experience_member`/`is_experience_admin` (they aren't client-callable, so F-057's probe
 technique can't cover them). Acting on it is `trippy-auditor`'s call, not a docs fix.
 
-- **F-068** â€” `angular.json`'s `test` target now declares the dev `fileReplacements`, so the
+- **F-068** — `angular.json`'s `test` target now declares the dev `fileReplacements`, so the
   documented claim is true rather than the doc being weakened to match. 78 specs still pass.
-- **F-071** â€” the harness's usage block now documents the `node` form, and a stray-argument guard
+- **F-071** — the harness's usage block now documents the `node` form, and a stray-argument guard
   refuses the npm-mangled invocation with exit 1 instead of silently running the baseline. Both
-  paths executed in PowerShell: the trap refuses, `node â€¦ --file` runs the right suite (7/7).
-- **F-069 / F-072 / F-073 / F-075 / F-076 / F-077 / F-078** â€” corrected in `schema.sql`, `seed.sql`
+  paths executed in PowerShell: the trap refuses, `node … --file` runs the right suite (7/7).
+- **F-069 / F-072 / F-073 / F-075 / F-076 / F-077 / F-078** — corrected in `schema.sql`, `seed.sql`
   and `CLAUDE.md`. The applied migration carrying the same stale grant sentence was **left alone**,
   per the round-5 note.
-- **F-070 / F-081 / F-082** â€” `ACCEPTED.md`: the `expense_splits` entry resolved and its false Scope
+- **F-070 / F-081 / F-082** — `ACCEPTED.md`: the `expense_splits` entry resolved and its false Scope
   instruction removed; a new entry records expense delete-and-re-add, which three reports had called
   deliberate while it was written down nowhere; the helper-function entry amended.
-- **F-074 / F-080** â€” agent definitions corrected, and the second dev test account is now recorded
+- **F-074 / F-080** — agent definitions corrected, and the second dev test account is now recorded
   in `CLAUDE.md` where the collab lane's pointer already pointed.
-- **F-079** â€” fixed by convention, not by chasing numbers: the ledger's "How to use it" block now
+- **F-079** — fixed by convention, not by chasing numbers: the ledger's "How to use it" block now
   says SQL citations name the **object**, and the stale `schema.sql:NNN` refs were rewritten to
   policy/function names.
 
@@ -432,7 +432,7 @@ Notes on round 5:
 - **F-068 is the one to fix**, and the doc is only half of it. `@angular/build:karma` accepts
   `fileReplacements` (confirmed in its own `schema.json`) and `angular.json`'s `test` target sets
   none, so `supabase.service.ts` resolves to the production URL and key. Nothing reaches production
-  today only because every spec stubs its store â€” `grep -rn "SupabaseService" src --include=*.spec.ts`
+  today only because every spec stubs its store — `grep -rn "SupabaseService" src --include=*.spec.ts`
   returns nothing. The right fix is to make the config match the document, not the reverse: the
   document describes the safer arrangement.
 - **F-069, F-070 and F-073 are three of the docs lane's four reference cases recurring**, all within
@@ -447,14 +447,14 @@ Notes on round 5:
   contradicts this file's own note at lines 75-78, which records the correct resolution.
 - **F-074 is a doc error and an undocumented load-bearing fact at once.** The second dev account
   exists but is recorded nowhere in the repo, so the collab lane cannot start from repo contents
-  alone â€” and its own instructions tell it to stop rather than run single-client.
+  alone — and its own instructions tell it to stop rather than run single-client.
 - **F-079's fix is a convention change, not a renumbering.** `schema.sql` is annotated continuously
   and its line numbers rot within a day; SQL rows should cite policy and function names instead.
 - Verified working and **not** re-reported: the dry-run wrapper (`npm run db:push -- --dry-run`
   refused with exit 1 in PowerShell, no connection made), `db:push:dry` printing both documented
   markers, `db:check-sync` covering grants, all seven anon-RPC revokes, the `deleted_comments`
   archive being unreadable and un-writable, the column-grant pinning on `media`/`comments`, and every
-  one of 48 backticked file paths across `CLAUDE.md`, `ACCEPTED.md` and the nine agent definitions â€”
+  one of 48 backticked file paths across `CLAUDE.md`, `ACCEPTED.md` and the nine agent definitions —
   zero dead paths. The full claim table is in the report.
 - Dev writes made during the run, disclosed per operating rule 2: `npm run db:seed` twice (wrote no
   rows; recorded a seed-hash update that cannot be reverted without clearing
@@ -468,93 +468,93 @@ anyway; `last verified` for these is refreshed to 2026-08-03. **Nothing regresse
 
 | ID | Re-verified how | Result |
 |---|---|---|
-| F-035 | ran `npm run db:check-sync` | holds â€” green, and now covering grants |
-| F-058 | ran `npm run db:push -- --dry-run` in a real PowerShell process | holds â€” refused, exit 1, before connecting |
-| F-059 | ran `db:check-sync`; read `check-schema-sync.mjs:65,74-100` | holds â€” only the *comment about it* went stale (F-069) |
+| F-035 | ran `npm run db:check-sync` | holds — green, and now covering grants |
+| F-058 | ran `npm run db:push -- --dry-run` in a real PowerShell process | holds — refused, exit 1, before connecting |
+| F-059 | ran `db:check-sync`; read `check-schema-sync.mjs:65,74-100` | holds — only the *comment about it* went stale (F-069) |
 
 ---
 
-## Round 6 â€” ux lane â€” `2026-08-03-ux.md`
+## Round 6 — ux lane — `2026-08-03-ux.md`
 
 First run of `trippy-ux-auditor`. Full run at `abb39a2`. The instrument for this lane is a real
 browser, not the npm toolchain (which other lanes own and which was not re-run): every screen in
-`app.routes.ts` walked at a **390 Ã— 844** and a **1280 Ã— 900 / 1280 Ã— 720** layout viewport, in
+`app.routes.ts` walked at a **390 × 844** and a **1280 × 900 / 1280 × 720** layout viewport, in
 light, dark and trippy, with every number below measured in-page (`getBoundingClientRect()`,
 `scrollWidth`, `scrollHeight`, computed colors, WCAG ratios). `resize_window` was inert in this
-environment, so sizing went through a same-origin iframe harness â€” media queries, `vh`, fixed
+environment, so sizing went through a same-origin iframe harness — media queries, `vh`, fixed
 containing blocks and `innerWidth` all resolve against the iframe's own viewport, so Tailwind
 breakpoints behave as they would at those window sizes.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-083 | H1 | HIGH | ux | At 1280Ã—720 the experience shell leaves `<main>` **64 px** tall under a 548 px cover; cover height is measured once and never recomputed on resize | `src/app/experiences/experience-detail.component.html:15,18`, `experience-detail.component.ts:96-99,142-151` | fixed | 2026-08-03 |
-| F-084 | H2 | HIGH | ux | The delete-experience dialog opens with focus on **"Permanently delete"** â€” Enter destroys the trip; contradicts F-062's deliberate focus-Cancel choice | `src/app/shared/modal.directive.ts:64-65`, `experience-detail.component.html:414-445` | fixed | 2026-08-03 |
-| F-085 | H3 | HIGH | ux | Systematic touch-target failure: tab bar 63Ã—**28**, itinerary "+" **20Ã—20**, ideas delete **16Ã—16**, split checkboxes **13Ã—13**, back chevrons 20Ã—20 | tab bar `experience-detail.component.html:94-164`; +9 sites | fixed | 2026-08-03 |
-| F-086 | M1 | MEDIUM | ux | Every experience renders an unrelated `picsum.photos` stock photo as its cover â€” `cover_photo_url` is never written by anything | `src/app/dashboard/experience.service.ts:80` | open | 2026-08-03 |
-| F-087 | M2 | MEDIUM | ux | Measured contrast failures on content: balance headline 3.77, muted token 2.31â€“2.54 (light) / 3.56â€“4.16 (dark), **7 of 8** member avatar colors 2.15â€“4.23 | `experience.ts:7-16`, the `text-gray-400 dark:text-gray-500` token, `expenses-tab.component.html` | open | 2026-08-03 |
-| F-088 | M3 | MEDIUM | ux | The zero-experience dashboard â€” a new user's first screen â€” has no empty state: four dashed outlines and no sentence of copy | `src/app/dashboard/dashboard.component.html:88-140` | open | 2026-08-03 |
+| F-083 | H1 | HIGH | ux | At 1280×720 the experience shell leaves `<main>` **64 px** tall under a 548 px cover; cover height is measured once and never recomputed on resize | `src/app/experiences/experience-detail.component.html:15,18`, `experience-detail.component.ts:96-99,142-151` | fixed | 2026-08-03 |
+| F-084 | H2 | HIGH | ux | The delete-experience dialog opens with focus on **"Permanently delete"** — Enter destroys the trip; contradicts F-062's deliberate focus-Cancel choice | `src/app/shared/modal.directive.ts:64-65`, `experience-detail.component.html:414-445` | fixed | 2026-08-03 |
+| F-085 | H3 | HIGH | ux | Systematic touch-target failure: tab bar 63×**28**, itinerary "+" **20×20**, ideas delete **16×16**, split checkboxes **13×13**, back chevrons 20×20 | tab bar `experience-detail.component.html:94-164`; +9 sites | fixed | 2026-08-03 |
+| F-086 | M1 | MEDIUM | ux | Every experience renders an unrelated `picsum.photos` stock photo as its cover — `cover_photo_url` is never written by anything | `src/app/dashboard/experience.service.ts:80` | open | 2026-08-03 |
+| F-087 | M2 | MEDIUM | ux | Measured contrast failures on content: balance headline 3.77, muted token 2.31–2.54 (light) / 3.56–4.16 (dark), **7 of 8** member avatar colors 2.15–4.23 | `experience.ts:7-16`, the `text-gray-400 dark:text-gray-500` token, `expenses-tab.component.html` | open | 2026-08-03 |
+| F-088 | M3 | MEDIUM | ux | The zero-experience dashboard — a new user's first screen — has no empty state: four dashed outlines and no sentence of copy | `src/app/dashboard/dashboard.component.html:88-140` | open | 2026-08-03 |
 | F-089 | M4 | MEDIUM | ux | Dark/trippy cold load flashes white (`html`/`body` have no background) and `color-scheme` is never set, so native date/checkbox chrome stays light | `src/index.html:11-26`, `src/styles.css` | open | 2026-08-03 |
 | F-090 | M5 | MEDIUM | ux | trippy's `hue-rotate` on `.bg-indigo-600` rotates the expenses balance dot (a semantic color its own contract calls off-limits) and makes Download redder than Delete | `src/styles.css` (trippy layer) vs `experience-detail.component.html` (tab-bar dot) | fixed | 2026-08-03 |
 | F-091 | M6 | MEDIUM | ux | A caption may be 500 chars and is rendered as ~44 truncated, with no expand and no other surface that shows it | `src/app/experiences/photo-detail.component.html:31,57` | open | 2026-08-03 |
-| F-092 | M7 | MEDIUM | ux | A wrapped (2â€“3 line) experience name climbs out of the hero's gradient scrim â€” white on near-white on a light cover | `src/app/experiences/experience-detail.component.html:22,50-53` | open | 2026-08-03 |
-| F-093 | M8 | MEDIUM | ux | On Chat the member row and **Invite** arrive collapsed and only re-expand at `scrollTop <= 0` â€” 3 244 px of scrolling on the seed fixture | `experience-detail.component.ts:205-233` | open | 2026-08-03 |
+| F-092 | M7 | MEDIUM | ux | A wrapped (2–3 line) experience name climbs out of the hero's gradient scrim — white on near-white on a light cover | `src/app/experiences/experience-detail.component.html:22,50-53` | open | 2026-08-03 |
+| F-093 | M8 | MEDIUM | ux | On Chat the member row and **Invite** arrive collapsed and only re-expand at `scrollTop <= 0` — 3 244 px of scrolling on the seed fixture | `experience-detail.component.ts:205-233` | open | 2026-08-03 |
 | F-094 | M9 | MEDIUM | ux | The welcome screen and the delete dialog both advertise **documents** (cut 2026-08-02, table dropped); welcome's two CTAs call byte-identical methods | `welcome.component.html:15,20-31`, `welcome.component.ts:12-18`, `experience-detail.component.html:422-425` | open | 2026-08-03 |
 | F-095 | L1 | LOW | ux | Three empty dashed "Coming soon" placeholder circles ship on the dashboard; the tooltip explaining them is hover-only | `src/app/dashboard/dashboard.component.html:70-77` | open | 2026-08-03 |
 | F-096 | L2 | LOW | ux | `-space-x-2` clips member initials to one letter; the dashboard drops members past the 4th with no `+N` chip while the detail row has one | `dashboard.component.html:127-133`, `experience-detail.component.html:65-77`, `calendar.component.html:41` | open | 2026-08-03 |
-| F-097 | L3 | LOW | ux | `<h1>` at five sizes (`text-5xl`â€¦`text-sm`); photo detail's title is 14 px, smaller than its body text; two competing section-heading systems; calendar styles an experience name unlike its siblings | every page component; `photo-detail.component.html:31`, `calendar.component.html:36` | open | 2026-08-03 |
-| F-098 | L4 | LOW | ux | Title Case vs sentence case unenforced; "Required." beside "Give your experience a name."; "No users found."; one `'Sending...'` against 20 `â€¦` | `new-experience.component.html:26,52`, `login.component.html:42`, friends search copy, various | open | 2026-08-03 |
-| F-099 | L5 | LOW | ux | The profile avatar's change-photo affordance is `opacity-0 group-hover:opacity-100` â€” invisible on the primary device | `src/app/profile/profile.component.html:26-28` | open | 2026-08-03 |
+| F-097 | L3 | LOW | ux | `<h1>` at five sizes (`text-5xl`…`text-sm`); photo detail's title is 14 px, smaller than its body text; two competing section-heading systems; calendar styles an experience name unlike its siblings | every page component; `photo-detail.component.html:31`, `calendar.component.html:36` | open | 2026-08-03 |
+| F-098 | L4 | LOW | ux | Title Case vs sentence case unenforced; "Required." beside "Give your experience a name."; "No users found."; one `'Sending...'` against 20 `…` | `new-experience.component.html:26,52`, `login.component.html:42`, friends search copy, various | open | 2026-08-03 |
+| F-099 | L5 | LOW | ux | The profile avatar's change-photo affordance is `opacity-0 group-hover:opacity-100` — invisible on the primary device | `src/app/profile/profile.component.html:26-28` | open | 2026-08-03 |
 | F-100 | L6 | LOW | ux | The Settle up card claims "Everyone's settled up" with **zero** expenses, above a line saying there are none | `src/app/experiences/tabs/expenses-tab.component.html` (settle-up card) | open | 2026-08-03 |
-| F-101 | L7 | LOW | ux | "Revoke this link" is irreversible, 85Ã—16 px, and has no confirmation â€” every other destructive action in the app does | `experience-detail.component.html:393-399` | open | 2026-08-03 |
+| F-101 | L7 | LOW | ux | "Revoke this link" is irreversible, 85×16 px, and has no confirmation — every other destructive action in the app does | `experience-detail.component.html:393-399` | open | 2026-08-03 |
 | F-102 | L8 | LOW | ux | Chat has no date separators and no same-author grouping (41 identical rows); `items-end` pairs the avatar with the timestamp, reading as the next message's | `chat-tab.component.html:5-22` | open | 2026-08-03 |
-| F-103 | L9 | LOW | ux | The dashboard search is `hidden sm:block` â€” F-024's fix is absent on phones, the device that needs it | `dashboard.component.html:23` | open | 2026-08-03 |
-| F-104 | L10 | LOW | ux | Loading is one line of text, not a skeleton; the dashboard reflows **844 â†’ 1714 px**, and the create tile is hidden during the load | `experience-load-state.component.html:1-2` | open | 2026-08-03 |
+| F-103 | L9 | LOW | ux | The dashboard search is `hidden sm:block` — F-024's fix is absent on phones, the device that needs it | `dashboard.component.html:23` | open | 2026-08-03 |
+| F-104 | L10 | LOW | ux | Loading is one line of text, not a skeleton; the dashboard reflows **844 → 1714 px**, and the create tile is hidden during the load | `experience-load-state.component.html:1-2` | open | 2026-08-03 |
 | F-105 | L11 | LOW | ux | Welcome/login/join are `max-w-sm` with no `sm:`/`lg:` variant; the welcome primary button alone has no `hover:`/`transition` and a different radius | `welcome.component.html`, `login.component.html`, `join.component.html` | open | 2026-08-03 |
 | F-106 | L12 | LOW | ux | Four dead-end states, four treatments; the invalid-invite screen has no chrome at all and the magic-link "sent" state is one grey line with no resend | `join.component.html:1-12`, `experience-load-state.component.html:3-20`, `experience-detail.component.html:1-13`, `login.component.html:11-14` | open | 2026-08-03 |
 | F-107 | I1 | INFO | ux | "Calendar" renders a grouped list, not a calendar; "Map" silently shows only completed trips | `calendar.component.html`, `map.component.html:15` | open | 2026-08-03 |
 | F-108 | I2 | INFO | ux | Photo detail gives the photo 31 % of a phone viewport, shows no uploader or date, and makes **Download** the primary action beside Delete | `photo-detail.component.html` (image block, action row) | open | 2026-08-03 |
-| F-109 | I3 | INFO | ux | The JS scroll-jacked header is the app's largest motion effect and no media query can reach it â€” `prefers-reduced-motion` is unhandled there | `experience-detail.component.ts:219-241` | open | 2026-08-03 |
+| F-109 | I3 | INFO | ux | The JS scroll-jacked header is the app's largest motion effect and no media query can reach it — `prefers-reduced-motion` is unhandled there | `experience-detail.component.ts:219-241` | open | 2026-08-03 |
 | F-110 | I4 | INFO | ux | The Timeline is a flat photo grid with no day grouping, dates or captions, despite being the "chronological timeline" | `timeline-tab.component.html:6` | open | 2026-08-03 |
 
 ### Fixes applied after round 6 (2026-08-03, branch `ux-round6-highs`)
 
 The three HIGHs, fixed the same day. Every number below is a live
-`getBoundingClientRect()` in a same-origin iframe harness at a fixed size â€” the technique the audit
+`getBoundingClientRect()` in a same-origin iframe harness at a fixed size — the technique the audit
 itself had to adopt because `resize_window` is inert in this environment.
 
-- **F-083** â€” the cover is clamped to 32 vh (`COVER_MAX_VIEWPORT_FRACTION`) and the header
+- **F-083** — the cover is clamped to 32 vh (`COVER_MAX_VIEWPORT_FRACTION`) and the header
   re-measures on `resize`, with the listener torn down in the existing `ngOnDestroy`. Measured, at
-  the Itinerary tab: **1280Ã—720 cover 548â†’230, `<main>` 64â†’368**; 1280Ã—900 cover 548â†’288, `<main>`
-  229â†’490; 390Ã—844 unchanged at 219 (the 16/9 ratio governs below the clamp). A resize from 390 to
-  1280 without reloading now re-measures 219â†’230 instead of staying pinned.
-  - The auditor's fix sketch said 32 vh would *raise* the phone case to ~270 px. It can't â€”
+  the Itinerary tab: **1280×720 cover 548→230, `<main>` 64→368**; 1280×900 cover 548→288, `<main>`
+  229→490; 390×844 unchanged at 219 (the 16/9 ratio governs below the clamp). A resize from 390 to
+  1280 without reloading now re-measures 219→230 instead of staying pinned.
+  - The auditor's fix sketch said 32 vh would *raise* the phone case to ~270 px. It can't —
     the clamp is a `min()`, so it only ever lowers. The phone cover is unchanged.
   - Re-measuring needed more than re-reading the rect: `[style.height.px]` pins the element, so
     `getBoundingClientRect().height` just reads back the value we set. `naturalHeightOf()` derives
     it from the current width and the `aspect-ratio` the stylesheet actually applied, so the ratio
     isn't duplicated in TypeScript. The first attempt at this fix silently didn't work, and only
     the measurement caught it.
-- **F-084** â€” `ModalDirective` now honours `[data-modal-initial-focus]` before falling back to the
+- **F-084** — `ModalDirective` now honours `[data-modal-initial-focus]` before falling back to the
   first focusable. Verified by reading `document.activeElement` after opening the dialog: **Cancel**.
   All seven `appModal` sites were audited; **two** lead with a destructive control and were changed
-  â€” delete-experience, and the scheduling-conflict dialog whose first button removes events the user
+  — delete-experience, and the scheduling-conflict dialog whose first button removes events the user
   is already going to. The other five open on a Close button or a text input, which is correct for a
   form dialog, and were deliberately left alone.
-- **F-085** â€” padding grown, never icons, so nothing moved. Measured at 390 px: tab pills
-  63Ã—**44** in a 52 px track, itinerary "+" **44Ã—44**, member-filter chips 73Ã—**44**, all five back
-  chevrons **44Ã—44**, expenses split rows 288Ã—**44**. `py-2.5` reached only 36 px on a 16 px icon;
-  `py-3.5` was needed. The native checkbox itself stays 20Ã—20 by design â€” the 288Ã—44 `<label>` is
+- **F-085** — padding grown, never icons, so nothing moved. Measured at 390 px: tab pills
+  63×**44** in a 52 px track, itinerary "+" **44×44**, member-filter chips 73×**44**, all five back
+  chevrons **44×44**, expenses split rows 288×**44**. `py-2.5` reached only 36 px on a 16 px icon;
+  `py-3.5` was needed. The native checkbox itself stays 20×20 by design — the 288×44 `<label>` is
   the target and toggles it.
 
-- **F-090** (added in the same branch) â€” `trippy-hue` is **deleted**, not patched. A CSS `filter`
+- **F-090** (added in the same branch) — `trippy-hue` is **deleted**, not patched. A CSS `filter`
   applies to the whole subtree, and `.bg-indigo-600` is every primary button *and* the active tab
-  pill containing the expenses balance dot, so no per-child opt-out is trustworthy â€” the next
+  pill containing the expenses balance dot, so no per-child opt-out is trustworthy — the next
   semantic child added anywhere inside a primary button would inherit it silently. The gradient's
-  own stops already run violet â†’ pink â†’ orange, so `trippy-drift` alone keeps the motion. The
+  own stops already run violet → pink → orange, so `trippy-drift` alone keeps the motion. The
   theme's contract at the top of the layer now states the rule as **no CSS filter anywhere in this
   layer**, and names the balance dot among the off-limits colors.
-  - Verified under the exact condition it was measured in â€” a positive balance, so the dot is
-    emerald and labelled "Money owed to you" â€” sampled four times across ~7 s in the trippy theme:
+  - Verified under the exact condition it was measured in — a positive balance, so the dot is
+    emerald and labelled "Money owed to you" — sampled four times across ~7 s in the trippy theme:
     `filter: none` on both pill and dot every time, `dotBg` constant at `rgb(16, 185, 129)`.
     `animationName` on the pill is still `trippy-drift`.
   - **Not observed: the motion itself.** The verifying tab reported
@@ -570,22 +570,22 @@ Notes on round 6:
 - **F-083 is the one to fix**, and it is a clamp on one computed value plus a `resize` listener.
   Measured on fresh loads: cover 548.6 px at 1280 regardless of window height, leaving `<main>` at
   229 px on a 900 px viewport and **64 px** on a 720 px one, holding 1 087 px of itinerary. The same
-  code path also never re-measures, so a 390â†’1280 resize (or a phone rotation) leaves the cover
+  code path also never re-measures, so a 390→1280 resize (or a phone rotation) leaves the cover
   pinned at its old 219 px.
 - **F-084 and F-062 are the same question answered two ways.** F-062 deliberately focused **Cancel**
   on the photo- and comment-delete confirms; `modal.directive.ts` still focuses "the first control",
   and in the *experience* delete dialog that's "Permanently delete". Filed as new rather than
-  `regressed` â€” F-062's four sites all still hold, verified live via `document.activeElement`.
+  `regressed` — F-062's four sites all still hold, verified live via `document.activeElement`.
 - **F-086 is the trust finding**, not a layout one. `grep -rn "cover_photo_url"` returns four hits
   and none of them writes. So the `picsum.photos` fallback is the behaviour for 100 % of
-  experiences, and the seed trip to Kyoto is illustrated by a photograph of a pug â€” as a card, as a
+  experiences, and the seed trip to Kyoto is illustrated by a photograph of a pug — as a card, as a
   calendar thumbnail, and as a 548 px hero.
 - **F-090 is the first thing found inside the trippy theme's own stated contract.** `styles.css`
   declares member identity colors and the rose destructive reds off-limits; the expenses balance dot
   is the same category of semantic color and it is a *child* of `.bg-indigo-600`, so the
-  `trippy-hue` filter rotates it. Sampled live: `filter: hue-rotate(307Â°/334Â°/4Â°)` over an
+  `trippy-hue` filter rotates it. Sampled live: `filter: hue-rotate(307°/334°/4°)` over an
   `aria-label="Money owed to you"` dot whose declared `background-color` is `emerald-500`. The rest
-  of the theme's contract holds â€” no filter on `<img>` or `<html>`, member colors untouched, and
+  of the theme's contract holds — no filter on `<img>` or `<html>`, member colors untouched, and
   every keyframe correctly inside `prefers-reduced-motion: no-preference`.
 - **Two suspected findings were dropped because execution disagreed with reading**, and are recorded
   in the report's "Checked and not reported" section so a later round doesn't re-derive them: the
@@ -601,7 +601,7 @@ Notes on round 6:
   auth token temporarily removed from `localStorage` and restored to reach the signed-out screens.
   **Not cleanable:** one `deleted_comments` archive row from exercising the tombstone, which no
   client role can read or remove by design. Also noted for the user: the persisted theme preference
-  is `trippy`, not `system` â€” this run only toggled classes on a throwaway iframe and did not change
+  is `trippy`, not `system` — this run only toggled classes on a throwaway iframe and did not change
   it.
 
 ### Regression pass, round 6 (ux lane)
@@ -611,39 +611,39 @@ The ux lane owns no prior rows. The six `fixed` rows closest to its surface were
 
 | ID | Re-verified how | Result |
 |---|---|---|
-| F-018 | Opened the delete and invite modals â€” `role="dialog"`, `aria-modal`, Escape dismissed both | holds (the *choice* of initial focus is new â€” F-084) |
-| F-024 | Search input present and bound at â‰¥`sm`, with a "No experiences match â€¦" branch | holds in code; F-103 covers its absence below `sm` |
-| F-033 | Forced `_loadFailed` via the `ng` dev global â€” "Couldn't load your experiences" + "Try again", not an empty state | holds |
-| F-040 | Timeline renders `Loading photosâ€¦` rather than a blank page | holds |
-| F-042 | Invite modal reads "Expires Aug 10, 12:19 PM" â€” a real timestamp, not a hardcoded seven days | holds |
+| F-018 | Opened the delete and invite modals — `role="dialog"`, `aria-modal`, Escape dismissed both | holds (the *choice* of initial focus is new — F-084) |
+| F-024 | Search input present and bound at ≥`sm`, with a "No experiences match …" branch | holds in code; F-103 covers its absence below `sm` |
+| F-033 | Forced `_loadFailed` via the `ng` dev global — "Couldn't load your experiences" + "Try again", not an empty state | holds |
+| F-040 | Timeline renders `Loading photos…` rather than a blank page | holds |
+| F-042 | Invite modal reads "Expires Aug 10, 12:19 PM" — a real timestamp, not a hardcoded seven days | holds |
 | F-062 | `document.activeElement` at all four sites: caption input, edit-comment input, **Cancel** on both delete confirms | holds |
 
 ---
 
-## Round 7 â€” collab lane â€” `2026-08-03-collab.md`
+## Round 7 — collab lane — `2026-08-03-collab.md`
 
 First run of `trippy-collab-auditor`. Full run at `137febd`, with **two live clients**: client A a
-Chrome tab signed in as the seed owner (`6f232ea7â€¦`), client B a node supabase-js client signed in as
-`audit@trippy.local` (`d353db3fâ€¦`) through `scripts/audit-probe.mjs`. Both members of `[seed] Kyoto
-Autumn 2026`. Every race was scheduled against a shared wall clock â€” both clients busy-wait to the
-same epoch-ms instant â€” so "simultaneous" in the report means fired within the same millisecond, and
+Chrome tab signed in as the seed owner (`6f232ea7…`), client B a node supabase-js client signed in as
+`audit@trippy.local` (`d353db3f…`) through `scripts/audit-probe.mjs`. Both members of `[seed] Kyoto
+Autumn 2026`. Every race was scheduled against a shared wall clock — both clients busy-wait to the
+same epoch-ms instant — so "simultaneous" in the report means fired within the same millisecond, and
 the observed offsets are quoted. Twelve probe suites in `audit/probes/2026-08-03-collab-*.mjs`; the
 36-probe baseline suite was green afterwards. **Every row below is CONFIRMED by execution**; the lane
 files nothing it did not run.
 
 The database layer came out clean: `mark_split_paid` under 4-way concurrency,
 `join_experience_by_token` under 6-way concurrency, concurrent `create_expense`, concurrent votes, and
-every stale action the UI still offered â€” all correct. Every finding here is client-side, and six of
+every stale action the UI still offered — all correct. Every finding here is client-side, and six of
 the seven share one root: **nothing but a full page load ever re-reads anything.** Tab navigation
 inside an experience issues zero network requests (measured).
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
 | F-111 | H1 | HIGH | collab | A realtime reconnect never backfills: a chat message posted during a drop is invisible in that tab forever, channel `joined`, `chatError` null | `src/app/experiences/experience-chat.store.ts:32-42,169` | fixed | 2026-08-03 |
-| F-112 | H2 | HIGH | collab | Accepting an itinerary invite whose item was just deleted silently "succeeds" â€” PostgREST returns `200 []` for the zero-row UPDATE and the client shows the user attending a nonexistent event | `src/app/experiences/itinerary.store.ts:361-380` | fixed | 2026-08-03 |
-| F-113 | H3 | HIGH | collab | Balances (and itinerary/ideas/timeline) are read once per page load and never again â€” not even on tab navigation; A read "You owe $40.00" against a truth of "+$10.00 owed to A", and a 38-minute-old tab read "Everyone's settled up" against three live expenses | `src/app/experiences/expenses.store.ts:70-74` + the three sibling stores, `experience-detail.component.ts:71-79` | fixed | 2026-08-04 |
+| F-112 | H2 | HIGH | collab | Accepting an itinerary invite whose item was just deleted silently "succeeds" — PostgREST returns `200 []` for the zero-row UPDATE and the client shows the user attending a nonexistent event | `src/app/experiences/itinerary.store.ts:361-380` | fixed | 2026-08-03 |
+| F-113 | H3 | HIGH | collab | Balances (and itinerary/ideas/timeline) are read once per page load and never again — not even on tab navigation; A read "You owe $40.00" against a truth of "+$10.00 owed to A", and a 38-minute-old tab read "Everyone's settled up" against three live expenses | `src/app/experiences/expenses.store.ts:70-74` + the three sibling stores, `experience-detail.component.ts:71-79` | fixed | 2026-08-04 |
 | F-114 | M1 | MEDIUM | collab | Chat delivers a live "X added to the itinerary" announcement for an item the itinerary store will never load; clicking it navigates and renders no modal and no message | `supabase/schema.sql` (`notify_chat_of_new_itinerary_item`), `tabs/chat-tab.component.ts:92-103`, `experience-detail.component.html:172` | open | 2026-08-03 |
-| F-115 | M2 | MEDIUM | collab | A deleted photo or deleted experience leaves a fully-rendered ghost page â€” "You owe $4.00" for an experience that no longer exists â€” whose every action fails with transient-sounding "Try again" copy | `src/app/experiences/photo-detail.component.ts`, `experience-detail.component.*` | open | 2026-08-03 |
+| F-115 | M2 | MEDIUM | collab | A deleted photo or deleted experience leaves a fully-rendered ghost page — "You owe $4.00" for an experience that no longer exists — whose every action fails with transient-sounding "Try again" copy | `src/app/experiences/photo-detail.component.ts`, `experience-detail.component.*` | open | 2026-08-03 |
 | F-116 | M3 | MEDIUM | collab | "Mark paid" has no in-flight guard or `[disabled]`; a double-click renders `Couldn't mark that as paid. Try again.` beside the row it just settled | `tabs/expenses-tab.component.html:161-166`, `expenses.store.ts:263-273` | fixed | 2026-08-05 |
 | F-117 | L1 | LOW | collab | The realtime INSERT handler appends without re-sorting while the fetch sorts by `created_at`, so live order and reloaded order disagree when two messages commit out of timestamp order (observed at 5 ms apart) | `src/app/experiences/experience-chat.store.ts:125-140` vs `:94` | open | 2026-08-03 |
 
@@ -651,35 +651,35 @@ inside an experience issues zero network requests (measured).
 
 The three HIGHs and F-064, all verified by re-running the sequence that produced the finding.
 
-- **F-064 â€” and the deferral rationale was wrong.** Earlier the same day this was deferred to
+- **F-064 — and the deferral rationale was wrong.** Earlier the same day this was deferred to
   "whenever member removal ships", on the stated grounds that *no code path in the app produces a
   former member*. `admins can remove non-owners` has no UI but is a live policy, so an owner can
-  remove someone from a console â€” which the collab lane then did.
+  remove someone from a console — which the collab lane then did.
   `20260803234212_require_membership_for_content_writes.sql` adds `is_experience_member(...)` to
   both UPDATE policies, the media DELETE policy, and `delete_comment`'s lookup. Verified
   cross-client (`audit/probes/archive/collab/2026-08-03-collab-15-f064-membership.mjs`, three steps): with B's
-  membership row deleted by the owner, `stillMember=false Â· rpc=REFUSED (No comment of yours to
-  delete)`; membership restored, `survivedTheAttack=true Â· memberCanStillDelete=true`. Baseline
+  membership row deleted by the owner, `stillMember=false · rpc=REFUSED (No comment of yours to
+  delete)`; membership restored, `survivedTheAttack=true · memberCanStillDelete=true`. Baseline
   36/36 throughout, so a current member's write paths are untouched.
-  - Two of the four were already unreachable through PostgREST â€” a filtered UPDATE is scoped by the
-    SELECT policy, which does check membership â€” and were fixed anyway. Relying on the shape of
+  - Two of the four were already unreachable through PostgREST — a filtered UPDATE is scoped by the
+    SELECT policy, which does check membership — and were fixed anyway. Relying on the shape of
     someone else's query planner is not a boundary. `delete_comment` was the live one precisely
     *because* a definer RPC never passes through the SELECT policy.
   - The lesson for this ledger: "unreachable" was an inference about the UI, and the policy surface
     is wider than the UI. It deserved a probe, not a rationale.
-- **F-111** â€” `subscribeToChatMessages` now re-fetches on every `SUBSCRIBED`, not just the first.
+- **F-111** — `subscribeToChatMessages` now re-fetches on every `SUBSCRIBED`, not just the first.
   Re-ran the audit's sequence: 63 messages rendered, socket dropped, B inserted during the gap
-  (absent, as before), reconnected â†’ **64 with the gap message present, no page load**.
-- **F-112** â€” `finalizeAcceptInvite` reads the row back and treats zero rows as failure. Re-ran the
+  (absent, as before), reconnected → **64 with the gap message present, no page load**.
+- **F-112** — `finalizeAcceptInvite` reads the row back and treats zero rows as failure. Re-ran the
   race (item created and invite issued by B, item deleted while A held the modal open, A clicked
   Accept): the error renders, `hasJoined` stays **false**, and "Leave event" never appears.
   `deleteAttendeeRow` keeps its blind spot deliberately, with a comment saying why.
-- **F-113** â€” the four experience stores gained a `refresh()` behind a shared `RefreshGate`
+- **F-113** — the four experience stores gained a `refresh()` behind a shared `RefreshGate`
   (`refresh-gate.ts`, 6 specs). Tab components call it on construction; the shell calls it for all
   four on `visibilitychange`, which is the case tab-switching never reaches. Measured with a
   patched `window.fetch`: tab navigation now issues `expenses` / `itinerary_items` requests where
   it previously issued **zero**, and three `refresh()` calls in a burst collapse to one request.
-  Chat is excluded on purpose â€” it has realtime, and F-111 gives it a backfill.
+  Chat is excluded on purpose — it has realtime, and F-111 gives it a backfill.
   - Deliberately *not* adding these tables to `supabase_realtime`: that needs a per-table "does RLS
     actually scope this?" check and adds connection load the scale lane hasn't sized.
 
@@ -688,16 +688,16 @@ Notes on round 7:
 - **F-111 is the one to fix**, and it is a four-line change: call `loadChatMessages()` from the
   `subscribe()` status callback on `SUBSCRIBED`. `loadChatMessages` already merges by id, so it is a
   no-op on the first join and the backfill on every later one. It is the same defect class as
-  **F-008** on the path F-008's fix never covered â€” F-008 itself was re-verified and **holds**.
+  **F-008** on the path F-008's fix never covered — F-008 itself was re-verified and **holds**.
 - **F-112 is the PostgREST zero-row trap** that `AUDITOR-CONVENTIONS.md:109-111` warns probes about,
   shipped in production client code. Note the contrast proved in the same run: **Join** on the same
   dead item is correctly refused with `403`, because it is an INSERT and RLS has something to reject.
   Only the accept path is blind.
 - **F-064 is real, reachable, and narrower than recorded.** Executed rather than reasoned about:
-  A (owner â‡’ `is_experience_admin`) deleted B's `experience_members` row from a devtools console â€”
-  `create policy "admins can remove non-owners"` exists with no UI behind it â€” and then B called
+  A (owner ⇒ `is_experience_admin`) deleted B's `experience_members` row from a devtools console —
+  `create policy "admins can remove non-owners"` exists with no UI behind it — and then B called
   `delete_comment`, which **succeeded**: `deleted_at 2026-08-03T23:11:52.592942+00:00`, `deleted_by
-  d353db3fâ€¦`, body cleared and archived, at a moment B was not a member. The *other* half of F-064 is
+  d353db3f…`, body cleared and archived, at a moment B was not a member. The *other* half of F-064 is
   **not** exploitable: `UPDATE comments.body` and `UPDATE media.caption` both returned `204` and did
   not apply, because PostgREST's filtered UPDATE is scoped by the SELECT policy, which does check
   membership. So the row's "unreachable only because member removal doesn't exist" is false at the
@@ -708,7 +708,7 @@ Notes on round 7:
   comment its author had deleted*. A retraction that does not take effect for anyone already reading
   is more than "an edit is invisible".
 - **Nothing in the client reads the `notifications` table.** `notify_members_of_experience_deletion`
-  wrote a correct row for both members when an experience was deleted and no code path renders it â€”
+  wrote a correct row for both members when an experience was deleted and no code path renders it —
   the one mechanism that would soften F-115. Handed to `trippy-feature-auditor` (relates to F-045).
 - **Clean races worth recording as clean**, because a future change could break any of them: four
   simultaneous `mark_split_paid` (one winner, three `No unsettled share to mark paid`); six
@@ -716,10 +716,10 @@ Notes on round 7:
   racing mark-paid (no orphan); concurrent `create_expense` from both members (both persisted,
   balances converge); four concurrent votes (one row, three unique-violations); two tabs of the same
   user (one channel each, one render each); a token refresh with an open channel (delivery survived);
-  and realtime delivery to a tab reporting `visibilityState: "hidden"` â€” which was every realtime
+  and realtime delivery to a tab reporting `visibilityState: "hidden"` — which was every realtime
   observation in this run.
 - **`ExperienceChatStore` is constructed lazily.** Nothing on the experience shell injects it, so a
-  member who never opens the Chat tab holds no realtime channel at all â€” observed in a 38-minute-old
+  member who never opens the Chat tab holds no realtime channel at all — observed in a 38-minute-old
   tab (`realtime.channels === []`, `connectionState "closed"`). Its provider-placement comment is
   only true after the tab has been opened once. Handed to `trippy-code-auditor`.
 - Dev writes disclosed per operating rule 2. Everything with a delete path was cleaned up (expenses 0,
@@ -727,7 +727,7 @@ Notes on round 7:
   experiences deleted, roster restored). Not removable: **18 `[collab]` chat messages** in the Kyoto
   seed experience (`chat_messages` has no delete policy; two of them are author-less system messages
   for itinerary items that no longer exist, so they render as tombstoned "Event removed" links),
-  **2 `deleted_comments` archive rows**, and **B's `experience_members` row is new** â€” `joined_at`
+  **2 `deleted_comments` archive rows**, and **B's `experience_members` row is new** — `joined_at`
   moved from `19:15:54.011498+00` to `23:16:14.797686+00` and its `id` changed, because B was removed
   and re-joined three times during Pass 3. Role and experience unchanged.
 
@@ -738,38 +738,38 @@ regressed.**
 
 | ID | Re-verified how | Result |
 |---|---|---|
-| F-008 | read `experience-chat.store.ts:32-42` and `:89-95` â€” subscribe still precedes fetch, merge still by id | holds; F-111 is the reconnect path, which that fix never covered |
+| F-008 | read `experience-chat.store.ts:32-42` and `:89-95` — subscribe still precedes fetch, merge still by id | holds; F-111 is the reconnect path, which that fix never covered |
 | F-064 | executed both halves against a genuinely removed member (see notes) | still open, **and reachable**; `last verified` 2026-08-03 |
 | F-066 | executed: B edited and tombstoned comments with A's page open | still open; INFO understates it |
 
 ---
 
-## Round 8 â€” auth lane â€” `2026-08-03-auth.md`
+## Round 8 — auth lane — `2026-08-03-auth.md`
 
 First run of `trippy-auth-auditor`. Full run at `39ed5a2`. The instruments for this lane were a live
 browser against **dev** (two tabs, the signed-in dev account), a new 7-probe suite
 (`audit/probes/suites/auth.mjs`), and read-only `GET /auth/v1/verify` calls with a deliberately
-invalid token â€” the technique that makes GoTrue's redirect allow-list decision *observable* from
+invalid token — the technique that makes GoTrue's redirect allow-list decision *observable* from
 outside the dashboard, since the landing URL is the answer. `npm run typecheck` and 98 specs pass;
 the 36-probe baseline was green afterwards.
 
-**No magic-link round trip was completed** â€” that needs an inbox this lane has no access to. Every
+**No magic-link round trip was completed** — that needs an inbox this lane has no access to. Every
 login-form submission was intercepted at `window.fetch` and answered locally, so **no sign-in email
 was sent**. Each row below says which side of that boundary its evidence comes from.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-118 | C1 | CRITICAL | auth | Production's Site URL is `http://localhost:3000` (the Supabase default), and GoTrue admits **any path** on the Site URL's origin regardless of the allow-list â€” so a production magic link delivers its token to whatever the user runs on their own port 3000 | Supabase dashboard, project `mbbgexgpxcljjukjkgav` â†’ URL Configuration; consumed by `src/app/core/auth.service.ts:163-169` | fixed | 2026-08-04 |
+| F-118 | C1 | CRITICAL | auth | Production's Site URL is `http://localhost:3000` (the Supabase default), and GoTrue admits **any path** on the Site URL's origin regardless of the allow-list — so a production magic link delivers its token to whatever the user runs on their own port 3000 | Supabase dashboard, project `mbbgexgpxcljjukjkgav` → URL Configuration; consumed by `src/app/core/auth.service.ts:163-169` | fixed | 2026-08-04 |
 | F-119 | H1 | HIGH | auth | An expired link poisons every later link: `state.url` carries the error fragment into `returnUrl`, `safeReturnUrl` preserves the hash, GoTrue merges its callback params into it, and `auth-js` refuses any fragment containing `error_description` before reading `access_token` | `src/app/auth/auth.guard.ts:28`, `src/app/auth/return-url.ts:50`, `src/app/core/auth.service.ts:164` | fixed | 2026-08-03 |
-| F-120 | H2 | HIGH | auth | A failed magic link landing on `/` â€” the Site-URL fallback, and today the only landing production can produce â€” renders the marketing welcome screen with no error; `authErrorFromUrl()` is only ever called from `authGuard` | `src/app/auth/auth.guard.ts:10-14,26` vs `src/app/app.routes.ts:13,19` | fixed | 2026-08-03 |
+| F-120 | H2 | HIGH | auth | A failed magic link landing on `/` — the Site-URL fallback, and today the only landing production can produce — renders the marketing welcome screen with no error; `authErrorFromUrl()` is only ever called from `authGuard` | `src/app/auth/auth.guard.ts:10-14,26` vs `src/app/app.routes.ts:13,19` | fixed | 2026-08-03 |
 | F-121 | H3 | HIGH | auth | Nothing reacts to session loss: after `SIGNED_OUT` (which supabase-js broadcasts to every other tab on any sign-out) a tab keeps rendering 40 chat messages and an enabled composer, and `/profile` keeps the user's email on screen; only a *top-level* navigation bounces, because `authGuard` sits on the parent route | `src/app/core/auth.service.ts:48-51`, `src/app/app.routes.ts:55` | fixed | 2026-08-03 |
-| F-122 | M1 | MEDIUM | auth | An expired session renders "Couldn't save your profile. Try again." â€” no call site checks 401 or `PGRST301`, so permanent failure reads as transient | `src/app/core/supabase-error.ts:46-54` + every store's fallback string | fixed | 2026-08-03 |
-| F-123 | M2 | MEDIUM | auth | `signOut()` is called with no options, and `auth-js` defaults to `{ scope: 'global' }` â€” signing out on one device revokes every other device, each of which then needs a fresh magic link through a rate-limited shared sender | `src/app/core/auth.service.ts:176-178` | open | 2026-08-03 |
+| F-122 | M1 | MEDIUM | auth | An expired session renders "Couldn't save your profile. Try again." — no call site checks 401 or `PGRST301`, so permanent failure reads as transient | `src/app/core/supabase-error.ts:46-54` + every store's fallback string | fixed | 2026-08-03 |
+| F-123 | M2 | MEDIUM | auth | `signOut()` is called with no options, and `auth-js` defaults to `{ scope: 'global' }` — signing out on one device revokes every other device, each of which then needs a fresh magic link through a rate-limited shared sender | `src/app/core/auth.service.ts:176-178` | open | 2026-08-03 |
 | F-124 | M3 | MEDIUM | auth | `display_name` defaults to the raw email (`handle_new_user`) and no name is ever collected, so `search_users`' "never returns the email" property and `ACCEPTED.md`'s "display-facing columns" reasoning are both defeated; Friends renders the full string | `supabase/schema.sql` (`handle_new_user`), `src/app/friends/friends.component.html:58,97,128,156` | open | 2026-08-03 |
-| F-125 | M4 | MEDIUM | auth | `CLAUDE.md`'s redirect-config section is wrong in both directions â€” deep links **do** work on dev, the allow-list is not what admits them, and production sign-in is broken *now* rather than "when a host is chosen"; no Site URL is recorded for either project | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)") | fixed | 2026-08-03 |
-| F-126 | L1 | LOW | auth | The profile is re-read on every auth event with no filter or in-flight guard: **3** `profiles` selects on a cold load, **2** per `TOKEN_REFRESHED`, per tab â€” and a refresh landing after `updateProfile()` can overwrite the saved row | `src/app/core/auth.service.ts:42-52` | open | 2026-08-03 |
+| F-125 | M4 | MEDIUM | auth | `CLAUDE.md`'s redirect-config section is wrong in both directions — deep links **do** work on dev, the allow-list is not what admits them, and production sign-in is broken *now* rather than "when a host is chosen"; no Site URL is recorded for either project | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)") | fixed | 2026-08-03 |
+| F-126 | L1 | LOW | auth | The profile is re-read on every auth event with no filter or in-flight guard: **3** `profiles` selects on a cold load, **2** per `TOKEN_REFRESHED`, per tab — and a refresh landing after `updateProfile()` can overwrite the saved row | `src/app/core/auth.service.ts:42-52` | open | 2026-08-03 |
 | F-127 | L2 | LOW | auth | Sign-out clears only Supabase's own storage key: `trippy-theme` and the itinerary filters survive on a shared device, and a **production** session token from before the dev/prod split still sits in the dev origin's `localStorage` with nothing that will ever remove it | `src/app/core/auth.service.ts:176-178`, `src/app/profile/profile.component.ts:99-103` | fixed | 2026-08-03 |
-| F-128 | L3 | LOW | auth | `normalize_search_email` has no counterpart on the sign-in side â€” `a.u.d.i.t@x` and `audit@x` are one row to the search and two accounts to GoTrue â€” and `search_users` resolves the collision with `limit 1` and no `order by` | `supabase/schema.sql` (`normalize_search_email`, `search_users`) | open | 2026-08-03 |
+| F-128 | L3 | LOW | auth | `normalize_search_email` has no counterpart on the sign-in side — `a.u.d.i.t@x` and `audit@x` are one row to the search and two accounts to GoTrue — and `search_users` resolves the collision with `limit 1` and no `order by` | `supabase/schema.sql` (`normalize_search_email`, `search_users`) | open | 2026-08-03 |
 | F-129 | I1 | INFO | auth | The "email is the account" dead ends, in one row: `create_user:true` means a typo silently creates an orphan account with a `profiles` row, there is no email-change flow, and there is no account-deletion flow | `src/app/auth/login.component.ts`, `src/app/profile/profile.component.ts:28` | open | 2026-08-03 |
 
 Notes on round 8:
@@ -780,7 +780,7 @@ Notes on round 8:
   landing URL names the Site URL. Production's is `http://localhost:3000`. Dev's is
   `http://localhost:4200`, which is right. On both projects a *deep path* on the Site URL's origin
   was accepted while the same host on another port (`:9999`) and the same origin on another scheme
-  (`https://`) were rejected â€” so the rule is **exact scheme+host+port grants every path**, and the
+  (`https://`) were rejected — so the rule is **exact scheme+host+port grants every path**, and the
   Redirect URLs list only governs other origins.
 - **This retires the ledger's own "deliberately not re-litigated" note** at the bottom of round 7,
   which said the allow-lists have "no `/**` path wildcard and no production origin" and treated the
@@ -812,12 +812,12 @@ Notes on round 8:
   correctly re-runs the guards; and inside an experience the app renders **initials only**, never a
   full name.
 - Dev writes disclosed per operating rule 2: the audit user's sessions were revoked once, by the
-  probe that is F-123's evidence (not cleanable, not harmful â€” the account has a password, and the
+  probe that is F-123's evidence (not cleanable, not harmful — the account has a password, and the
   baseline suite passed 36/36 afterwards). The dev auth token was temporarily removed from
   `localStorage` to reach the signed-out screens and restored; `localStorage` ends the run with the
   same five keys. **No rows were created or deleted in either project, and no email was sent.**
   Two read-only GETs were made against **production** GoTrue (`/auth/v1/verify`, invalid token,
-  nothing written or consumed) â€” the only way to learn the production Site URL without dashboard
+  nothing written or consumed) — the only way to learn the production Site URL without dashboard
   access, and the source of F-118.
 
 ### Regression pass, round 8 (auth lane)
@@ -827,10 +827,10 @@ regressed.**
 
 | ID | Re-verified how | Result |
 |---|---|---|
-| F-036 | read both call sites (`login.component.ts:34`, `auth.service.ts:164`); ran the nine `return-url.spec.ts` cases inside 98 passing specs | holds â€” the fragment gap (F-119) is a different class, filed new |
-| F-022 | `**` â†’ `''` still present (`app.routes.ts:112`); exercised by landing on `/join/abc123token` and on unknown fragments | holds |
-| F-026 | dev and production storage keys are distinct; the dev origin talks only to `iyajwrexifaeqqnkepvy` | holds â€” but the stale production token in that origin is F-127 |
-| F-053 | read `experience-chat.store.ts` â€” `removeChannel`, not `unsubscribe` | holds (by reading; execution is the collab lane's) |
+| F-036 | read both call sites (`login.component.ts:34`, `auth.service.ts:164`); ran the nine `return-url.spec.ts` cases inside 98 passing specs | holds — the fragment gap (F-119) is a different class, filed new |
+| F-022 | `**` → `''` still present (`app.routes.ts:112`); exercised by landing on `/join/abc123token` and on unknown fragments | holds |
+| F-026 | dev and production storage keys are distinct; the dev origin talks only to `iyajwrexifaeqqnkepvy` | holds — but the stale production token in that origin is F-127 |
+| F-053 | read `experience-chat.store.ts` — `removeChannel`, not `unsubscribe` | holds (by reading; execution is the collab lane's) |
 
 ### Fixes applied after round 8 (2026-08-03, branch `auth-phase0-link-fixes`)
 
@@ -838,36 +838,36 @@ The two HIGHs that are Phase 0 prerequisites of the auth-migration roadmap (`doc
 each verified by re-executing the audit's own sequence in a browser against dev, signed out via the
 audit's stash-the-token technique, with `window.fetch` intercepted so **no sign-in mail was sent**.
 
-- **F-119** â€” `safeReturnUrl` returns `pathname + search`, deliberately no fragment; the
+- **F-119** — `safeReturnUrl` returns `pathname + search`, deliberately no fragment; the
   "preserves fragments" spec asserted the bug and is now two specs asserting stripping, one of them
-  the audit's literal poisoned input. Re-ran the audit's chain: `/dashboard#error=â€¦` â†’ login with
-  error â†’ submit â†’ captured `redirect_to` is **31 chars** (the clean base the audit measured inside
+  the audit's literal poisoned input. Re-ran the audit's chain: `/dashboard#error=…` → login with
+  error → submit → captured `redirect_to` is **31 chars** (the clean base the audit measured inside
   its 129-char poisoned one), no `#`, no `error_description`. 100 specs pass.
-- **F-120** â€” `guestGuard` now reads `authErrorFromUrl()` and redirects signed-out landings to
+- **F-120** — `guestGuard` now reads `authErrorFromUrl()` and redirects signed-out landings to
   `/login` with `authError` set. No helper move was needed (both guards already share
   `auth.guard.ts`). Two details beyond the audit's sketch, found in implementation:
   - **A loop guard** on `route.queryParamMap.has('authError')`: guards run before the browser URL
     commits, so `window.location.hash` still holds the old fragment when the guard re-runs for its
-    own redirect â€” without the check, `/login#error=â€¦` redirects to itself forever. Verified: it
-    lands exactly once, `/login?authError=â€¦`, page responsive.
+    own redirect — without the check, `/login#error=…` redirects to itself forever. Verified: it
+    lands exactly once, `/login?authError=…`, page responsive.
   - **Scoped to signed-out users.** A signed-in user landing with an error fragment still forwards
     to `/dashboard`: routing them to `/login` would bounce straight back through this guard, and
     their dominant case is a double-clicked link that already succeeded. If that ever deserves a
-    surface, it is a banner, not a guard â€” left open deliberately, noted in the code.
+    surface, it is a banner, not a guard — left open deliberately, noted in the code.
 
 ### Auth migration, Phase 1 (2026-08-03, branch `auth-phase1-password`)
 
-Not a fix round â€” a feature phase from `docs/auth-roadmap.md` that moves two rows. Recorded here so
+Not a fix round — a feature phase from `docs/auth-roadmap.md` that moves two rows. Recorded here so
 the next auth audit knows the surface changed underneath it.
 
-- **F-124 â€” narrowed, not closed, and deliberately left `open`.** Signup now collects a display
+- **F-124 — narrowed, not closed, and deliberately left `open`.** Signup now collects a display
   name and passes it as user metadata, which `handle_new_user` already reads, so every account
   created from here on has a real name. Proven at the database against dev: the throwaway's
   `profiles.display_name` is `"Phase One Throwaway"`, not its address. It stays `open` because two
-  populations still carry email display names â€” accounts predating this commit (both dev test
+  populations still carry email display names — accounts predating this commit (both dev test
   users), and Google accounts in Phase 2, whose metadata uses `full_name`/`name` rather than
   `display_name`. The Phase 2 migration to coalesce those is already in the roadmap.
-- **F-129 â€” the typo-orphan half is gone**, since `signInWithOtp`'s `create_user: true` left with
+- **F-129 — the typo-orphan half is gone**, since `signInWithOtp`'s `create_user: true` left with
   the magic link; a typo now fails to sign in rather than silently creating an account. The
   email-change and account-deletion halves are untouched, so the row stays `open`.
 - **The magic-link flow no longer exists in the client**, which retires the *mechanism* behind
@@ -875,25 +875,25 @@ the next auth audit knows the surface changed underneath it.
   recovery links traverse the same callback, which is exactly why Phase 0 fixed it first.
 - **New surface for a future auth round**, none of it audited yet: `/signup`, `/forgot-password`,
   `/reset-password`, the profile's change-password form, and `describeAuthError`'s code mapping.
-  `reset-password` sits behind `authGuard` because the recovery link arrives already signed in â€”
+  `reset-password` sits behind `authGuard` because the recovery link arrives already signed in —
   worth an adversarial look at what a signed-in user reaching it directly can do.
 - **Dev project configuration changed** (owner-executed): email confirmations **off**, minimum
   password length 8. Production keeps confirmations **on**, so `signUpWithPassword`'s two branches
-  diverge by environment â€” the "check your inbox" branch is spec-covered but has never run against
+  diverge by environment — the "check your inbox" branch is spec-covered but has never run against
   a live production signup.
 - **Dev writes disclosed**: one throwaway auth user, `phase1-throwaway@trippy.local`, with its
-  `profiles` row. Not removable by this session â€” deleting an auth user needs the dashboard or a
-  service-role key, and the probes deliberately hold neither. **Owner cleanup:** dashboard â†’
-  Authentication â†’ Users â†’ delete that user; the `profiles` row cascades.
+  `profiles` row. Not removable by this session — deleting an auth user needs the dashboard or a
+  service-role key, and the probes deliberately hold neither. **Owner cleanup:** dashboard →
+  Authentication → Users → delete that user; the `profiles` row cascades.
 
 ---
 
-## Round 9 â€” 2026-08-03 â€” `trippy-auth-auditor` (auth lane, second run)
+## Round 9 — 2026-08-03 — `trippy-auth-auditor` (auth lane, second run)
 
 Report: `audit/reports/auth/2026-08-03-auth-2.md`. Delta run over `39ed5a2..dba14f6`, branch
 `auth-phase4-retirement`, against the new Phase 1 surface (`/signup`, `/forgot-password`,
 `/reset-password`, the profile's change-password section, `describeAuthError`, and `AuthService`'s
-four new methods) â€” **none of which had ever been audited.**
+four new methods) — **none of which had ever been audited.**
 
 The boundary that stopped round 8 is gone. Password sign-in needs no inbox and dev has confirmations
 off, so this run executed signup, sign-in, the password-reset request, the password change, a
@@ -904,16 +904,16 @@ anything gated on production's confirm-email setting.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-130 | H1 | HIGH | auth | `/reset-password` re-passwords whatever session is live: it names no account, a recovery callback silently swaps a *different* signed-in user's session out (measured: `r9-throwaway@â€¦` â†’ `r9-recovery@â€¦`, no notice), and an **expired** recovery link renders the form with no error at all â€” so B's dead link changes A's password on a shared device | `src/app/app.routes.ts:35-43`, `src/app/auth/reset-password.component.ts:7-12,42`, `src/app/auth/reset-password.component.html:8-9` | fixed | 2026-08-03 |
-| F-131 | H2 | HIGH | auth | `updatePassword` is a bare `updateUser({password})` â€” no current password, no reauthentication â€” so any live session converts to permanent takeover; and the global revocation it triggers is **refresh-token-only**: the revoked device kept writing (`"Profile saved."`) with ~58 min of access token left | `src/app/core/auth.service.ts:219-224`, `src/app/profile/profile.component.ts:108-127`, `src/app/auth/reset-password.component.ts:42` | fixed | 2026-08-03 |
-| F-132 | H3 | HIGH | auth | Sign-in navigates to `/profile` before the profile signal loads, so the form initialises from `null` and **saving deletes the payment handles**: seeded `r9-venmo/r9-cashapp/r9-paypal` â†’ all four fields rendered empty, email shown as the name â†’ after "Save changes" the row read back `null, null, null`. `ready` covers only the constructor's `getSession()` | `src/app/core/auth.service.ts:40-52`, `src/app/auth/auth.guard.ts:21`, `src/app/profile/profile.component.ts:41-46` | fixed | 2026-08-03 |
-| F-133 | H4 | HIGH | auth | Password reset for a **registered** address can fail permanently and says "Couldn't send the email. Try again." (`email_address_invalid`, unmapped), while an unregistered address gets the neutral "on its way" screen â€” so the only recovery path gives false advice *and* is an enumeration oracle, inverted from the one the code comment defends | `src/app/core/auth-error.ts:13-23`, `src/app/auth/forgot-password.component.ts:41` | fixed | 2026-08-03 |
-| F-134 | M1 | HIGH | auth | GoTrue admits **any loopback IP literal** â€” the whole of `127.0.0.0/8`, and `::1` in any spelling â€” on any scheme, port and path, on **both** projects, regardless of Site URL or Redirect URLs. The publishable key is public, so anyone can `POST /auth/v1/recover` for a known address with `redirect_to=http://127.0.0.1:8080/x` and have a genuine DKIM-signed link deliver the victim's tokens to their own loopback. F-118's shape, surviving F-118's fix. **Re-graded MEDIUM â†’ HIGH 2026-08-04**: the three things that made it cost nothing (zero users, dead Site URL, no working sender) were all removed by the same-day rollout | Supabase dashboard â†’ URL Configuration, both projects; GoTrue v2.195.0; `CLAUDE.md` ("Supabase auth configuration") | open | 2026-08-04 |
-| F-135 | M2 | MEDIUM | auth | Signup's collision disclosure (`user_already_exists`) is dev's confirm-email setting talking, not a decision â€” production obfuscates and both forms go neutral; and the "check your inbox" branch, production's **only** terminal signup state, is one sentence with no resend, no address correction and no sign-in link. **Updated 2026-08-04:** the "`.invalid` origin" clause is obsolete â€” the link works and the round trip ran for real. What is newly live is the failure side: a typo'd address, or an existing confirmed account that GoTrue obfuscates, both land on this screen and no mail ever arrives. Held at MEDIUM (nobody is locked out) and compounded by F-168 | `src/app/core/auth.service.ts:260-286`, `src/app/auth/signup.component.ts:55-59`, `src/app/auth/signup.component.html:10-14` | open | 2026-08-04 |
-| F-136 | M3 | MEDIUM | auth | `describeAuthError` has nothing to map for the two states users actually reach: `AuthSessionMissingError` carries **no `code`**, so a dead session on either password form says "Try again"; and `weak_password`'s copy hard-codes "use at least 8 characters" while the error carries a `reasons` array â€” false the day required characters or leaked-password protection are enabled | `src/app/core/auth-error.ts:13-23,31-42` | fixed | 2026-08-03 |
-| F-137 | L1 | LOW | auth | `returnUrl` survives the straight invite path (executed: `/join/:token` â†’ login â†’ signup â†’ **back to the join**) but is dropped by every detour â€” signup's "Sign in" link is a bare `/login`, and login's "Forgot password?" and the whole reset flow carry nothing | `src/app/auth/signup.component.html:87-88`, `src/app/auth/login.component.html`, `src/app/core/auth.service.ts:210-217` | open | 2026-08-03 |
-| F-138 | L2 | LOW | auth | A whitespace-only display name is accepted end to end: Angular's `Validators.required` passes `'   '`, `.trim()` writes `''`, and `profiles` has only a `<= 80` length constraint â€” verified by writing `''` and reverting | `src/app/auth/signup.component.ts:21,52`, `src/app/profile/profile.component.ts:42,67`, `supabase/schema.sql` (`profiles_display_name_length`) | open | 2026-08-03 |
-| F-139 | I1 | MEDIUM | auth | The credential-stuffing surface passwords brought: 33 consecutive wrong-password attempts before a per-IP `over_request_rate_limit` 429, no captcha, no leaked-password protection, no per-account signal. **Re-graded INFO â†’ MEDIUM 2026-08-04**: the INFO rested on "production has zero users by design", and the F-118 rollout re-enabled signups (`disable_signup: false`, measured) on a project that now holds real accounts. `describeAuthError` already maps the `pwned` reason, so the copy for leaked-password protection is written and the feature is merely switched off | dashboard (unconfigured), `src/app/auth/login.component.ts`, `src/app/core/auth-error.ts` (`BY_WEAK_PASSWORD_REASON`), `docs/auth-roadmap.md:93-95` | open | 2026-08-04 |
+| F-130 | H1 | HIGH | auth | `/reset-password` re-passwords whatever session is live: it names no account, a recovery callback silently swaps a *different* signed-in user's session out (measured: `r9-throwaway@…` → `r9-recovery@…`, no notice), and an **expired** recovery link renders the form with no error at all — so B's dead link changes A's password on a shared device | `src/app/app.routes.ts:35-43`, `src/app/auth/reset-password.component.ts:7-12,42`, `src/app/auth/reset-password.component.html:8-9` | fixed | 2026-08-03 |
+| F-131 | H2 | HIGH | auth | `updatePassword` is a bare `updateUser({password})` — no current password, no reauthentication — so any live session converts to permanent takeover; and the global revocation it triggers is **refresh-token-only**: the revoked device kept writing (`"Profile saved."`) with ~58 min of access token left | `src/app/core/auth.service.ts:219-224`, `src/app/profile/profile.component.ts:108-127`, `src/app/auth/reset-password.component.ts:42` | fixed | 2026-08-03 |
+| F-132 | H3 | HIGH | auth | Sign-in navigates to `/profile` before the profile signal loads, so the form initialises from `null` and **saving deletes the payment handles**: seeded `r9-venmo/r9-cashapp/r9-paypal` → all four fields rendered empty, email shown as the name → after "Save changes" the row read back `null, null, null`. `ready` covers only the constructor's `getSession()` | `src/app/core/auth.service.ts:40-52`, `src/app/auth/auth.guard.ts:21`, `src/app/profile/profile.component.ts:41-46` | fixed | 2026-08-03 |
+| F-133 | H4 | HIGH | auth | Password reset for a **registered** address can fail permanently and says "Couldn't send the email. Try again." (`email_address_invalid`, unmapped), while an unregistered address gets the neutral "on its way" screen — so the only recovery path gives false advice *and* is an enumeration oracle, inverted from the one the code comment defends | `src/app/core/auth-error.ts:13-23`, `src/app/auth/forgot-password.component.ts:41` | fixed | 2026-08-03 |
+| F-134 | M1 | HIGH | auth | GoTrue admits **any loopback IP literal** — the whole of `127.0.0.0/8`, and `::1` in any spelling — on any scheme, port and path, on **both** projects, regardless of Site URL or Redirect URLs. The publishable key is public, so anyone can `POST /auth/v1/recover` for a known address with `redirect_to=http://127.0.0.1:8080/x` and have a genuine DKIM-signed link deliver the victim's tokens to their own loopback. F-118's shape, surviving F-118's fix. **Re-graded MEDIUM → HIGH 2026-08-04**: the three things that made it cost nothing (zero users, dead Site URL, no working sender) were all removed by the same-day rollout | Supabase dashboard → URL Configuration, both projects; GoTrue v2.195.0; `CLAUDE.md` ("Supabase auth configuration") | open | 2026-08-04 |
+| F-135 | M2 | MEDIUM | auth | Signup's collision disclosure (`user_already_exists`) is dev's confirm-email setting talking, not a decision — production obfuscates and both forms go neutral; and the "check your inbox" branch, production's **only** terminal signup state, is one sentence with no resend, no address correction and no sign-in link. **Updated 2026-08-04:** the "`.invalid` origin" clause is obsolete — the link works and the round trip ran for real. What is newly live is the failure side: a typo'd address, or an existing confirmed account that GoTrue obfuscates, both land on this screen and no mail ever arrives. Held at MEDIUM (nobody is locked out) and compounded by F-168 | `src/app/core/auth.service.ts:260-286`, `src/app/auth/signup.component.ts:55-59`, `src/app/auth/signup.component.html:10-14` | open | 2026-08-04 |
+| F-136 | M3 | MEDIUM | auth | `describeAuthError` has nothing to map for the two states users actually reach: `AuthSessionMissingError` carries **no `code`**, so a dead session on either password form says "Try again"; and `weak_password`'s copy hard-codes "use at least 8 characters" while the error carries a `reasons` array — false the day required characters or leaked-password protection are enabled | `src/app/core/auth-error.ts:13-23,31-42` | fixed | 2026-08-03 |
+| F-137 | L1 | LOW | auth | `returnUrl` survives the straight invite path (executed: `/join/:token` → login → signup → **back to the join**) but is dropped by every detour — signup's "Sign in" link is a bare `/login`, and login's "Forgot password?" and the whole reset flow carry nothing | `src/app/auth/signup.component.html:87-88`, `src/app/auth/login.component.html`, `src/app/core/auth.service.ts:210-217` | open | 2026-08-03 |
+| F-138 | L2 | LOW | auth | A whitespace-only display name is accepted end to end: Angular's `Validators.required` passes `'   '`, `.trim()` writes `''`, and `profiles` has only a `<= 80` length constraint — verified by writing `''` and reverting | `src/app/auth/signup.component.ts:21,52`, `src/app/profile/profile.component.ts:42,67`, `supabase/schema.sql` (`profiles_display_name_length`) | open | 2026-08-03 |
+| F-139 | I1 | MEDIUM | auth | The credential-stuffing surface passwords brought: 33 consecutive wrong-password attempts before a per-IP `over_request_rate_limit` 429, no captcha, no leaked-password protection, no per-account signal. **Re-graded INFO → MEDIUM 2026-08-04**: the INFO rested on "production has zero users by design", and the F-118 rollout re-enabled signups (`disable_signup: false`, measured) on a project that now holds real accounts. `describeAuthError` already maps the `pwned` reason, so the copy for leaked-password protection is written and the feature is merely switched off | dashboard (unconfigured), `src/app/auth/login.component.ts`, `src/app/core/auth-error.ts` (`BY_WEAK_PASSWORD_REASON`), `docs/auth-roadmap.md:93-95` | open | 2026-08-04 |
 
 Notes on round 9:
 
@@ -923,8 +923,8 @@ Notes on round 9:
   state instead of the boot one. It is the only finding here that destroys data, it does so silently,
   and the data is what generates the settle-up payment links.
 - **F-130 and F-131 are the same underlying gap seen from two sides**: `updatePassword` trusts
-  whatever session is live and asks nothing else. F-131's half has a dashboard fix (Authentication â†’
-  Providers â†’ Email â†’ **Secure password change**) that should be turned on for both projects before
+  whatever session is live and asks nothing else. F-131's half has a dashboard fix (Authentication →
+  Providers → Email → **Secure password change**) that should be turned on for both projects before
   either code change lands.
 - **F-134 is this lane's structural blind spot doing exactly what it was predicted to do.** Round 8
   measured `http://localhost:9999/steal` rejected on dev; the identical probe today says accepted.
@@ -937,18 +937,18 @@ Notes on round 9:
   writing successfully for up to an hour (F-131).
 - **F-123 should be reclassified LOW**, with a pointer to F-131. Its severity rested entirely on the
   magic-link re-entry cost, which no longer exists; global sign-out is a defensible default now. Do
-  **not** "fix" it by switching to `scope: 'local'` â€” that would make F-131 strictly worse.
+  **not** "fix" it by switching to `scope: 'local'` — that would make F-131 strictly worse.
 - **F-125 is closed** by `dba14f6`, verified by reading the rewritten section against the
   measurements that falsified the old one. Its replacement is itself incomplete (F-134), which is a
   new finding rather than a regression: the claims F-125 named are genuinely gone.
 - **Dev writes disclosed.** Three dev auth users need owner deletion:
   `r9-throwaway@trippy.local` (the deliberate throwaway), `r9-recovery@trippy.local` (created to hold
-  tokens for F-130's recovery-callback test), and **`nope@nope`, created by accident** â€” the probe
+  tokens for F-130's recovery-callback test), and **`nope@nope`, created by accident** — the probe
   that found GoTrue accepts a single-label domain created the account before it could be stopped.
   Angular's `Validators.email` accepts that address too, which is worth its own note. Also: the
   owner's dev session was cleared from `localhost:4200`'s `localStorage` (sign in again; no
   server-side revocation was performed for that account), and `trippy-theme` there now reads `system`
-  rather than `trippy` â€” which is F-127 demonstrated on the owner's own browser. Two real
+  rather than `trippy` — which is F-127 demonstrated on the owner's own browser. Two real
   password-reset emails were requested from the dev shared sender, both to `@trippy.local` addresses
   that no inbox receives. Seven read-only `GET /auth/v1/verify` requests with a deliberately invalid
   token were made against **production**, which send no mail, write nothing and consume nothing;
@@ -963,26 +963,26 @@ Delta run: every `fixed` **and** `open` row in this lane re-verified. `last veri
 |---|---|---|
 | F-036 | hostile `?returnUrl=https://evil.example/steal` submitted through `/signup`; captured request carried `redirect_to=http://localhost:4200/dashboard`. Nine `return-url.spec.ts` cases inside 122 passing specs | holds |
 | F-118 | measured production's Site URL by bogus-token `verify`: `https://sign-in-disabled.invalid`. The `localhost:3000` default is gone | mitigation in place, row stays `open` (no host chosen); F-134 shows the mitigation is narrower than believed |
-| F-119 | `return-url.ts:50-54` returns `pathname + search`; re-ran the poisoned `/reset-password#error=â€¦` chain â€” `authGuard` still puts the fragment in `returnUrl`, but `safeReturnUrl` strips it before `emailRedirectTo` | holds |
-| F-120 | signed out, `/reset-password#error=access_denied&error_code=otp_expired&â€¦` â†’ `/login?â€¦&authError=â€¦` rendering "Email link is invalid or has expired", landing exactly once | holds â€” for signed-out users only; the signed-in gap is new, filed F-130 |
+| F-119 | `return-url.ts:50-54` returns `pathname + search`; re-ran the poisoned `/reset-password#error=…` chain — `authGuard` still puts the fragment in `returnUrl`, but `safeReturnUrl` strips it before `emailRedirectTo` | holds |
+| F-120 | signed out, `/reset-password#error=access_denied&error_code=otp_expired&…` → `/login?…&authError=…` rendering "Email link is invalid or has expired", landing exactly once | holds — for signed-out users only; the signed-in gap is new, filed F-130 |
 | F-121 | two tabs, real password sign-in, real UI sign-out: other tab kept the full dashboard, bounced only on a top-level nav (`/login?returnUrl=%2Fcalendar`) | still present; re-graded above |
 | F-122 | `describeWriteError` untouched; the auth-side equivalent measured fresh as F-136 | still present |
 | F-123 | probe `auth-signout-with-no-args-is-global-scope` passes | still present; re-grade to LOW proposed above |
 | F-124 | the new throwaway's `profiles.display_name` reads `"Round Nine Throwaway"` at the database; probe still reports **2 of 5** whole-table rows are bare emails | narrowed as recorded, still open |
 | F-125 | read the rewritten `CLAUDE.md` section: both Site URLs recorded, measured origin rule stated, the "deep links don't work on dev" claim gone | **fixed** (`dba14f6`) |
-| F-126 | cold load of `/profile` â†’ **3** `profiles` selects; `auth.service.ts:48-51` byte-identical to round 8 | still present |
+| F-126 | cold load of `/profile` → **3** `profiles` selects; `auth.service.ts:48-51` byte-identical to round 8 | still present |
 | F-127 | localStorage after a real UI sign-out still holds `trippy-theme`, both itinerary filters and `sb-mbbgexgpxcljjukjkgav-auth-token` | still present, with new evidence: the theme value itself carried a previous user's preference across sign-out |
 | F-128 | `search_users` still ends `limit 1` with no `order by`; both normalization probes pass | still present |
-| F-129 | `grep -rn "signInWithOtp\|shouldCreateUser" src` â†’ no hits (typo-orphan half gone with the magic link); email still static text at `profile.component.ts:29`; no deletion flow anywhere | narrowed as recorded, still open |
+| F-129 | `grep -rn "signInWithOtp\|shouldCreateUser" src` → no hits (typo-orphan half gone with the magic link); email still static text at `profile.component.ts:29`; no deletion flow anywhere | narrowed as recorded, still open |
 
 Neighbouring rows touched opportunistically:
 
 | ID | Re-verified how | Result |
 |---|---|---|
-| F-022 | `**` â†’ `''` still at `app.routes.ts:134`; exercised by landing on `/join/r9-invite-token` and unknown fragments | holds |
-| F-026 | dev and production storage keys distinct; the dev origin talks only to `iyajwrexifaeqqnkepvy` | holds â€” the stale production token is still F-127 |
+| F-022 | `**` → `''` still at `app.routes.ts:134`; exercised by landing on `/join/r9-invite-token` and unknown fragments | holds |
+| F-026 | dev and production storage keys distinct; the dev origin talks only to `iyajwrexifaeqqnkepvy` | holds — the stale production token is still F-127 |
 
-### F-134's cause, resolved (2026-08-03) â€” it is platform drift, not configuration
+### F-134's cause, resolved (2026-08-03) — it is platform drift, not configuration
 
 The report marked F-134 `PLAUSIBLE` on cause because the Redirect URLs lists could not be read. The
 owner has now read both from the dashboard:
@@ -995,8 +995,8 @@ owner has now read both from the dashboard:
 Both are **unchanged since 2026-08-02**, and neither contains `localhost:9999`, `127.0.0.1` or
 `[::1]`. So the allow-list was never what admitted them, and nothing in the dashboard changed between
 round 8 and round 9. **The cause is a server-side change by Supabase to how GoTrue treats loopback
-origins** â€” the boundary moved with nothing in this repo or the dashboard to record it, and no check
-that could have caught it. `PLAUSIBLE` â†’ **CONFIRMED** on cause; severity unchanged.
+origins** — the boundary moved with nothing in this repo or the dashboard to record it, and no check
+that could have caught it. `PLAUSIBLE` → **CONFIRMED** on cause; severity unchanged.
 
 Two consequences worth keeping:
 
@@ -1012,17 +1012,17 @@ Two consequences worth keeping:
 Only F-132, taken ahead of the others because it silently destroys money-adjacent data on an
 ordinary path. The rest of round 9 is unfixed and awaits a plan.
 
-- **F-132** â€” `ready` is now a getter over a field the `onAuthStateChange` handler reassigns, so it
+- **F-132** — `ready` is now a getter over a field the `onAuthStateChange` handler reassigns, so it
   resolves when the profile for the **current** auth state has loaded rather than the boot one. That
   closes the class rather than the instance: any component reading `profile()` at construction is
   covered. A pristine-only `effect` in `ProfileComponent` re-syncs the form for profiles that arrive
-  *after* activation, which the guard cannot cover â€” the `TOKEN_REFRESHED` re-read in F-126 is the
+  *after* activation, which the guard cannot cover — the `TOKEN_REFRESHED` re-read in F-126 is the
   live example.
   - **The one assumption was verified by execution**, per the report's own caveat: auth-js delivers
     `INITIAL_SESSION` and `SIGNED_IN` to the callback **before** `signInWithPassword` resolves, so
     `ready` is the new promise by the time the router navigates. The fallback (have
     `signInWithPassword` await its own load, at one extra select) was not needed.
-  - **Five specs, all discriminating** â€” against the old code the service spec fails on `ready`
+  - **Five specs, all discriminating** — against the old code the service spec fails on `ready`
     still being the boot promise, and the form spec fails because the arriving profile never reaches
     the inputs. 127 pass.
   - **Not done, and deliberately**: `updateProfile` still writes all four fields unconditionally, so
@@ -1038,25 +1038,25 @@ ordinary path. The rest of round 9 is unfixed and awaits a plan.
 
 Taken together because they are one defect seen from both ends: `updatePassword` was a single bare
 call serving two call sites with **opposite** trust models. The recovery landing legitimately skips
-the current password â€” ownership was proved by receiving the email, and the user does not know the
-old one â€” while the profile form had only a live session, which is not ownership. Split into
+the current password — ownership was proved by receiving the email, and the user does not know the
+old one — while the profile form had only a live session, which is not ownership. Split into
 `setPasswordFromRecovery` and `changePassword`, so the precondition travels with the name.
 
-- **F-130** â€” `/reset-password` is now **unguarded**, and the component owns three states.
+- **F-130** — `/reset-password` is now **unguarded**, and the component owns three states.
   `authGuard` was the cause rather than the protection: it offered the form to any live session and
   read the error fragment only on its *deny* branch, which a session short-circuits. Verified in a
   browser, all three: signed-in + expired link renders "This link didn't work" and **no form** (it
   previously offered "set a new password to finish"); the form names the account it will act on;
   signed-out gets instructions instead of a dead end.
   - **The audit's `PASSWORD_RECOVERY` gate was deliberately not built.** Its own confidence note
-    records that the event was never observed â€” the recovery fragment it tested was minted by
+    records that the event was never observed — the recovery fragment it tested was minted by
     password sign-in. A gate on an unobserved event fails toward "nobody can reset their password",
     and the fallback for that is the flow that just failed. All three measured defects are fixed
     without it. If the event is ever observed for real, the gate becomes cheap hardening.
-- **F-131 â€” half fixed, half accepted.** The profile form gained a current-password field, verified
+- **F-131 — half fixed, half accepted.** The profile form gained a current-password field, verified
   on an isolated client (`persistSession: false`, no auth events) so checking a password cannot
   rotate the caller's real session as a side effect; `reauthentication_needed` is mapped. Supabase's
-  **"Secure password change"** was turned on for both projects â€” that setting is the real boundary,
+  **"Secure password change"** was turned on for both projects — that setting is the real boundary,
   and the field exists so a user meets a labelled input rather than a refusal.
   - **The revocation-latency half is accepted, not fixed** (`ACCEPTED.md`, "An access token stays
     valid for up to an hour"). Stateless JWTs; unfixable from the client. Shortening expiry was
@@ -1070,9 +1070,9 @@ old one â€” while the profile form had only a live session, which is not ow
 - `password-change-requires-reauthentication` **skips, and the skip is the finding**: the audit
   user's password is 7 characters, below dev's own minimum of 8, so GoTrue answers `weak_password`
   before it ever evaluates reauthentication. The safe same-password no-op is therefore unavailable.
-  It must not be "fixed" by sending a different strong password â€” if the setting were ever off, that
+  It must not be "fixed" by sending a different strong password — if the setting were ever off, that
   would really change the password, and the restore would fail the same length rule and lock the
-  `.env.audit` credential out permanently. **Owner action to enable it: set a â‰¥8-character password
+  `.env.audit` credential out permanently. **Owner action to enable it: set a ≥8-character password
   on the dev audit user and update `.env.audit`.** Until then, "Secure password change" is on by the
   owner's report and unverified by probe.
 
@@ -1081,11 +1081,11 @@ old one â€” while the profile form had only a live session, which is not ow
 One defect at two levels: F-136 is the set of missing mappings in `describeAuthError`, and F-133 is
 what one of those gaps does on the app's only account-recovery path.
 
-- **F-133** â€” a send failure on `/forgot-password` now renders the **same neutral screen** as
+- **F-133** — a send failure on `/forgot-password` now renders the **same neutral screen** as
   success. The success copy was already neutral; the failure was not, which inverted the property
   the form exists to have, because GoTrue only attempts delivery for addresses that exist. Verified
   in a browser with a *registered* address whose sender rejects it: "If an account exists for
-  audit@trippy.local, an email with a reset link is on its way", no form, nothing leaked â€” where the
+  audit@trippy.local, an email with a reset link is on its way", no form, nothing leaked — where the
   audit measured "Couldn't send the email. Try again."
   - **`over_email_send_rate_limit` is the deliberate exception**: it describes the requester's IP,
     not whether the account exists, so it discloses nothing and is the only failure here a user can
@@ -1093,7 +1093,7 @@ what one of those gaps does on the app's only account-recovery path.
   - **Accepted cost, stated rather than hidden:** a genuinely undeliverable address now gets no
     feedback at all. That is the right trade for a form whose purpose is to reveal nothing, and it
     is why the error is `console.error`'d rather than swallowed silently.
-- **F-136** â€” `AuthSessionMissingError` is matched by `name` (it carries no `code`, and is the shape
+- **F-136** — `AuthSessionMissingError` is matched by `name` (it carries no `code`, and is the shape
   every long-open tab reaches), `email_address_invalid` is mapped for signup, and `weak_password`
   now reads GoTrue's `reasons` array instead of hard-coding the length rule. Only `length` has been
   observed; `characters` and `pwned` come from Supabase's documented values and anything
@@ -1103,112 +1103,112 @@ what one of those gaps does on the app's only account-recovery path.
     entirely. The cost of being wrong is what decided it, not the confidence.
   - `MIN_PASSWORD_LENGTH` (`src/app/core/password-policy.ts`) replaces the `8` that had been
     duplicated across three validators and the error message. It mirrors a dashboard value nothing
-    here can read, so it can still drift from the server â€” it stops the *client* drifting from
+    here can read, so it can still drift from the server — it stops the *client* drifting from
     itself.
 
 **New probe** `audit/probes/suites/reset-enumeration.mjs`, 1/1, covering what the client is now
-hiding. The oracle is Supabase's, not this app's, so the app can only mask it â€” and a mask nobody
+hiding. The oracle is Supabase's, not this app's, so the app can only mask it — and a mask nobody
 re-measures is how a fix quietly stops being one. The probe asserts the asymmetry is **still
 present** and fails if it disappears; a failure there is good news. Measured 2026-08-03:
 `unknown=200 (414ms), known=400 (396ms) email_address_invalid`.
 
 **Residual, unfixed and unfixable from the client:** the timing side-channel. Note the audit's
 single measurement (360 ms unknown vs 576 ms known) did **not** reproduce as a clear signal this
-run â€” 414 ms vs 396 ms, i.e. the known address was *faster*. Timing here is noisy enough that the
+run — 414 ms vs 396 ms, i.e. the known address was *faster*. Timing here is noisy enough that the
 round-9 report overstates it as an oracle; the status-code asymmetry is the real one, and that is
 what the probe pins.
 
 ---
 
-## Round 10 â€” feature lane â€” `2026-08-03-feature.md`
+## Round 10 — feature lane — `2026-08-03-feature.md`
 
 First run of `trippy-feature-auditor`. Full run at `5a5b6ab`. Report:
 `audit/reports/feature/2026-08-03-feature.md`. The instruments: the three-way inventory (promised
 in `CLAUDE.md` vs designed in `schema.sql` vs built in `src/`), a route/template walk of every
-screen (no browser tool in this environment â€” client claims are by reading current source), and a
+screen (no browser tool in this environment — client claims are by reading current source), and a
 new 7-probe suite (`audit/probes/archive/feature/2026-08-03-feature-probes.mjs`, **7/7**) for
 every claim settleable at the database. The 36-probe baseline was green after this lane's dev
-writes. Headline: **MVP items 1 and 2 are partially shipped** â€” "Photo/video upload" is photo-only,
+writes. Headline: **MVP items 1 and 2 are partially shipped** — "Photo/video upload" is photo-only,
 "comments/reactions" is comments-only, and "Experience CRUD" has no U.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-140 | H1 | HIGH | feature | Video upload (MVP item 2) is impossible at three layers â€” the media bucket's mime list refuses `video/mp4` (probed), the client filters to `image/*`, the timeline queries photos only â€” while `media.media_type` was designed for it | `supabase/schema.sql` (media bucket `allowed_mime_types` vs `media` type check), `src/app/experiences/timeline-photo.store.ts:82,139` | open | 2026-08-03 |
-| F-141 | H2 | HIGH | feature | Reactions (MVP item 2) have a table, policies and zero client code â€” and no DELETE policy, so even as designed a reaction is irrevocable (probed: insert allowed, delete impossible). Decomposed from F-027; policy half handed to `trippy-auditor`. **Two further gaps found on fixing**: `emoji` was unbounded text (the text-limits migration skipped it, since nothing wrote to the table) and the table had no index | `supabase/schema.sql` (`reactions` policies) | fixed | 2026-08-05 |
+| F-140 | H1 | HIGH | feature | Video upload (MVP item 2) is impossible at three layers — the media bucket's mime list refuses `video/mp4` (probed), the client filters to `image/*`, the timeline queries photos only — while `media.media_type` was designed for it | `supabase/schema.sql` (media bucket `allowed_mime_types` vs `media` type check), `src/app/experiences/timeline-photo.store.ts:82,139` | open | 2026-08-03 |
+| F-141 | H2 | HIGH | feature | Reactions (MVP item 2) have a table, policies and zero client code — and no DELETE policy, so even as designed a reaction is irrevocable (probed: insert allowed, delete impossible). Decomposed from F-027; policy half handed to `trippy-auditor`. **Two further gaps found on fixing**: `emoji` was unbounded text (the text-limits migration skipped it, since nothing wrote to the table) and the table had no index | `supabase/schema.sql` (`reactions` policies) | fixed | 2026-08-05 |
 | F-142 | M1 | MEDIUM | feature | An experience can never be edited (MVP 1's "CRUD" has no U): no UPDATE path, no UI, and the frozen `start_date..end_date` bricks the itinerary day grid for a rescheduled trip; the only correction path destroys all content. The schema comment already designs the fix (whitelisting definer RPC) | `supabase/schema.sql` (`experiences` no-UPDATE comment), `src/app/dashboard/experience.ts` (`experienceDays`) | open | 2026-08-03 |
-| F-143 | M2 | MEDIUM | feature | Notifications are half-built with live data: the deletion trigger writes rows (real rows found in dev this run), nothing reads them, and no DELETE policy means they could never be dismissed â€” an experience deletion is silent for every member. Decomposed from F-045; unblocks F-054's probe | `supabase/schema.sql` (`notifications`, `notify_members_of_experience_deletion`) | open | 2026-08-03 |
+| F-143 | M2 | MEDIUM | feature | Notifications are half-built with live data: the deletion trigger writes rows (real rows found in dev this run), nothing reads them, and no DELETE policy means they could never be dismissed — an experience deletion is silent for every member. Decomposed from F-045; unblocks F-054's probe | `supabase/schema.sql` (`notifications`, `notify_members_of_experience_deletion`) | open | 2026-08-03 |
 | F-144 | M3 | MEDIUM | feature | The roster is a one-way door for everyone: no self-leave policy exists at all, member removal has a live policy and no UI (the F-064 vector), and the `admin` role is unreachable, leaving two policies dead code. Decomposed from F-029/F-047 | `supabase/schema.sql` (`experience_members` policies), `src/app/experiences/experience-detail.component.html` (member row) | open | 2026-08-03 |
-| F-145 | M4 | MEDIUM | feature | Itinerary items can't be edited; the delete-and-recreate workaround drops every attendee and pending invite (cascade) and writes two permanent chat messages per typo fix â€” worse collateral than the *decided* expense case in `ACCEPTED.md`. Decomposed from F-029/F-047 | `supabase/schema.sql` (`itinerary_items` policies, chat triggers) | open | 2026-08-03 |
-| F-146 | L1 | LOW | feature | Chat messages can be neither edited nor deleted â€” the only permanent-by-accident content in the app, an unexplained asymmetry with comments' edit/soft-delete (round 7's uncleanable `[collab]` messages are the proof by consequence) | `supabase/schema.sql` (`chat_messages` policies) | open | 2026-08-03 |
-| F-147 | L2 | LOW | feature | `image/heic` is accepted end-to-end (client filter and bucket both admit it) and renders as a broken `<img>` in Chrome/Edge/Firefox â€” the upload appears to succeed and most viewers get a dead thumbnail | `supabase/schema.sql` (media bucket mime list), `src/app/experiences/tabs/timeline-tab.component.html:24` | open | 2026-08-03 |
-| F-148 | I1 | INFO | feature | Dead designed columns with no write path anywhere: `expenses.category` (probed â€” RLS refuses, RPC takes no parameter), `expenses.receipt_url`, `experiences.description` â€” each a feature waiting on a decision | `supabase/schema.sql` (those columns, `create_expense` signature) | open | 2026-08-03 |
-| F-149 | I2 | INFO | feature | The unification thesis stops at tab adjacency: no expenseâ†”itinerary, photoâ†”event/day (blocked partly by F-056), or chatâ†”expense edges exist; `chat_messages.itinerary_item_id` is the only cross-pillar link and the model to copy. Enhancement, not defect | `supabase/schema.sql` (absence of cross-pillar references) | open | 2026-08-03 |
-| F-150 | I3 | INFO | feature | The friends graph is an island â€” complete in itself, referenced by no other feature; "admins can add members" is the live, unused policy an invite-a-friend-to-experience picker needs. Enhancement, not defect. **Built 2026-08-05** (see the Round 18 note): `experience_member_invites` + `accept_experience_invite()`, a friend picker in the invite modal and an Invitations section on the dashboard. Not via the policy this row named â€” F-187 had since dropped it as unsafe, so acceptance goes through a definer RPC instead, which is what that policy's replacement comment asked for | `src/app/experiences/member-invites.service.ts`, `src/app/experiences/invitable-friends.ts`, `supabase/schema.sql` (experience_member_invites) | fixed | 2026-08-05 |
+| F-145 | M4 | MEDIUM | feature | Itinerary items can't be edited; the delete-and-recreate workaround drops every attendee and pending invite (cascade) and writes two permanent chat messages per typo fix — worse collateral than the *decided* expense case in `ACCEPTED.md`. Decomposed from F-029/F-047 | `supabase/schema.sql` (`itinerary_items` policies, chat triggers) | open | 2026-08-03 |
+| F-146 | L1 | LOW | feature | Chat messages can be neither edited nor deleted — the only permanent-by-accident content in the app, an unexplained asymmetry with comments' edit/soft-delete (round 7's uncleanable `[collab]` messages are the proof by consequence) | `supabase/schema.sql` (`chat_messages` policies) | open | 2026-08-03 |
+| F-147 | L2 | LOW | feature | `image/heic` is accepted end-to-end (client filter and bucket both admit it) and renders as a broken `<img>` in Chrome/Edge/Firefox — the upload appears to succeed and most viewers get a dead thumbnail | `supabase/schema.sql` (media bucket mime list), `src/app/experiences/tabs/timeline-tab.component.html:24` | open | 2026-08-03 |
+| F-148 | I1 | INFO | feature | Dead designed columns with no write path anywhere: `expenses.category` (probed — RLS refuses, RPC takes no parameter), `expenses.receipt_url`, `experiences.description` — each a feature waiting on a decision | `supabase/schema.sql` (those columns, `create_expense` signature) | open | 2026-08-03 |
+| F-149 | I2 | INFO | feature | The unification thesis stops at tab adjacency: no expense↔itinerary, photo↔event/day (blocked partly by F-056), or chat↔expense edges exist; `chat_messages.itinerary_item_id` is the only cross-pillar link and the model to copy. Enhancement, not defect | `supabase/schema.sql` (absence of cross-pillar references) | open | 2026-08-03 |
+| F-150 | I3 | INFO | feature | The friends graph is an island — complete in itself, referenced by no other feature; "admins can add members" is the live, unused policy an invite-a-friend-to-experience picker needs. Enhancement, not defect. **Built 2026-08-05** (see the Round 18 note): `experience_member_invites` + `accept_experience_invite()`, a friend picker in the invite modal and an Invitations section on the dashboard. Not via the policy this row named — F-187 had since dropped it as unsafe, so acceptance goes through a definer RPC instead, which is what that policy's replacement comment asked for | `src/app/experiences/member-invites.service.ts`, `src/app/experiences/invitable-friends.ts`, `supabase/schema.sql` (experience_member_invites) | fixed | 2026-08-05 |
 
 Notes on round 10:
 
-- **F-140 is the one to fix** (or to *decide* â€” if video is out of scope, `CLAUDE.md` item 2
+- **F-140 is the one to fix** (or to *decide* — if video is out of scope, `CLAUDE.md` item 2
   should say so the way it says documents were cut). The probe pair is the finding in miniature:
   the storage layer refuses `video/mp4` while the database happily accepts a `media` row of
-  `media_type 'video'` â€” the design and the deployment disagree.
-- **The grab-bag decomposition:** F-027/F-045/F-028/F-046/F-029/F-047 (rounds 1â€“2 INFO catch-alls,
-  each holding several findings under one status) are marked **obsolete as rows** â€” not fixed, and
-  not gone: their still-true contents now live in F-141â€“F-145, where a severity and a status can
+  `media_type 'video'` — the design and the deployment disagree.
+- **The grab-bag decomposition:** F-027/F-045/F-028/F-046/F-029/F-047 (rounds 1–2 INFO catch-alls,
+  each holding several findings under one status) are marked **obsolete as rows** — not fixed, and
+  not gone: their still-true contents now live in F-141–F-145, where a severity and a status can
   attach to each. Remaining contents not re-filed: expenses/splits no-UPDATE (decided,
   `ACCEPTED.md`), friendships UPDATE (resolved by `accept_friend_request`), invites no-UPDATE
   (deliberate, argued in `schema.sql`).
 - **Feature-lane regression pass:** no `fixed` rows owned (first run). Inherited open rows
-  re-verified: F-056 holds (`created_at` ordering, zero `taken_at` writes â€” refreshed above) and
+  re-verified: F-056 holds (`created_at` ordering, zero `taken_at` writes — refreshed above) and
   F-067 holds (caption selected, rendered nowhere but photo detail). Verified adjacent but owned
   elsewhere: F-086 (`cover_photo_url` still written by nothing), F-114, F-054.
 - **Dev writes, disclosed:** one `media` row + one `reactions` row created and removed (the
-  reaction via parent-row cascade, because deleting it directly is *impossible* â€” that is F-141);
+  reaction via parent-row cascade, because deleting it directly is *impossible* — that is F-141);
   refused writes left no rows (video upload, expense insert, notification delete). Not cleanable:
   the baseline suite's usual one `deleted_comments` archive row. Pre-existing dev
   `notifications` rows were left as found.
 
 ---
 
-## Round 11 â€” code lane â€” `2026-08-03-code.md`
+## Round 11 — code lane — `2026-08-03-code.md`
 
 First run of `trippy-code-auditor`. Full run at `5a5b6ab`. Report:
 `audit/reports/code/2026-08-03-code.md`. The whole toolchain was executed and is green: lint,
 typecheck, **144/144 specs**, the production build, `db:check-sync`, `npm audit --omit=dev`. **No
-probes were run and no dev writes were made** â€” no finding needed a database write to prove, and
+probes were run and no dev writes were made** — no finding needed a database write to prove, and
 the baseline was 36/36 at this same commit in round 10. Headline: the Angular-20 practice surface
 is clean (21/21 standalone + OnPush, zero suppressions, zero legacy control flow, uniformly stable
 `track` keys, discriminating specs), so this lane's findings are about the two places the craft
-stops â€” **the schema has zero secondary indexes**, and three of the codebase's own conventions
+stops — **the schema has zero secondary indexes**, and three of the codebase's own conventions
 (`describeWriteError`, the F-113 refresh discipline, the F-033 error-vs-empty split) each miss a
 few sites.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
 | F-151 | M1 | MEDIUM | code | Zero secondary indexes in the entire schema: every experience-scoped client query (`chat_messages`, `media`, `comments`, `expenses`, `itinerary_items`, `ideas`, `experience_invites`) is a sequential scan, no FK is indexed, and `check-schema-sync.mjs` has no `index` pattern so future indexes would be invisible to it | `supabase/schema.sql` (no `create index` anywhere), `scripts/check-schema-sync.mjs:36-42` | fixed | 2026-08-04 |
-| F-152 | M2 | MEDIUM | code | The Supabase boundary is untyped: ungeneric `createClient`, hand-written `*Row` interfaces, `as unknown as` double-casts â€” no drift today (all shapes verified against schema this run), but nothing would catch a renamed/dropped column; `supabase gen types` is the systemic fix | `src/app/core/supabase.service.ts:7` + casts in `experience.service.ts:148,196,373`, `expenses.store.ts:161`, `itinerary.store.ts:125,139`, `ideas.store.ts:78`, `friends.service.ts:75,87,127` | fixed | 2026-08-03 |
-| F-153 | M3 | MEDIUM | code | User-scoped caches in root singletons never reset on auth change: after an in-tab account switch, user B renders user A's experiences and friend lists â€” `AuthService` resets its profile on every auth event, the other two identity-scoped caches have no reset path at all. The in-memory half of F-121/F-127 | `src/app/dashboard/experience.service.ts:93,115-119`, `src/app/friends/friends.service.ts:46-55` | fixed | 2026-08-03 |
-| F-154 | M4 | MEDIUM | code | `FriendsService` is the outlier to both established state conventions: a failed load renders as "no friends" (no `loadFailed`/`loading` signals â€” the F-033 class), and nothing ever re-reads (no `RefreshGate`, no `load()` call from the page â€” the F-113 class) | `src/app/friends/friends.service.ts:57-73`, `src/app/friends/friends.component.ts:21` | open | 2026-08-03 |
+| F-152 | M2 | MEDIUM | code | The Supabase boundary is untyped: ungeneric `createClient`, hand-written `*Row` interfaces, `as unknown as` double-casts — no drift today (all shapes verified against schema this run), but nothing would catch a renamed/dropped column; `supabase gen types` is the systemic fix | `src/app/core/supabase.service.ts:7` + casts in `experience.service.ts:148,196,373`, `expenses.store.ts:161`, `itinerary.store.ts:125,139`, `ideas.store.ts:78`, `friends.service.ts:75,87,127` | fixed | 2026-08-03 |
+| F-153 | M3 | MEDIUM | code | User-scoped caches in root singletons never reset on auth change: after an in-tab account switch, user B renders user A's experiences and friend lists — `AuthService` resets its profile on every auth event, the other two identity-scoped caches have no reset path at all. The in-memory half of F-121/F-127 | `src/app/dashboard/experience.service.ts:93,115-119`, `src/app/friends/friends.service.ts:46-55` | fixed | 2026-08-03 |
+| F-154 | M4 | MEDIUM | code | `FriendsService` is the outlier to both established state conventions: a failed load renders as "no friends" (no `loadFailed`/`loading` signals — the F-033 class), and nothing ever re-reads (no `RefreshGate`, no `load()` call from the page — the F-113 class) | `src/app/friends/friends.service.ts:57-73`, `src/app/friends/friends.component.ts:21` | open | 2026-08-03 |
 | F-155 | L1 | LOW | code | Write-path error policy stops at 7 of 10 call sites: chat/ideas/itinerary creates bypass `describeWriteError` (F-061's shape at three more sites), and `mark_split_paid`/`deleteExpense` discard the RPC's own `P0001` text that `addExpense` deliberately surfaces (the message F-116 observed) | `experience-chat.store.ts:197-199`, `ideas.store.ts:156-158`, `itinerary.store.ts:654-656`, `expenses.store.ts:277-305` | open | 2026-08-03 |
 | F-156 | L2 | LOW | code | A failed idea post discards the user's typed text; chat and photo comments both restore theirs on failure | `src/app/experiences/tabs/ideas-tab.component.ts:96-100` vs `chat-tab.component.ts:109-117` | open | 2026-08-03 |
 | F-157 | L3 | LOW | code | MapComponent's geocoding loop has no teardown: after destroy it keeps calling Nominatim + the coordinates RPC (1.1 s cadence), and `addMarker` targets a removed map because `ngOnDestroy` never nulls `this.map` | `src/app/map/map.component.ts:77-79,91-124,130-140` | fixed | 2026-08-05 |
-| F-158 | L4 | LOW | code | `ExperienceChatStore`'s provider-placement comment promises a channel that "stays joined while you're looking at another tab", but the store is constructed lazily on first Chat open â€” nothing on the shell injects it (round 7's handoff, observed live there) | `experience-chat.store.ts:8-17` vs `experience-detail.component.ts:83-94`, `chat-tab.component.ts:29` | open | 2026-08-03 |
-| F-159 | L5 | LOW | code | `layoutDayItems` â€” overlap-group chaining + greedy column assignment, the app's most intricate pure algorithm â€” sits inline in a component with zero specs, against the codebase's own extract-and-spec convention (`expense-math`, `payment-links`, `member-filter`â€¦) | `src/app/experiences/tabs/itinerary-tab.component.ts:67-119` | open | 2026-08-03 |
-| F-160 | L6 | LOW | code | Ten inline check constraints are unnamed (`role`, `media_type`, `amount > 0`, `split_method`, `share_amount >= 0`, `end_time > start_time`, attendee `status`, friendship `status`/ordering/`requested_by`) and therefore invisible to `db:check-sync` â€” the blind spot the naming convention exists to close, covering the money and roster rules | `supabase/schema.sql` (those checks), `scripts/check-schema-sync.mjs:39` | open | 2026-08-03 |
-| F-161 | L7 | LOW | code | `handle_new_user`'s fallback (`coalesce(display_name, new.email)`) violates `profiles_display_name_length` for any email over 80 chars on a path without metadata (direct API signup; Phase 2 Google, whose metadata uses `full_name`) â€” the trigger aborts the auth insert and signup fails with "Database error saving new user" | `supabase/schema.sql` (`handle_new_user`, `profiles_display_name_length`) | fixed | 2026-08-03 |
+| F-158 | L4 | LOW | code | `ExperienceChatStore`'s provider-placement comment promises a channel that "stays joined while you're looking at another tab", but the store is constructed lazily on first Chat open — nothing on the shell injects it (round 7's handoff, observed live there) | `experience-chat.store.ts:8-17` vs `experience-detail.component.ts:83-94`, `chat-tab.component.ts:29` | open | 2026-08-03 |
+| F-159 | L5 | LOW | code | `layoutDayItems` — overlap-group chaining + greedy column assignment, the app's most intricate pure algorithm — sits inline in a component with zero specs, against the codebase's own extract-and-spec convention (`expense-math`, `payment-links`, `member-filter`…) | `src/app/experiences/tabs/itinerary-tab.component.ts:67-119` | open | 2026-08-03 |
+| F-160 | L6 | LOW | code | Ten inline check constraints are unnamed (`role`, `media_type`, `amount > 0`, `split_method`, `share_amount >= 0`, `end_time > start_time`, attendee `status`, friendship `status`/ordering/`requested_by`) and therefore invisible to `db:check-sync` — the blind spot the naming convention exists to close, covering the money and roster rules | `supabase/schema.sql` (those checks), `scripts/check-schema-sync.mjs:39` | open | 2026-08-03 |
+| F-161 | L7 | LOW | code | `handle_new_user`'s fallback (`coalesce(display_name, new.email)`) violates `profiles_display_name_length` for any email over 80 chars on a path without metadata (direct API signup; Phase 2 Google, whose metadata uses `full_name`) — the trigger aborts the auth insert and signup fails with "Database error saving new user" | `supabase/schema.sql` (`handle_new_user`, `profiles_display_name_length`) | fixed | 2026-08-03 |
 | F-162 | I1 | INFO | code | The on-delete posture of ~18 profile FKs is undeclared (restrict-by-omission), so the account-deletion path F-060's cascade was built for is still blocked by every content table; each FK needs a decided cascade/`set null`/restrict when deletion is built (F-129) | `supabase/schema.sql` (every `references profiles (id)` without an `on delete` clause) | open | 2026-08-03 |
 
 Notes on round 11:
 
-- **F-151 is the one to fix**, and it is one migration (the report contains it) â€” plus one pattern
+- **F-151 is the one to fix**, and it is one migration (the report contains it) — plus one pattern
   added to `check-schema-sync.mjs` in the same commit, or the new indexes become the first objects
   the sync checker silently doesn't track. The gap has been invisible because the *hottest* path is
   covered by accident: `is_experience_member` rides the `experience_members (experience_id,
   user_id)` unique constraint, and the embedded child-row joins ride their composite uniques.
   Everything the client filters directly is uncovered.
-- **F-152 found no live drift** â€” every hand-written row shape was checked against `schema.sql`
+- **F-152 found no live drift** — every hand-written row shape was checked against `schema.sql`
   this run and matched. The finding is the mechanism (a renamed column keeps `typecheck` green),
   which is the same two-copies shape `describeWriteError` and `db:check-sync` were built for.
-- **F-153 is PLAUSIBLE, not CONFIRMED** â€” the two-account browser sequence was not executed (no
+- **F-153 is PLAUSIBLE, not CONFIRMED** — the two-account browser sequence was not executed (no
   browser tool in this lane's environment); the structural halves (no reset path, no `load()` call
   site) are grep-verified. It pairs with F-121: a session-loss fix that only navigates still leaks
   these caches.
@@ -1216,12 +1216,12 @@ Notes on round 11:
   pattern (F-061's error routing, chat's draft restore, the pure-module spec convention) missing at
   its remaining sites. The report's test-quality section names the spec that would have caught each.
 - **Regression pass: 14 `fixed` rows re-verified, nothing regressed** (table in the report):
-  F-010, F-014, F-015, F-016, F-017/F-035, F-018, F-022, F-025, F-030, F-034, F-043 (still open â€”
+  F-010, F-014, F-015, F-016, F-017/F-035, F-018, F-022, F-025, F-030, F-034, F-043 (still open —
   re-verified as *decision only*, no new zoneless blockers in today's auth code), F-050, F-053,
   F-061. `last verified` refreshed above.
 - **Stated positively rather than filed:** 21/21 components standalone with OnPush and `inject()`;
   zero legacy structural directives; all 39 `@for` `track` expressions unique and stable; all 13
-  `maxlength`â†”constraint pairs in agreement; zero lint suppressions, `@ts-ignore`s, or
+  `maxlength`↔constraint pairs in agreement; zero lint suppressions, `@ts-ignore`s, or
   focused/skipped specs; every leaf route titled; the modal directive, the shell's five-listener
   teardown, and the newest auth specs (rendering tests that fail against the historical bug) are
   reference-quality.
@@ -1239,27 +1239,27 @@ user reads while it doesn't.
 - **The scaling problem in F-122's sketch.** It proposed a 401 branch in `describeWriteError`. There
   are **35 "Try again" strings** across the stores and only **7** route through that helper, so the
   branch would have fixed a fifth of the surface. Instead the 401 is intercepted once, in the
-  `global.fetch` passed to `createClient` â€” every request the app will ever make, including ones
+  `global.fetch` passed to `createClient` — every request the app will ever make, including ones
   nobody has written yet. The `describeWriteError` branch is still there, as a backstop for the
   moment between a 401 arriving and the redirect landing.
 - **Two filters that keep it honest.** Only non-`/auth/v1/` endpoints count, because auth-js's own
   traffic (token refresh included) raises its own events and reacting twice to one thing is worse
   than reacting late; a wrong password is a 400 and can never be confused for this. And a 401 asks
-  auth-js to **refresh** rather than assuming â€” verified in-browser: a forced `PGRST301` 401 produced
+  auth-js to **refresh** rather than assuming — verified in-browser: a forced `PGRST301` 401 produced
   a refresh attempt and the user **stayed signed in**, which is the behaviour that matters most,
   since a spurious sign-out loses work.
 - **A trap in F-121's sketch.** It said "on `SIGNED_OUT`, navigate to `/login`". That breaks
-  deliberate sign-out â€” supabase-js broadcasts a byte-identical event either way, so the user who
+  deliberate sign-out — supabase-js broadcasts a byte-identical event either way, so the user who
   clicked *Sign out* would land on `/login?returnUrl=/profile` as though something failed.
   `signOut()` now marks the transition expected, cleared in a `finally` so a failed sign-out cannot
   leave the flag set and silence the *next* real loss.
-- **Verified in-browser** with the round-8 evidence method â€” a `SIGNED_OUT` posted on the
+- **Verified in-browser** with the round-8 evidence method — a `SIGNED_OUT` posted on the
   `BroadcastChannel`, byte-identical to what another tab's sign-out sends:
 
   | before | after |
   |---|---|
   | `/dashboard`, fully rendered | `/login?returnUrl=%2Fdashboard`, "Your session ended." |
-  | `/experiences/<id>/chat`, **composer enabled** | `/login?returnUrl=â€¦%2Fchat`, composer gone |
+  | `/experiences/<id>/chat`, **composer enabled** | `/login?returnUrl=…%2Fchat`, composer gone |
 
   The second is the case that mattered: `authGuard` sits on the parent route and Angular does not
   re-run a parent `canActivate` for a child navigation, so nothing before this reached it.
@@ -1267,7 +1267,7 @@ user reads while it doesn't.
   load fires several queries at once, so a dead token would have produced a refresh storm. Collapsed
   behind an in-flight guard, with a spec.
 - **Accepted cost, recorded rather than discovered later:** redirecting discards an unsaved draft.
-  Leaving someone on a dead page whose every action fails is worse, and `returnUrl` returns them â€”
+  Leaving someone on a dead page whose every action fails is worse, and `returnUrl` returns them —
   but it is a real trade.
 - **Not verified in-browser:** the deliberate-sign-out path, which needs a real sign-out and then a
   password to get back in. Covered by three specs instead.
@@ -1280,75 +1280,75 @@ Filed by different lanes a round apart and fixed together, because they are the 
 layers: **signing out does not actually clear you out.** F-153 leaves the previous user's data in
 memory, F-127 leaves their preferences in storage.
 
-- **F-153** â€” `clearOnUserChange` (`src/app/core/user-scoped.ts`) drops a root singleton's cache when
+- **F-153** — `clearOnUserChange` (`src/app/core/user-scoped.ts`) drops a root singleton's cache when
   `userId()` changes. Wired into the two services that actually hold user-scoped state:
-  `ExperienceService` and `FriendsService`. `GeocodingService` is deliberately excluded â€” its
+  `ExperienceService` and `FriendsService`. `GeocodingService` is deliberately excluded — its
   Nominatim cache is public data and resetting it would just re-fetch.
   - **It fires only on a real change.** The cache records which user it was built for, so the
     effect's first run is a no-op. A clear at construction would re-fetch on every cold start, which
     is F-126's complaint reappearing somewhere new.
   - **`ExperienceService.ready` became a getter over a reassignable field.** It was a
-    constructor-once promise awaited by the `experiencesLoaded` resolver â€” byte-for-byte the shape
+    constructor-once promise awaited by the `experiencesLoaded` resolver — byte-for-byte the shape
     of F-132, which made a stale profile look live. Clearing the cache without re-establishing
     `ready` would have reproduced that bug in a second service. Cheaper to notice than to rediscover.
-- **F-127** â€” sign-out clears `trippy-itinerary-filter*` keys (the prefix catches the v1 keys still
+- **F-127** — sign-out clears `trippy-itinerary-filter*` keys (the prefix catches the v1 keys still
   on disk as well as v2).
   - **Kept deliberately: `trippy-theme`.** It is user-scoped enough to leak one person's theme to the
     next, but it is also the pre-auth fast path that stops every cold load flashing the wrong theme
     before the profile arrives. Clearing it would worsen F-089 for everyone to fix a cosmetic leak
     for a few. Decided 2026-08-04; **revisit if F-089 is fixed**, which removes the objection.
   - **Left alone deliberately: the stale production token** in the dev origin. This app never wrote
-    it â€” it is an artifact of the dev/prod split â€” and having an app sweep another project's storage
+    it — it is an artifact of the dev/prod split — and having an app sweep another project's storage
     at runtime would be surprising behaviour. One-time manual clear, not code.
 
 **A design gap the browser found, not the plan.** The sweep was first written inside `signOut()`,
 which misses the case F-127 is actually about: sign out on your phone, and the laptop receives the
-broadcast, redirects â€” and keeps your filters for whoever sits down next. It now runs on **any**
+broadcast, redirects — and keeps your filters for whoever sits down next. It now runs on **any**
 transition out of a session, deliberate or not. Only the *redirect* still distinguishes the two.
 
-**Verified in-browser** by the `SIGNED_OUT` broadcast: 3 filter keys â†’ **0**, `trippy-theme`
+**Verified in-browser** by the `SIGNED_OUT` broadcast: 3 filter keys → **0**, `trippy-theme`
 preserved, redirected to `/login?returnUrl=%2Fdashboard`. Session restored afterwards and the
 dashboard re-rendered all 4 experiences, which is the evidence that `ready` was genuinely
 re-established rather than left resolved against an empty cache.
 
 **Not verified in-browser:** a true account *switch*, which needs two accounts and typed passwords.
-Sign-out drives the same `userId â†’ null` effect so the mechanism is exercised; the Aâ†’B case is
+Sign-out drives the same `userId → null` effect so the mechanism is exercised; the A→B case is
 spec-only (5 specs on the helper). Recorded rather than implied.
 
 **Disclosed:** the run deleted two of the owner's real itinerary member-filter keys from dev. That is
 the feature working as designed, but it was their data.
 
-158 specs (7 new). Lint, typecheck, build, `audit:check-ledger` green â€” and two specs that were
+158 specs (7 new). Lint, typecheck, build, `audit:check-ledger` green — and two specs that were
 printing `NG04002` into the suite output were given a real `/login` route, since noise like that is
 what hides a real failure later.
 
 ### F-151 fixed (2026-08-04, branch `db-indexes`)
 
-`20260804162302_add_secondary_indexes.sql` â€” 15 indexes where there were **zero**. Applied to dev and
+`20260804162302_add_secondary_indexes.sql` — 15 indexes where there were **zero**. Applied to dev and
 confirmed in the remote migration history; baseline probes 36/36 afterwards; `db:check-sync` green.
 
 **Why the gap stayed invisible, which is the part worth remembering:** the hottest path was covered by
 accident. `is_experience_member()` reads `experience_members`, whose `unique (experience_id, user_id)`
-happens to index the lookup column â€” so RLS felt fine while everything it guarded was scanning.
+happens to index the lookup column — so RLS felt fine while everything it guarded was scanning.
 
 **Two arguments, deliberately not collapsed into one list:**
 
 - **9 read paths**, one per *measured* client query, column order matching the filter-then-sort the
   query actually issues. `chat_messages (experience_id, created_at)` also serves the realtime
   publication's filter, which is evaluated per change on the fastest-growing table in the schema.
-- **6 delete paths** â€” cascade and set-null FKs, where an unindexed child makes the **parent** delete
+- **6 delete paths** — cascade and set-null FKs, where an unindexed child makes the **parent** delete
   scan the child. Postgres does not index foreign keys automatically.
 
 **Three of those delete-path indexes were not in the round-11 fix sketch.** Mapping every FK against
 existing unique coverage found `comments (experience_id)` (cascade), `itinerary_items
 (source_idea_id)` (set null, and deleting an idea is a live user action), and `notifications
-(experience_id)` (set null â€” the deletion trigger already writes those rows, so it is present cost
+(experience_id)` (set null — the deletion trigger already writes those rows, so it is present cost
 rather than anticipated).
 
 **The forcing function landed in the same commit, as the report required.**
 `check-schema-sync.mjs` had no `index` pattern, so indexes were invisible to it and `schema.sql`
 could have drifted on exactly the objects this finding adds. Adding the pattern immediately reported
-all 15 as missing from the reference â€” the check working before it was satisfied. Its success line
+all 15 as missing from the reference — the check working before it was satisfied. Its success line
 now names `indexes`, since it had been understating its own coverage.
 
 **Deliberately not indexed, and recorded rather than left to be rediscovered:** the ~18 `no action`
@@ -1357,30 +1357,30 @@ does not exist (F-129). Eighteen indexes carrying write cost for an unbuilt dele
 speculative. The reasoning sits in both the migration and `schema.sql`, so whoever builds that flow
 inherits the decision.
 
-**Note for future index work:** plain `CREATE INDEX` only â€” the Supabase CLI runs migrations inside a
+**Note for future index work:** plain `CREATE INDEX` only — the Supabase CLI runs migrations inside a
 transaction and `CONCURRENTLY` cannot. Fine at present volumes; an index on a large hot table needs
 its own migration outside a transaction.
 
-**Handoff to `trippy-scale-auditor`:** this removes the defect, not the question. The growth curve â€”
-`chat_messages` volume and per-change realtime filter evaluation â€” is still that lane's to size, and
+**Handoff to `trippy-scale-auditor`:** this removes the defect, not the question. The growth curve —
+`chat_messages` volume and per-change realtime filter evaluation — is still that lane's to size, and
 it can now measure a schema that is indexed rather than one that is trivially slow everywhere.
 
 ### F-152 fixed (2026-08-04, branch `db-generated-types`)
 
 `src/app/core/database.types.ts` is generated from the linked project by `npm run db:gen-types`
 (`scripts/gen-types.mjs`), and the client is now `SupabaseClient<Database>`. All **7**
-`as unknown as` casts are gone and two hand-written row interfaces â€” `ExpenseRow`, `IdeaRow` â€” were
+`as unknown as` casts are gone and two hand-written row interfaces — `ExpenseRow`, `IdeaRow` — were
 deleted outright, because with a typed client the casts were their only consumers.
 
 **Proven, not assumed.** The finding's claim was "rename a column and `typecheck` stays green while
-the app breaks." Simulated exactly that â€” renamed `expenses.description` to `memo` in the generated
-types â€” and got **8 type errors**, then restored to 0. That is the mechanism working.
+the app breaks." Simulated exactly that — renamed `expenses.description` to `memo` in the generated
+types — and got **8 type errors**, then restored to 0. That is the mechanism working.
 
 **What typing the client immediately caught**, none of it known beforehand:
 
-- **Every `check (x in (â€¦))` column arrives as `string`.** This schema uses text plus check
+- **Every `check (x in (…))` column arrives as `string`.** This schema uses text plus check
   constraints rather than Postgres enums, so `theme_preference`, `split_method` and attendee
-  `status` are all `string` at the boundary â€” and the app had been asserting narrower unions for
+  `status` are all `string` at the boundary — and the app had been asserting narrower unions for
   free, invisibly, at four call sites. Narrowing now lives in `src/app/core/db-enums.ts` and
   `theme-preference.ts`, one function per column, each **falling back to the column's own default**
   so an older client meeting a newer migration's value degrades instead of breaking.
@@ -1395,13 +1395,13 @@ types â€” and got **8 type errors**, then restored to 0. That is the mechan
 
 **The remaining hand-written row interfaces are no longer unchecked.** `ExperienceRow`,
 `ItineraryItemRow`, `FriendshipRow` and `ProfileRow` still exist as documentation of their query
-shapes â€” but they are now verified against the generated types by `tsc`, which is what the finding
+shapes — but they are now verified against the generated types by `tsc`, which is what the finding
 was actually about. Disagreeing with the database is now a build failure, whether the shape is
 hand-written or inferred.
 
 **Supporting changes:** `database.types.ts` is excluded from ESLint (its style is the generator's
 business, and any fix would be discarded on the next run), and `gen-types.mjs` refuses to write
-output that does not contain `export type Database` â€” a generator that emits nothing on a bad
+output that does not contain `export type Database` — a generator that emits nothing on a bad
 connection would otherwise truncate the file and let `tsc` "pass" against no types at all.
 
 **Not done:** deriving the remaining row types from the query strings via supabase-js's `QueryData`.
@@ -1412,10 +1412,10 @@ is closed either way and the restructuring is not worth the churn today.
 
 ### F-161 fixed (2026-08-04, branch `fix-long-email-signup`)
 
-`20260804170419_truncate_display_name_fallback.sql` â€” `handle_new_user` now wraps its whole
-`coalesce` in `left(â€¦, 80)`. Applied to dev.
+`20260804170419_truncate_display_name_fallback.sql` — `handle_new_user` now wraps its whole
+`coalesce` in `left(…, 80)`. Applied to dev.
 
-**Upgraded PLAUSIBLE â†’ CONFIRMED first.** Round 11 filed this by reading, and left a note that a
+**Upgraded PLAUSIBLE → CONFIRMED first.** Round 11 filed this by reading, and left a note that a
 probe would settle it. Running it was free, because a *failing* signup creates nothing:
 
 ```
@@ -1424,11 +1424,11 @@ status 500
  constraint \"profiles_display_name_length\""}
 ```
 
-A 94-character address, HTTP **500**, no account created â€” on the one flow with no signed-in user to
+A 94-character address, HTTP **500**, no account created — on the one flow with no signed-in user to
 show an error to. The probe lives at
 `audit/probes/archive/code/2026-08-04-f161-long-email-signup.mjs` and is written to be re-runnable:
 it asserts signup *succeeds*, so it fails while the bug exists and passes once fixed. Same test
-before and after â€” `deny` â†’ `allow`.
+before and after — `deny` → `allow`.
 
 **The fix is wider than the finding.** Round 11 named only the email fallback, but the *metadata*
 branch is unbounded too: the signup form caps that field at 80, a direct API signup does not. The
@@ -1440,8 +1440,8 @@ behaves differently. Verified the stored row rather than trusting the absence of
 resulting `display_name` is exactly 80 characters.
 
 **A process note worth keeping.** The probe was re-run before the migration had been pushed and
-failed identically â€” and the first check of `db:status` appeared to show it applied, because a bare
-grep matched the *local* column. `{"local":"â€¦","remote":""}` is the thing to read. The probe and the
+failed identically — and the first check of `db:status` appeared to show it applied, because a bare
+grep matched the *local* column. `{"local":"…","remote":""}` is the thing to read. The probe and the
 migration state agreeing is itself evidence the probe measures the live database rather than
 anything cached.
 
@@ -1457,7 +1457,7 @@ Baseline probes 36/36 afterwards, `db:check-sync` green.
 
 ---
 
-## Round 12 â€” scale lane â€” `2026-08-04-scale.md`
+## Round 12 — scale lane — `2026-08-04-scale.md`
 
 First run of `trippy-scale-auditor`. Full run at `f7deea2`. Report:
 `audit/reports/scale/2026-08-04-scale.md`. The instrument: a 20-probe volume suite
@@ -1467,27 +1467,27 @@ the client's exact query shapes against them, and deleted everything it made (ve
 final probe); the 36-probe baseline was green afterwards. Supabase free-tier limits and auth email
 rate limits were fetched from the live pricing page and docs during the run rather than remembered.
 Headline: the indexed database is fine at volume (chat backfill at 5,000 rows: 413ms against a
-318ms RTT baseline) â€” what breaks is the two edges: PostgREST's silent 1,000-row cap on the
+318ms RTT baseline) — what breaks is the two edges: PostgREST's silent 1,000-row cap on the
 unpaginated fetches, and full-resolution photos against the free tier's 1 GB storage / 5 GB egress.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-163 | H1 | HIGH | scale | Every list query is unpaginated and PostgREST silently caps it at 1,000 rows: the chat backfill (ascending) returns the **oldest** 1,000 and drops the newest on every load with no error â€” measured `rows=1000 of 5000, first="msg 0", last="msg 999"`; an active trip crosses 1,000 messages in 3â€“10 days. Timeline gets the survivable direction (newest 1,000) | `src/app/experiences/experience-chat.store.ts:62-66`, `timeline-photo.store.ts:78-83` + every sibling list query (zero `.range()`, one `.limit(1)` in the client) | fixed | 2026-08-04 |
-| F-164 | H2 | HIGH | scale | Photos are stored and served at full upload resolution (no downscale, no thumbnails; transformations not in the free plan): one modeled trip â‰ˆ 630 MB, so free storage (1 GB) holds ~1.5 trips and one group viewing its own timeline once â‰ˆ 5 GB â€” the whole month's free egress. First cost ceiling by an order of magnitude | `timeline-photo.store.ts:147-149` (original file uploaded), `timeline-tab.component.html:12` (full-res into a ~130px grid cell) | fixed | 2026-08-04 |
-| F-165 | M1 | MEDIUM | scale | Every store refresh re-signs every photo URL and a re-signed URL differs (probed: two signings 1.1s apart), so tab entry / `visibilitychange` busts the browser cache and re-downloads the whole visible timeline at full resolution â€” multiplying F-164's egress by repeat visits. Signing itself is cheap (500 URLs in one 364ms request), answering round 11's TTL handoff | `timeline-photo.store.ts:98-103` via `refresh()` wiring at `tabs/timeline-tab.component.ts:17`, `experience-detail.component.ts:223-226,236` | fixed | 2026-08-04 |
-| F-166 | H3 | HIGH | scale | Production can onboard at most **2 users per hour**: signup confirmations on, no custom SMTP, and the built-in sender's project-wide cap is 2 emails/hour (signup + recover + email change combined; only custom SMTP raises it) â€” an 8-person group takes 4 hours, a 400-signup launch over a week, and a password-reset storm shares the same bucket | Supabase built-in email provider (docs read 2026-08-04); consumed by `src/app/core/auth.service.ts` signup/reset paths | fixed | 2026-08-04 |
-| F-167 | L1 | LOW | scale | Photo upload is a serial two-requests-per-file loop â€” 50 photos â‰ˆ 100 sequential round trips (~2.5 min modeled at 3 MB/photo on 10 Mbps) under one "Uploadingâ€¦" label; the media rows could be one bulk insert (a 500-row insert measured 438ms) | `timeline-photo.store.ts:138-165` | fixed | 2026-08-04 |
+| F-163 | H1 | HIGH | scale | Every list query is unpaginated and PostgREST silently caps it at 1,000 rows: the chat backfill (ascending) returns the **oldest** 1,000 and drops the newest on every load with no error — measured `rows=1000 of 5000, first="msg 0", last="msg 999"`; an active trip crosses 1,000 messages in 3–10 days. Timeline gets the survivable direction (newest 1,000) | `src/app/experiences/experience-chat.store.ts:62-66`, `timeline-photo.store.ts:78-83` + every sibling list query (zero `.range()`, one `.limit(1)` in the client) | fixed | 2026-08-04 |
+| F-164 | H2 | HIGH | scale | Photos are stored and served at full upload resolution (no downscale, no thumbnails; transformations not in the free plan): one modeled trip ≈ 630 MB, so free storage (1 GB) holds ~1.5 trips and one group viewing its own timeline once ≈ 5 GB — the whole month's free egress. First cost ceiling by an order of magnitude | `timeline-photo.store.ts:147-149` (original file uploaded), `timeline-tab.component.html:12` (full-res into a ~130px grid cell) | fixed | 2026-08-04 |
+| F-165 | M1 | MEDIUM | scale | Every store refresh re-signs every photo URL and a re-signed URL differs (probed: two signings 1.1s apart), so tab entry / `visibilitychange` busts the browser cache and re-downloads the whole visible timeline at full resolution — multiplying F-164's egress by repeat visits. Signing itself is cheap (500 URLs in one 364ms request), answering round 11's TTL handoff | `timeline-photo.store.ts:98-103` via `refresh()` wiring at `tabs/timeline-tab.component.ts:17`, `experience-detail.component.ts:223-226,236` | fixed | 2026-08-04 |
+| F-166 | H3 | HIGH | scale | Production can onboard at most **2 users per hour**: signup confirmations on, no custom SMTP, and the built-in sender's project-wide cap is 2 emails/hour (signup + recover + email change combined; only custom SMTP raises it) — an 8-person group takes 4 hours, a 400-signup launch over a week, and a password-reset storm shares the same bucket | Supabase built-in email provider (docs read 2026-08-04); consumed by `src/app/core/auth.service.ts` signup/reset paths | fixed | 2026-08-04 |
+| F-167 | L1 | LOW | scale | Photo upload is a serial two-requests-per-file loop — 50 photos ≈ 100 sequential round trips (~2.5 min modeled at 3 MB/photo on 10 Mbps) under one "Uploading…" label; the media rows could be one bulk insert (a 500-row insert measured 438ms) | `timeline-photo.store.ts:138-165` | fixed | 2026-08-04 |
 
 ### Follow-up filed during the F-166 fix (2026-08-04, branch `resend-smtp`)
 
-Not from a lane run â€” surfaced while configuring the fix for F-166. Custom SMTP was set up on
+Not from a lane run — surfaced while configuring the fix for F-166. Custom SMTP was set up on
 production (Resend, `itrippy.net` verified), which removed the 2-emails/hour ceiling F-166 named, so
 that row is `fixed`. Configuring it exposed a distinct, separate problem, filed rather than folded
 into the fix note so it stays tracked:
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-168 | â€” | MEDIUM | prod | Production confirmation/reset emails deliver but land in **spam** â€” a deliverability tune (DMARC record, SPF/DKIM alignment, sender-domain warmup), not a throughput problem. A confirmation email in spam is nearly as blocking to onboarding as no email, so this is a launch-readiness item, deferred by the owner 2026-08-04. **First live data point 2026-08-04**: the first real production signup's confirmation arrived in a Gmail **inbox**. One recipient, one provider, one day â€” encouraging, not closing. The measurable half is unchanged and re-measured by the round-15 production lane: DKIM present and aligned, SPF present on the Resend return-path, **`_dmarc.itrippy.net` still ENOTFOUND** | Resend + DNS for `itrippy.net`; production project SMTP config | open | 2026-08-04 |
+| F-168 | — | MEDIUM | prod | Production confirmation/reset emails deliver but land in **spam** — a deliverability tune (DMARC record, SPF/DKIM alignment, sender-domain warmup), not a throughput problem. A confirmation email in spam is nearly as blocking to onboarding as no email, so this is a launch-readiness item, deferred by the owner 2026-08-04. **First live data point 2026-08-04**: the first real production signup's confirmation arrived in a Gmail **inbox**. One recipient, one provider, one day — encouraging, not closing. The measurable half is unchanged and re-measured by the round-15 production lane: DKIM present and aligned, SPF present on the Resend return-path, **`_dmarc.itrippy.net` still ENOTFOUND** | Resend + DNS for `itrippy.net`; production project SMTP config | open | 2026-08-04 |
 
 Belongs to the production lane (email deliverability is its territory) and is its to verify when it
 runs; recorded here as a known open item, not a lane finding.
@@ -1498,22 +1498,22 @@ Notes on round 12:
   (`descending, limit 50`) measured **281ms / 16.3KB** against the current shape's
   **413ms / 313KB-and-silently-truncated**. The store's merge-by-id already tolerates partial
   windows, so the refactor is small (handoff to `trippy-code-auditor` noted in the report).
-- **F-166 is the first ceiling chronologically** â€” hit at user number 3 in any hour the day
-  production opens â€” while **F-164 is the first cost ceiling** (~1.5 trips on free tier). The
+- **F-166 is the first ceiling chronologically** — hit at user number 3 in any hour the day
+  production opens — while **F-164 is the first cost ceiling** (~1.5 trips on free tier). The
   report's ceiling table is the artifact; its one-line answer: email stops a launch, then photos
-  stop being affordable at 1â€“2 active trips, and everything else (realtime ~25â€“50 groups, database
-  ~never) is 25â€“50Ã— further out.
+  stop being affordable at 1–2 active trips, and everything else (realtime ~25–50 groups, database
+  ~never) is 25–50× further out.
 - **Deliberately not filed:** growth-without-pruning rows for `notifications`, `chat_messages`
-  and `deleted_comments` â€” already owned by F-143, F-146 and the `ACCEPTED.md` retention entry
+  and `deleted_comments` — already owned by F-143, F-146 and the `ACCEPTED.md` retention entry
   respectively; the scale view (hundreds-of-bytes rows against a 500 MB database, years out) is
   recorded in the report's INFO section rather than duplicated as new IDs. Likewise the
-  per-page request budget (dashboard 4â€“5, experience page 9â€“10 requests) is a table in the report,
+  per-page request budget (dashboard 4–5, experience page 9–10 requests) is a table in the report,
   not a finding: API requests are unlimited on every Supabase plan, so the count is a
   latency/egress fact, and its worst term is already F-126.
 - **Clean at volume, stated positively:** dashboard select at 203 experiences 194ms / 93.6KB;
   expenses at 100 rows 135ms / 33.2KB; bulk insert of 200 experiences (trigger per row) 189ms;
-  realtime delivery at a 5,000-row table 555â€“683ms including insert RTT; production bundle
-  550.98 kB initial vs a 600 kB warn budget. The round-11 indexes hold under generated volume â€”
+  realtime delivery at a 5,000-row table 555–683ms including insert RTT; production bundle
+  550.98 kB initial vs a 600 kB warn budget. The round-11 indexes hold under generated volume —
   F-151's `last verified` refreshed above by measurement rather than reading.
 - **Handoff worth a probe next collab round:** in a fresh-channel test the *first*
   post-`SUBSCRIBED` insert was never delivered (1 of 3 lost); F-111's backfill masks it only on
@@ -1530,30 +1530,30 @@ First run; the lane owns no prior rows. Adjacent rows re-verified by measurement
 
 | ID | Re-verified how | Result |
 |---|---|---|
-| F-151 | measured, not read: chat 5,000 rows â†’ 413ms; timeline 500 â†’ 346ms; dashboard 203 â†’ 194ms; expenses 100 â†’ 135ms (all vs 318ms RTT baseline) | holds under generated volume |
+| F-151 | measured, not read: chat 5,000 rows → 413ms; timeline 500 → 346ms; dashboard 203 → 194ms; expenses 100 → 135ms (all vs 318ms RTT baseline) | holds under generated volume |
 | F-113 | read `RefreshGate` + all four `refresh()` wirings; request cost quantified in the report's budget table | holds (its signing interaction is the new F-165) |
 
 ### F-163 fixed (2026-08-04, branch `chat-timeline-pagination`)
 
 Chat and the photo timeline are paginated: a newest-first page of `PAGE_SIZE` (50) with a "load
 earlier / load more" affordance, sharing one helper (`page-query.ts`). The scope was chat + timeline
-only â€” the decision to leave `expenses`/`itinerary`/`ideas` unpaginated is recorded in `ACCEPTED.md`,
+only — the decision to leave `expenses`/`itinerary`/`ideas` unpaginated is recorded in `ACCEPTED.md`,
 because their realistic volumes are two orders of magnitude under the cap.
 
 **Verified against the exact volume the finding measured.** Generated a scratch experience with
 **1,050 messages** (owned by the audit user, session injected into the browser via the SDK rather
-than a typed password; the experience deleted afterward, cascading all messages â€” confirmed 0
+than a typed password; the experience deleted afterward, cascading all messages — confirmed 0
 remaining):
 
 | | old behaviour | measured after fix |
 |---|---|---|
-| initial load | 1,000 rows, **oldest** (msg 0000â€“0999), newest silently dropped | **50 rows, newest** (msg 1000â€“1049) |
-| reload | same days-old window every time | msg 1000â€“1049 again, msg 0 never touched |
+| initial load | 1,000 rows, **oldest** (msg 0000–0999), newest silently dropped | **50 rows, newest** (msg 1000–1049) |
+| reload | same days-old window every time | msg 1000–1049 again, msg 0 never touched |
 | load earlier | n/a | +50 rows, and the anchored message moved **0 px** in the viewport |
 
 The 0-px anchor movement is the part worth calling out: prepending older messages grows the list
 *above* the viewport, and without compensation the content jumps down by that height. The component
-captures `scrollHeight` before the prepend and restores the delta after â€” verified, not assumed.
+captures `scrollHeight` before the prepend and restores the delta after — verified, not assumed.
 
 **Two subtleties the sketch didn't name, both handled:**
 
@@ -1579,56 +1579,56 @@ build, `audit:check-ledger` green. The round-12 scale probe's `rows=1000 of 5000
 
 ---
 
-## Round 13 â€” production lane â€” `2026-08-04-production.md`
+## Round 13 — production lane — `2026-08-04-production.md`
 
 First run of `trippy-production-auditor`, the last of the nine lanes to run. Full run at `248009e`.
 Report: `audit/reports/production/2026-08-04-production.md`. The instruments: production's
-migration state **measured by relinking** (`db:link:prod` â†’ `db:status` â†’ `db:link:dev`, read-only,
+migration state **measured by relinking** (`db:link:prod` → `db:status` → `db:link:dev`, read-only,
 link restored), DNS resolution of `itrippy.net`'s mail records
 (`audit/probes/archive/production/2026-08-04-f168-deliverability-dns.mjs`), the GitHub
 branch-protection API, `npm audit --omit=dev` (0 vulnerabilities), `db:which`/`db:push:dry`/
 `db:check-sync` (all green), and the live Supabase pricing/backup docs fetched during the run.
 No dev or production rows were created, and no mail was sent. Headline: the unrecoverable-incident
-surface â€” **no backups anywhere, no restore ever rehearsed, storage objects outside database
-backups on every plan** â€” plus production sitting 2 migrations behind dev with nothing to notice,
+surface — **no backups anywhere, no restore ever rehearsed, storage objects outside database
+backups on every plan** — plus production sitting 2 migrations behind dev with nothing to notice,
 and a legal surface of exactly zero documents.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-169 | H1 | HIGH | prod | No data-durability story: no backups on the (apparently free) production plan, no restore ever rehearsed, storage objects excluded from DB backups on **any** plan, and none of it recorded in the repo. **Re-graded HIGH â†’ CRITICAL 2026-08-04** on the condition this row itself named â€” production reopened, `disable_signup: false` measured, and it holds real user data from today, so an unrecoverable loss now has unbounded cost. **Re-graded CRITICAL â†’ HIGH 2026-08-05, reduced not closed:** `npm run db:backup` now takes a verified pg_dump of production's public/auth/storage schemas with a row-count manifest, and `npm run db:restore:rehearse` **passed against the real first dump** â€” restored into dev, all 21 table counts matched, dev round-tripped to its pre-state, `db:check-live` green after (log: `~\trippy-backups\rehearsals\rehearsal-20260805T155507Z.json`). The rehearsal's first run caught a silent data-loss mode (identities restored before users, FK discarded every row, exit 0) â€” the "never rehearsed" clause was load-bearing. Still open, why this is not MEDIUM yet: no offsite copy (a backup on the same machine survives a bad script, not a dead disk); no automation (manual by decision); and the mirror's **download path has never moved a real object** â€” its first run (2026-08-05, with the service-role key) listed both buckets and agreed with the database that `storage.objects` is 0, so listing is proven but downloading is not, until production holds its first photo. See `CLAUDE.md` "Backups and restore" | `scripts/db-backup.mjs`, `scripts/db-restore-rehearse.mjs`, `scripts/backup-common.mjs`; CLAUDE.md "Backups and restore (F-169)" | open | 2026-08-05 |
-| F-170 | M1 | HIGH | prod | Production is 2 migrations behind dev and nothing notices â€” no check enforces parity. Live half closed the same day (see below); **re-graded MEDIUM â†’ HIGH 2026-08-04** because hosting changed what the structural half costs: `netlify.toml` deploys the client from `main` on push while migrations are pushed by hand, so the two halves of one change ship in the unsafe order with nothing enforcing it, and every migration is forward-only. Concretely today: the repo holds **22** migrations, `CLAUDE.md` claims 21/21 at a commit predating the reactions migration, the reactions DELETE call is live in the deployed bundle, and production's migration state **could not be measured** â€” no link, no access token, no `.env.audit`, and no CI check that would answer it | production `mbbgexgpxcljjukjkgav` migration history; `netlify.toml`; live `https://itrippy.net/chunk-A5A34LZE.js` | open | 2026-08-04 |
-| F-171 | M2 | MEDIUM | prod | Nothing watches production. **Partly answered 2026-08-04** by `.github/workflows/uptime.yml` (15-minute cron; its Supabase step was broken from the moment it shipped and was fixed in `9b9ff56` â€” re-measured correct: `/auth/v1/health` is 401 without an `apikey`, 200 with the publishable key). **Stays MEDIUM, does not close**, because what shipped answers a different question: three of four steps cannot fail while the origin resolves â€” `<app-root>` is in `index.html` whether or not the app boots (it would have stayed green through the hour-long unstyled outage), the CSP step greps for the header's presence not its content, GoTrue's `/health` never touches Postgres (`/rest/v1` is unprobed), and the deep-route step asserts a 200 that *every* path returns (F-181). And the alert is a failed-run email, so not-running reads as healthy: private repo, GitHub Free's 2,000 Actions minutes/month, ~2,880 scheduled runs/month before CI, plus GitHub's documented dropping of queued cron jobs at high load. Free-tier log retention of 1 day is unchanged | `.github/workflows/uptime.yml`; client half is F-180 | open | 2026-08-04 |
-| F-172 | M3 | HIGH | prod | The legal surface is zero: no privacy policy, no ToS, no data-export path â€” for an app holding photos, emails, location text and payment handles, with third-party egress to Nominatim and payment providers; deletion-flow absence is F-129/F-162, this row is the policy/ToS/export surface | absent from every route and document (grep + route walk, re-verified 2026-08-04); `docs/auth-roadmap.md` D2 already names the missing hosted policy | open | 2026-08-04 |
-| F-173 | L1 | LOW | prod | No abuse ceiling beyond auth: the only storage bounds are per-object (15 MB media / 5 MB avatars), so one member â€” or one buggy retry loop â€” can fill the shared bucket and exhaust the app-wide quota; PostgREST writes are unmetered | `supabase/schema.sql` (`storage.buckets` inserts), media INSERT policy (membership only) | open | 2026-08-04 |
-| F-174 | L2 | LOW | prod | Interrupted photo operations leave unreconciled states nothing lists or repairs: upload (objectâ†’row) orphans a quota-consuming invisible file until the *experience* is deleted; delete (objectâ†’row, ordering forced by the storage RLS lookup) can leave a ghost `media` row rendering a broken image forever | `timeline-photo.store.ts:232-249`, `photo-detail.component.ts:456-466`, sweep at `experience.service.ts:273-301` | open | 2026-08-04 |
-| F-175 | I1 | MEDIUM | prod | `main` cannot be protected on the current GitHub plan (API: 403 "Upgrade to GitHub Pro or make this repository public"), CI is advisory, and no release is ever tagged. **Re-graded INFO â†’ MEDIUM 2026-08-04** on the trigger this row named â€” deploys now track `main`. Netlify builds independently of GitHub Actions and its command is `npm run build` alone, so lint, typecheck, `db:check-sync`, `audit:check-ledger`, `test:scripts` and the spec suite are advisory *with respect to what reaches users*: a red CI run and a green production deploy can coexist. Netlify's publish-a-previous-deploy rollback is good and is written down nowhere; it is also not the story for a migration (F-170) and re-breaks sessions per F-181 | GitHub repo `nvaline/trippy` (private, confirmed by an unauthenticated 404); `netlify.toml`; `.github/workflows/ci.yml`; `git tag` empty | open | 2026-08-04 |
+| F-169 | H1 | MEDIUM | prod | No data-durability story: no backups on the (apparently free) production plan, no restore ever rehearsed, storage objects excluded from DB backups on **any** plan, and none of it recorded in the repo. **Re-graded HIGH → CRITICAL 2026-08-04** on the condition this row itself named — production reopened, `disable_signup: false` measured, and it holds real user data, so an unrecoverable loss has unbounded cost. **Re-graded CRITICAL → HIGH 2026-08-05:** `npm run db:backup` now takes a verified pg_dump of production's public/auth/storage schemas with a row-count manifest, and `npm run db:restore:rehearse` **passed against the real first dump** — restored into dev, all 21 table counts matched, dev round-tripped to its pre-state, `db:check-live` green after. The rehearsal's first run caught a silent data-loss mode (identities restored before users, FK discarded every row, exit 0) — the "never rehearsed" clause was load-bearing. **Re-graded HIGH → MEDIUM 2026-08-05 (same day), on the condition that grade named:** the mirror's download path had never moved a real object, so the photos were the untested half. Production then acquired its first media, and the pre-flight backup before the F-150 migration push captured it — 2 objects (a photo and its thumbnail), mirrored to disk and byte-verified as a real JPEG (`FF D8 FF E0`), with the next run correctly reporting them `unchanged`. Every claimed capability has now executed against real production data: dump, verify, manifest, restore, round-trip, and photo download. What keeps it open at MEDIUM: **no offsite copy** — every backup lives on one laptop, which survives a bad script but not a dead disk or a stolen one, and the folder holds production emails, bcrypt hashes and users' photos; **no automation**, so durability equals whoever remembers to run it (manual by decision); and **restores log every user out**, since sessions are deliberately not restored. Closing this means choosing an offsite destination and encrypting what goes there. See `CLAUDE.md` "Backups and restore" | `scripts/db-backup.mjs`, `scripts/db-restore-rehearse.mjs`, `scripts/backup-common.mjs`; CLAUDE.md "Backups and restore (F-169)" | open | 2026-08-05 |
+| F-170 | M1 | HIGH | prod | Production is 2 migrations behind dev and nothing notices — no check enforces parity. Live half closed the same day (see below); **re-graded MEDIUM → HIGH 2026-08-04** because hosting changed what the structural half costs: `netlify.toml` deploys the client from `main` on push while migrations are pushed by hand, so the two halves of one change ship in the unsafe order with nothing enforcing it, and every migration is forward-only. Concretely today: the repo holds **22** migrations, `CLAUDE.md` claims 21/21 at a commit predating the reactions migration, the reactions DELETE call is live in the deployed bundle, and production's migration state **could not be measured** — no link, no access token, no `.env.audit`, and no CI check that would answer it | production `mbbgexgpxcljjukjkgav` migration history; `netlify.toml`; live `https://itrippy.net/chunk-A5A34LZE.js` | open | 2026-08-04 |
+| F-171 | M2 | MEDIUM | prod | Nothing watches production. **Partly answered 2026-08-04** by `.github/workflows/uptime.yml` (15-minute cron; its Supabase step was broken from the moment it shipped and was fixed in `9b9ff56` — re-measured correct: `/auth/v1/health` is 401 without an `apikey`, 200 with the publishable key). **Stays MEDIUM, does not close**, because what shipped answers a different question: three of four steps cannot fail while the origin resolves — `<app-root>` is in `index.html` whether or not the app boots (it would have stayed green through the hour-long unstyled outage), the CSP step greps for the header's presence not its content, GoTrue's `/health` never touches Postgres (`/rest/v1` is unprobed), and the deep-route step asserts a 200 that *every* path returns (F-181). And the alert is a failed-run email, so not-running reads as healthy: private repo, GitHub Free's 2,000 Actions minutes/month, ~2,880 scheduled runs/month before CI, plus GitHub's documented dropping of queued cron jobs at high load. Free-tier log retention of 1 day is unchanged | `.github/workflows/uptime.yml`; client half is F-180 | open | 2026-08-04 |
+| F-172 | M3 | HIGH | prod | The legal surface is zero: no privacy policy, no ToS, no data-export path — for an app holding photos, emails, location text and payment handles, with third-party egress to Nominatim and payment providers; deletion-flow absence is F-129/F-162, this row is the policy/ToS/export surface | absent from every route and document (grep + route walk, re-verified 2026-08-04); `docs/auth-roadmap.md` D2 already names the missing hosted policy | open | 2026-08-04 |
+| F-173 | L1 | LOW | prod | No abuse ceiling beyond auth: the only storage bounds are per-object (15 MB media / 5 MB avatars), so one member — or one buggy retry loop — can fill the shared bucket and exhaust the app-wide quota; PostgREST writes are unmetered | `supabase/schema.sql` (`storage.buckets` inserts), media INSERT policy (membership only) | open | 2026-08-04 |
+| F-174 | L2 | LOW | prod | Interrupted photo operations leave unreconciled states nothing lists or repairs: upload (object→row) orphans a quota-consuming invisible file until the *experience* is deleted; delete (object→row, ordering forced by the storage RLS lookup) can leave a ghost `media` row rendering a broken image forever | `timeline-photo.store.ts:232-249`, `photo-detail.component.ts:456-466`, sweep at `experience.service.ts:273-301` | open | 2026-08-04 |
+| F-175 | I1 | MEDIUM | prod | `main` cannot be protected on the current GitHub plan (API: 403 "Upgrade to GitHub Pro or make this repository public"), CI is advisory, and no release is ever tagged. **Re-graded INFO → MEDIUM 2026-08-04** on the trigger this row named — deploys now track `main`. Netlify builds independently of GitHub Actions and its command is `npm run build` alone, so lint, typecheck, `db:check-sync`, `audit:check-ledger`, `test:scripts` and the spec suite are advisory *with respect to what reaches users*: a red CI run and a green production deploy can coexist. Netlify's publish-a-previous-deploy rollback is good and is written down nowhere; it is also not the story for a migration (F-170) and re-breaks sessions per F-181 | GitHub repo `nvaline/trippy` (private, confirmed by an unauthenticated 404); `netlify.toml`; `.github/workflows/ci.yml`; `git tag` empty | open | 2026-08-04 |
 
 Notes on round 13:
 
 - **F-169 is the one to fix**, and its severity is graded honestly rather than reflexively:
-  production holds zero user data *by design*, so nothing can be lost today â€” HIGH now, CRITICAL
+  production holds zero user data *by design*, so nothing can be lost today — HIGH now, CRITICAL
   the day the first real user exists, because an unrecoverable loss has unbounded cost. The two
   platform facts that shape the fix, quoted from docs fetched during the run: automatic daily
-  backups exist for **Pro plans and above** (free tier is told to `db dump` itself â€” which this
+  backups exist for **Pro plans and above** (free tier is told to `db dump` itself — which this
   machine cannot do, no Docker), and on every plan *"Database backups do not include objects you
-  store via the Storage API"* â€” so the photos need their own copy strategy even after a Pro
+  store via the Storage API"* — so the photos need their own copy strategy even after a Pro
   upgrade.
-- **F-170's immediate half is a ten-minute owner action** (`db:link:prod` â†’ `db:push:dry` â†’ push â†’
+- **F-170's immediate half is a ten-minute owner action** (`db:link:prod` → `db:push:dry` → push →
   relink, per CLAUDE.md's confirm-first rule); the row stays `open` until the push happens *and*
-  something structural exists â€” the report sketches a CI job (`supabase migration list` against
+  something structural exists — the report sketches a CI job (`supabase migration list` against
   both refs on a `SUPABASE_ACCESS_TOKEN` secret) so parity becomes a check instead of a memory.
   The drift is 24 hours old and was found by measurement, not by anything the process itself
-  raised â€” that is the finding.
+  raised — that is the finding.
 - **F-168 verified to the limit of this run's rules** (its canonical row stays in the round-12
-  follow-up table, `open`): the DNS half is now **measured** â€” DKIM and SPF present and aligned,
+  follow-up table, `open`): the DNS half is now **measured** — DKIM and SPF present and aligned,
   `_dmarc.itrippy.net` **ENOTFOUND** (probe archived at
-  `audit/probes/archive/production/2026-08-04-f168-deliverability-dns.mjs`) â€” on a domain whose
+  `audit/probes/archive/production/2026-08-04-f168-deliverability-dns.mjs`) — on a domain whose
   zone SOA serial is 1. The placement half needs an owner-run production send to a seed inbox,
   which creates rows and sends mail and was therefore not done. Smallest unblock: publish a
   `p=none` DMARC record, then re-test.
 - **The structural observation the launch-blocker table exists for:** five of the seven
   must-have-before-any-real-user items (schema parity, backups, error-monitoring wiring, DMARC,
-  legal drafting) are **not blocked on the hosting decision** â€” only the origin-dependent bundle
+  legal drafting) are **not blocked on the hosting decision** — only the origin-dependent bundle
   (Site URL, sign-in re-enable, CSP/rewrite, deploy pipeline) actually waits for it. F-044's
   monitoring half in particular needs no host: an error-reporting DSN works from any origin, and
   `app-error-handler.ts` was explicitly built as the single named place to receive it.
@@ -1639,20 +1639,20 @@ Notes on round 13:
   `fileReplacements` verified); the payment surface has not drifted toward handling funds
   (`payment-links.ts` still a pure string builder).
 - **Nothing regressed.** F-044 re-verified still open (`console.error` only); F-166's fix is
-  corroborated by the live Resend DNS records; F-118 unchanged (not re-measured â€” the `verify`
+  corroborated by the live Resend DNS records; F-118 unchanged (not re-measured — the `verify`
   probes are the auth lane's instrument).
 
 ### F-170's live half closed (2026-08-04, same day as the finding)
 
 The two pending migrations were pushed to production by the owner (dry-run previewed first, exactly
-the two expected files) and re-verified by `db:status`: both now show a matching `remote` â€” **19/19
+the two expected files) and re-verified by `db:status`: both now show a matching `remote` — **19/19
 on both projects**. That closes the finding's live consequence: the F-161 signup-500 and the missing
 indexes are no longer production-only gaps, and F-151/F-161's `fixed` statuses are true of both
 projects again.
 
 **F-170 stays `open` for its structural half**: nothing but memory enforces parity, and this drift
-accumulated in under a day. The fix it names â€” a parity check, or at minimum a documented
-push-to-both workflow step â€” has not been built.
+accumulated in under a day. The fix it names — a parity check, or at minimum a documented
+push-to-both workflow step — has not been built.
 
 ---
 
@@ -1664,32 +1664,32 @@ rows (nothing regressed); other lanes' rows are unchanged from the previous revi
 
 Corrected 2026-08-03 by the auth lane: an earlier version listed the round-5, -6 and -7
 blocks as wholly `open` when most of them had been fixed the same day by the branches recorded
-above â€” 14 of the 15 round-5 rows, three of the four round-6 HIGHs, and three of the round-7 rows.
+above — 14 of the 15 round-5 rows, three of the four round-6 HIGHs, and three of the round-7 rows.
 Statuses below match the per-round tables.
 
 | ID | Sev | Summary | Blocked on |
 |---|---|---|---|
-| F-118 | CRITICAL | **Closed 2026-08-04 â€” canonical status is `fixed`.** Production Site URL was `http://localhost:3000`, parked on `https://sign-in-disabled.invalid` 2026-08-03, and flipped to `https://itrippy.net` when hosting shipped; re-measured by the round-14 auth lane. The crafted-`redirect_to` residual it never covered lives on as F-134, now HIGH | nothing â€” the host decision it waited on was made |
-| F-132 | HIGH | ~~Saving your profile after signing in deletes your payment handles.~~ **Fixed 2026-08-03**, branch `auth-phase4-retirement` â€” see the fixes section above | â€” |
-| F-130 / F-131 | HIGH | ~~`/reset-password` and `updatePassword` both act on whatever session is live~~ **Fixed 2026-08-03** (`auth-r9-highs`). F-131 half accepted: revocation latency, see `ACCEPTED.md` | â€” |
-| F-133 | HIGH | ~~Password reset says "Try again" when the send has permanently failed, and the failure discloses that the account exists~~ **Fixed 2026-08-03** (`auth-r9-reset-errors`). Residual: a timing side-channel the client cannot close â€” and one this round could not reproduce | â€” |
-| F-134 | HIGH | Redirect boundary admits every loopback IP literal on both projects, on any scheme/port/path, regardless of Site URL or allow-list. Cause **confirmed 2026-08-03**: server-side Supabase behaviour, not configuration. **Re-graded MEDIUM â†’ HIGH 2026-08-04** â€” production reopened with real users and a working sender, which is exactly the condition round 9 said would make it live | a decision about whether loopback acceptance is tolerable now that production *has* reopened; nothing in the repo can fix it |
-| F-135, F-137, F-138, F-139 | MEDIUM/LOW | The remaining round-9 rows. **F-136 fixed 2026-08-03** with F-133; **F-139 re-graded INFO â†’ MEDIUM 2026-08-04** when production reopened | an auth pass |
-| F-121 / F-122 | HIGH/MEDIUM | ~~No reaction to session loss, and an expired session reading as "Try again"~~ **Fixed 2026-08-04** (`auth-session-loss`) â€” one interception point, verified in-browser on the child-route case `authGuard` could not reach | â€” |
-| F-123, F-124, F-126, F-128, F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows, all still `open` and all re-verified in round 9. **F-127 fixed 2026-08-04** with F-153. **F-123 should drop to LOW** â€” round 9 re-graded it and warned against the obvious fix (do not switch `signOut` to `scope: 'local'`; the real defect was F-131, now fixed). That re-grade has not been applied | an auth pass |
-| F-114 / F-115 / F-116 / F-117 | MEDIUM/LOW | The collab-lane round-7 rows still `open` â€” F-111, F-112 and F-113 were **fixed** in `collab-round7-fixes`. F-116 and F-117 are each under ten lines | a collab pass; F-115 needs a decision about ghost pages |
-| F-086 â€¦ F-089, F-091 â€¦ F-110 | MEDIUM/LOW/INFO | The ux-lane round-6 rows still `open` â€” F-083, F-084, F-085 and F-090 were **fixed** in `ux-round6-highs`. F-086 (nothing writes `cover_photo_url`) is the trust one | a UX pass; F-102 needs real design time |
-| F-082 | INFO | The `is_experience_member`/`is_experience_admin` revoke/grant pair â€” the only round-5 row still `open`; the other **fourteen** (F-068 â€¦ F-081) were fixed in `docs-truth-fixes` | `trippy-auditor`'s call; needs a read-path exercise, not a probe |
-| F-054 | LOW | `notifications` UPDATE pins only `recipient_id` | the notifications UI (F-143) â€” its probe is unblocked as of round 10: `notifications` rows exist in dev |
+| F-118 | CRITICAL | **Closed 2026-08-04 — canonical status is `fixed`.** Production Site URL was `http://localhost:3000`, parked on `https://sign-in-disabled.invalid` 2026-08-03, and flipped to `https://itrippy.net` when hosting shipped; re-measured by the round-14 auth lane. The crafted-`redirect_to` residual it never covered lives on as F-134, now HIGH | nothing — the host decision it waited on was made |
+| F-132 | HIGH | ~~Saving your profile after signing in deletes your payment handles.~~ **Fixed 2026-08-03**, branch `auth-phase4-retirement` — see the fixes section above | — |
+| F-130 / F-131 | HIGH | ~~`/reset-password` and `updatePassword` both act on whatever session is live~~ **Fixed 2026-08-03** (`auth-r9-highs`). F-131 half accepted: revocation latency, see `ACCEPTED.md` | — |
+| F-133 | HIGH | ~~Password reset says "Try again" when the send has permanently failed, and the failure discloses that the account exists~~ **Fixed 2026-08-03** (`auth-r9-reset-errors`). Residual: a timing side-channel the client cannot close — and one this round could not reproduce | — |
+| F-134 | HIGH | Redirect boundary admits every loopback IP literal on both projects, on any scheme/port/path, regardless of Site URL or allow-list. Cause **confirmed 2026-08-03**: server-side Supabase behaviour, not configuration. **Re-graded MEDIUM → HIGH 2026-08-04** — production reopened with real users and a working sender, which is exactly the condition round 9 said would make it live | a decision about whether loopback acceptance is tolerable now that production *has* reopened; nothing in the repo can fix it |
+| F-135, F-137, F-138, F-139 | MEDIUM/LOW | The remaining round-9 rows. **F-136 fixed 2026-08-03** with F-133; **F-139 re-graded INFO → MEDIUM 2026-08-04** when production reopened | an auth pass |
+| F-121 / F-122 | HIGH/MEDIUM | ~~No reaction to session loss, and an expired session reading as "Try again"~~ **Fixed 2026-08-04** (`auth-session-loss`) — one interception point, verified in-browser on the child-route case `authGuard` could not reach | — |
+| F-123, F-124, F-126, F-128, F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows, all still `open` and all re-verified in round 9. **F-127 fixed 2026-08-04** with F-153. **F-123 should drop to LOW** — round 9 re-graded it and warned against the obvious fix (do not switch `signOut` to `scope: 'local'`; the real defect was F-131, now fixed). That re-grade has not been applied | an auth pass |
+| F-114 / F-115 / F-116 / F-117 | MEDIUM/LOW | The collab-lane round-7 rows still `open` — F-111, F-112 and F-113 were **fixed** in `collab-round7-fixes`. F-116 and F-117 are each under ten lines | a collab pass; F-115 needs a decision about ghost pages |
+| F-086 … F-089, F-091 … F-110 | MEDIUM/LOW/INFO | The ux-lane round-6 rows still `open` — F-083, F-084, F-085 and F-090 were **fixed** in `ux-round6-highs`. F-086 (nothing writes `cover_photo_url`) is the trust one | a UX pass; F-102 needs real design time |
+| F-082 | INFO | The `is_experience_member`/`is_experience_admin` revoke/grant pair — the only round-5 row still `open`; the other **fourteen** (F-068 … F-081) were fixed in `docs-truth-fixes` | `trippy-auditor`'s call; needs a read-path exercise, not a probe |
+| F-054 | LOW | `notifications` UPDATE pins only `recipient_id` | the notifications UI (F-143) — its probe is unblocked as of round 10: `notifications` rows exist in dev |
 | F-043 | LOW | Zoneless flip not made | a decision, not work |
-| F-044 | LOW | **Closed 2026-08-04 â€” canonical status is `fixed`.** Host chosen (Netlify), SPA rewrite and CSP shipped in `public/` and verified live. Its console-only-monitoring clause carries on as F-180 | nothing â€” the host decision it waited on was made |
-| F-064 | â€” | Comment/media UPDATE and `delete_comment` membership re-check: **fixed** 2026-08-03 in `collab-round7-fixes` (`20260803234212_require_membership_for_content_writes.sql`) | nothing â€” listed only because the previous table still called it open |
-| F-027 / F-045 | INFO | **Obsolete as rows** â€” decomposed by round 10 into F-141 (reactions, HIGH) and F-143 (notifications, MEDIUM). Payment deep-links (MVP 4) shipped 2026-08-03; `documents` was cut and its table dropped | â€” |
-| F-140 â€¦ F-150 | HIGHâ€¦INFO | The round-10 feature-lane rows. **F-141 (reactions) fixed 2026-08-05** â€” see the fixes section above; **video (F-140) is now the only unfinished half of MVP item 2** and the one to take first. F-142â€¦F-145 are the edit/roster/notification gaps; F-146â€¦F-150 the LOW/INFO tail | product decisions; F-140 next |
-| F-154 â€¦ F-160, F-162 | MEDIUMâ€¦INFO | The round-11 code-lane rows still `open`. **F-151 (indexes), F-152 (untyped boundary) and F-161 (long-email signup) all fixed 2026-08-04.** F-155 (write-path error policy stops at 7 of 10 call sites) is the largest remaining â€” same class as F-122, which was closed on the auth side only | a stores pass for F-155 |
-| F-028 / F-046 | INFO | **Obsolete as rows** â€” decomposed by round 10: experiences UPDATE â†’ F-142, itinerary UPDATE â†’ F-145; the rest decided (`ACCEPTED.md`) or resolved (`accept_friend_request`) | â€” |
-| F-029 / F-047 | INFO | **Obsolete as rows** â€” decomposed by round 10 into F-144 (roster: leave/removal/roles, MEDIUM) and F-145 (item editing, MEDIUM) | â€” |
-| F-056 | INFO | Timeline ordered by upload time, not capture time â€” also blocks the photoâ†”day edge in F-149 | nobody has asked |
+| F-044 | LOW | **Closed 2026-08-04 — canonical status is `fixed`.** Host chosen (Netlify), SPA rewrite and CSP shipped in `public/` and verified live. Its console-only-monitoring clause carries on as F-180 | nothing — the host decision it waited on was made |
+| F-064 | — | Comment/media UPDATE and `delete_comment` membership re-check: **fixed** 2026-08-03 in `collab-round7-fixes` (`20260803234212_require_membership_for_content_writes.sql`) | nothing — listed only because the previous table still called it open |
+| F-027 / F-045 | INFO | **Obsolete as rows** — decomposed by round 10 into F-141 (reactions, HIGH) and F-143 (notifications, MEDIUM). Payment deep-links (MVP 4) shipped 2026-08-03; `documents` was cut and its table dropped | — |
+| F-140 … F-150 | HIGH…INFO | The round-10 feature-lane rows. **F-141 (reactions) fixed 2026-08-05** — see the fixes section above; **video (F-140) is now the only unfinished half of MVP item 2** and the one to take first. F-142…F-145 are the edit/roster/notification gaps; F-146…F-150 the LOW/INFO tail | product decisions; F-140 next |
+| F-154 … F-160, F-162 | MEDIUM…INFO | The round-11 code-lane rows still `open`. **F-151 (indexes), F-152 (untyped boundary) and F-161 (long-email signup) all fixed 2026-08-04.** F-155 (write-path error policy stops at 7 of 10 call sites) is the largest remaining — same class as F-122, which was closed on the auth side only | a stores pass for F-155 |
+| F-028 / F-046 | INFO | **Obsolete as rows** — decomposed by round 10: experiences UPDATE → F-142, itinerary UPDATE → F-145; the rest decided (`ACCEPTED.md`) or resolved (`accept_friend_request`) | — |
+| F-029 / F-047 | INFO | **Obsolete as rows** — decomposed by round 10 into F-144 (roster: leave/removal/roles, MEDIUM) and F-145 (item editing, MEDIUM) | — |
+| F-056 | INFO | Timeline ordered by upload time, not capture time — also blocks the photo↔day edge in F-149 | nobody has asked |
 | F-065 / F-066 / F-067 | INFO | Blank comment bodies, no comment realtime, caption rendered only on the detail page. F-066's INFO grading understates it | nobody has asked |
 
 The old note that "the Supabase auth redirect allow-lists have no `/**` path wildcard and no
@@ -1702,15 +1702,15 @@ GitHub Actions for `push` and `pull_request`.
 
 ---
 
-## Photo pipeline fixes â€” F-164 / F-165 / F-167 (2026-08-04, branch `photo-signed-url-cache`)
+## Photo pipeline fixes — F-164 / F-165 / F-167 (2026-08-04, branch `photo-signed-url-cache`)
 
 Not an audit round: the three open scale-lane photo findings, taken as one piece of work because
-they compound. Four commits, each independently shippable. Spec count 168 â†’ **209**; `lint`,
+they compound. Four commits, each independently shippable. Spec count 168 → **209**; `lint`,
 `typecheck`, `db:check-sync` and `audit:check-ledger` green throughout; dev at **20/20** migrations.
 
 **The headline number, measured on one photo through the real UI rather than modelled:** what the
-timeline grid downloads per photo went **712,725 B â†’ 20,034 B**, a 35Ã— cut. Against the scale
-report's own model (8 members viewing a 210-photo trip once â‰ˆ 5.0 GB, the whole monthly free
+timeline grid downloads per photo went **712,725 B → 20,034 B**, a 35× cut. Against the scale
+report's own model (8 members viewing a 210-photo trip once ≈ 5.0 GB, the whole monthly free
 egress) that becomes ~145 MB, and free-tier storage goes from ~1.5 trips to ~24.
 
 ### F-165 fixed (`69afd74`)
@@ -1719,42 +1719,42 @@ egress) that becomes ~145 MB, and free-tier storage goes from ~1.5 trips to ~24.
 TTL. The point is URL *stability*, not saving the signing call: a re-signed URL is a different
 string, so every `<img [src]>` changed on refresh and the browser cache was bypassed.
 
-**Verified in-browser, not just by spec.** A real Timeline â†’ Chat â†’ Timeline round-trip spaced past
+**Verified in-browser, not just by spec.** A real Timeline → Chat → Timeline round-trip spaced past
 the `RefreshGate` window: the `media` select fired (`limit=51`, so the refresh genuinely ran), the
 `<img src>` was byte-identical token and all, and **zero** `createSignedUrls` calls and zero storage
 GETs appeared in the network log. The refresh happening while the signing does not is precisely the
 split the finding described.
 
 Root-provided rather than store-owned because `PhotoDetailComponent` is a sibling route that can
-inject neither the store nor `ExperienceContext` â€” so it also stops double-signing an object the
+inject neither the store nor `ExperienceContext` — so it also stops double-signing an object the
 grid already holds. It clears on user change (`clearOnUserChange`): a signed URL is a bearer
 capability that outlives sign-out, the F-153/F-127 class.
 
-`downloadPhoto()` deliberately still signs directly â€” `{ download: true }` is a different URL for
+`downloadPhoto()` deliberately still signs directly — `{ download: true }` is a different URL for
 the same object, and caching it under the path key would hand the `<img>` a downloading URL.
 
 ### F-164 fixed (`3957763` downscale, `3308abf` thumbnails)
 
 1600px/q0.80 for the photo page, 400px/q0.75 for the grid, both written at upload. Constants chosen
-by comparing 1:1 crops of a 4032Ã—3024 photo at q0.70/q0.80/q0.85 â€” q0.80 is indistinguishable from
+by comparing 1:1 crops of a 4032×3024 photo at q0.70/q0.80/q0.85 — q0.80 is indistinguishable from
 q0.85 at 1:1 and 34 KB smaller, with headroom kept for high-frequency detail the comparison shot
 lacked. Output size tracks output dimensions rather than source size, so a 3 MB phone photo lands at
-the same ~175 KB as a 700 KB one: ~17Ã— against real phone photos, not the 4Ã— the test source showed.
+the same ~175 KB as a 700 KB one: ~17× against real phone photos, not the 4× the test source showed.
 
 **The plan was wrong that this was client-only, and the error would have shipped a permanent
 orphan.** The uploader's storage DELETE policy matched `storage.objects.name` against
 `media.storage_path` only, so a thumbnail matched no `media` row and its own uploader could not
-delete it â€” every deleted photo would have stranded an undeletable, quota-consuming object.
+delete it — every deleted photo would have stranded an undeletable, quota-consuming object.
 Migration `20260804202538_media_thumbnails.sql` adds nullable `thumb_path` and widens the policy to
 accept either column. Verified by attempting it: upload produced two objects, delete removed both.
 
-`thumb_path` is nullable with **no backfill** â€” rows predating thumbnails fall back to
+`thumb_path` is nullable with **no backfill** — rows predating thumbnails fall back to
 `storage_path`, confirmed live against the two such rows in dev.
 
 Two things landed better than planned. **EXIF is stripped**, including GPS: phone photos carry the
-coordinates of wherever they were taken and those were reaching storage â€” spec-pinned, marker
+coordinates of wherever they were taken and those were reaching storage — spec-pinned, marker
 present before and absent after. And the re-encode bakes in EXIF **orientation**, spec-pinned with a
-hand-built orientation-tagged JPEG (600Ã—800 tagged "rotate 90Â° CW" â†’ 400Ã—300 with the colour band
+hand-built orientation-tagged JPEG (600×800 tagged "rotate 90° CW" → 400×300 with the colour band
 correctly moved from top edge to right edge).
 
 ### F-167 fixed (`ad16caa`)
@@ -1767,14 +1767,14 @@ had worked.
 
 Concurrency is 3 rather than higher because each in-flight file holds a decoded bitmap (~48 MB for a
 12MP photo) and phones are the primary device. Verified with a six-file batch: the label stepped
-`0/6 â†’ 2/6 â†’ â€¦ â†’ 6/6`, all six landed with thumbnails via one insert.
+`0/6 → 2/6 → … → 6/6`, all six landed with thumbnails via one insert.
 
 ### The Web Worker that was proposed and then measured away
 
 The plan called for moving the downscale into a worker, on a reading of ~300 ms per photo. That
-number was `performance.now()` around an **awaited** call â€” wall clock, which swallowed Chrome's
+number was `performance.now()` around an **awaited** call — wall clock, which swallowed Chrome's
 off-thread decode/resize/encode. Measured against a 6 ms idle baseline, the pipeline blocks the main
-thread for **54â€“71 ms** per photo. The worker was dropped: a second tsconfig, a message protocol, a
+thread for **54–71 ms** per photo. The worker was dropped: a second tsconfig, a message protocol, a
 fallback path and untestable plumbing, to remove blocks already interleaved with network I/O. The
 six-file progress counter repainting every tick is the confirmation.
 
@@ -1783,7 +1783,7 @@ main-thread cost, and this repo's own performance notes should not be read as if
 
 A second correction of the same kind: EXIF orientation was flagged in the plan as a near-certain
 regression (sideways portrait photos). Chrome 150's `createImageBitmap` already defaults to
-`from-image` â€” verified against a hand-built tagged JPEG, where the default, the explicit option and
+`from-image` — verified against a hand-built tagged JPEG, where the default, the explicit option and
 the `<img>` tag all agreed. The explicit option stays, for older Safari/Firefox and for intent, but
 the hazard was overstated.
 
@@ -1791,9 +1791,9 @@ the hazard was overstated.
 
 | ID | note |
 |---|---|
-| F-147 | Materially improved, **not closed**. Through the app, HEIC is now transcoded to JPEG on Safari (where it decodes) and explicitly refused elsewhere with a message, instead of uploading "successfully" and rendering broken. The bucket's `allowed_mime_types` still lists `image/heic`, so a direct API upload can still store one â€” that half is untouched |
+| F-147 | Materially improved, **not closed**. Through the app, HEIC is now transcoded to JPEG on Safari (where it decodes) and explicitly refused elsewhere with a message, instead of uploading "successfully" and rendering broken. The bucket's `allowed_mime_types` still lists `image/heic`, so a direct API upload can still store one — that half is untouched |
 | F-174 | The orphan surface **grew**: a photo is now two objects, so an interrupted upload can strand a thumbnail as well. Bounded by the same sweep, and the row's reconciliation gap is unchanged in kind |
-| F-170 | Its open half is worse than filed â€” see F-178. Both projects sat at matching migration history while holding objects the migrations never declared, so a parity check comparing migration *lists* would have passed all day |
+| F-170 | Its open half is worse than filed — see F-178. Both projects sat at matching migration history while holding objects the migrations never declared, so a parity check comparing migration *lists* would have passed all day |
 
 ### New findings from this work
 
@@ -1802,38 +1802,38 @@ thumbnails migration, not by a lane's own pass.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-176 | â€” | MEDIUM | code | Dev's `media` table carried a `thumb_path` column that no migration declared, `schema.sql` never mentioned, and the committed `database.types.ts` did not contain â€” a hand-applied change, discovered only because a migration adding the same column failed with `42701`. The exact workflow `CLAUDE.md` says never to return to ("hand-applied with no recordâ€¦ nothing could have detected that") | dev `iyajwrexifaeqqnkepvy`, `public.media`; reconciled by the `media_thumbnails` migration | fixed | 2026-08-04 |
-| F-177 | â€” | MEDIUM | prod | Production's `itinerary_item_attendees.invited_by` has a **DEFAULT** that no migration declares and dev does not have â€” the repo declares `not null references profiles (id)` with no default, which dev matches and production does not. The two databases have drifted from the repo in *opposite* directions. **Measured 2026-08-04**: the default is `auth.uid()`, column `not null`. Benign and in fact unreachable â€” every insert supplies `invited_by` explicitly (three sites in `itinerary.store.ts`, plus `handle_new_itinerary_item()`), and both insert policies pin `invited_by = auth.uid()`, exactly what the default produced. Drift, not a defect. Migration `drop_invited_by_default` removes it, restoring the outlier to what the repo declares and dev already matched â€” applied to both projects 2026-08-04 (21/21 each), after which a full type-level diff of the two **live** schemas returns nothing | production `mbbgexgpxcljjukjkgav`, `public.itinerary_item_attendees`; `information_schema.columns` read in the production SQL editor, after `supabase gen types --linked` showed Insert optional on prod and required on dev | fixed | 2026-08-04 |
-| F-178 | â€” | MEDIUM | code | **Nothing compares the declared schema against a live database.** `db:check-sync` compares `schema.sql` to the migrations; `tsc` compares client code to the generated types; neither reads a database, and `db:status` compares only migration *lists*. So an object added by hand is invisible to every check in CI â€” which is not hypothetical: F-176 and F-177 are one each, in different directions, both under fully green CI. The gap also means a `fixed` status in this ledger can be true of one project and false of the other (F-170's open half) | `scripts/check-schema-sync.mjs` (reads two files, never a database), `db:status`; the guarantee `CLAUDE.md` claims for the pair | fixed | 2026-08-04 |
+| F-176 | — | MEDIUM | code | Dev's `media` table carried a `thumb_path` column that no migration declared, `schema.sql` never mentioned, and the committed `database.types.ts` did not contain — a hand-applied change, discovered only because a migration adding the same column failed with `42701`. The exact workflow `CLAUDE.md` says never to return to ("hand-applied with no record… nothing could have detected that") | dev `iyajwrexifaeqqnkepvy`, `public.media`; reconciled by the `media_thumbnails` migration | fixed | 2026-08-04 |
+| F-177 | — | MEDIUM | prod | Production's `itinerary_item_attendees.invited_by` has a **DEFAULT** that no migration declares and dev does not have — the repo declares `not null references profiles (id)` with no default, which dev matches and production does not. The two databases have drifted from the repo in *opposite* directions. **Measured 2026-08-04**: the default is `auth.uid()`, column `not null`. Benign and in fact unreachable — every insert supplies `invited_by` explicitly (three sites in `itinerary.store.ts`, plus `handle_new_itinerary_item()`), and both insert policies pin `invited_by = auth.uid()`, exactly what the default produced. Drift, not a defect. Migration `drop_invited_by_default` removes it, restoring the outlier to what the repo declares and dev already matched — applied to both projects 2026-08-04 (21/21 each), after which a full type-level diff of the two **live** schemas returns nothing | production `mbbgexgpxcljjukjkgav`, `public.itinerary_item_attendees`; `information_schema.columns` read in the production SQL editor, after `supabase gen types --linked` showed Insert optional on prod and required on dev | fixed | 2026-08-04 |
+| F-178 | — | MEDIUM | code | **Nothing compares the declared schema against a live database.** `db:check-sync` compares `schema.sql` to the migrations; `tsc` compares client code to the generated types; neither reads a database, and `db:status` compares only migration *lists*. So an object added by hand is invisible to every check in CI — which is not hypothetical: F-176 and F-177 are one each, in different directions, both under fully green CI. The gap also means a `fixed` status in this ledger can be true of one project and false of the other (F-170's open half) | `scripts/check-schema-sync.mjs` (reads two files, never a database), `db:status`; the guarantee `CLAUDE.md` claims for the pair | fixed | 2026-08-04 |
 
 **F-178 is the one to fix**, and it subsumes the other two: with it, F-176 and F-177 would have been
 caught the day they were made rather than by a migration failing weeks later. The shape is a
 `db:check-live` that diffs the linked project's `information_schema` (plus `pg_policies`) against
-what the migrations declare, run per project â€” the probes are the only thing that touches the live
+what the migrations declare, run per project — the probes are the only thing that touches the live
 database today, and they test behaviour, not shape.
 
 ### Dev writes, disclosed (operating rule 2)
 
 Dev held **zero** photos before this work and holds **zero** after it. Everything created through
 the real UI was removed: six batch test photos (12 storage objects, 6 `media` rows), one
-thumbnail-delete test photo (2 objects), and the two photos that carried the before/after evidence â€”
-a 4032Ã—3024 original and a 1600px re-encode, both `thumb_path` null, which were the live case for
+thumbnail-delete test photo (2 objects), and the two photos that carried the before/after evidence —
+a 4032×3024 original and a 1600px re-encode, both `thumb_path` null, which were the live case for
 the no-backfill fallback. Confirmed by listing the folder (empty) and counting `media` rows across
 **all** experiences (0). The seed experience and both dev accounts are otherwise untouched.
 
-Consequence worth stating: the fallback path â€” `thumb_path` null renders `storage_path` â€” no longer
+Consequence worth stating: the fallback path — `thumb_path` null renders `storage_path` — no longer
 has a live example in dev, and it has no unit spec either (`TimelinePhotoStore` has no spec file).
 It was verified against those two rows before they were deleted; re-verifying it means uploading a
 photo and clearing its `thumb_path`, or writing the spec.
 
 ---
 
-## F-178 fixed â€” `db:check-live` (2026-08-04, branch `db-check-live`)
+## F-178 fixed — `db:check-live` (2026-08-04, branch `db-check-live`)
 
 `npm run db:check-live` reads `information_schema.columns`, `pg_policies` and `pg_indexes` from the
 **linked** project and diffs them against what `supabase/schema.sql` declares. Since `db:check-sync`
 already proves `schema.sql` and the migrations agree, live-vs-`schema.sql` gives live-vs-migrations
-transitively â€” without replaying SQL to compute a schema, which would mean reimplementing Postgres.
+transitively — without replaying SQL to compute a schema, which would mean reimplementing Postgres.
 
 **Verified by reproducing the drift, not by passing on a clean database.** A green check against a
 correct schema proves nothing about detection, so both findings were recreated against dev and
@@ -1841,21 +1841,21 @@ reverted, each in a `finally`:
 
 | reproduced | what the check said |
 |---|---|
-| F-176 â€” a column no migration declares | `in the database but NOT DECLARED in supabase/schema.sql: column media.scratch_drift_col` |
-| F-177 â€” a default no migration declares | `default differs: column itinerary_item_attendees.invited_by â€” schema.sql says no default, database has auth.uid()` |
+| F-176 — a column no migration declares | `in the database but NOT DECLARED in supabase/schema.sql: column media.scratch_drift_col` |
+| F-177 — a default no migration declares | `default differs: column itinerary_item_attendees.invited_by — schema.sql says no default, database has auth.uid()` |
 | a policy no migration declares (stage 2) | `in the database but NOT DECLARED in supabase/schema.sql: policy "scratch drift policy"` |
 
 7 of 7 assertions passed: clean baseline, each drift detected and named, and clean again after each
 revert. The scratch policy used `using (false)` so it granted nothing for the second it existed.
 
-Both projects then verified clean by it, at identical counts â€” **124 columns, 53 policies, 14
-indexes** each â€” which independently confirms the same day's F-176/F-177 reconciliation by a route
+Both projects then verified clean by it, at identical counts — **124 columns, 53 policies, 14
+indexes** each — which independently confirms the same day's F-176/F-177 reconciliation by a route
 that does not trust migration history.
 
 ### Why this is `fixed` and not a full close
 
 **The check cannot run in CI.** It needs a linked project and a database password, so what F-178
-described â€” "invisible to every check in CI" â€” is *reduced to one command*, not eliminated. Closing
+described — "invisible to every check in CI" — is *reduced to one command*, not eliminated. Closing
 that means database credentials in GitHub Actions secrets, which is a decision nobody has made and
 which F-175 (no branch protection on the current plan) makes less attractive. Its **unit tests** do
 run in CI (`npm run test:scripts`), so the parsing cannot rot silently; the live comparison is
@@ -1863,20 +1863,20 @@ manual. Anyone reading `fixed` here should read it as "the check exists and is p
 not "drift is now impossible to ship".
 
 Second limit: scope is columns, policies and indexes. Constraints, functions, grants and extensions
-are not compared â€” Postgres rewrites check expressions and reformats function bodies, so each needs
+are not compared — Postgres rewrites check expressions and reformats function bodies, so each needs
 normalisation with real false-positive risk, and a noisy check gets ignored. That was stage 3 of the
 plan and was deliberately not built.
 
 ### What the build actually cost, which is the reusable part
 
 The SQL was trivial. **Every difficulty was in parsing `schema.sql`**, and the first run against a
-*correct* database produced ~100 false positives â€” the exact failure mode that makes a checker
+*correct* database produced ~100 false positives — the exact failure mode that makes a checker
 worthless. Three bugs, all now unit-tested:
 
 - The type pattern `[\w ]+` swallowed modifiers, reading `timestamptz not null default now()` as a
   type name. Types now stop at the first modifier keyword.
-- `alter table â€¦ add column` was not read at all, so `chat_messages`' three `itinerary_item_*`
-  columns â€” declared that way in `schema.sql`, mirroring the migration â€” reported as undeclared
+- `alter table … add column` was not read at all, so `chat_messages`' three `itinerary_item_*`
+  columns — declared that way in `schema.sql`, mirroring the migration — reported as undeclared
   drift. It is a first-class declaration form here, not an afterthought.
 - A default ran past an inline named constraint, so `profiles.theme_preference` read as
   `systemconstraintprofiles_theme_preference_check`.
@@ -1888,7 +1888,7 @@ precisely F-177.
 
 **A plan error worth recording**, in the same spirit as the photo pipeline's: the plan claimed this
 needed "no new credential to manage" because `supabase/.temp/pooler-url` held a connection string. It
-holds `postgresql://<user>@<host>:5432/postgres` â€” user and host, **no password**. The CLI keeps the
+holds `postgresql://<user>@<host>:5432/postgres` — user and host, **no password**. The CLI keeps the
 password in the OS credential store, which the script deliberately does not read. So the check does
 need a credential, in `.env.audit` per project, and that is what makes the CI story a decision rather
 than a detail.
@@ -1899,21 +1899,21 @@ Three scratch objects created against dev and removed in the same run: a `media.
 column, a `default auth.uid()` on `itinerary_item_attendees.invited_by`, and a
 `"scratch drift policy"` on `public.media` (`using (false)`, granting nothing). Each reverted in a
 `finally`, and `db:check-live` confirmed the database clean again after every one. Production was
-read only â€” never written, and the link returned to dev after each read.
+read only — never written, and the link returned to dev after each read.
 
 ---
 
-## F-141 fixed â€” reactions (2026-08-05, branch `reactions`)
+## F-141 fixed — reactions (2026-08-05, branch `reactions`)
 
 MVP item 2 promises "comments/reactions". Reactions had a table, a SELECT policy and an INSERT
 policy since the baseline, and nothing else. Fixing it turned up **four** gaps, not the two filed:
 
 | gap | state before |
 |---|---|
-| DELETE policy | absent â€” RLS denied every delete, so a reaction was a one-way door |
+| DELETE policy | absent — RLS denied every delete, so a reaction was a one-way door |
 | client code | none |
-| `emoji` constraint | none at all â€” unbounded `text`, so a member could store a megabyte of anything |
-| index on `reactions (media_id)` | none â€” F-151 skipped the table, correctly, because nothing queried it |
+| `emoji` constraint | none at all — unbounded `text`, so a member could store a megabyte of anything |
+| index on `reactions (media_id)` | none — F-151 skipped the table, correctly, because nothing queried it |
 
 The last two were not in the finding. Neither was reachable before, because there was no client; both
 became live the moment one existed.
@@ -1921,17 +1921,17 @@ became live the moment one existed.
 ### What shipped
 
 Migration `20260805003250_reactions_delete_and_emoji_set.sql`: a DELETE policy keyed on **current
-membership** as well as authorship (mirroring "uploader can delete their media" â€” authorship is not
+membership** as well as authorship (mirroring "uploader can delete their media" — authorship is not
 permanent, and a removed member must not reach back into content, F-064); a
 `reactions_emoji_allowed` check constraint fixing the palette at six; and `reactions_media_idx`.
 
 A fixed palette rather than a length cap, decided with the owner: it bounds the column absolutely,
 makes the picker six buttons instead of an emoji-keyboard dependency, and makes "add another
 reaction" an explicit migration rather than a silent data change. The client's copy lives in
-`src/app/core/db-enums.ts` per the `check (x in (â€¦))` convention.
+`src/app/core/db-enums.ts` per the `check (x in (…))` convention.
 
 Client: `reaction-summary.ts` (pure, spec'd) folds rows into one tally per emoji in palette order,
-always returning all six â€” the picker is also the only affordance for *adding* a reaction, so hiding
+always returning all six — the picker is also the only affordance for *adding* a reaction, so hiding
 zero-count emoji would make the first reaction on any photo impossible to place. IO sits inline in
 `PhotoDetailComponent`, matching how that component already handles comments and the caption. A
 per-emoji in-flight guard, because "Mark paid" shipped without one and a double-click rendered an
@@ -1939,29 +1939,29 @@ error beside the row it had just settled (F-116).
 
 ### Verified by attempting the writes
 
-Five probes added to the baseline suite â€” **41/41 passing, zero skips**:
+Five probes added to the baseline suite — **41/41 passing, zero skips**:
 
 | probe | result |
 |---|---|
 | `reaction-insert-allowed-for-member` | allow |
-| `reaction-delete-allowed-for-owner` | **allow** â€” impossible before this migration; the finding itself. Re-reads the row, since PostgREST returns 204 for a delete RLS filtered to zero rows |
-| `reaction-foreign-user-id-insert-denied` | deny â€” `new row violates row-level security policy` |
-| `reaction-emoji-outside-the-set-denied` | deny â€” `violates check constraint "reactions_emoji_allowed"` |
-| `reaction-every-client-palette-emoji-accepted` | allow â€” **6 of 6 round-tripped byte-identically** |
+| `reaction-delete-allowed-for-owner` | **allow** — impossible before this migration; the finding itself. Re-reads the row, since PostgREST returns 204 for a delete RLS filtered to zero rows |
+| `reaction-foreign-user-id-insert-denied` | deny — `new row violates row-level security policy` |
+| `reaction-emoji-outside-the-set-denied` | deny — `violates check constraint "reactions_emoji_allowed"` |
+| `reaction-every-client-palette-emoji-accepted` | allow — **6 of 6 round-tripped byte-identically** |
 
 That last probe reads the palette out of `src/app/core/db-enums.ts` by regex rather than
 hand-copying it, so it tests the *client's actual list* against the *live constraint*. The reason is
-U+FE0F: `'â¤ï¸'` is U+2764 U+FE0F and `'â¤'` is U+2764, which are different strings to Postgres. A
+U+FE0F: `'❤️'` is U+2764 U+FE0F and `'❤'` is U+2764, which are different strings to Postgres. A
 duplicated array here could drift from the client and the probe would keep passing while the app
-failed â€” the opposite of what a probe is for.
+failed — the opposite of what a probe is for.
 
-Browser pass on dev: ðŸ‘ â†’ count 1, `aria-pressed="true"`, highlighted, label `"ðŸ‘, 1 reaction"`
-(singular); clicked again â†’ count 0, `aria-pressed="false"`; â¤ï¸ â†’ inserted, proving the U+FE0F path
+Browser pass on dev: 👍 → count 1, `aria-pressed="true"`, highlighted, label `"👍, 1 reaction"`
+(singular); clicked again → count 0, `aria-pressed="false"`; ❤️ → inserted, proving the U+FE0F path
 works end to end through the real UI. Deleting the photo afterwards left **zero** reaction rows,
 exercising the `on delete cascade`.
 
-`db:check-live` confirmed the migration landed exactly as declared â€” **54 policies (was 53), 15
-indexes (was 14)** â€” the first real use of the check built for F-178 the same day.
+`db:check-live` confirmed the migration landed exactly as declared — **54 policies (was 53), 15
+indexes (was 14)** — the first real use of the check built for F-178 the same day.
 
 ### One probe this suite cannot make
 
@@ -1969,7 +1969,7 @@ indexes (was 14)** â€” the first real use of the check built for F-178 the 
 single user, and the INSERT policy pins `user_id = auth.uid()`, so there is no way to create another
 user's reaction to attempt deleting. It follows from `user_id = auth.uid()` in the DELETE policy's
 USING clause plus the foreign-`user_id` insert denial above, but *follows from* is reading, not
-probing â€” the distinction this repo exists to maintain. It needs two clients, so it belongs to
+probing — the distinction this repo exists to maintain. It needs two clients, so it belongs to
 `trippy-collab-auditor`. Recorded here rather than left implied.
 
 ### Deliberately out of scope
@@ -1984,7 +1984,7 @@ probing â€” the distinction this repo exists to maintain. It needs two clie
 
 ### Dev writes, disclosed (operating rule 2)
 
-One photo uploaded through the real UI to `[seed] Kyoto Autumn 2026`, reacted to, and deleted â€”
+One photo uploaded through the real UI to `[seed] Kyoto Autumn 2026`, reacted to, and deleted —
 storage folder confirmed empty and reaction rows back to zero afterwards. The probe suite's own
 media row and reactions clean up after themselves, as always. **Not mine and left untouched:** three
 photos in `TEST02` uploaded by the owner at 21:30 UTC, each with a thumbnail, which are the F-164
@@ -1992,7 +1992,7 @@ pipeline working on real user-initiated uploads.
 
 ---
 
-## Round 14 â€” auth lane â€” `2026-08-04-auth.md`
+## Round 14 — auth lane — `2026-08-04-auth.md`
 
 Third run of `trippy-auth-auditor`. **Delta**, scoped to the F-118 rollout of 2026-08-04 and its
 consequences, at `39f045d`. Report: `audit/reports/auth/2026-08-04-auth.md`.
@@ -2005,13 +2005,13 @@ a deliberately invalid token across both projects
 and a fetch-and-grep of the live production JS bundle. `npm run typecheck` clean, **218 specs** pass.
 
 **Two instruments this lane normally has were unavailable, and it matters.** There was no browser, so
-**no flow was driven through the UI** â€” the flow table marks every such row. And `.env.audit` does not
+**no flow was driven through the UI** — the flow table marks every such row. And `.env.audit` does not
 exist in this working copy, so `npm run audit:probe` and all three auth probe suites could not run.
 Nothing below rests on them.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-179 | M1 | MEDIUM | auth | The "dashboard-only" auth configuration is **publicly measurable and unmeasured**: `/auth/v1/settings` returns `disable_signup` and `mailer_autoconfirm` and the provider list, the bogus-token `verify` technique returns the Site URL and the whole redirect boundary, `/auth/v1/health` returns the GoTrue version â€” all with the publishable key that already ships in the bundle. Nothing asserts any of it; the uptime workflow probes this host every 15 minutes and checks none of it. Compounded by a documentation error: `CLAUDE.md` calls the boundary "not stable â€” three measurements, three shapes", which is wrong (see below) and is the belief that makes a CI assertion look pointless | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)"), `.github/workflows/uptime.yml` | open | 2026-08-04 |
+| F-179 | M1 | MEDIUM | auth | The "dashboard-only" auth configuration is **publicly measurable and unmeasured**: `/auth/v1/settings` returns `disable_signup` and `mailer_autoconfirm` and the provider list, the bogus-token `verify` technique returns the Site URL and the whole redirect boundary, `/auth/v1/health` returns the GoTrue version — all with the publishable key that already ships in the bundle. Nothing asserts any of it; the uptime workflow probes this host every 15 minutes and checks none of it. Compounded by a documentation error: `CLAUDE.md` calls the boundary "not stable — three measurements, three shapes", which is wrong (see below) and is the belief that makes a CI assertion look pointless | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)"), `.github/workflows/uptime.yml` | open | 2026-08-04 |
 
 Notes on round 14:
 
@@ -2023,14 +2023,14 @@ Notes on round 14:
   not leaking. The lane's only CRITICAL is gone.
 - **The redirect boundary is deterministic, and the "third shape of drift" reading is wrong.** This is
   the round's main correction. Production's behaviour today is byte-for-byte what round 9 recorded on
-  the same project â€” `http://localhost:3000/steal` rejected, IP literals accepted â€” with only the Site
+  the same project — `http://localhost:3000/steal` rejected, IP literals accepted — with only the Site
   URL changed in between. Dev is likewise unchanged since round 9. **There has been one drift event
-  (round 8 â†’ round 9), not three.** The full rule, measured:
+  (round 8 → round 9), not three.** The full rule, measured:
 
   1. Any path **and query** on the Site URL's exact scheme+host+port. Other ports and schemes of the
      same host are rejected (`https://itrippy.net:8443`, `http://itrippy.net` both fall back).
   2. The Redirect URLs list governs other origins. Production's `https://itrippy.net/**` entry is
-     **entirely redundant** with rule 1 â€” it admits nothing rule 1 did not already admit.
+     **entirely redundant** with rule 1 — it admits nothing rule 1 did not already admit.
   3. Any Go-parseable **loopback IP literal** on any scheme, port and path, regardless of either
      setting, on both projects: all of `127.0.0.0/8` (`127.0.0.0` and `127.255.255.254` measured in,
      `126.255.255.255` and `128.0.0.1` measured out), and `::1` in every spelling (`::2` out). These
@@ -2039,35 +2039,35 @@ Notes on round 14:
      and only on the Site URL's scheme. Dev qualifies; production rejects even `http://localhost:3000`,
      its own former default. This one rule is the entire apparent dev/production difference.
   5. Integer/hex host forms (`http://2130706433:8080`), `[::ffff:127.0.0.1]` and `169.254.169.254`
-     never reach GoTrue â€” Supabase's edge WAF answers 403 with no `Location`. Recorded because an
+     never reach GoTrue — Supabase's edge WAF answers 403 with no `Location`. Recorded because an
      ad-hoc classifier that only asks "is the Location the Site URL?" scores those as accepted; they
      are not.
 
-  Because the rule is describable, it is assertable â€” which is F-179.
-- **F-134 re-graded MEDIUM â†’ HIGH.** Round 9 wrote that the loopback exemption "costs nothing today â€”
-  production has zero users by design â€” and becomes live the moment users and a working sender exist."
+  Because the rule is describable, it is assertable — which is F-179.
+- **F-134 re-graded MEDIUM → HIGH.** Round 9 wrote that the loopback exemption "costs nothing today —
+  production has zero users by design — and becomes live the moment users and a working sender exist."
   All three conditions were met on 2026-08-04. The attack needs nothing privileged: the publishable key
   is in the bundle, `POST /auth/v1/recover` for a known address with a loopback `redirect_to`, and the
   victim receives a genuine DKIM-signed `no-reply@itrippy.net` mail whose link hands their tokens to
-  their own loopback port. Client code is not the gap â€” `AuthService.emailRedirectTo` pins every
+  their own loopback port. Client code is not the gap — `AuthService.emailRedirectTo` pins every
   redirect to `window.location.origin` and runs `safeReturnUrl` first; an attacker calling GoTrue
   directly never touches it.
 
   **The confidence split is deliberate and should not be collapsed.** Every redirect decision is
   CONFIRMED. The end-to-end chain is PLAUSIBLE: verifying that `/recover` stores the attacker's
-  `redirect_to` into the emailed link needs an inbox. The request side is not decisive â€” dev returns
+  `redirect_to` into the emailed link needs an inbox. The request side is not decisive — dev returns
   `200 {}` for `redirect_to=https://evil.example/steal` exactly as it does for the loopback, so GoTrue
   downgrades silently rather than erroring.
-- **F-139 re-graded INFO â†’ MEDIUM.** Its severity sentence read "INFO because production has zero users
+- **F-139 re-graded INFO → MEDIUM.** Its severity sentence read "INFO because production has zero users
   by design"; production measures `disable_signup: false` and now holds real accounts, so the premise
   is gone. The surface itself is unchanged and was not re-measured (no credentials, and the run rules
   forbid wrong-password sequences against production).
 - **F-135 keeps MEDIUM but its reasoning inverted.** The clause "whose link today points at a
-  `.invalid` origin" is obsolete; the round trip ran for real. What is newly live is the failure side â€”
-  typo'd address, or an existing confirmed account GoTrue obfuscates â€” landing on a screen with no
+  `.invalid` origin" is obsolete; the round trip ran for real. What is newly live is the failure side —
+  typo'd address, or an existing confirmed account GoTrue obfuscates — landing on a screen with no
   resend, no correction and no sign-in link, while F-168 keeps the mail's arrival uncertain. HIGH was
   considered and declined: nobody is locked out.
-- **Stated positively rather than filed.** Every host-shaped near-miss is rejected on production â€”
+- **Stated positively rather than filed.** Every host-shaped near-miss is rejected on production —
   `www.itrippy.net`, `itrippy.netlify.app`, `evil.itrippy.net`, `itrippy.net.attacker.example`,
   `https://itrippy.net@evil.example/x` (userinfo), wrong scheme, wrong port, `evil.example`.
   `safeReturnUrl` is applied at all three call sites and again inside `emailRedirectTo`. No OAuth
@@ -2080,7 +2080,7 @@ Notes on round 14:
   `curl -sf --retry 2 --retry-delay 5` exits non-zero. The check has been failing since it shipped. One
   header fixes it. Same class of platform drift as F-134, one day after the workflow landed.
 - **Dev writes disclosed (operating rule 2).** Four `POST /auth/v1/recover` against **dev** for
-  `no-such-account-audit-r14@trippy.local`, which has no account â€” GoTrue sends no mail for an unknown
+  `no-such-account-audit-r14@trippy.local`, which has no account — GoTrue sends no mail for an unknown
   address. **Nothing was written to either project and no account was created anywhere**, so unlike
   rounds 8 and 9 there is no throwaway user awaiting owner deletion. All production traffic was
   read-only: bogus-token `verify` (consumes nothing, sends nothing), `/auth/v1/settings`,
@@ -2093,20 +2093,20 @@ Rows whose subject matter today's change touches. `last verified` refreshed to 2
 
 | ID | Re-verified how | Result |
 |---|---|---|
-| F-118 | 13 declined `verify` candidates all landing on `https://itrippy.net`; live bundle carries the production ref and key, zero dev refs | **fixed** â€” the `localhost:3000` default and the `.invalid` placeholder are both gone. The crafted-`redirect_to` residual was never this row's; it is F-134's |
+| F-118 | 13 declined `verify` candidates all landing on `https://itrippy.net`; live bundle carries the production ref and key, zero dev refs | **fixed** — the `localhost:3000` default and the `.invalid` placeholder are both gone. The crafted-`redirect_to` residual was never this row's; it is F-134's |
 | F-134 | 60 verify measurements, both projects, five link types, the full loopback range and its boundaries | still present, **re-graded to HIGH**, rule now fully characterised. Production's shape is unchanged since round 9 |
-| F-125 | re-read `CLAUDE.md`'s redirect section against today's measurements | the claims F-125 named are still gone, so it holds as **fixed**. Its replacement's rule 3 is now measurably wrong â€” carried forward into F-179 rather than filed as a regression, because it is different content |
+| F-125 | re-read `CLAUDE.md`'s redirect section against today's measurements | the claims F-125 named are still gone, so it holds as **fixed**. Its replacement's rule 3 is now measurably wrong — carried forward into F-179 rather than filed as a regression, because it is different content |
 | F-135 | read the template; measured `mailer_autoconfirm: false` on production | still present; one clause obsolete, reasoning inverted |
 | F-139 | re-read the severity sentence against measured `disable_signup: false` and production holding users | still present, **re-graded to MEDIUM** |
-| F-036 | all four `safeReturnUrl` call sites read; 15 `return-url.spec.ts` cases inside 218 passing specs | holds â€” by code and spec, not by browser this session |
-| F-129 | `grep -rn "signInWithOtp\|shouldCreateUser" src` â†’ no hits; no email-change or deletion flow in `src/app/profile` | still open, unchanged â€” and materially worse in principle now that production holds real accounts |
+| F-036 | all four `safeReturnUrl` call sites read; 15 `return-url.spec.ts` cases inside 218 passing specs | holds — by code and spec, not by browser this session |
+| F-129 | `grep -rn "signInWithOtp\|shouldCreateUser" src` → no hits; no email-change or deletion flow in `src/app/profile` | still open, unchanged — and materially worse in principle now that production holds real accounts |
 
 Not re-verified, for lack of credentials and a browser: F-123, F-124, F-126, F-128, F-137, F-138.
 Their subject matter is untouched by today's change; they need the next full run.
 
 ---
 
-## Round 15 â€” production lane â€” `2026-08-04-production-2.md`
+## Round 15 — production lane — `2026-08-04-production-2.md`
 
 Second run of `trippy-production-auditor`. **Delta**, scoped to the Netlify launch of 2026-08-04 and
 its consequences, at `982bdfe`. Report: `audit/reports/production/2026-08-04-production-2.md`.
@@ -2119,11 +2119,11 @@ chunks, SPA-fallback content types, the Supabase endpoints the uptime workflow d
 probe, the extra origins, sender DNS); `npm audit --omit=dev` (0 vulnerabilities);
 `npm run db:check-sync` (green); `npm run db:which` / `db:push:dry`; `GET /auth/v1/settings` and
 `/auth/v1/health` on production; and GitHub's Actions-billing and `schedule` documentation fetched
-during the run. All production traffic was read-only â€” no rows written anywhere, no mail sent, no
+during the run. All production traffic was read-only — no rows written anywhere, no mail sent, no
 dashboard touched.
 
 **Three instruments this lane had in round 13 were gone**, and it bounds the round: `supabase/.temp/`
-does not exist and the Supabase CLI has no access token (`supabase projects list` â†’
+does not exist and the Supabase CLI has no access token (`supabase projects list` →
 `LegacyPlatformAuthRequiredError`), so **production's migration state could not be measured**;
 `.env.audit` is absent, so `audit:probe` and `db:check-live` could not run; and no browser was
 available, so nothing was driven through the UI. Nothing below rests on any of them.
@@ -2133,37 +2133,37 @@ it named for itself, and the two new HIGHs are both silent failures the launch c
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-180 | H2 | HIGH | prod | Nothing the browser experiences leaves the device. `AppErrorHandler` is still `console.error` and nothing else, and the CSP carries **no `report-uri`/`report-to`** (measured), so a CSP violation is as invisible as an exception. The F-044 remainder, and no longer theoretical: today's launch shipped a production-only Beasties transform the CSP blocked, leaving the live site **unstyled for roughly an hour** with real signups happening â€” no JS threw, so an exception reporter would also have said nothing, while every page load emitted a CSP violation that died in the user's console. Detection was a person looking at the site | `src/app/core/app-error-handler.ts:19-21`; `public/_headers` (CSP, no reporting endpoint) | open | 2026-08-04 |
-| F-181 | H1 | HIGH | prod | A deploy silently breaks every navigation for anyone with the app already open. All 19 routes are `loadComponent`; Netlify deploys are atomic, so a superseded deploy's content-hashed chunks stop existing and `public/_redirects`' `/*  /index.html  200` answers for them â€” **measured against the real chunks of this morning's deploy** (`09316e9`): `main-6V42CWBM.js` and `chunk-FM3HJAJR.js` both return `200 text/html`, the 1,666-byte app shell. `nosniff` (set by the same `_headers`) makes the browser refuse the module, the router rejects the navigation into `AppErrorHandler` (F-180), and with deferred URL updates the user clicks a link and nothing at all happens. Trigger is routine operation: `main` took fifteen merges on launch day | `public/_redirects`, `src/app/app.routes.ts` (19 lazy routes), `src/app/app.config.ts:12` (no `withNavigationErrorHandler`) | open | 2026-08-04 |
-| F-182 | M2 | MEDIUM | prod | The production build path is the one nobody verifies. `optimization.styles.inlineCritical` runs on production builds only; `ng serve` and `npm test` build the development configuration and skip it entirely, and CI's `npm run build` produces `dist/trippy/browser/index.html` and then asserts nothing about it. So the defect was observable only where the built HTML and `public/_headers` meet, and nothing in the repo puts those in the same room â€” the whole toolchain was green throughout the outage. `inlineCritical: false` closed the instance; the class is open, and the CSP script hash sits on the same unwatched seam | `angular.json` (production `optimization` block vs `development`), `.github/workflows/ci.yml`, `public/_headers` | fixed | 2026-08-05 |
-| F-183 | L1 | LOW | prod | Every content-hashed asset is served `cache-control: public,max-age=0,must-revalidate` â€” Netlify's default, and `public/_headers` sets no `Cache-Control` at all. `outputHashing: "all"` exists precisely so these can be cached immutably. Measured on `styles-UCDLSUMH.css`, `chunk-MKFMXNCU.js`, `chunk-VJTY2A3C.js` and `assets/images/favicon-32.png`. Revalidations return 304 so bandwidth is fine, but the render-blocking stylesheet costs a full round trip before first paint on every repeat visit, on a phone-first product | Netlify default cache policy; `public/_headers`; `angular.json` (`outputHashing`) | open | 2026-08-04 |
-| F-184 | L2 | LOW | prod | Production's blast radius is wider than the apex, twice over. The CSP names the **dev** Supabase project in `connect-src`/`img-src`/`media-src` â€” unavoidable in `_headers`, which cannot vary by deploy context, but dev has open signups and confirmation off, so it is a marginally better exfiltration destination than an arbitrary origin. And `https://itrippy.netlify.app` returns **200 serving the production app** rather than redirecting the way `www` correctly 301s â€” a second indexable copy with no canonical. Both are config-only: `netlify.toml` supports `[[context.<name>.headers]]`, which is exactly the per-context tool `_headers` lacks | `public/_headers`; Netlify's default subdomain | open | 2026-08-04 |
+| F-180 | H2 | HIGH | prod | Nothing the browser experiences leaves the device. `AppErrorHandler` is still `console.error` and nothing else, and the CSP carries **no `report-uri`/`report-to`** (measured), so a CSP violation is as invisible as an exception. The F-044 remainder, and no longer theoretical: today's launch shipped a production-only Beasties transform the CSP blocked, leaving the live site **unstyled for roughly an hour** with real signups happening — no JS threw, so an exception reporter would also have said nothing, while every page load emitted a CSP violation that died in the user's console. Detection was a person looking at the site | `src/app/core/app-error-handler.ts:19-21`; `public/_headers` (CSP, no reporting endpoint) | open | 2026-08-04 |
+| F-181 | H1 | HIGH | prod | A deploy silently breaks every navigation for anyone with the app already open. All 19 routes are `loadComponent`; Netlify deploys are atomic, so a superseded deploy's content-hashed chunks stop existing and `public/_redirects`' `/*  /index.html  200` answers for them — **measured against the real chunks of this morning's deploy** (`09316e9`): `main-6V42CWBM.js` and `chunk-FM3HJAJR.js` both return `200 text/html`, the 1,666-byte app shell. `nosniff` (set by the same `_headers`) makes the browser refuse the module, the router rejects the navigation into `AppErrorHandler` (F-180), and with deferred URL updates the user clicks a link and nothing at all happens. Trigger is routine operation: `main` took fifteen merges on launch day | `public/_redirects`, `src/app/app.routes.ts` (19 lazy routes), `src/app/app.config.ts:12` (no `withNavigationErrorHandler`) | open | 2026-08-04 |
+| F-182 | M2 | MEDIUM | prod | The production build path is the one nobody verifies. `optimization.styles.inlineCritical` runs on production builds only; `ng serve` and `npm test` build the development configuration and skip it entirely, and CI's `npm run build` produces `dist/trippy/browser/index.html` and then asserts nothing about it. So the defect was observable only where the built HTML and `public/_headers` meet, and nothing in the repo puts those in the same room — the whole toolchain was green throughout the outage. `inlineCritical: false` closed the instance; the class is open, and the CSP script hash sits on the same unwatched seam | `angular.json` (production `optimization` block vs `development`), `.github/workflows/ci.yml`, `public/_headers` | fixed | 2026-08-05 |
+| F-183 | L1 | LOW | prod | Every content-hashed asset is served `cache-control: public,max-age=0,must-revalidate` — Netlify's default, and `public/_headers` sets no `Cache-Control` at all. `outputHashing: "all"` exists precisely so these can be cached immutably. Measured on `styles-UCDLSUMH.css`, `chunk-MKFMXNCU.js`, `chunk-VJTY2A3C.js` and `assets/images/favicon-32.png`. Revalidations return 304 so bandwidth is fine, but the render-blocking stylesheet costs a full round trip before first paint on every repeat visit, on a phone-first product | Netlify default cache policy; `public/_headers`; `angular.json` (`outputHashing`) | open | 2026-08-04 |
+| F-184 | L2 | LOW | prod | Production's blast radius is wider than the apex, twice over. The CSP names the **dev** Supabase project in `connect-src`/`img-src`/`media-src` — unavoidable in `_headers`, which cannot vary by deploy context, but dev has open signups and confirmation off, so it is a marginally better exfiltration destination than an arbitrary origin. And `https://itrippy.netlify.app` returns **200 serving the production app** rather than redirecting the way `www` correctly 301s — a second indexable copy with no canonical. Both are config-only: `netlify.toml` supports `[[context.<name>.headers]]`, which is exactly the per-context tool `_headers` lacks | `public/_headers`; Netlify's default subdomain | open | 2026-08-04 |
 
 Notes on round 15:
 
-- **F-169 is re-graded HIGH â†’ CRITICAL, on the condition the row wrote for itself.** Round 13's text
+- **F-169 is re-graded HIGH → CRITICAL, on the condition the row wrote for itself.** Round 13's text
   read "becomes CRITICAL the day a real user exists". Production measures `disable_signup: false`,
-  `CLAUDE.md` records the first real signup, and the durability gap is byte-for-byte unchanged â€”
+  `CLAUDE.md` records the first real signup, and the durability gap is byte-for-byte unchanged —
   `grep -ril backup` across `src`, `supabase`, `docs`, `scripts` and the root markdown still returns
   one hit, the auditor-roster line. Nothing was discovered; a precondition arrived. This is the only
   finding in the lane whose cost is unbounded, which is what the severity scale reserves CRITICAL
   for.
 - **F-171 stays MEDIUM and is rewritten rather than closed or downgraded.** The uptime workflow is a
-  real improvement and the `9b9ff56` fix is correct â€” verified independently: `/auth/v1/health`
+  real improvement and the `9b9ff56` fix is correct — verified independently: `/auth/v1/health`
   returns 401 without an `apikey` and 200 with it, and the inlined key is byte-identical to the one
   in `environment.ts`, which is the right call (publishable by design, already in the bundle, and a
   secret would only make the file harder to read). What blocks the close is that the workflow's green
-  is nearly unfalsifiable while the origin resolves â€” it would have stayed green through the
-  unstyled hour â€” and its only alert is a failed-run email, so every way it can stop running looks
+  is nearly unfalsifiable while the origin resolves — it would have stayed green through the
+  unstyled hour — and its only alert is a failed-run email, so every way it can stop running looks
   exactly like health. One extra assertion would change that: fetch the `main-*.js` name out of the
   live `index.html` and require a `javascript` content-type, which covers F-181's class and today's
   incident at once.
-- **F-175 re-graded INFO â†’ MEDIUM, also on its own trigger.** It said the gap would matter "the day a
+- **F-175 re-graded INFO → MEDIUM, also on its own trigger.** It said the gap would matter "the day a
   host exists and deploys track `main`". Netlify builds on push with `npm run build` alone and does
   not consult GitHub Actions, so the entire verify suite is advisory with respect to what reaches
-  users. The plan constraint on branch protection is real but sidesteppable â€” put the checks in the
+  users. The plan constraint on branch protection is real but sidesteppable — put the checks in the
   Netlify build command and the deploy becomes the gate.
-- **F-170 re-graded MEDIUM â†’ HIGH.** Not new evidence of drift; a new amplifier. The client now
+- **F-170 re-graded MEDIUM → HIGH.** Not new evidence of drift; a new amplifier. The client now
   deploys itself and the schema does not, in the unsafe order, with nothing enforcing it and no
   rollback for a forward-only migration. The concrete instance is unresolved rather than benign: the
   reactions DELETE call is live in production's bundle and this working copy cannot say whether the
@@ -2173,10 +2173,10 @@ Notes on round 15:
   same reason.
 - **Two `ACCEPTED.md` "watch this one" triggers fired and both landed benign**, recorded because
   those entries ask for it. Payment deep-links are `<a target="_blank">` navigations, which
-  `form-action 'self'` does not govern and no `navigate-to` directive is shipped â€” unbroken.
+  `form-action 'self'` does not govern and no `navigate-to` directive is shipped — unbroken.
   Nominatim still receives `https://itrippy.net` as its `Referer` origin, because the shipped
   `strict-origin-when-cross-origin` is what browsers already default to, and `connect-src` lists the
-  host explicitly â€” unbroken.
+  host explicitly — unbroken.
 - **Stated positively rather than filed:** the header set is genuinely good (`object-src 'none'`,
   `base-uri 'self'`, `frame-ancestors 'none'`, no `unsafe-eval`, the single inline script hash-pinned
   and the hash verified correct against the live page); the deployed artifact is exactly the repo (a
@@ -2189,23 +2189,23 @@ Notes on round 15:
 
 ---
 
-## Round 16 â€” security lane â€” `2026-08-04-security.md`
+## Round 16 — security lane — `2026-08-04-security.md`
 
 **First run of `trippy-security-auditor`**, and the first audit of the security dimension since it
 was transferred out of `trippy-auditor` earlier the same day at `326986d`. **Full**, at `326986d`.
-Report: `audit/reports/security/2026-08-04-security.md`. Every security row in rounds 1â€“14,
+Report: `audit/reports/security/2026-08-04-security.md`. Every security row in rounds 1–14,
 whatever its byline, is now this lane's to own and regress.
 
-Instruments: `audit/probes/archive/security/2026-08-04-anon-surface.mjs` â€” 51 unauthenticated
+Instruments: `audit/probes/archive/security/2026-08-04-anon-surface.mjs` — 51 unauthenticated
 requests against **dev**, enumerating every table, every RPC, both storage buckets and the OpenAPI
 route as `anon`; a count-only unauthenticated avatars-bucket listing against **both** projects; live
 header, CSP-hash and 46-chunk bundle measurement of `https://itrippy.net`; storage bucket-flag probes
 on both projects; `npm audit --omit=dev` (0 vulnerabilities); `npm run db:check-sync` (green);
 `npm run typecheck` (clean); `git log --all -p` secret scan (nothing). All production traffic was
-read-only and unauthenticated â€” no rows written anywhere, no signed-in session, no mail sent.
+read-only and unauthenticated — no rows written anywhere, no signed-in session, no mail sent.
 
 **Three instruments were unavailable and it bounds the round.** `.env.audit` does not exist, so
-`npm run audit:probe` and all four suites could not run â€” **no authenticated database claim below
+`npm run audit:probe` and all four suites could not run — **no authenticated database claim below
 was executed**, and every such row is labelled PLAUSIBLE. No browser, so nothing was driven through
 the UI. `supabase/.temp/` is absent and the CLI has no token, so `db:check-live` could not run and
 **neither project's live schema was compared to `schema.sql`** (F-176/F-177 not re-verified). The
@@ -2213,49 +2213,49 @@ dev publishable key is committed, which is why the entire **anon** surface could
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-185 | C1 | CRITICAL | security | Storage authorizes object deletion by consulting `public.media`, whose `storage_path`/`thumb_path` the client writes and no policy validates. `"members can upload media"` pins only `experience_id` and `uploaded_by`, so any member can insert a row naming **another user's** object with `uploaded_by = self`, and `"uploader can delete their media file"` then admits the delete. Consequences: silent destruction of another member's photo file; **content substitution** (no bucket UPDATE policy, but delete-then-reupload passes the folder-only INSERT check); and reach into folders of experiences the caller is **not** a member of, since the fake row's `experience_id` need not match the path â€” so a removed member can keep destroying an experience's photos indefinitely, defeating F-064's premise. No backups (F-169), no orphan reconciliation (F-174) | `supabase/schema.sql` (`media` INSERT policy; `"uploader can delete their media file"` on `storage.objects`) | fixed | 2026-08-05 |
+| F-185 | C1 | CRITICAL | security | Storage authorizes object deletion by consulting `public.media`, whose `storage_path`/`thumb_path` the client writes and no policy validates. `"members can upload media"` pins only `experience_id` and `uploaded_by`, so any member can insert a row naming **another user's** object with `uploaded_by = self`, and `"uploader can delete their media file"` then admits the delete. Consequences: silent destruction of another member's photo file; **content substitution** (no bucket UPDATE policy, but delete-then-reupload passes the folder-only INSERT check); and reach into folders of experiences the caller is **not** a member of, since the fake row's `experience_id` need not match the path — so a removed member can keep destroying an experience's photos indefinitely, defeating F-064's premise. No backups (F-169), no orphan reconciliation (F-174) | `supabase/schema.sql` (`media` INSERT policy; `"uploader can delete their media file"` on `storage.objects`) | fixed | 2026-08-05 |
 | F-186 | H1 | HIGH | security | `profiles for select using (true)` now dumps every user's **Venmo, Cash App and PayPal handle** to anyone who registers. Both of the `ACCEPTED.md` entry's own revisit triggers have fired: payment deep-links shipped 2026-08-03 making the handles load-bearing, and production opened to public signups 2026-08-04 with real users, so "every authenticated user" now means anyone on the internet. No column grants restrict SELECT, so one unfiltered `.select('*')` is the whole directory. The careful design of `search_users` (exact email, never returns it, `limit 1`) guards a door this leaves open beside it | `supabase/schema.sql` (`"profiles are readable by authenticated users"`), `src/app/experiences/expenses.store.ts:107-109`, `audit/ACCEPTED.md` (`profiles` entry) | fixed | 2026-08-05 |
-| F-187 | H2 | HIGH | security | Any user can conscript any other user into an experience they own and attach an unpayable debt. `"admins can add members"` pins `role` but not **who**, `is_experience_admin` is true for the owner of any self-created experience, and there is no acceptance step and no self-leave policy â€” so the victim cannot leave, cannot delete the expense (`paid_by`-keyed) and cannot settle it (`mark_split_paid` is payer-only). `create_expense`'s "every participant must be a member" guard is satisfied by the membership the attacker just fabricated. The security consequence of F-144's one-way door: the door is one-way *inward* as well | `supabase/schema.sql` (`"admins can add members"`, `create_expense`, absent self-leave policy) | fixed | 2026-08-05 |
-| F-188 | H3 | HIGH | security | Stored HTML injection: `bindTooltip(experience.name)` reaches Leaflet's `node.innerHTML = content` (`leaflet-src.js:10034`) with an unsanitized 120-char user-typed string, on `/map`, rendered to every member of a shared experience. The codebase is otherwise clean â€” zero application hits for `innerHTML`/`bypassSecurityTrust`/`eval`. Script execution is blocked by the live CSP (no `unsafe-inline` in `script-src`, verified), but `style-src 'unsafe-inline'` permits a full-viewport overlay and navigation is not a CSP-governed sink, so an `<a href>` phishing surface renders inside a trusted origin â€” and `ng serve` on `localhost:4200` has **no CSP at all** | `src/app/map/map.component.ts:132-134`, `node_modules/leaflet/dist/leaflet-src.js:10027-10034`, `public/_headers` (CSP) | fixed | 2026-08-05 |
-| F-189 | M1 | MEDIUM | security | A signed media URL outlives the membership that minted it by up to **12 hours**. `SIGNED_URL_TTL_SECONDS` was raised from 1 h to 12 h for F-165's cache-stability reasons; `clearOnUserChange` drops the local copy on an account switch but cannot revoke a URL and does not fire on removal from an experience. So membership removal â€” the app's only revocation control â€” is not effective for half a day on the data most worth revoking. No code change closes it; the TTL is the only lever, and 12 was chosen for UX without the security meaning being recorded | `src/app/experiences/signed-url-cache.ts:13,55-60` | open | 2026-08-04 |
-| F-190 | M2 | MEDIUM | security | Removal from an experience is undone by the invite link the removed member already holds. `join_experience_by_token` gates on token validity alone â€” no record that anyone was ever removed, and no check against one â€” so a removed member re-inserts themselves by revisiting the URL, for as long as the token lives (â‰¤7 days, and `getOrCreateInviteLink` keeps handing the same one out). Revoking the link works but revokes it for everyone, so the owner's choice is "keep them out" or "keep the share link working", not both. Restores everything F-064 took away | `supabase/schema.sql` (`join_experience_by_token`) | open | 2026-08-04 |
-| F-191 | M3 | MEDIUM | security | CI hands a repo-write token to every dependency install script, on a branch nothing protects, that Netlify deploys. Neither workflow declares `permissions:`, and `actions/checkout@v4` defaults to `persist-credentials: true`, writing the `GITHUB_TOKEN` into `.git/config`; `npm ci` then runs four install scripts (`@parcel/watcher`, `esbuild`, `lmdb`, `msgpackr-extract`) in the same job. With `main` unprotectable (F-175) and Netlify building `main` on push without consulting Actions, a single compromised transitive **dev** dependency reaches production users with no human in the path â€” and `npm audit --omit=dev`, the repo's only supply-chain signal, does not look at dev dependencies at all | `.github/workflows/ci.yml`, `.github/workflows/uptime.yml`, `netlify.toml` | open | 2026-08-04 |
-| F-192 | L1 | LOW | security | `"avatar images are publicly readable"` is the **only** policy in the schema with no `to <role>` clause, so it defaults to `public` and admits `anon`. Objects are stored at `<user_id>/avatar`, so an unauthenticated listing returns one entry per user with an avatar, plus timestamps and sizes â€” a user-id and headcount oracle. **Probed on both projects: HTTP 200, not 403**; empty only because nobody has uploaded an avatar yet. The bucket's `public: true` flag is what serves the images, and that route bypasses RLS, so narrowing the policy to `authenticated` costs nothing | `supabase/schema.sql` (`"avatar images are publicly readable"`) | open | 2026-08-04 |
-| F-193 | L2 | LOW | security | Five DELETE policies still key on authorship alone â€” `ideas`, `itinerary_items`, `expenses`, `idea_votes`, `itinerary_item_attendees` â€” where F-064's migration fixed four objects and stated the principle it did not then apply: *"relying on the shape of someone else's query planner is not a security boundary."* Filed as a **hazard, not a bug**: there is no exploit path today, because each table's SELECT policy requires membership and a filtered DELETE reads the row. Any future widening of a SELECT policy (public experiences, a guest role, a shareable recap) silently re-opens all five at once, with nothing in the diff to show it | `supabase/schema.sql` (the five DELETE policies), `supabase/migrations/20260803234212_require_membership_for_content_writes.sql` | open | 2026-08-04 |
-| F-194 | L3 | LOW | security | `https://itrippy.net/.well-known/apple-app-site-association` returns **200 with `Content-Type: application/json` and the Angular app shell as the body** â€” measured. `public/` contains only `_headers` and `_redirects`; no `.well-known` directory exists, the SPA fallback answers, and the `_headers` rule relabels it. The file's own comment says "the rule only fires if the file does", which is measurably false. Low today (`nosniff`, nothing consumes it) but every `/.well-known/` path now 200s, so a missing well-known file is indistinguishable from a present one â€” and iOS will fetch this exact URL when Capacitor lands | `public/_headers:44-47`, `public/_redirects` (catch-all), measured on the live origin | open | 2026-08-04 |
-| F-195 | I1 | INFO | security | Three functions are executable by `anon` and only two are on the accepted list. Probed: `is_experience_member` â†’ `200 false`, `is_experience_admin` â†’ `200 false` (both the deliberate exclusion in `ACCEPTED.md`/F-082, and both leak nothing since `auth.uid()` is null), and `normalize_search_email` â†’ `200 "abc@example.com"` â€” a third unrevoked function that **no entry covers**, falling between F-057's seven client RPCs and `ACCEPTED.md`'s two helpers. Pure and harmless; the finding is the inventory gap. Also recorded: `normalize_search_email` and `normalize_friendship_pair` are the only two functions with no `set search_path`, and both are sound because neither is `security definer` | `supabase/schema.sql` (`normalize_search_email`, `normalize_friendship_pair`), `audit/ACCEPTED.md` (`is_experience_*` entry) | open | 2026-08-04 |
-| F-196 | I2 | INFO | security | Future-vulnerability register: eight forward-looking classes with their preconditions, in `audit/reports/security/2026-08-04-security.md`. Headlines â€” video upload (F-140) adds a decode surface and has no EXIF-stripping equivalent, so **fix F-185 before video ships**; AI features are the first user content leaving for a third party and the first provider key, which is `ACCEPTED.md`'s publishable-key revisit condition verbatim; Capacitor makes deep links an input surface and needs F-194 fixed first; a real payment API would forfeit five security properties the current string-builder design has for free; account deletion (F-129/F-162) makes ~18 undeclared FK on-delete choices into money-integrity decisions; data export (F-172) is an exfiltration primitive if built as a definer RPC; and the two most likely contributor mistakes are widening a SELECT policy (re-opens F-193) and adding `unsafe-inline` to `script-src` (converts F-188 to full stored XSS) | `audit/reports/security/2026-08-04-security.md` (Future-vulnerability register) | open | 2026-08-04 |
+| F-187 | H2 | HIGH | security | Any user can conscript any other user into an experience they own and attach an unpayable debt. `"admins can add members"` pins `role` but not **who**, `is_experience_admin` is true for the owner of any self-created experience, and there is no acceptance step and no self-leave policy — so the victim cannot leave, cannot delete the expense (`paid_by`-keyed) and cannot settle it (`mark_split_paid` is payer-only). `create_expense`'s "every participant must be a member" guard is satisfied by the membership the attacker just fabricated. The security consequence of F-144's one-way door: the door is one-way *inward* as well | `supabase/schema.sql` (`"admins can add members"`, `create_expense`, absent self-leave policy) | fixed | 2026-08-05 |
+| F-188 | H3 | HIGH | security | Stored HTML injection: `bindTooltip(experience.name)` reaches Leaflet's `node.innerHTML = content` (`leaflet-src.js:10034`) with an unsanitized 120-char user-typed string, on `/map`, rendered to every member of a shared experience. The codebase is otherwise clean — zero application hits for `innerHTML`/`bypassSecurityTrust`/`eval`. Script execution is blocked by the live CSP (no `unsafe-inline` in `script-src`, verified), but `style-src 'unsafe-inline'` permits a full-viewport overlay and navigation is not a CSP-governed sink, so an `<a href>` phishing surface renders inside a trusted origin — and `ng serve` on `localhost:4200` has **no CSP at all** | `src/app/map/map.component.ts:132-134`, `node_modules/leaflet/dist/leaflet-src.js:10027-10034`, `public/_headers` (CSP) | fixed | 2026-08-05 |
+| F-189 | M1 | MEDIUM | security | A signed media URL outlives the membership that minted it by up to **12 hours**. `SIGNED_URL_TTL_SECONDS` was raised from 1 h to 12 h for F-165's cache-stability reasons; `clearOnUserChange` drops the local copy on an account switch but cannot revoke a URL and does not fire on removal from an experience. So membership removal — the app's only revocation control — is not effective for half a day on the data most worth revoking. No code change closes it; the TTL is the only lever, and 12 was chosen for UX without the security meaning being recorded | `src/app/experiences/signed-url-cache.ts:13,55-60` | open | 2026-08-04 |
+| F-190 | M2 | MEDIUM | security | Removal from an experience is undone by the invite link the removed member already holds. `join_experience_by_token` gates on token validity alone — no record that anyone was ever removed, and no check against one — so a removed member re-inserts themselves by revisiting the URL, for as long as the token lives (≤7 days, and `getOrCreateInviteLink` keeps handing the same one out). Revoking the link works but revokes it for everyone, so the owner's choice is "keep them out" or "keep the share link working", not both. Restores everything F-064 took away | `supabase/schema.sql` (`join_experience_by_token`) | open | 2026-08-04 |
+| F-191 | M3 | MEDIUM | security | CI hands a repo-write token to every dependency install script, on a branch nothing protects, that Netlify deploys. Neither workflow declares `permissions:`, and `actions/checkout@v4` defaults to `persist-credentials: true`, writing the `GITHUB_TOKEN` into `.git/config`; `npm ci` then runs four install scripts (`@parcel/watcher`, `esbuild`, `lmdb`, `msgpackr-extract`) in the same job. With `main` unprotectable (F-175) and Netlify building `main` on push without consulting Actions, a single compromised transitive **dev** dependency reaches production users with no human in the path — and `npm audit --omit=dev`, the repo's only supply-chain signal, does not look at dev dependencies at all | `.github/workflows/ci.yml`, `.github/workflows/uptime.yml`, `netlify.toml` | open | 2026-08-04 |
+| F-192 | L1 | LOW | security | `"avatar images are publicly readable"` is the **only** policy in the schema with no `to <role>` clause, so it defaults to `public` and admits `anon`. Objects are stored at `<user_id>/avatar`, so an unauthenticated listing returns one entry per user with an avatar, plus timestamps and sizes — a user-id and headcount oracle. **Probed on both projects: HTTP 200, not 403**; empty only because nobody has uploaded an avatar yet. The bucket's `public: true` flag is what serves the images, and that route bypasses RLS, so narrowing the policy to `authenticated` costs nothing | `supabase/schema.sql` (`"avatar images are publicly readable"`) | open | 2026-08-04 |
+| F-193 | L2 | LOW | security | Five DELETE policies still key on authorship alone — `ideas`, `itinerary_items`, `expenses`, `idea_votes`, `itinerary_item_attendees` — where F-064's migration fixed four objects and stated the principle it did not then apply: *"relying on the shape of someone else's query planner is not a security boundary."* Filed as a **hazard, not a bug**: there is no exploit path today, because each table's SELECT policy requires membership and a filtered DELETE reads the row. Any future widening of a SELECT policy (public experiences, a guest role, a shareable recap) silently re-opens all five at once, with nothing in the diff to show it | `supabase/schema.sql` (the five DELETE policies), `supabase/migrations/20260803234212_require_membership_for_content_writes.sql` | open | 2026-08-04 |
+| F-194 | L3 | LOW | security | `https://itrippy.net/.well-known/apple-app-site-association` returns **200 with `Content-Type: application/json` and the Angular app shell as the body** — measured. `public/` contains only `_headers` and `_redirects`; no `.well-known` directory exists, the SPA fallback answers, and the `_headers` rule relabels it. The file's own comment says "the rule only fires if the file does", which is measurably false. Low today (`nosniff`, nothing consumes it) but every `/.well-known/` path now 200s, so a missing well-known file is indistinguishable from a present one — and iOS will fetch this exact URL when Capacitor lands | `public/_headers:44-47`, `public/_redirects` (catch-all), measured on the live origin | open | 2026-08-04 |
+| F-195 | I1 | INFO | security | Three functions are executable by `anon` and only two are on the accepted list. Probed: `is_experience_member` → `200 false`, `is_experience_admin` → `200 false` (both the deliberate exclusion in `ACCEPTED.md`/F-082, and both leak nothing since `auth.uid()` is null), and `normalize_search_email` → `200 "abc@example.com"` — a third unrevoked function that **no entry covers**, falling between F-057's seven client RPCs and `ACCEPTED.md`'s two helpers. Pure and harmless; the finding is the inventory gap. Also recorded: `normalize_search_email` and `normalize_friendship_pair` are the only two functions with no `set search_path`, and both are sound because neither is `security definer` | `supabase/schema.sql` (`normalize_search_email`, `normalize_friendship_pair`), `audit/ACCEPTED.md` (`is_experience_*` entry) | open | 2026-08-04 |
+| F-196 | I2 | INFO | security | Future-vulnerability register: eight forward-looking classes with their preconditions, in `audit/reports/security/2026-08-04-security.md`. Headlines — video upload (F-140) adds a decode surface and has no EXIF-stripping equivalent, so **fix F-185 before video ships**; AI features are the first user content leaving for a third party and the first provider key, which is `ACCEPTED.md`'s publishable-key revisit condition verbatim; Capacitor makes deep links an input surface and needs F-194 fixed first; a real payment API would forfeit five security properties the current string-builder design has for free; account deletion (F-129/F-162) makes ~18 undeclared FK on-delete choices into money-integrity decisions; data export (F-172) is an exfiltration primitive if built as a definer RPC; and the two most likely contributor mistakes are widening a SELECT policy (re-opens F-193) and adding `unsafe-inline` to `script-src` (converts F-188 to full stored XSS) | `audit/reports/security/2026-08-04-security.md` (Future-vulnerability register) | open | 2026-08-04 |
 
-### Regression pass, round 16 (security lane â€” all lanes' security rows)
+### Regression pass, round 16 (security lane — all lanes' security rows)
 
 | ID | How re-verified | Result |
 |---|---|---|
-| F-057 | **executed**: all seven client-callable RPCs answered `permission denied for function` as `anon` against dev | holds â€” proven, not read |
+| F-057 | **executed**: all seven client-callable RPCs answered `permission denied for function` as `anon` against dev | holds — proven, not read |
 | F-002 | attendee UPDATE policy's WITH CHECK re-pins `user_id`, `status`, `invited_by` and the parent-item EXISTS | holds |
 | F-004 | `expires_at not null default (now() + interval '7 days')` plus a DELETE (revoke) policy | holds |
 | F-005 | `friendships` has no UPDATE policy at all; `accept_friend_request` is the only status write path | holds |
-| F-009 | `SignedUrlCache.signAll` re-signs on staleness; `refresh()` calls it | holds â€” but the TTL grew 1 h â†’ 12 h, filed as F-189 rather than as a regression |
-| F-011 | `npm audit --omit=dev` â†’ 0 vulnerabilities; Angular `^20.3.27` | holds |
+| F-009 | `SignedUrlCache.signAll` re-signs on staleness; `refresh()` calls it | holds — but the TTL grew 1 h → 12 h, filed as F-189 rather than as a regression |
+| F-011 | `npm audit --omit=dev` → 0 vulnerabilities; Angular `^20.3.27` | holds |
 | F-013 | `experiences` has no UPDATE policy | holds |
 | F-021 | both `is_experience_*` helpers carry `security definer set search_path = public` | holds |
 | F-032 | invite INSERT WITH CHECK carries `expires_at <= now() + interval '7 days'` | holds |
-| F-036 | `safeReturnUrl` read in full â€” five escape shapes handled, fragment dropped (auth's row, re-read as the guard in front of this lane's data) | holds |
+| F-036 | `safeReturnUrl` read in full — five escape shapes handled, fragment dropped (auth's row, re-read as the guard in front of this lane's data) | holds |
 | F-048 | `expenses` has no INSERT policy; `create_expense` is the only write path | holds |
 | F-049 | `experience_members` split per operation with pinned columns; no `FOR ALL` policy anywhere in the schema | holds |
 | F-059 | `npm run db:check-sync` green, output names `grants` | holds |
 | F-060 | both `deleted_comments` profile FKs named, `on delete cascade`, and indexed | holds |
-| F-064 | membership clause present on all four objects it fixed | holds **as written** â€” its *premise* is defeated elsewhere by F-185 and F-190, filed as new rows because they are different objects |
+| F-064 | membership clause present on all four objects it fixed | holds **as written** — its *premise* is defeated elsewhere by F-185 and F-190, filed as new rows because they are different objects |
 | F-044 | CSP, SPA fallback and asset-404 rules measured on the live origin; script hash recomputed from the deployed HTML and matching | holds |
-| F-181 | `/main-DEADBEEF.js` and `/chunk-DEADBEEF.js` both â†’ 404 on the live site | holds â€” the trailing-splat fix works |
+| F-181 | `/main-DEADBEEF.js` and `/chunk-DEADBEEF.js` both → 404 on the live site | holds — the trailing-splat fix works |
 | storage ambiguous-`name` fix (`20260802234808`) | `"experience creator can delete its media files"` uses fully-qualified `storage.foldername(storage.objects.name)` | holds |
-| F-176 / F-177 | **not re-verifiable** â€” `db:check-live` needs a linked project and `.env.audit`, neither of which exists | not verified, stated rather than assumed |
+| F-176 / F-177 | **not re-verifiable** — `db:check-live` needs a linked project and `.env.audit`, neither of which exists | not verified, stated rather than assumed |
 
 Notes on round 16:
 
 - **Nothing regressed.** Two rows carry a caveat rather than a clean tick, and the distinction
-  matters: F-009's fix is intact but its constant grew 12Ã— (F-189), and F-064's four objects are
-  still correct while the property it set out to establish â€” "removed means removed for writes in
-  both directions" â€” is defeated by two objects it never touched (F-185, F-190). Neither is a
+  matters: F-009's fix is intact but its constant grew 12× (F-189), and F-064's four objects are
+  still correct while the property it set out to establish — "removed means removed for writes in
+  both directions" — is defeated by two objects it never touched (F-185, F-190). Neither is a
   regression under this ledger's definition, since the fixed code is still fixed. Both are cases
   where closing a row created the impression that a *class* was handled.
 - **The anon boundary is completely sound and was proven so**, not read: all 17 tables `200 []`,
@@ -2268,7 +2268,7 @@ Notes on round 16:
   ("revisit if the app gains a server/edge-function tier that holds real credentials") has **not**
   fired, and is recorded in F-196 as the thing AI features will trip.
 - **Stated positively rather than filed:** no secret of any kind exists in the repo, in
-  `git log --all -p`, or in the 46 chunks of the live bundle â€” only the publishable key, and the
+  `git log --all -p`, or in the 46 chunks of the live bundle — only the publishable key, and the
   production bundle references only the production project; the CSP is strict, complete and
   byte-identical to `public/_headers` with its script hash verified against the deployed HTML;
   the application code contains zero `innerHTML`/`bypassSecurityTrust`/`eval` sinks (F-188 is
@@ -2279,95 +2279,95 @@ Notes on round 16:
   realtime is scoped by RLS rather than by the channel filter; and cross-tenant media *reads* are
   closed even though `media.storage_path` is unvalidated.
 - **`npm run lint`, `npm run test:ci` and `npm run build` could not run**: the local Node is v20.9.0
-  and the Angular CLI requires â‰¥ v20.19. `npm run typecheck` (plain `tsc`) is clean. Handed to the
+  and the Angular CLI requires ≥ v20.19. `npm run typecheck` (plain `tsc`) is clean. Handed to the
   code lane.
 - **What the next run of this lane must do first:** restore `.env.audit`. F-185, F-187 and F-193 are
-  precisely the shape the probe suite exists for â€” "the policy reads like it refuses this" â€” and all
+  precisely the shape the probe suite exists for — "the policy reads like it refuses this" — and all
   three went unprobed. They should be promoted into `audit/probes/suites/` once they can run.
 
 ---
 
-## Round 17 â€” docs lane â€” `2026-08-05-docs.md`
+## Round 17 — docs lane — `2026-08-05-docs.md`
 
 Second run of `trippy-docs-auditor`, and the first since round 5 (`88d3242`, 2026-08-03). **Delta**,
 scoped to the 2026-08-04/05 launch window, at `3a8562c`. Report:
 `audit/reports/docs/2026-08-05-docs.md`.
 
-Instruments â€” every documented command was executed rather than read: `lint`, `typecheck`, `test:ci`
+Instruments — every documented command was executed rather than read: `lint`, `typecheck`, `test:ci`
 (226/226), `build`, `check:deploy`, `test:scripts` (17/17), `db:check-sync`, `audit:check-ledger`,
 `db:which`, `db:push:dry`, `npm audit --omit=dev`, `npx ng version`, a `--configuration development`
 build to check preview filenames, ten live HTTP measurements against `https://itrippy.net`, and five
 `dig` queries including one straight at `nsc1.squarespacedns.com`. **`db:status` was run against both
-projects** by relinking to `mbbgexgpxcljjukjkgav` read-only and relinking to dev afterwards â€” which is
+projects** by relinking to `mbbgexgpxcljjukjkgav` read-only and relinking to dev afterwards — which is
 how F-205 below could be measured at all. All production traffic was read-only; nothing was pushed
 anywhere.
 
 **Three instruments were unavailable and it bounds the round.** `.env.audit` does not exist, so
-`audit:probe`, `audit:probe:security` and `db:check-live` all refused â€” no probe of any kind ran, and no
+`audit:probe`, `audit:probe:security` and `db:check-live` all refused — no probe of any kind ran, and no
 live *schema* was compared to `schema.sql`. No browser, so nothing was driven through the UI. Each
 refusal was itself checked against its documentation and matched.
 
-Headline: the prose written during the launch is unusually accurate â€” every documented command does what
+Headline: the prose written during the launch is unusually accurate — every documented command does what
 it says, the whole Netlify section survived live measurement including its DNS and splat lessons, and the
-file's most load-bearing caveat ("nothing has been probed since 2026-08-04 â€¦ three security fixes closed
+file's most load-bearing caveat ("nothing has been probed since 2026-08-04 … three security fixes closed
 on a reading of the SQL") is right in every clause. What failed is *lag*: sections written before the
 launch that the launch made false, and two `ACCEPTED.md` entries whose premises flipped on 2026-08-04.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-197 | H1 | HIGH | docs | `trippy-feature-auditor` still lists **maps** under "Known scope decisions â€” never report these as gaps", so the feature lane is told not to audit a shipped feature with third-party network egress. This is **F-072 re-reported at +1 severity** (MEDIUM â†’ HIGH, convention 7; F-072's own row is now `regressed`): that row cites this exact file and these exact lines and had said `fixed` since 2026-08-03, but `git log -- .claude/agents/trippy-feature-auditor.md` returns **one** commit (`88d3242`) and `git log -S'face grouping, maps, stories'` the same one â€” the fix commit `1420f4c` edited `CLAUDE.md` and the *collab* agent and missed this file. `CLAUDE.md:18-23` now says the opposite and names this precise harm. **Verified present at `3a8562c`, the audited commit.** An *uncommitted* working-tree edit removing `maps` from that list appeared during this run, authored by neither this lane nor the coordinator; left in place rather than reverted, but not credited as a fix â€” confirming it is the next docs regression pass's job, against a commit | `.claude/agents/trippy-feature-auditor.md:42-44` vs `CLAUDE.md:18-23`; original F-072 | fixed | 2026-08-05 |
-| F-198 | M1 | MEDIUM | docs | "It does **not** compare either file against the live database; only the probes do that" is asserted in three places, and `db:check-live` â€” documented twelve lines below one of them â€” reads `information_schema.columns`, `pg_policies` and `pg_indexes` from the linked project and diffs them against `schema.sql`. The third reference case in this lane's charter reproduced exactly: a caveat true when written, falsified by a fix, left standing in the direction that discourages using the fix. F-176/F-177 are what the absence of a live check cost | `CLAUDE.md:433-434`, `CLAUDE.md:492`, `supabase/schema.sql:819-821` vs `scripts/check-live-schema.mjs` | open | 2026-08-05 |
-| F-199 | M2 | MEDIUM | docs | `Verified working` is dated 2026-08-04 at `9a4a711` and every number in it has moved 30 commits later: **209 specs** (measured 226), **21 migrations "all 21 applied to both projects"** (25, and 25/25 on both â€” measured by relinking), **178 findings** (196), **551.88 kB / 138.49 kB** initial bundle (553.11 / 138.57), **36/36 baseline probes** (the suite is 41). Parity does still hold, but the file cannot be the reason anyone believes that. The section's own closing paragraph is the argument against its current state | `CLAUDE.md:130-168` | open | 2026-08-05 |
-| F-200 | M3 | MEDIUM | docs | `ACCEPTED.md`'s `profiles` entry still reads as an unqualified acceptance of "readable by every authenticated user", with its payment-handle trigger written as not yet fired â€” when both of its revisit conditions fired (deep-links 2026-08-03, public signups 2026-08-04), the result was reported at HIGH as F-186, and the tradeoff was **reversed** on both projects by a column-level grant. `schema.sql:590-605` says all of this explicitly and names the entry; the entry says none of it. This is the file `AUDITOR-CONVENTIONS.md` rule 5 makes all ten lanes read first, and column grants are invisible to a policy read â€” so it is also the only place a contributor would look before restoring a table-wide `grant select`, which re-opens F-186 verbatim | `audit/ACCEPTED.md:34-47` vs `supabase/schema.sql:590-605`, migration `20260805052014` (present on both projects) | open | 2026-08-05 |
-| F-201 | M4 | MEDIUM | docs | `ACCEPTED.md`'s access-token-window entry declines a shorter expiry partly because "the app currently has zero production users to protect" â€” false since production reopened on 2026-08-04, which is also the entry's own stated revisit condition ("or when real users exist"). `CLAUDE.md:180-184` names the general hazard ("every 'zero users, so low stakes' judgement â€¦ should be re-read") without applying it here. The most dangerous shape of stale doc in this repo's taxonomy: an accepted tradeoff whose stated reason is false, in the file that tells every lane not to re-report it | `audit/ACCEPTED.md:290-320` vs `CLAUDE.md:180-184` | open | 2026-08-05 |
+| F-197 | H1 | HIGH | docs | `trippy-feature-auditor` still lists **maps** under "Known scope decisions — never report these as gaps", so the feature lane is told not to audit a shipped feature with third-party network egress. This is **F-072 re-reported at +1 severity** (MEDIUM → HIGH, convention 7; F-072's own row is now `regressed`): that row cites this exact file and these exact lines and had said `fixed` since 2026-08-03, but `git log -- .claude/agents/trippy-feature-auditor.md` returns **one** commit (`88d3242`) and `git log -S'face grouping, maps, stories'` the same one — the fix commit `1420f4c` edited `CLAUDE.md` and the *collab* agent and missed this file. `CLAUDE.md:18-23` now says the opposite and names this precise harm. **Verified present at `3a8562c`, the audited commit.** An *uncommitted* working-tree edit removing `maps` from that list appeared during this run, authored by neither this lane nor the coordinator; left in place rather than reverted, but not credited as a fix — confirming it is the next docs regression pass's job, against a commit | `.claude/agents/trippy-feature-auditor.md:42-44` vs `CLAUDE.md:18-23`; original F-072 | fixed | 2026-08-05 |
+| F-198 | M1 | MEDIUM | docs | "It does **not** compare either file against the live database; only the probes do that" is asserted in three places, and `db:check-live` — documented twelve lines below one of them — reads `information_schema.columns`, `pg_policies` and `pg_indexes` from the linked project and diffs them against `schema.sql`. The third reference case in this lane's charter reproduced exactly: a caveat true when written, falsified by a fix, left standing in the direction that discourages using the fix. F-176/F-177 are what the absence of a live check cost | `CLAUDE.md:433-434`, `CLAUDE.md:492`, `supabase/schema.sql:819-821` vs `scripts/check-live-schema.mjs` | open | 2026-08-05 |
+| F-199 | M2 | MEDIUM | docs | `Verified working` is dated 2026-08-04 at `9a4a711` and every number in it has moved 30 commits later: **209 specs** (measured 226), **21 migrations "all 21 applied to both projects"** (25, and 25/25 on both — measured by relinking), **178 findings** (196), **551.88 kB / 138.49 kB** initial bundle (553.11 / 138.57), **36/36 baseline probes** (the suite is 41). Parity does still hold, but the file cannot be the reason anyone believes that. The section's own closing paragraph is the argument against its current state | `CLAUDE.md:130-168` | open | 2026-08-05 |
+| F-200 | M3 | MEDIUM | docs | `ACCEPTED.md`'s `profiles` entry still reads as an unqualified acceptance of "readable by every authenticated user", with its payment-handle trigger written as not yet fired — when both of its revisit conditions fired (deep-links 2026-08-03, public signups 2026-08-04), the result was reported at HIGH as F-186, and the tradeoff was **reversed** on both projects by a column-level grant. `schema.sql:590-605` says all of this explicitly and names the entry; the entry says none of it. This is the file `AUDITOR-CONVENTIONS.md` rule 5 makes all ten lanes read first, and column grants are invisible to a policy read — so it is also the only place a contributor would look before restoring a table-wide `grant select`, which re-opens F-186 verbatim | `audit/ACCEPTED.md:34-47` vs `supabase/schema.sql:590-605`, migration `20260805052014` (present on both projects) | open | 2026-08-05 |
+| F-201 | M4 | MEDIUM | docs | `ACCEPTED.md`'s access-token-window entry declines a shorter expiry partly because "the app currently has zero production users to protect" — false since production reopened on 2026-08-04, which is also the entry's own stated revisit condition ("or when real users exist"). `CLAUDE.md:180-184` names the general hazard ("every 'zero users, so low stakes' judgement … should be re-read") without applying it here. The most dangerous shape of stale doc in this repo's taxonomy: an accepted tradeoff whose stated reason is false, in the file that tells every lane not to re-report it | `audit/ACCEPTED.md:290-320` vs `CLAUDE.md:180-184` | open | 2026-08-05 |
 | F-202 | M5 | MEDIUM | docs | `CLAUDE.md`'s mobile bullet lists F-151 and F-127 among "**open** findings [that] are mobile-blocking" and parenthesises F-151 as "zero indexes". Both are `fixed` (F-151 2026-08-04, F-127 2026-08-03) and `grep -c '^create index' supabase/schema.sql` returns **15**, applied to both projects. Half of a four-item list is closed, and the false half undercuts the two items that are still open (F-147, F-140) | `CLAUDE.md:102-105` vs ledger rows F-151/F-127, `supabase/schema.sql` (Indexes block) | open | 2026-08-05 |
-| F-203 | M6 | MEDIUM | docs | "Preview builds use the development configuration, so their filenames are **unhashed**" is false for `chunk-*`. Measured: `ng build --configuration development` emits `main.js`/`polyfills.js`/`styles.css` unhashed but `chunk-2MZNRL47.js`, `chunk-ZVDVWA43.js` â€¦ hashed, because the development configuration does not override `outputHashing`. The paragraph exists to say how to test the asset-404 rules on a branch preview; `/chunk-*` is the rule all 19 lazy routes depend on and is the one that *is* testable there, so the doc sends you to skip the only pre-production check of the launch-day defect class | `CLAUDE.md:256-258` vs `angular.json:60-71` and a measured development build | open | 2026-08-05 |
-| F-204 | M7 | MEDIUM | docs | F-181's canonical row leads with evidence that is no longer true â€” "`main-6V42CWBM.js` and `chunk-FM3HJAJR.js` both return `200 text/html`" â€” where `/main-DEADBEEF.js` and `/chunk-DEADBEEF.js` now both measure **404** on the live origin, fixed by `1fa18be`/`5794656`. What remains open is the row's other half (no `withNavigationErrorHandler`; `grep` confirms). Round 16's regression table meanwhile records "F-181 â€¦ holds â€” the trailing-splat fix works" against a row whose canonical status is `open`, a shape `audit:check-ledger` does not catch because it only guards the inverse. Bookkeeping only â€” the status call belongs to `trippy-production-auditor` | `audit/FINDINGS.md` (F-181's canonical row, and round 16's regression table); live `https://itrippy.net`; `src/app/app.config.ts` | open | 2026-08-05 |
-| F-205 | M8 | MEDIUM | docs | F-170's "concretely today" clause is void, and it is the part that makes a HIGH read as urgent: it says the repo holds **22** migrations and that "production's migration state **could not be measured** â€” no link, no access token". Measured today â€” `supabase projects list` succeeds, the repo holds 25, and production reports **25 local / 25 remote, identical to dev**, including the reactions migration the clause worried was missing behind the live bundle's DELETE call. F-170's structural half (nothing *enforces* parity; the client deploys itself and the schema does not) is untouched and still real | `audit/FINDINGS.md` (F-170's canonical row) vs `supabase migration list --linked` on `mbbgexgpxcljjukjkgav` | open | 2026-08-05 |
-| F-206 | L1 | LOW | docs | Nine of the ten agent definitions tell their lane to write `audit/YYYY-MM-DD-<lane>.md`; `AUDITOR-CONVENTIONS.md:144` mandates `audit/reports/<lane>/YYYY-MM-DD-<lane>.md`, which is what every report on disk actually uses. Only `trippy-security-auditor.md:295`, the newest file, is right. Low because each sentence defers to the conventions file â€” but the foldering exists so a run can find the previous report in its lane, and nine files point away from it | the Output section of every `.claude/agents/trippy-*-auditor.md` except `trippy-security-auditor.md`, vs `audit/AUDITOR-CONVENTIONS.md:144` | open | 2026-08-05 |
-| F-207 | L2 | LOW | docs | The roster is ten and five places still say nine â€” including this ledger's own header, which is where a lane learns it shares one `F-nnn` space, and the docs lane's own definition, twice. `CLAUDE.md`, `AUDITOR-CONVENTIONS.md` and `audit/README.md` all correctly say ten. (`audit/README.md:30`'s "predate the nine-lane split" is correct history and should stay) | `audit/FINDINGS.md:41`, `.claude/agents/trippy-docs-auditor.md:12` and `:70`, `.github/workflows/ci.yml:34`, `scripts/check-ledger.mjs:5-6` | open | 2026-08-05 |
-| F-208 | L3 | LOW | docs | `audit/README.md`'s suite table says `baseline.mjs` is "36 probes". It holds 42 named entries (one a cleanup) and this ledger records "Five probes added to the baseline suite â€” **41/41** passing" at the reactions fix. The count is how a lane knows it ran the whole suite, and with `.env.audit` absent it is currently the only handle on completeness | `audit/README.md:59` vs `audit/probes/suites/baseline.mjs`, and the reactions fix section of this ledger | open | 2026-08-05 |
+| F-203 | M6 | MEDIUM | docs | "Preview builds use the development configuration, so their filenames are **unhashed**" is false for `chunk-*`. Measured: `ng build --configuration development` emits `main.js`/`polyfills.js`/`styles.css` unhashed but `chunk-2MZNRL47.js`, `chunk-ZVDVWA43.js` … hashed, because the development configuration does not override `outputHashing`. The paragraph exists to say how to test the asset-404 rules on a branch preview; `/chunk-*` is the rule all 19 lazy routes depend on and is the one that *is* testable there, so the doc sends you to skip the only pre-production check of the launch-day defect class | `CLAUDE.md:256-258` vs `angular.json:60-71` and a measured development build | open | 2026-08-05 |
+| F-204 | M7 | MEDIUM | docs | F-181's canonical row leads with evidence that is no longer true — "`main-6V42CWBM.js` and `chunk-FM3HJAJR.js` both return `200 text/html`" — where `/main-DEADBEEF.js` and `/chunk-DEADBEEF.js` now both measure **404** on the live origin, fixed by `1fa18be`/`5794656`. What remains open is the row's other half (no `withNavigationErrorHandler`; `grep` confirms). Round 16's regression table meanwhile records "F-181 … holds — the trailing-splat fix works" against a row whose canonical status is `open`, a shape `audit:check-ledger` does not catch because it only guards the inverse. Bookkeeping only — the status call belongs to `trippy-production-auditor` | `audit/FINDINGS.md` (F-181's canonical row, and round 16's regression table); live `https://itrippy.net`; `src/app/app.config.ts` | open | 2026-08-05 |
+| F-205 | M8 | MEDIUM | docs | F-170's "concretely today" clause is void, and it is the part that makes a HIGH read as urgent: it says the repo holds **22** migrations and that "production's migration state **could not be measured** — no link, no access token". Measured today — `supabase projects list` succeeds, the repo holds 25, and production reports **25 local / 25 remote, identical to dev**, including the reactions migration the clause worried was missing behind the live bundle's DELETE call. F-170's structural half (nothing *enforces* parity; the client deploys itself and the schema does not) is untouched and still real | `audit/FINDINGS.md` (F-170's canonical row) vs `supabase migration list --linked` on `mbbgexgpxcljjukjkgav` | open | 2026-08-05 |
+| F-206 | L1 | LOW | docs | Nine of the ten agent definitions tell their lane to write `audit/YYYY-MM-DD-<lane>.md`; `AUDITOR-CONVENTIONS.md:144` mandates `audit/reports/<lane>/YYYY-MM-DD-<lane>.md`, which is what every report on disk actually uses. Only `trippy-security-auditor.md:295`, the newest file, is right. Low because each sentence defers to the conventions file — but the foldering exists so a run can find the previous report in its lane, and nine files point away from it | the Output section of every `.claude/agents/trippy-*-auditor.md` except `trippy-security-auditor.md`, vs `audit/AUDITOR-CONVENTIONS.md:144` | open | 2026-08-05 |
+| F-207 | L2 | LOW | docs | The roster is ten and five places still say nine — including this ledger's own header, which is where a lane learns it shares one `F-nnn` space, and the docs lane's own definition, twice. `CLAUDE.md`, `AUDITOR-CONVENTIONS.md` and `audit/README.md` all correctly say ten. (`audit/README.md:30`'s "predate the nine-lane split" is correct history and should stay) | `audit/FINDINGS.md:41`, `.claude/agents/trippy-docs-auditor.md:12` and `:70`, `.github/workflows/ci.yml:34`, `scripts/check-ledger.mjs:5-6` | open | 2026-08-05 |
+| F-208 | L3 | LOW | docs | `audit/README.md`'s suite table says `baseline.mjs` is "36 probes". It holds 42 named entries (one a cleanup) and this ledger records "Five probes added to the baseline suite — **41/41** passing" at the reactions fix. The count is how a lane knows it ran the whole suite, and with `.env.audit` absent it is currently the only handle on completeness | `audit/README.md:59` vs `audit/probes/suites/baseline.mjs`, and the reactions fix section of this ledger | open | 2026-08-05 |
 | F-209 | L4 | LOW | docs | `CLAUDE.md` says "Still open from that cluster: F-044's monitoring half (**F-171**)". This ledger says twice that F-044's console-only-monitoring clause carries on as **F-180**; F-171 is the separate server-side uptime row, recorded as *partly answered*, so the citation reads as "being handled" when the F-171 row itself says the workflow would have stayed green through the unstyled outage. `grep -n 'F-180' CLAUDE.md` returns nothing, although `CLAUDE.md:272-274` describes F-180's content exactly | `CLAUDE.md:128` vs F-044's canonical row and round 15's carried-items entry in this ledger | open | 2026-08-05 |
-| F-210 | L5 | LOW | docs | `schema.sql`'s `experience_members` header still says "owners/admins can manage it". After F-187 the table has no INSERT policy and no UPDATE policy; the only write is `"admins can remove non-owners"`. The 30 lines beneath the header explain the truth thoroughly, which is why this is LOW â€” but the header is the line that gets skimmed, and "manage it" is precisely what F-187 removed | `supabase/schema.sql:693` (the `experience_members` policy block header) | open | 2026-08-05 |
-| F-211 | L6 | LOW | docs | `ACCEPTED.md` addresses itself to one auditor â€” "`trippy-auditor` reads this before every run" â€” where `AUDITOR-CONVENTIONS.md` rule 5 binds all ten. And two entries' "**Watch this one**" triggers fired on launch day without being recorded in the entries: the Nominatim entry still calls a CSP "an open item (audit I3)" and the payment-links entry still says "when a host is chosen, a CSP must still permit these outbound navigations". Both fired 2026-08-04 and both landed benign â€” recorded only in round 15's notes here, so the next lane re-derives them | `audit/ACCEPTED.md:3`, `:68-82`, `:191-212` | open | 2026-08-05 |
-| F-212 | L7 | LOW | docs | `Common commands` omits `check:deploy`, `verify:deploy` and `test:scripts` â€” all three in `package.json`, two of them CI steps, and `check:deploy` the one command that would have caught two of the three launch-day defects. `Directory layout` describes `scripts/` as four things where nine files live, and has no entry for `docs/`, `netlify.toml`, `public/_headers`, `public/_redirects` or `.nvmrc`, all load-bearing per the Hosting section. F-077's class recurring | `CLAUDE.md:49-59`, `CLAUDE.md:37-47` vs `package.json`, `ls scripts/` | open | 2026-08-05 |
-| F-213 | I1 | INFO | docs | The live origin is not serving HEAD. A production build at `3a8562c` emits `main-O62IJXWK.js` and `styles-ZZPSIMAT.css`; the live `index.html` (fetched `Cache-Control: no-cache`, `age: 0`) references `main-PNUMAR2U.js` and `styles-UCDLSUMH.css`, and both HEAD artifacts **404**. The build is reproducible â€” `polyfills-5CFQRCPP.js` and all seven `modulepreload` chunks are byte-identical to the HEAD build â€” so the two that differ are exactly the two `3a8562c` would change. `origin/main == main == 3a8562c`, nothing unpushed; the commit landed 22 minutes before the measurement, so this may be deploy lag. F-188's and F-157's fixes *are* live (the deployed map chunk contains the `textContent` tooltip construction a pre-F-188 build lacks). Filed here only because round 15's "a build at HEAD reproduces the live `index.html` byte for byte" is not currently true and nothing in the repo would say so | `https://itrippy.net` vs a build at `3a8562c`; round 15's notes above | open | 2026-08-05 |
+| F-210 | L5 | LOW | docs | `schema.sql`'s `experience_members` header still says "owners/admins can manage it". After F-187 the table has no INSERT policy and no UPDATE policy; the only write is `"admins can remove non-owners"`. The 30 lines beneath the header explain the truth thoroughly, which is why this is LOW — but the header is the line that gets skimmed, and "manage it" is precisely what F-187 removed | `supabase/schema.sql:693` (the `experience_members` policy block header) | open | 2026-08-05 |
+| F-211 | L6 | LOW | docs | `ACCEPTED.md` addresses itself to one auditor — "`trippy-auditor` reads this before every run" — where `AUDITOR-CONVENTIONS.md` rule 5 binds all ten. And two entries' "**Watch this one**" triggers fired on launch day without being recorded in the entries: the Nominatim entry still calls a CSP "an open item (audit I3)" and the payment-links entry still says "when a host is chosen, a CSP must still permit these outbound navigations". Both fired 2026-08-04 and both landed benign — recorded only in round 15's notes here, so the next lane re-derives them | `audit/ACCEPTED.md:3`, `:68-82`, `:191-212` | open | 2026-08-05 |
+| F-212 | L7 | LOW | docs | `Common commands` omits `check:deploy`, `verify:deploy` and `test:scripts` — all three in `package.json`, two of them CI steps, and `check:deploy` the one command that would have caught two of the three launch-day defects. `Directory layout` describes `scripts/` as four things where nine files live, and has no entry for `docs/`, `netlify.toml`, `public/_headers`, `public/_redirects` or `.nvmrc`, all load-bearing per the Hosting section. F-077's class recurring | `CLAUDE.md:49-59`, `CLAUDE.md:37-47` vs `package.json`, `ls scripts/` | open | 2026-08-05 |
+| F-213 | I1 | INFO | docs | The live origin is not serving HEAD. A production build at `3a8562c` emits `main-O62IJXWK.js` and `styles-ZZPSIMAT.css`; the live `index.html` (fetched `Cache-Control: no-cache`, `age: 0`) references `main-PNUMAR2U.js` and `styles-UCDLSUMH.css`, and both HEAD artifacts **404**. The build is reproducible — `polyfills-5CFQRCPP.js` and all seven `modulepreload` chunks are byte-identical to the HEAD build — so the two that differ are exactly the two `3a8562c` would change. `origin/main == main == 3a8562c`, nothing unpushed; the commit landed 22 minutes before the measurement, so this may be deploy lag. F-188's and F-157's fixes *are* live (the deployed map chunk contains the `textContent` tooltip construction a pre-F-188 build lacks). Filed here only because round 15's "a build at HEAD reproduces the live `index.html` byte for byte" is not currently true and nothing in the repo would say so | `https://itrippy.net` vs a build at `3a8562c`; round 15's notes above | open | 2026-08-05 |
 
-### Regression pass, round 17 (docs lane â€” F-068â€¦F-082)
+### Regression pass, round 17 (docs lane — F-068…F-082)
 
 | ID | How re-verified | Result |
 |---|---|---|
 | F-068 | `angular.json` test target carries `fileReplacements` to `environment.development.ts`; `CLAUDE.md:177` says dev serves `ng serve` **and** `npm test` | holds |
-| F-069 | `schema.sql:819-820` now states grants **are** compared as per-role atoms; `db:check-sync` output names `grants` | holds â€” but the next sentence of the same comment is a fresh instance of the same class, filed as F-198 |
+| F-069 | `schema.sql:819-820` now states grants **are** compared as per-role atoms; `db:check-sync` output names `grants` | holds — but the next sentence of the same comment is a fresh instance of the same class, filed as F-198 |
 | F-070 | `ACCEPTED.md:176-184` carries the "Resolved 2026-08-03" paragraph; `expense_splits` still has no INSERT/UPDATE policy | holds |
-| F-071 | `scripts/audit-probe.mjs:20-32` documents the direct `node â€¦ --file` form and guards the `--` form | holds |
-| F-072 | `CLAUDE.md:18-23` fixed; `.claude/agents/trippy-feature-auditor.md:42-44` unchanged since `88d3242` and still lists maps | **regressed** â€” its canonical row above moves `fixed` â†’ `regressed`, and it is re-reported at HIGH as **F-197**. Strictly, the fix never landed at one of the two locations the row cites |
-| F-073 | `supabase/seed.sql:8-18` carries the hash-clearing procedure and the "Seeding data fromâ€¦" proof-string | holds |
+| F-071 | `scripts/audit-probe.mjs:20-32` documents the direct `node … --file` form and guards the `--` form | holds |
+| F-072 | `CLAUDE.md:18-23` fixed; `.claude/agents/trippy-feature-auditor.md:42-44` unchanged since `88d3242` and still lists maps | **regressed** — its canonical row above moves `fixed` → `regressed`, and it is re-reported at HIGH as **F-197**. Strictly, the fix never landed at one of the two locations the row cites |
+| F-073 | `supabase/seed.sql:8-18` carries the hash-clearing procedure and the "Seeding data from…" proof-string | holds |
 | F-074 | `CLAUDE.md:562-566` records both dev test accounts and where each credential lives | holds |
-| F-075 | `npx ng version` â†’ CLI 20.3.32, Angular 20.3.27, byte-matching `CLAUDE.md:78-79` | holds |
-| F-076 | `Directory layout` names `migrations/`, `schema.sql` and `seed.sql` with correct roles | holds â€” stale in a new direction (F-212) |
+| F-075 | `npx ng version` → CLI 20.3.32, Angular 20.3.27, byte-matching `CLAUDE.md:78-79` | holds |
+| F-076 | `Directory layout` names `migrations/`, `schema.sql` and `seed.sql` with correct roles | holds — stale in a new direction (F-212) |
 | F-077 | `lint`, `typecheck`, `test:ci`, `db:seed`, `db:seed:dry` all documented | holds for those five; recurs for the three new scripts (F-212) |
 | F-078 | `Verified working` is dated and states what it did not check | holds as a form; contents 30 commits stale (F-199) |
-| F-079 | Four `Where` citations into `schema.sql` sampled from recent rows (F-185, F-186, F-187, F-193): all four name **objects**, not lines, per this file's rule at `:12-15` | holds â€” the convention took |
+| F-079 | Four `Where` citations into `schema.sql` sampled from recent rows (F-185, F-186, F-187, F-193): all four name **objects**, not lines, per this file's rule at `:12-15` | holds — the convention took |
 | F-080 | `trippy-ux-auditor.md:65-68` lists welcome and denies a not-found screen; `app.routes.ts` agrees | holds |
 | F-081 | `ACCEPTED.md:216-238` is the delete-and-re-add entry the agent file cites | holds |
-| F-082 | `ACCEPTED.md:116-136`'s amendment intact, still declining the grant pair | still open, unchanged â€” now cross-referenced by F-195, which found a third unrevoked function no entry covers |
+| F-082 | `ACCEPTED.md:116-136`'s amendment intact, still declining the grant pair | still open, unchanged — now cross-referenced by F-195, which found a third unrevoked function no entry covers |
 
 Notes on round 17:
 
 - **One regression, and it is the interesting one.** F-072 was closed against two locations and only one was
   edited; its canonical row above is now `regressed`, with F-197 carrying the +1 severity. The sharp detail:
   round 5's *fix note* (`Fixes applied after round 5`) only ever claimed `CLAUDE.md`, and listed F-074/F-080
-  â€” not F-072 â€” under "agent definitions corrected". So the prose was accurate the whole time and the
+  — not F-072 — under "agent definitions corrected". So the prose was accurate the whole time and the
   overclaim lived purely in the status column. Nothing in the repo could have caught it: `audit:check-ledger`
   verifies that cited *files* exist, not that they contain the fix, and the docs lane had not run since.
   Every `fixed` docs row whose `Where` names an agent definition is worth this check, because those files
-  are edited rarely â€” five of the ten have been touched exactly once, ever.
+  are edited rarely — five of the ten have been touched exactly once, ever.
 - **Two bookkeeping hazards this run hit directly, recorded because they affect how much to trust it.**
   First, an earlier append of this very section did not persist: it was written, `audit:check-ledger`
   printed 213 findings, and the file was later found back at 196 with `git status` clean. Second,
   `.claude/agents/trippy-feature-auditor.md` acquired an uncommitted edit *during* the run which removes
-  `maps` from the never-report list â€” i.e. applies F-197's fix. Neither was this lane's doing. F-197 stays
+  `maps` from the never-report list — i.e. applies F-197's fix. Neither was this lane's doing. F-197 stays
   `open` against the audited commit `3a8562c` because an uncommitted, unattributed working-tree change is
   not a fix a lane may close on; the next docs run should re-verify it against committed code, and if it
   holds, close F-197 and move F-072 from `regressed` to `fixed` in the same pass.
@@ -2383,19 +2383,20 @@ Notes on round 17:
   fix needed; `map.component.ts` builds tooltips as DOM nodes and nulls `this.map` behind a `destroyed`
   flag with `clearTimeout` on the pending delay; `expenses-tab.component.html:163` carries
   `[disabled]="expenses.settling().has(split.id)"` against the `settling` signal in `expenses.store.ts:280`.
-- **Stated positively rather than filed:** every documented command behaves as documented â€” `db:push:dry`
+- **Stated positively rather than filed:** every documented command behaves as documented — `db:push:dry`
   prints both the banner and `"dryRun": true`; `db:check-live`, `audit:probe` and `audit:probe:security`
   each refuse with exactly the message and the variable name their docs promise; `db:status` prints the ref
   first. The whole Netlify section survived live measurement, including CSP byte-identity, HSTS without
   `includeSubDomains`, the `www` 301, the trailing-splat 404s, the four hashed prefixes, the authoritative
   `nsc1-4.squarespacedns.com` records and the `*.netlify.app` wildcard lesson. `schema.sql`'s reasoning
-  comments for F-185, F-186, F-187 and F-151 are current and cross-reference the ledger correctly â€” the
+  comments for F-185, F-186, F-187 and F-151 are current and cross-reference the ledger correctly — the
   annotated reference is in better shape than `CLAUDE.md`. The GoTrue rule set matches the auth lane's 60
   measurements clause by clause, and the "exactly one drift event" correction is exactly what that lane
   prescribed.
 - **The lane's own definition is stale** (`nine agent definitions`, and the pre-foldering report path), which
   is in F-206 and F-207. Recorded explicitly because an auditor correcting its own brief is the one case
   where "verify before reporting, and not from your own agent file" has to be applied to itself.
+
 
 ## Round 18 — feature work, not an audit — F-150 built 2026-08-05
 
@@ -2404,57 +2405,48 @@ request, and `F-214` below was **found by probing the feature's own security ass
 than by a lane. Recorded here because the ledger is the memory and a finding discovered during
 feature work counts the same as one an auditor filed.
 
-Verification: `npm run typecheck`, `npm run lint`, `npm run test:ci` (**233 specs**, up from 226 —
-seven new for `invitableFriends`), `npm run db:check-sync`, `npm run db:check-live` against dev
-(129 columns, 57 policies, 16 indexes), `npm run audit:probe` (**41/41 baseline**, no regression)
-and the new suite `audit/probes/suites/member-invites.mjs` (**10/10**). Both migrations are applied
-to **dev only** — production is untouched and still 2 migrations behind on this feature, which is
-F-170's structural half, unchanged by this work.
+Verification: `npm run typecheck`, `npm run lint`, `npm run test:ci` (**240 specs**, up from 226 —
+seven for `invitableFriends`, seven for the invitee's dashboard card), `npm run db:check-sync`,
+`npm run db:check-live` against **both** projects (129 columns, 57 policies, 16 indexes, identical),
+`npm run audit:probe` (**41/41 baseline**, no regression), the new single-user suite
+`audit/probes/suites/member-invites.mjs` (**10/10**), and the three-account suite
+`audit/probes/suites/invite-flow-e2e.mjs` (**22/22**). Both migrations are applied to **dev and
+production**, the latter after a pre-flight backup, with production's policy *expressions* read back
+directly — `db:check-live` compares policy names, and F-214's fix kept the name while changing the
+clause, so a green schema check could not have proven it landed.
 
-**Both gaps this section originally recorded were then closed, same day.** The UI *was* driven,
-once the owner signed in: empty picker → friend request → friend appears in picker → invite →
-"Invited · awaiting response" → invitee accepts → member avatar appears on the dashboard card →
-picker correctly re-empties because the new member is excluded. And the owner then created three
-dev accounts (`dev1/2/3@trippy.local`), which made a real multi-party suite possible:
-`audit/probes/suites/invite-flow-e2e.mjs`, **22/22**, covering accept, decline, revoke,
-re-send-after-decline, duplicate, self-invite, re-invite-a-member, outsider-invite, role-on-join,
-and the F-214 forgery with a real second party. Accept, decline and revoke had never executed
-before that run.
+Driven in a real browser, both sides: the inviter's modal (empty picker → friend appears → invite →
+"Invited · awaiting response") and the invitee's dashboard (card renders → Accept lands them in the
+experience → Decline removes it without joining, confirmed against the database afterwards).
 
-The invitee's **dashboard card** is covered by `src/app/dashboard/dashboard-invitations.spec.ts`
-(7 specs): it renders the experience name and inviter, hides entirely when there are none, wires
-both buttons to the right calls, surfaces a failed accept instead of silently doing nothing, and
-re-enables the buttons afterwards so a retry is possible. One of those specs pins an ordering the
-e2e suite cannot see — accept must reload the experiences cache **before** navigating, or the
-detail route's resolver looks up an experience the cache has never heard of and the user lands on
-a blank page having just accepted.
-
-Still not done, and worth being exact about: **no browser has rendered the invitee's card**. Every
-layer beneath it is executed — RPCs by the e2e suite, template and handlers by the component
-specs — but a rendered-pixels check needs a session signed in as the invitee, and the assistant
-does not enter passwords into login forms regardless of whose account it is. Also untested: two
-clients racing the *same* invite (double-accept, accept-while-revoked), which is
-`trippy-collab-auditor`'s lane and now has the accounts it needs.
+Still not executed: two clients racing the *same* invite (double-accept, accept-while-revoked),
+which is `trippy-collab-auditor`'s lane and now has the accounts it needs.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-214 | — | HIGH | security | `"users can send a friend request"` pinned `requested_by` and the pair but **not `status`**, so any signed-in user could insert a friendship already marked `accepted` against any user id they could see — and profiles are readable app-wide. **Measured on dev, not read**: the insert returned `status = 'accepted'`. Two consequences: the victim's friends list shows an accepted friend they never accepted, and anything trusting an accepted friendship inherits the forgery — including the friends-only rule on `experience_member_invites`, whose entire premise it defeats. `accept_friend_request()` was already the only legitimate path to `accepted` and already refused self-acceptance; the insert policy simply disagreed with it. Fixed the same day by pinning `status = 'pending'`; the client never sent `status`, so nothing legitimate changed. Re-probed after: denied | `supabase/migrations/20260805162134_pin_friendship_insert_status.sql`; `supabase/schema.sql` ("users can send a friend request"); `audit/probes/suites/member-invites.mjs` (f214-*) | fixed | 2026-08-05 |
+| F-214 | — | HIGH | security | `"users can send a friend request"` pinned `requested_by` and the pair but **not `status`**, so any signed-in user could insert a friendship already marked `accepted` against any user id they could see — and profiles are readable app-wide. **Measured on dev, not read**: the insert returned `status = 'accepted'`. Two consequences: the victim's friends list shows an accepted friend they never accepted, and anything trusting an accepted friendship inherits the forgery — including the friends-only rule on `experience_member_invites`, whose entire premise it defeats. `accept_friend_request()` was already the only legitimate path to `accepted` and already refused self-acceptance; the insert policy simply disagreed with it. Fixed the same day by pinning `status = 'pending'`; the client never sent `status`, so nothing legitimate changed. Re-probed after, on dev and on production's live policy expression: denied | `supabase/migrations/20260805162134_pin_friendship_insert_status.sql`; `supabase/schema.sql` ("users can send a friend request"); `audit/probes/suites/member-invites.mjs` (f214-*) | fixed | 2026-08-05 |
 
 Notes on round 18:
 
 - **The bug was one INSERT away from the feature and invisible to reading.** The invite policy's
   friendship check is correct and was verified correct; it sat on top of a friendship anyone could
   forge. Reading `experience_member_invites` forever would not have shown it — the defect was in a
-  different table's policy, written months earlier, and only attempting the write exposed it. This
-  is the same lesson the probe harness header already states, arriving from a new direction: a
+  different table's policy, written months earlier, and only attempting the write exposed it. A
   policy that pins *who* a row is about may still leave *what state it is in* unpinned.
+- **Three accounts, not two, is what proved the boundary.** Two can show "a friend may, a stranger
+  may not"; only a third can show that a *non-member who is a friend* still cannot reach in, which
+  is a different policy clause. The owner created `dev1/2/3@trippy.local` mid-round for this.
 - **F-187's replacement comment predicted this feature's shape and was followed.** It said a bare
   INSERT policy on `experience_members` would reopen F-187 verbatim, and that adding someone to a
   shared space "is a request needing acceptance, not a write". `accept_experience_invite()` is that
   acceptance step; `f150-direct-member-insert-still-denied` proves the roster stayed closed.
 - **Deliberately not faked in the probes.** The friends-only *allow* case needs two real accounts,
-  so the suite proves only the denial. Self-accepting a friendship to manufacture the allow case
-  would have used exactly the forgery F-214 closed — the probe would have passed by exploiting the
-  bug it was meant to guard.
-- **Carried, not fixed, by this work:** F-170 (production behind dev) now has one more migration
-  pair to its name, and the invite flow is unexercised against production for that reason.
+  so the single-user suite proves only the denial. Self-accepting a friendship to manufacture the
+  allow case would have used exactly the forgery F-214 closed — the probe would have passed by
+  exploiting the bug it was meant to guard.
+- **This file was corrupted and repaired during the round.** A PowerShell `Get-Content -Raw` without
+  `-Encoding` read it as cp1252 and wrote it back as UTF-8, mangling 720 sequences (every em-dash,
+  arrow and curly quote) in commit `c0af063`. Reversing the round-trip recovered all but 23
+  characters, which cp1252's five undefined slots had destroyed outright, so it was rebuilt from
+  `07880ca` with the round's edits re-applied. **Never read a UTF-8 file with `Get-Content` in
+  Windows PowerShell 5.1** — use `[System.IO.File]::ReadAllText`, or Node, or the Read/Edit tools.
