@@ -95,9 +95,10 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
   Four things follow from it that affect work happening now, listed here because they are easy to
   forget while doing something else:
 
-  - The **hosting decision gates mobile too**, not just web launch: universal links (iOS) and app
-    links (Android) both need a verified domain, and email confirmation/reset links must deep-link
-    back into the app. Same decision as F-118 and F-044.
+  - The **hosting decision gated mobile too** — resolved 2026-08-04: `itrippy.net` now serves the
+    app, and `public/_headers` already carries the `/.well-known/apple-app-site-association`
+    content-type rule universal links need (inert until an app exists). Email confirmation/reset
+    links land on the live domain, which is the deep-link entry point a future app will claim.
   - **Several open findings are mobile-blocking**, and are on the backlog for web reasons anyway:
     F-147 (HEIC — a certainty on iOS, where phones shoot HEIC by default), F-140 (video promised,
     absent), F-151 (zero indexes; worse on mobile networks), F-127 (session storage hygiene —
@@ -115,13 +116,16 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 - **Auth migration** — **done for email/password** (`docs/auth-roadmap.md`, phases 0/1/4 shipped
   2026-08-03): magic link is gone, sign-in is email + password, with signup, password reset and
   change-password. **Google (its Phase 2) is planned but skipped**, so `handle_new_user` has no
-  `full_name` handling yet; Facebook (Phase 3) is deferred. Re-enabling production sign-in is a
-  rollout step gated on the hosting decision via F-118, and production signups are currently **off**
-  with zero users by design.
-- **Hosting** — not yet chosen for the deployed web app (e.g. Vercel, Netlify, Cloudflare Pages all
-  support Angular's static/SSR output). **This is the most blocking open decision in the project**:
-  it gates production sign-in (F-118), the SPA rewrite/CSP/monitoring work (F-044), and — per
-  `docs/mobile-evaluation.md` — the universal links any future mobile app needs.
+  `full_name` handling yet; Facebook (Phase 3) is deferred. **Production sign-in was re-enabled
+  2026-08-04** once hosting shipped: Site URL `https://itrippy.net`, redirect list
+  `https://itrippy.net/**`, boundary re-measured (see the auth configuration section), signups
+  turned back on the same day.
+- **Hosting** — **decided 2026-08-04: Netlify**, live at `https://itrippy.net` the same day. See
+  the "Hosting (Netlify)" section for what shipped and what the decision was actually weighed on.
+  This was the most blocking open decision in the project; closing it unblocked the F-118 rollout
+  (done, same day), the SPA-rewrite/CSP half of F-044 (shipped in `public/`), and the
+  universal-link prerequisites `docs/mobile-evaluation.md` needs. Still open from that cluster:
+  F-044's monitoring half (F-171) and F-168's deliverability outcome.
 
 ## Verified working
 
@@ -174,8 +178,48 @@ build uses the other.
 | **production** | `mbbgexgpxcljjukjkgav` | `environment.ts`, i.e. `ng build` |
 
 Dev has its own auth users, unrelated to any production account. Production's user table was
-emptied on 2026-08-03 (`docs/auth-roadmap.md` Phase 0) and new signups are disabled there, so
-**neither project currently holds real user data** — that changes the moment production reopens.
+emptied on 2026-08-03 (`docs/auth-roadmap.md` Phase 0), and signups were re-enabled 2026-08-04
+when hosting shipped — so **production holds real user data from the first signup on**. Every
+"zero users, so low stakes" judgement in older findings (F-139's INFO severity, for one) dates
+from before that flip and should be re-read accordingly.
+
+## Hosting (Netlify)
+
+Decided and shipped 2026-08-04: Netlify, live at **`https://itrippy.net`** (`www` 301s to the
+apex), site name `itrippy`, deploying `main` from GitHub on push. Chosen over Cloudflare Pages
+and Vercel for one dominant reason: **it needed no nameserver migration** — `itrippy.net` stays
+on Squarespace DNS, where Resend's DKIM/SPF records live, and moving that zone mid-F-168 (spam
+deliverability tuning) was the risk that ruled Cloudflare out. Vercel fell to its free tier's
+non-commercial clause. Bandwidth was a non-factor: photos and API traffic go browser↔Supabase
+directly; the host serves only the ~140 kB app shell.
+
+Everything the host does is config-as-code in the repo:
+
+- **`netlify.toml`** — build command, publish dir (`dist/trippy/browser`), and the one thing the
+  UI cannot express: deploy previews and branch deploys build `--configuration development`, so
+  preview URLs talk to the **dev** Supabase project, never production. Node version comes from
+  `.nvmrc`.
+- **`public/_headers`** — CSP (inline theme script allowed by sha256 hash; regeneration
+  instructions in the file), nosniff, frame denial, referrer/permissions policies, HSTS
+  (`max-age` only — deliberately no `includeSubDomains`), and the
+  `/.well-known/apple-app-site-association` content-type rule for future universal links. The
+  Angular build copies `public/` into the output verbatim, so these deploy with every build.
+- **`public/_redirects`** — the SPA fallback. Never add `!` to it; a forced rewrite would serve
+  HTML in place of the AASA file.
+
+DNS at Squarespace: apex A → Netlify's load balancer, `www` CNAME → `itrippy.netlify.app`,
+Resend records untouched. All of it verified live 2026-08-04: CSP byte-identical on the real
+domain, deep routes 200, cert valid, our HSTS winning on the custom domain (Netlify's stricter
+variant applies only on `*.netlify.app`). Two lessons from the setup worth keeping: a typo'd
+CNAME **still resolves** because `*.netlify.app` wildcard-resolves — resolution proves nothing,
+`dig` the authoritative servers (`nsc1-4.squarespacedns.com`) instead; and headers can only be
+verified on a deployed URL, never locally.
+
+What this section does *not* cover: the Netlify dashboard state (build image, deploy
+notifications, member list) lives in no file here — same class of unrecorded config as the
+Supabase dashboard, same drift risk. Still open from the hosting cluster: F-044's monitoring
+half / F-171 (no uptime check, no alerting; Netlify deploy-failure emails are the cheap first
+step) and F-168's outcome.
 
 ## Supabase auth configuration (dashboard-only)
 
@@ -185,14 +229,19 @@ is exactly what F-118 was.
 
 | | Site URL | Redirect URLs | new signups | confirm email | SMTP |
 |---|---|---|---|---|---|
-| production `mbbgexgpxcljjukjkgav` | `https://sign-in-disabled.invalid` | *(empty)* | **off** | on | **Resend** (`no-reply@itrippy.net`) |
+| production `mbbgexgpxcljjukjkgav` | `https://itrippy.net` | `https://itrippy.net/**` | **on** | on | **Resend** (`no-reply@itrippy.net`) |
 | dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200` | `http://localhost:4200/` | on | **off** | built-in (shared) |
 
-Verified 2026-08-03; SMTP row added 2026-08-04. Site URLs were **measured** (see below); the Redirect
-URLs lists were read from the dashboard by the owner, and are unchanged since 2026-08-02. Production
-runs custom SMTP through Resend (`itrippy.net` verified), which lifted the built-in 2-emails/hour cap
-(F-166) — but its confirmation emails currently land in spam (F-168), a deliverability tune not yet
-done. Dev keeps the shared sender: confirmations are off there.
+Production row is the **F-118 rollout, executed 2026-08-04**: Site URL flipped from the deliberate
+`https://sign-in-disabled.invalid` placeholder to the live domain, the `/**` entry added, and
+signups re-enabled — the first time production sign-in has been functional *on purpose*. The Site
+URL and the whole redirect boundary were **measured** the same day (13-candidate probe, see below);
+the Redirect URLs list was entered by the owner. Note the dashboard change took a few minutes to
+reach GoTrue: the first probe after saving still measured the old Site URL, so probe after a delay
+before concluding anything. Dev row unchanged, verified 2026-08-03. Production runs custom SMTP
+through Resend (`itrippy.net` verified), which lifted the built-in 2-emails/hour cap (F-166) — but
+its confirmation emails were landing in spam (F-168), a deliverability tune whose post-launch
+outcome should be recorded here after the first real signups.
 
 **The rule GoTrue actually applies**, measured rather than assumed:
 
@@ -205,10 +254,16 @@ done. Dev keeps the shared sender: confirmations are off there.
    means "Site URL plus all of loopback". Non-loopback lookalikes (`http://evil.localhost:4200/x`,
    `http://127.0.0.1.attacker.example/x`) are correctly rejected.
 
-Rule 3 is **not stable**: round 8 measured `http://localhost:9999/steal` as *rejected* on dev, and
-round 9 measured the identical probe as *accepted*, with both lists unchanged in between. That is a
-server-side change by Supabase, invisible to this repo and to the dashboard (F-134). Treat the
-redirect boundary as something to re-measure, not something to read once.
+Rule 3 is **not stable** — three measurements, three shapes (F-134): round 8 measured
+`http://localhost:9999/steal` as *rejected* on dev; round 9 measured the identical probe as
+*accepted*, lists unchanged in between; and the 2026-08-04 post-rollout probe of **production**
+found `http://localhost:9999` *rejected* again while the IP-literal loopbacks
+(`https://127.0.0.1:8080/x`, `http://[::1]:8080/x`, `http://127.0.0.2:8080/x`) were still
+*accepted*. All of it is server-side Supabase behaviour, invisible to this repo and to the
+dashboard, and no setting turns it off. Treat the redirect boundary as something to re-measure,
+not something to read once. The 2026-08-04 run also confirmed the boundary that matters:
+`itrippy.net` deep paths accepted; `www.`, `evil.itrippy.net`, `itrippy.net.attacker.example`,
+`itrippy.netlify.app`, wrong scheme and wrong port all fall back to the Site URL.
 
 A redirect GoTrue declines falls back to the Site URL — which is how the Site URL can be measured
 without dashboard access:
@@ -222,16 +277,19 @@ no mail.
 
 Consequences of the current state:
 
-- **Production sign-in is deliberately non-functional.** Its Site URL is a reserved `.invalid`
-  domain that can never resolve, set 2026-08-03 to replace Supabase's default `http://localhost:3000`
-  — which was delivering auth tokens to whatever a user happened to run on their own port 3000
-  (F-118). Production also has **zero users** and signups **off**, both deliberate
-  (`docs/auth-roadmap.md` Phase 0). Re-enabling sign-in is a rollout step gated on choosing a host.
-- **Deep links after sign-in do work on dev**, because of the exact-origin rule above — no path
-  wildcard needed. `CLAUDE.md` asserted the opposite for weeks; it was wrong (F-125).
-- **Dev has email confirmations off**, so signup completes with no inbox. Production keeps them on,
-  so `signUpWithPassword`'s "check your inbox" branch **has never run against a live production
-  signup**.
+- **Production sign-in is live as of 2026-08-04.** The history matters for reading old findings:
+  Supabase's default Site URL `http://localhost:3000` was delivering auth tokens to whatever a user
+  ran on their own port 3000 (F-118, CRITICAL); it was parked on `https://sign-in-disabled.invalid`
+  2026-08-03, then flipped to the real domain when hosting shipped. Real user data starts
+  accumulating from the first signup — the "neither project holds real user data" line in the
+  Supabase projects section is now false for production.
+- **Deep links after sign-in work on production and dev**, dev via the exact-origin rule, production
+  via both that rule and the explicit `/**` entry. `CLAUDE.md` asserted the opposite for weeks; it
+  was wrong (F-125).
+- **Dev has email confirmations off**, so signup completes with no inbox. Production keeps them on;
+  `signUpWithPassword`'s "check your inbox" branch ran against a live production signup for the
+  first time on 2026-08-04 (owner test signup). Record here where the confirmation email landed —
+  inbox or spam — since that is F-168's first real data point.
 
 The rule when adding entries: **exact origin plus a path wildcard** — `https://example.com/**`. Never a
 bare wildcard, and never a wildcard in the host. A too-broad entry is what would make
