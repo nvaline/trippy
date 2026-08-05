@@ -48,8 +48,22 @@ around it.
 
 ```
 npm run audit:probe                                  # baseline suite, dev only, always
+npm run audit:probe:security                         # the 2026-08-05 security fixes
 node scripts/audit-probe.mjs --file <path>           # one suite
 ```
+
+The suites, and what each is the memory of:
+
+| suite | covers |
+|---|---|
+| `baseline.mjs` | the RLS invariants every round has relied on — 36 probes |
+| `auth.mjs` | the password sign-in surface |
+| `password-change.mjs`, `reset-enumeration.mjs` | the flows their names describe |
+| `security-fixes.mjs` | F-185 / F-186 / F-187, each paired with the permission it must not have broken |
+
+`security-fixes.mjs` exists because those three were closed on a reading of the SQL and a green
+toolchain — `.env.audit` was absent, so nothing was executed. Running it is what converts them from
+argued to proven, and it has never been run.
 
 The split between `suites/` and `archive/` is a commitment rather than a filing preference: a suite
 is something that should still pass in six months and blocks if it doesn't. Most probes are archive

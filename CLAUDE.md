@@ -540,8 +540,9 @@ The split happened 2026-08-03; rounds 1–4 were a single eight-dimension agent,
 rows carry no auditor attribution.
 
 ```
-npm run audit:probe          # RLS probe suite — dev only, always
-npm run audit:check-ledger   # validates audit/FINDINGS.md against itself; also in CI
+npm run audit:probe            # baseline RLS suite — dev only, always
+npm run audit:probe:security   # the 2026-08-05 security fixes (F-185/186/187)
+npm run audit:check-ledger     # validates audit/FINDINGS.md against itself; also in CI
 ```
 
 Probes sign in to the **dev** project as a normal user and attempt writes that policies should
@@ -549,6 +550,14 @@ refuse, because reading a policy is not enough to know what it permits: a `FOR A
 `WITH CHECK` reads like it restricts writes and pins nothing, and an unqualified `name` inside a
 policy subquery silently resolves to the wrong table's column. Both shipped here; both were only
 caught by attempting the write.
+
+**Nothing has been probed since 2026-08-04, because `.env.audit` is absent from the working copy.**
+That is not a small gap: F-185 (CRITICAL), F-186 and F-187 were all fixed and pushed to both
+projects on 2026-08-05 with **no attack ever attempted, before or after** — closed on a reading of
+the SQL plus a green toolchain, which is exactly the standard the paragraph above says is not
+enough. `audit/probes/suites/security-fixes.mjs` was written to settle them and has never run.
+Restoring `.env.audit` (probe user email/password, plus `SUPABASE_DB_PASSWORD_DEV` for
+`db:check-live`) is the single highest-value thing available to this repo.
 
 **Two dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user
 whose credentials are in `.env.audit` (gitignored), and a second account whose credentials live only

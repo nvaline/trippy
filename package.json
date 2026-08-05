@@ -17,6 +17,7 @@
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "db:gen-types": "node scripts/gen-types.mjs",
     "audit:probe": "node scripts/audit-probe.mjs",
+    "audit:probe:security": "node scripts/audit-probe.mjs --file audit/probes/suites/security-fixes.mjs",
     "audit:check-ledger": "node scripts/check-ledger.mjs",
     "db:new": "supabase migration new",
     "db:which": "node -e \"console.log('linked to: ' + require('fs').readFileSync('supabase/.temp/project-ref','utf8').trim())\"",
