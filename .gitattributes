@@ -1,0 +1,26 @@
+# Line endings for the files whose *bytes* are part of the deployment
+# contract. Everything else is left to git's defaults deliberately — a
+# repo-wide renormalisation would rewrite every file for no benefit.
+#
+# Why these three:
+#
+#   src/index.html    its inline theme script is allowed by a sha256 hash in
+#                     public/_headers, and a hash is over bytes. Checked out
+#                     with CRLF on Windows, a local `npm run build` produces a
+#                     script whose hash does NOT match the CSP — measured:
+#                     CRLF gives sha256-7y39ZWTM8… where _headers declares
+#                     sha256-L5ZnCHqv9… for the LF form. Netlify builds on
+#                     Linux so CI and auto-deploys were always fine, but the
+#                     deploy path CLAUDE.md documents while auto-deploys are
+#                     paused is `npm run build` + `netlify deploy --prod` from
+#                     a developer machine, which would have shipped a blocked
+#                     theme script — the F-181 shape again: a config that
+#                     parses but does not work.
+#
+#   public/_headers   parsed by Netlify, and the source of that hash.
+#   public/_redirects parsed by Netlify; the SPA fallback lives here.
+#
+# `npm run check:deploy` catches the mismatch, which is how this was found.
+src/index.html    text eol=lf
+public/_headers   text eol=lf
+public/_redirects text eol=lf

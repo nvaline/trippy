@@ -20,12 +20,28 @@
 //      out, which is correct
 //   3. public, --clean --if-exists    — full schema + data + policies + grants
 //   4. truncate + restore storage.objects data (bucket rows already exist)
-//   5. re-add tables to supabase_realtime — pg_dump with --schema filters
+//   5. re-apply schema.sql's grant/revoke atoms — a restore can only ADD
+//      privileges, never remove them (F-215, see below)
+//   6. re-add tables to supabase_realtime — pg_dump with --schema filters
 //      never dumps publications, so realtime membership must be reapplied
+//
+// Steps 5 and 6 exist for the same reason: pg_dump does not carry the thing,
+// so the restore has to put it back. Step 5's version is the more dangerous of
+// the two, because it fails *open*. pg_dump's ACL output is purely additive —
+// GRANTs and not a single REVOKE for public tables — while --clean re-CREATEs
+// every object, at which point Supabase's ALTER DEFAULT PRIVILEGES grant ALL
+// on it to anon and authenticated. Nothing in the dump narrows that back, so
+// every privilege a migration revoked returns. On 2026-08-05 that silently
+// handed dev's payment handles back to every signed-in user (undoing F-186)
+// and restored anon EXECUTE on eight security-definer functions (F-057), while
+// the rehearsal reported PASSED — because row counts were the only thing being
+// verified. A real restore into a fresh project must run step 5 too, or it
+// rebuilds production with its hardening removed.
 //
 // Verification is row counts against the dump's manifest, not "it exited 0":
 // pg_restore ignores individual errors by default, so the counts are the
-// arbiter of whether the data made it.
+// arbiter of whether the data made it. Since F-215 it is also privileges —
+// verifyPrivileges() below — because counts cannot see a permission.
 
 import { mkdirSync, writeFileSync, statSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -41,7 +57,11 @@ import {
   diffCounts,
   dumpFiles,
   timestamp,
+  applyDeclaredGrants,
+  restrictedPrivileges,
 } from './backup-common.mjs';
+
+const SCHEMA_REFERENCE = 'supabase/schema.sql';
 
 const require = createRequire(import.meta.url);
 const pg = require('pg');
@@ -124,6 +144,7 @@ async function main() {
   } else {
     console.log(`verified: all ${Object.keys(manifest.rowCounts).length} table counts match the production manifest ✓`);
   }
+  await verifyPrivileges(password, log, 'the production restore');
 
   // ---- put dev back ------------------------------------------------------
   console.log('restoring dev from its safety dump...');
@@ -140,6 +161,7 @@ async function main() {
   } else {
     console.log(`verified: dev round-tripped — all ${Object.keys(devPre).length} table counts match its pre-rehearsal state ✓`);
   }
+  await verifyPrivileges(password, log, 'the dev round-trip');
 
   log.finishedAt = new Date().toISOString();
   log.ok = process.exitCode !== 1;
@@ -148,7 +170,7 @@ async function main() {
   console.log(`${log.ok ? 'REHEARSAL PASSED' : 'REHEARSAL FAILED'} — log: ${logPath}`);
 }
 
-/** The five-step restore sequence documented at the top of this file. */
+/** The six-step restore sequence documented at the top of this file. */
 async function applyDump(pgRestore, dumpPath, password, log) {
   await withClient(password, (client) => client.query('truncate auth.users cascade'));
 
@@ -170,6 +192,36 @@ async function applyDump(pgRestore, dumpPath, password, log) {
   step(log, 'storage.objects data', runPgTool(pgRestore, [
     ...devConn(), '--data-only', '-n', 'storage', '-t', 'objects', dumpPath,
   ], password));
+
+  // A restore cannot narrow a privilege (see backup-common's
+  // declaredGrantStatements). Without this the restored project silently loses
+  // every revoke its migrations ever made — F-215.
+  const schemaSql = readFileSync(SCHEMA_REFERENCE, 'utf8');
+  const applied = await withClient(password, (client) => applyDeclaredGrants(client, schemaSql));
+  log.steps.push({ step: 're-apply declared grants', statements: applied.length });
+  console.log(`  re-applied ${applied.length} declared grant/revoke statements from ${SCHEMA_REFERENCE}`);
+}
+
+/**
+ * Fails the rehearsal if anon/authenticated hold a privilege schema.sql
+ * revokes. Row counts prove the data survived; this proves the *permissions*
+ * did, which is the half that silently did not on 2026-08-05.
+ */
+async function verifyPrivileges(password, log, label) {
+  const schemaSql = readFileSync(SCHEMA_REFERENCE, 'utf8');
+  const held = await withClient(password, (client) => restrictedPrivileges(client, schemaSql));
+  const problems = [
+    ...held.tableGrants.map((g) => `restricted table privilege held: ${g}`),
+    ...held.functionsExecutableByAnon.map((f) => `function executable by anon/PUBLIC: ${f}()`),
+  ];
+
+  log.steps.push({ step: `verify privileges (${label})`, problems });
+  if (problems.length) {
+    console.error(`\nprivileges after ${label} do NOT match ${SCHEMA_REFERENCE}:\n` + problems.join('\n'));
+    process.exitCode = 1;
+  } else {
+    console.log(`verified: no restricted privilege held by anon/authenticated after ${label} ✓`);
+  }
 }
 
 /** pg_restore treats per-object errors as warnings and keeps going; that is

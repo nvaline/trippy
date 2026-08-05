@@ -939,6 +939,15 @@ export type Database = {
         }
         Returns: undefined
       }
+      update_experience: {
+        Args: {
+          p_end_date: string
+          p_experience_id: string
+          p_location: string
+          p_start_date: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

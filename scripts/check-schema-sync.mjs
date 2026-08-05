@@ -80,6 +80,21 @@ function objectsIn(sql) {
 const GRANT_STATEMENT =
   /\b(grant|revoke)\s+([a-z]+(?:\s*\([^)]*\))?(?:\s*,\s*[a-z]+(?:\s*\([^)]*\))?)*)\s+on\s+((?:table\s+|function\s+)?[\w.]+(?:\s*\([^)]*\))?)\s+(?:to|from)\s+([\w,\s]+?)\s*;/gi;
 
+/**
+ * `drop function` WITH its argument signature, which the `function` pattern
+ * above deliberately does not capture (it tracks bare names, so a replaced
+ * function stays one object).
+ *
+ * Needed because Postgres discards an object's privileges along with the
+ * object, and grant atoms are keyed by signature. Without this, changing a
+ * function's signature orphans the old signature's atoms forever: the
+ * migrations declare them, the reference cannot (the object is gone), and
+ * `schema.sql` would have to keep describing grants on a function that no
+ * longer exists to stay "in sync". Found when update_experience dropped its
+ * p_name parameter.
+ */
+const DROP_FUNCTION_SIGNATURE = /\bdrop\s+function\s+(?:if\s+exists\s+)?(?:public\.)?(\w+\s*\([^)]*\))/gi;
+
 const normalizeSpace = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
@@ -92,8 +107,29 @@ const normalizeSpace = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim();
  * lines invisible to the comparison.
  */
 function grantAtomsIn(sql) {
+  const stripped = stripComments(sql);
   const alive = new Map();
-  for (const [, verb, privileges, object, roles] of stripComments(sql).matchAll(GRANT_STATEMENT)) {
+
+  // Both statement kinds replayed in source order, since a drop must retire
+  // only the atoms declared before it — a function dropped and recreated with
+  // the same signature keeps the grants that follow.
+  const events = [
+    ...[...stripped.matchAll(GRANT_STATEMENT)].map((m) => ({ at: m.index, grant: m })),
+    ...[...stripped.matchAll(DROP_FUNCTION_SIGNATURE)].map((m) => ({ at: m.index, drop: m })),
+  ].sort((a, b) => a.at - b.at);
+
+  for (const event of events) {
+    if (event.drop) {
+      const target = normalizeSpace(event.drop[1]);
+      for (const key of [...alive.keys()]) {
+        if (key.includes(` on ${target} :: `)) {
+          alive.delete(key);
+        }
+      }
+      continue;
+    }
+
+    const [, verb, privileges, object, roles] = event.grant;
     const target = normalizeSpace(object.replace(/\b(table|function)\s+/i, '').replace(/\bpublic\./i, ''));
     for (const privilege of privileges.split(/,(?![^(]*\))/)) {
       for (const role of roles.split(',')) {
@@ -102,6 +138,7 @@ function grantAtomsIn(sql) {
       }
     }
   }
+
   return new Set([...alive].map(([key, verb]) => `${verb} ${key}`));
 }
 

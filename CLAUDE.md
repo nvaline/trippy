@@ -12,7 +12,8 @@ The differentiator vs. plain photo-sharing or expense-splitting apps: it unifies
 
 1. Experience CRUD + invite link + membership (plus **in-app friend invites** since 2026-08-05 —
    `experience_member_invites`, accepted via `accept_experience_invite()`; the share link remains
-   for people who aren't on trippy yet)
+   for people who aren't on trippy yet). The **U** was missing until 2026-08-05 and is now
+   `update_experience` (F-142); itinerary items became editable the same day (F-145)
 2. Photo/video upload, shared chronological timeline, comments/reactions
 3. Expenses: manual entry, split evenly / by amount / by percentage, running balances
 4. Payment deep-links (Venmo/Cash App/PayPal) + mark-paid
@@ -253,6 +254,15 @@ production looking correct and changing no behaviour. Asset rules must use trail
 prefixes (`/main-*`, `/chunk-*`, `/polyfills-*`, `/styles-*` — the four hashed prefixes the
 production build emits). Same lesson as the inliner above, one layer out: **a config file that
 parses is not a config file that works.**
+
+**A local `npm run build` is not byte-identical to Netlify's**, and the difference is load-bearing
+for exactly the manual deploy path above. The CSP allows `index.html`'s inline theme script by
+sha256, and a hash is over bytes: git checks the file out CRLF on Windows, so a build here produced
+a script the CSP rejects, while Netlify's Linux build (LF) matched. CI and auto-deploys were never
+affected — `netlify deploy --prod` from this machine would have been (F-216). `.gitattributes` now
+pins `eol=lf` on `src/index.html`, `public/_headers` and `public/_redirects`; `check:deploy` is what
+caught it. **Run `npm run verify:deploy` before any manual deploy**, and treat a line-ending
+difference as a real disagreement rather than local noise.
 
 Both of those are now checked, so neither has to be remembered:
 
@@ -566,10 +576,26 @@ the first rehearsal (2026-08-05) actually caught, which is the point of rehearsi
   (exit 0, "1 error ignored"). One invocation per table, in FK order. Row counts were the arbiter,
   not the exit code.
 - `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin` statements in the dump fail as non-superuser
-  (11 ignored errors per restore) and are safe: the target project already has those defaults.
+  (11 ignored errors per restore). The *failures* are harmless — the target already has those
+  defaults — but do not read that as "privileges are fine after a restore". Those very defaults are
+  what re-grants ALL on every re-created object; see the next bullet.
 - **pg_dump with `--schema` filters never dumps publications**, so a restore silently detaches
   every table from `supabase_realtime` and realtime stops. The rehearsal snapshots and re-adds
   membership; a real restore must do the same (the script's `restorePublication` is the reference).
+- **A restore cannot narrow a privilege, so it silently un-hardens the database** (F-215, found
+  2026-08-05 and the reason the security probes finally ran). `--clean` re-CREATEs every object,
+  Supabase's default privileges grant ALL on it to `anon`/`authenticated`, and pg_dump's ACL output
+  is **purely additive** — verified in the dumps: not one `REVOKE` for any public table. So a
+  revoke the migrations made can come back. Measured, not assumed, and **not uniform**: `profiles`
+  regained SELECT and `comments` regained UPDATE, while `media`'s revoked UPDATE survived — no
+  mechanism examined explains that mix, so treat the blast radius of any given restore as unknown
+  and *verify* rather than reason about it. On dev this re-exposed the payment handles (undoing
+  F-186) and gave `anon` EXECUTE on eight definer functions (F-057), while the rehearsal printed
+  PASSED — row counts were the only thing verified, and **counts cannot see a permission**. The
+  rehearsal now re-applies `schema.sql`'s grant/revoke atoms after each restore and *verifies* them
+  (`applyDeclaredGrants` / `verifyPrivileges`); **a real restore must run that step too**, or it
+  rebuilds production with its hardening removed. Contrast the publication defect above: that one
+  fails closed and visibly, this one fails open and silently.
 
 Still open after 2026-08-05: no offsite copy, no automation (runs when run — by decision, after
 meaningful data or schema changes), and restores log every user out (sessions are deliberately not
@@ -615,6 +641,9 @@ rows carry no auditor attribution.
 ```
 npm run audit:probe            # baseline RLS suite — dev only, always
 npm run audit:probe:security   # the 2026-08-05 security fixes (F-185/186/187)
+npm run audit:probe:edit       # update_experience — the edit-experience RPC (F-142)
+npm run audit:probe:itinerary-edit  # itinerary item edit: pinned columns + chat rewrite (F-145)
+npm run audit:e2e:edit-permissions  # 3 accounts: a member who is not the creator cannot edit
 npm run audit:check-ledger     # validates audit/FINDINGS.md against itself; also in CI
 ```
 
@@ -624,13 +653,14 @@ refuse, because reading a policy is not enough to know what it permits: a `FOR A
 policy subquery silently resolves to the wrong table's column. Both shipped here; both were only
 caught by attempting the write.
 
-**Nothing has been probed since 2026-08-04, because `.env.audit` is absent from the working copy.**
-That is not a small gap: F-185 (CRITICAL), F-186 and F-187 were all fixed and pushed to both
-projects on 2026-08-05 with **no attack ever attempted, before or after** — closed on a reading of
-the SQL plus a green toolchain, which is exactly the standard the paragraph above says is not
-enough. `audit/probes/suites/security-fixes.mjs` was written to settle them and has never run.
-Restoring `.env.audit` (probe user email/password, plus `SUPABASE_DB_PASSWORD_DEV` for
-`db:check-live`) is the single highest-value thing available to this repo.
+**Probed 2026-08-05 (round 19): baseline 41/41, `security-fixes.mjs` 15/15.** This paragraph
+previously said nothing had been probed since 2026-08-04 "because `.env.audit` is absent from the
+working copy" — **that was false**, and the file was present and complete the whole time. The cost
+of believing it was a day in which F-185, F-186 and F-187 were closed on a reading of the SQL plus a
+green toolchain, and the suite written to settle them sat unrun. Running it took one command and it
+failed 5 of 15 — not because those fixes were wrong (they were correct, and are now measured) but
+because the morning's restore rehearsal had silently stripped the privileges they depend on
+(**F-215**; see "Backups and restore"). Before recording that a tool cannot run, try running it.
 
 **Five dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user
 (`SUPABASE_AUDIT_*` in `.env.audit`, gitignored), a second account whose credentials live only in

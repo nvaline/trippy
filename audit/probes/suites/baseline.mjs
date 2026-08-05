@@ -42,8 +42,14 @@ export default [
     run: ({ anon }) => anon.from('experiences').select('id').limit(1),
   },
   {
+    // `deny`, not `empty`, since F-186: anon holds no select grant on profiles
+    // at all, so the request is refused by the privilege system before RLS is
+    // consulted. The distinction matters — `empty` would also be satisfied by a
+    // table anon *may* read that happens to return no rows, which is exactly
+    // the weaker state this expectation drifted back to when a restore
+    // re-granted table-level SELECT (F-215).
     name: 'anon-cannot-read-profiles',
-    expect: 'empty',
+    expect: 'deny',
     run: ({ anon }) => anon.from('profiles').select('id').limit(1),
   },
   {

@@ -8,7 +8,15 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pruneList, diffCounts, secretsFromEnvAudit, timestamp } from './backup-common.mjs';
+import {
+  pruneList,
+  diffCounts,
+  secretsFromEnvAudit,
+  timestamp,
+  declaredGrantStatements,
+  guardedObjects,
+} from './backup-common.mjs';
+import { readFileSync } from 'node:fs';
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date('2026-08-05T12:00:00Z');
@@ -80,4 +88,62 @@ test('secretsFromEnvAudit parses KEY=value lines and strips quotes', () => {
 
 test('timestamp is filename-safe and second-precise', () => {
   assert.equal(timestamp(new Date('2026-08-05T07:08:09.123Z')), '20260805T070809Z');
+});
+
+// --- F-215: the privileges a restore silently drops ------------------------
+
+test('declaredGrantStatements keeps order and normalises whitespace', () => {
+  const sql = [
+    'create table foo (id uuid);',
+    'revoke select on table public.profiles from anon, authenticated;',
+    'grant select (id, display_name)',
+    '  on table public.profiles to authenticated;',
+  ].join('\n');
+
+  assert.deepEqual(declaredGrantStatements(sql), [
+    'revoke select on table public.profiles from anon, authenticated;',
+    'grant select (id, display_name) on table public.profiles to authenticated;',
+  ]);
+});
+
+test('declaredGrantStatements ignores commented-out statements', () => {
+  // A commented revoke that still got replayed would be worse than no replay:
+  // it would re-impose a restriction the schema deliberately dropped.
+  const sql = '-- revoke select on table public.profiles from anon;\ngrant select on table public.media to authenticated;';
+  assert.deepEqual(declaredGrantStatements(sql), ['grant select on table public.media to authenticated;']);
+});
+
+test('guardedObjects derives the restricted names from the revokes only', () => {
+  const sql = [
+    'revoke update on table public.comments from anon, authenticated;',
+    'grant update (body) on table public.comments to authenticated;',
+    'revoke execute on function public.search_users(text) from public, anon;',
+    'grant execute on function public.mark_split_paid(uuid) to authenticated;',
+  ].join('\n');
+
+  const guarded = guardedObjects(sql);
+  assert.deepEqual(guarded.tables, ['comments']);
+  // mark_split_paid is granted but never revoked here, so it is not guarded.
+  assert.deepEqual(guarded.functions, ['search_users']);
+});
+
+test('the real schema.sql declares the atoms the restore must replay', () => {
+  // Guards against the parser silently matching nothing after a schema.sql
+  // reformat — an empty replay would fail open, exactly as F-215 did.
+  //
+  // Deliberately a superset check, not an exact list. The first version
+  // asserted equality and broke the moment F-145 revoked UPDATE on
+  // itinerary_items — a legitimate addition failing a test that was supposed
+  // to watch the parser, not the schema. What must not change is that these
+  // known column-pinned objects are still seen.
+  const schemaSql = readFileSync('supabase/schema.sql', 'utf8');
+  const statements = declaredGrantStatements(schemaSql);
+  const guarded = guardedObjects(schemaSql);
+
+  assert.ok(statements.length >= 20, `expected the declared atoms, found ${statements.length}`);
+  for (const table of ['comments', 'media', 'profiles', 'itinerary_items']) {
+    assert.ok(guarded.tables.includes(table), `${table} should be guarded, got ${guarded.tables.join(', ')}`);
+  }
+  assert.ok(guarded.functions.includes('payment_handles_for'));
+  assert.ok(statements.some((s) => /revoke select on table public\.profiles/i.test(s)));
 });

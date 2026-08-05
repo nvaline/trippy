@@ -11,17 +11,21 @@ import {
   viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { dateRangeValidator } from './date-range-validator';
+import { countItemsOutsideRange } from './items-outside-range';
 import type { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
-import { formatDayHeader, formatTime } from '../dashboard/experience';
+import { ItineraryItem, formatDayHeader, formatTime, timeToMinutes } from '../dashboard/experience';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
 import { ExpensesStore } from './expenses.store';
 import { IdeasStore } from './ideas.store';
-import { ItineraryStore } from './itinerary.store';
+import { ItineraryStore, PendingConflict } from './itinerary.store';
 import { ModalDirective } from '../shared/modal.directive';
 import { TimelinePhotoStore } from './timeline-photo.store';
 
@@ -66,7 +70,7 @@ function naturalHeightOf(element: HTMLElement): number {
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule, FormsModule],
   // ExperienceContext must be listed before the stores that inject it.
   providers: [
     ExperienceContext,
@@ -99,13 +103,137 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   // undefined, but only one of them is the user's fault to act on.
   protected readonly loadFailed = inject(ExperienceService).loadFailed;
 
-  protected readonly experience = this.context.experience;
+  // A getter for the same reason ExperienceContext's is one: the template must
+  // re-read the cached row so an edit (F-142) repaints the hero immediately.
+  protected get experience() {
+    return this.context.experience;
+  }
   protected readonly isCreator = this.store.isCreator;
 
   protected readonly extraMembers = computed(() => {
     const members = this.experience?.members ?? [];
     return Math.max(0, members.length - 6);
   });
+
+  // ---- edit experience (F-142) -------------------------------------------
+
+  private readonly fb = inject(FormBuilder);
+
+  // No `name` control: an experience cannot be renamed after creation (see
+  // EditExperienceInput). The modal shows the name as read-only context so it
+  // is clear which experience is being edited.
+  protected readonly editForm = this.fb.nonNullable.group(
+    {
+      location: [''],
+      startDate: ['', Validators.required],
+      endDate: [''],
+    },
+    { validators: dateRangeValidator },
+  );
+
+  private readonly editFormValue = toSignal(this.editForm.valueChanges, {
+    initialValue: this.editForm.getRawValue(),
+  });
+
+  /**
+   * Itinerary items that would fall outside the dates currently typed into the
+   * edit form.
+   *
+   * A warning, never a block. Narrowing a trip's dates is a legitimate edit and
+   * the items survive it untouched — but `experienceDays` generates the day grid
+   * from start_date..end_date, so anything outside the new range stops being
+   * rendered and would otherwise vanish with no explanation.
+   */
+  protected readonly itemsOutsideEditedRange = computed(() => {
+    const { startDate, endDate } = this.editFormValue();
+    return countItemsOutsideRange(
+      this.itinerary.itinerary().map((item) => item.date),
+      startDate ?? '',
+      endDate ?? '',
+    );
+  });
+
+  protected openEditExperience(): void {
+    const experience = this.experience;
+    if (!experience) {
+      return;
+    }
+
+    this.editForm.reset({
+      location: experience.location,
+      startDate: experience.startDate,
+      // An experience whose end equals its start is a one-day trip; showing
+      // the end date back as blank matches how the create form takes it.
+      endDate: experience.endDate === experience.startDate ? '' : experience.endDate,
+    });
+    this.store.openEditExperience();
+  }
+
+  /**
+   * What the conflict dialog's confirm button finishes doing, per action.
+   *
+   * A method rather than a ternary chain in the template: with four kinds the
+   * chain silently fell through to "accept" for the one added last (F-145),
+   * which promised the wrong outcome on a button that deletes events first.
+   */
+  protected conflictActionLabel(kind: PendingConflict['kind']): string {
+    switch (kind) {
+      case 'create':
+        return 'continue';
+      case 'edit':
+        return 'save';
+      case 'join':
+        return 'join';
+      case 'acceptInvite':
+        return 'accept';
+    }
+  }
+
+  // ---- edit itinerary item (F-145) ---------------------------------------
+
+  protected editItemTitle = '';
+  protected editItemDate = '';
+  protected editItemStartTime = '';
+  protected editItemEndTime = '';
+  protected readonly editItemError = signal<string | null>(null);
+
+  protected startItemEdit(item: ItineraryItem): void {
+    this.editItemTitle = item.title;
+    this.editItemDate = item.date;
+    this.editItemStartTime = item.startTime;
+    this.editItemEndTime = item.endTime;
+    this.editItemError.set(null);
+    this.itinerary.startEditingSelectedItem();
+  }
+
+  protected saveItemEdit(item: ItineraryItem): void {
+    const title = this.editItemTitle.trim();
+    if (!title) {
+      this.editItemError.set('Give the event a title.');
+      return;
+    }
+
+    // The database's check (end_time > start_time) would refuse this anyway,
+    // but as a raw constraint error rather than something actionable — the
+    // same reason the add form validates it here (F-145 shares add's rule).
+    if (timeToMinutes(this.editItemEndTime) <= timeToMinutes(this.editItemStartTime)) {
+      this.editItemError.set('End time must be after the start time.');
+      return;
+    }
+
+    this.editItemError.set(null);
+    this.itinerary.editItem(item.id, this.editItemDate, this.editItemStartTime, this.editItemEndTime, title);
+  }
+
+  protected async submitEditExperience(): Promise<void> {
+    if (this.editForm.invalid) {
+      this.editForm.markAllAsTouched();
+      return;
+    }
+
+    const { location, startDate, endDate } = this.editForm.getRawValue();
+    await this.store.saveExperience({ location, startDate, endDate: endDate || startDate });
+  }
 
   private readonly coverContainer = viewChild<ElementRef<HTMLDivElement>>('coverContainer');
   private readonly memberRow = viewChild<ElementRef<HTMLDivElement>>('memberRow');

@@ -1,14 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { describeWriteError } from '../core/supabase-error';
 import { ExperienceService } from '../dashboard/experience.service';
-
-function dateRangeValidator(group: AbstractControl): ValidationErrors | null {
-  const start = group.get('startDate')?.value;
-  const end = group.get('endDate')?.value;
-  return start && end && end < start ? { dateRange: true } : null;
-}
+import { dateRangeValidator } from './date-range-validator';
 
 @Component({
   selector: 'app-new-experience',

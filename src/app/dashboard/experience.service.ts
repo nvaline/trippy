@@ -39,6 +39,23 @@ export interface NewExperienceInput {
   endDate: string;
 }
 
+/**
+ * What an edit may change — deliberately not `NewExperienceInput`.
+ *
+ * The name is absent because an experience cannot be renamed after creation
+ * (decided 2026-08-05): it is the shared reference point every member already
+ * has, in the chat they have read and the invite they accepted. Modelling this
+ * as its own type rather than reusing the create input means the omission is
+ * visible at every call site instead of being a field the service quietly
+ * ignores — the same reasoning that removed `p_name` from the RPC rather than
+ * leaving it accepted-and-discarded.
+ */
+export interface EditExperienceInput {
+  location: string;
+  startDate: string;
+  endDate: string;
+}
+
 interface ExperienceRow {
   id: string;
   name: string;
@@ -221,6 +238,53 @@ export class ExperienceService {
 
     const experience = toExperience(data);
     this._experiences.update((experiences) => sortByStartDate([experience, ...experiences]));
+    return experience;
+  }
+
+  /**
+   * Edits an experience's location and dates (F-142). The name is not
+   * editable — see EditExperienceInput.
+   *
+   * Goes through the update_experience RPC rather than a plain update: there
+   * is deliberately no UPDATE policy on the table, because a row-level policy
+   * would grant every column including created_by. The function whitelists the
+   * three editable ones.
+   *
+   * Re-fetches rather than patching those fields locally, for the same reason
+   * addExperience does: the RPC returns nothing, and the server may have
+   * changed more than was sent — it clears latitude/longitude when the
+   * location text changes, and a locally-patched row would keep showing the
+   * old coordinates on the map.
+   */
+  async updateExperience(id: string, input: EditExperienceInput): Promise<Experience> {
+    const { error: rpcError } = await this.supabase.client.rpc('update_experience', {
+      p_experience_id: id,
+      p_location: input.location,
+      p_start_date: input.startDate,
+      p_end_date: input.endDate,
+    });
+
+    if (rpcError) {
+      throw rpcError;
+    }
+
+    const { data, error } = await this.supabase.client
+      .from('experiences')
+      .select(EXPERIENCE_SELECT)
+      .eq('id', id)
+      .eq('media.media_type', 'photo')
+      .single();
+
+    if (error || !data) {
+      throw error ?? new Error('Failed to load the updated experience');
+    }
+
+    const experience = toExperience(data);
+    this._experiences.update((experiences) =>
+      // Re-sorted, not replaced in place: start_date is editable and the list
+      // is ordered by it, so an edited experience can belong somewhere else.
+      sortByStartDate(experiences.map((e) => (e.id === id ? experience : e))),
+    );
     return experience;
   }
 
