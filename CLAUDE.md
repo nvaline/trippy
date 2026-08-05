@@ -268,22 +268,38 @@ provider — encouraging, not closing; F-168 should stay open until a couple mor
 1. Any *path* on the Site URL's **exact scheme+host+port** is accepted, regardless of the Redirect
    URLs list. Same host on another port, or the same origin on another scheme, is rejected.
 2. The Redirect URLs list governs *other* origins.
-3. **Any loopback address is accepted regardless of either** — `http://localhost:9999/steal`,
-   `http://127.0.0.1:8080/deep`, `http://[::1]:8080/x`, and on production `https://127.0.0.1:8080/x`
-   on a project whose list is **empty**. So an empty allow-list does not mean "Site URL only"; it
-   means "Site URL plus all of loopback". Non-loopback lookalikes (`http://evil.localhost:4200/x`,
-   `http://127.0.0.1.attacker.example/x`) are correctly rejected.
+3. **Any loopback IP literal is accepted regardless of either** — the whole of `127.0.0.0/8` and
+   `::1` in any spelling, on **any scheme, any port, any path**, on both projects
+   (`net.IP.IsLoopback()` semantics: `127.255.255.254` is in, `128.0.0.1` is out, `127.1` is out).
+   So an allow-list does not mean "Site URL only"; it means "Site URL plus all of loopback".
+   Non-loopback lookalikes (`http://evil.localhost:4200/x`, `http://127.0.0.1.attacker.example/x`)
+   are correctly rejected. **This is F-134, re-graded HIGH on 2026-08-04** now that production has
+   real users and a working sender: the publishable key is in the shipped bundle, so anyone can
+   `POST /auth/v1/recover` for a known address with a loopback `redirect_to`. Nothing in this repo
+   can change it.
+4. **`localhost` by name** is admitted at any port *only* when the Site URL's host is `localhost`,
+   and only on the Site URL's scheme.
 
-Rule 3 is **not stable** — three measurements, three shapes (F-134): round 8 measured
-`http://localhost:9999/steal` as *rejected* on dev; round 9 measured the identical probe as
-*accepted*, lists unchanged in between; and the 2026-08-04 post-rollout probe of **production**
-found `http://localhost:9999` *rejected* again while the IP-literal loopbacks
-(`https://127.0.0.1:8080/x`, `http://[::1]:8080/x`, `http://127.0.0.2:8080/x`) were still
-*accepted*. All of it is server-side Supabase behaviour, invisible to this repo and to the
-dashboard, and no setting turns it off. Treat the redirect boundary as something to re-measure,
-not something to read once. The 2026-08-04 run also confirmed the boundary that matters:
-`itrippy.net` deep paths accepted; `www.`, `evil.itrippy.net`, `itrippy.net.attacker.example`,
-`itrippy.netlify.app`, wrong scheme and wrong port all fall back to the Site URL.
+Rules 3 and 4 replace what this section long described as one unstable "loopback" rule. The auth
+lane characterised the real behaviour on 2026-08-04 with 60 measurements across both projects
+(`audit/reports/auth/2026-08-04-auth.md`, F-134): **the boundary is deterministic**, and the
+dev/production difference is rule 4, not drift. There has been exactly **one** drift event
+(round 8 → round 9 on dev), not one per round — an earlier note here claiming "three
+measurements, three shapes" was wrong, and that belief is part of why the setting went
+unmonitored. Re-measure it, but expect stability and treat a change as an event worth filing.
+
+`localhost` *by name* is admitted only when the Site URL's host is `localhost` (dev qualifies;
+production rejects even `http://localhost:3000`, its own former default) — which is why the two
+projects look like they run different rules. Integer/hex hosts (`http://2130706433:8080`),
+IPv4-mapped `[::ffff:127.0.0.1]` and `169.254.169.254` never reach GoTrue at all: Supabase's edge
+WAF answers 403 with no `Location`, which is a different thing from acceptance and easy to
+misclassify.
+
+The 2026-08-04 run also confirmed the boundary that matters: `itrippy.net` deep paths and query
+strings accepted; `www.`, `evil.itrippy.net`, `itrippy.net.attacker.example`,
+`itrippy.netlify.app`, wrong scheme and wrong port all fall back to the Site URL. Note the
+`https://itrippy.net/**` allow-list entry is **entirely redundant** with rule 1 — harmless, but
+it admits nothing rule 1 did not.
 
 A redirect GoTrue declines falls back to the Site URL — which is how the Site URL can be measured
 without dashboard access:
