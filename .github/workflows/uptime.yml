@@ -1,13 +1,25 @@
 name: Uptime
 
-# The floor of F-171, not the ceiling: GitHub's cron is best-effort (runs can
-# lag the schedule by 15+ minutes under load), and GitHub disables scheduled
-# workflows after 60 days without repo activity — fine while the repo is
-# worked on, wrong the day it goes quiet. If trippy ever has users who would
-# notice an outage before a commit does, replace this with a real uptime
-# service (1-minute checks, a status page); until then this catches the
-# failure modes that matter: the site down, the CSP gone, or the Supabase
-# project down/paused.
+# The floor of F-171, not the ceiling.
+#
+# **The 15-minute cron below is aspirational, and by a wide margin.** Measured
+# 2026-08-05 over the workflow's first 16.4 hours: 9 runs where the schedule
+# implies 66 — **14% of them** — with gaps of 45, 100, 111, 132, 138, 145, 156
+# and 158 minutes. Median 138. GitHub deprioritises scheduled workflows on free
+# accounts, and this is what that looks like in practice, not a bad hour. Read
+# every claim about this file as "roughly every 2 hours, no guarantee".
+#
+# That is the number that matters for what this can promise: an outage is
+# noticed in about two hours on average, not fifteen minutes, and the worst
+# observed blind window was over two and a half hours. Tightening the cron does
+# not help — the schedule is already 4x what gets delivered.
+#
+# GitHub also disables scheduled workflows after 60 days without repo activity
+# — fine while the repo is worked on, wrong the day it goes quiet. If trippy
+# ever has users who would notice an outage before a commit does, replace this
+# with a real uptime service (1-minute checks, a status page); until then this
+# catches the failure modes that matter: the site down, the CSP gone, or the
+# Supabase project down/paused.
 #
 # Alerting is GitHub's built-in behaviour: the repo owner is emailed when a
 # scheduled workflow fails — check GitHub notification settings have

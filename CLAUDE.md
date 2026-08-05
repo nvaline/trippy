@@ -294,15 +294,30 @@ What this section does *not* cover: the Netlify dashboard state (build image, de
 notifications, member list) lives in no file here — same class of unrecorded config as the
 Supabase dashboard, same drift risk.
 
-Monitoring (F-171), as of 2026-08-04: `.github/workflows/uptime.yml` probes every 15 minutes —
-apex serves `<app-root>`, CSP header present, production Supabase auth health (catches the
-free-tier week-of-inactivity pause), and a deep route through the SPA fallback. Alerting is
-GitHub's failed-workflow email to the repo owner. Two honest limits, both in the file's header:
-GitHub cron is best-effort, and **scheduled workflows die silently after 60 days without repo
-activity** — this is a floor to replace with a real uptime service when users would notice an
-outage before a commit does. Both alert channels confirmed on 2026-08-04: GitHub failed-workflow
-email and Netlify deploy-failure email (dashboard toggles both — recorded here only, drift
-unwatched). First scheduled run verified green the same day. Still open: client-side error
+Monitoring (F-171), as of 2026-08-04, cadence re-measured 2026-08-05:
+`.github/workflows/uptime.yml` checks that the apex serves `<app-root>`, the CSP header is present,
+production Supabase auth is healthy (catches the free-tier week-of-inactivity pause), and a deep
+route survives the SPA fallback. Alerting is GitHub's failed-workflow email to the repo owner.
+
+**It is scheduled every 15 minutes and does not run every 15 minutes.** Measured over its first
+16.4 hours: **9 runs where the cron implies 66** — 14% — with gaps of 45 to 158 minutes, median
+138. GitHub deprioritises scheduled workflows on free accounts. So the honest promise is *an
+outage is noticed in about two hours*, not fifteen minutes, and the worst observed blind window
+was over two and a half hours. Tightening the cron would not help; the schedule is already four
+times what gets delivered. This file said "probes every 15 minutes" until it was measured — the
+kind of claim that reads as a fact and is really a request.
+
+The other standing limit: **scheduled workflows die silently after 60 days without repo activity**.
+Both together make this a floor to replace with a real uptime service once users would notice an
+outage before a commit does.
+
+The Supabase step needs the publishable key — `/auth/v1/health` answers **401** without an `apikey`
+header, on both projects, so the original keyless version failed every run from the moment it
+shipped until `9b9ff56` fixed it on 2026-08-05 at 03:14 UTC. Every run since has passed. Anyone
+reading a red run from before that time is looking at the workflow being wrong, not production.
+
+Both alert channels confirmed 2026-08-04: GitHub failed-workflow email and Netlify deploy-failure
+email (dashboard toggles both — recorded here only, drift unwatched). Still open: client-side error
 monitoring — the F-044 remainder, since `app-error-handler.ts` still only `console.error`s into
 the void.
 

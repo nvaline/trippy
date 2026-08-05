@@ -2605,3 +2605,31 @@ function in this schema does (`handle_new_user`, `notify_chat_of_new_itinerary_i
 rather than reasoned about — PostgREST does not expose trigger functions at all ("could not find
 the function … in the schema cache"), so the grant is unreachable. The general question of
 anon-executable functions remains F-195.
+
+**F-171 cadence measured 2026-08-05, and the documented figure was wrong by ~9x.** The uptime
+workflow is scheduled `*/15` and delivers roughly one run every two hours: over its first 16.4
+hours, **9 runs where the cron implies 66** (14%), gaps of 45–158 minutes, median 138. GitHub
+deprioritises scheduled workflows on free accounts, so this is the steady state rather than a bad
+hour, and tightening the cron cannot help — the schedule is already 4x what is delivered.
+
+Nothing in the workflow is broken; what was wrong is what `CLAUDE.md` and the file's own header
+claimed about it ("probes every 15 minutes", "can lag by 15+ minutes under load"). Both now carry
+the measured numbers. This does not change F-171's status — production *is* watched — but it does
+change what F-171 can be said to promise: an outage is noticed in about two hours, with an observed
+worst case over two and a half. That is the number to weigh when deciding whether to replace this
+with a real uptime service.
+
+Two corrections to the record made at the same time, both from misreading rather than from the
+system:
+
+- The 02:29 UTC failure on 2026-08-05 was the **last pre-fix run**, not an incident.
+  `/auth/v1/health` answers 401 without an `apikey` header on both projects, so the keyless step
+  failed every run from the moment it shipped until `9b9ff56` added the key at 03:14 UTC. Every
+  run since has passed, and production auth was healthy throughout (GoTrue v2.195.0, 200 with the
+  key). The already-recorded "its Supabase step was broken from the moment it shipped" clause in
+  F-171's canonical row is exactly this, and it was already fixed.
+- An assistant reading of that run concluded the endpoint had *newly started* requiring the key and
+  that the live workflow lacked it — both false, and produced by a `grep` whose pattern excluded
+  the `-H "apikey: …"` line. The workflow has carried the header since 03:14 UTC. Recorded because
+  the ledger is the memory: a filtered log is evidence about the filter as much as about the
+  system, and "verify before reporting" applies to one's own greps.
