@@ -454,6 +454,59 @@ create trigger on_itinerary_item_deleted_chat_message
   before delete on public.itinerary_items
   for each row execute procedure public.mark_itinerary_item_deleted_in_chat();
 
+-- Tells the item's other attendees it is gone (F-143). Until 2026-08-05 the
+-- client told the deleter "AB, CD were notified" and nothing was written
+-- anywhere — the claim was simply false, and the notifications table's own
+-- comment uses this exact scenario as its example.
+--
+-- BEFORE DELETE because the attendee rows cascade with the item: an AFTER
+-- trigger would have nobody left to notify.
+create function public.notify_attendees_of_itinerary_item_deletion()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_experience_name text;
+begin
+  if old.is_private then
+    return old;
+  end if;
+
+  -- The cascade guard. Deleting an experience cascades to its items, which
+  -- would fire this once per item on top of the single "experience deleted"
+  -- notification — twenty-one messages for one action on a twenty-event trip.
+  -- During that cascade the parent is already gone from this transaction's
+  -- view, which is what separates "this item was removed" from "all of this
+  -- is being removed".
+  select name into v_experience_name from experiences where id = old.experience_id;
+  if not found then
+    return old;
+  end if;
+
+  -- Self-contained text: experience_id is ON DELETE SET NULL, so a body that
+  -- leaned on the join would go meaningless when the experience went away.
+  insert into public.notifications (experience_id, recipient_id, body)
+  select
+    old.experience_id,
+    a.user_id,
+    '"' || old.title || '" on ' || to_char(old.item_date, 'FMDy, FMMon FMDD') ||
+      ' was removed from ' || v_experience_name || '.'
+  from public.itinerary_item_attendees a
+  where a.itinerary_item_id = old.id
+    -- Pending invitees included deliberately: their invitation is
+    -- disappearing too, and one that silently evaporates is the same defect
+    -- in a smaller form.
+    and a.user_id <> auth.uid();
+
+  return old;
+end;
+$$;
+
+create trigger on_itinerary_item_deleted_notify_attendees
+  before delete on public.itinerary_items
+  for each row execute procedure public.notify_attendees_of_itinerary_item_deletion();
+
 -- ============================================================
 -- notifications (e.g. "an itinerary item you joined was removed").
 -- Rows are written by a trusted server-side path (edge function or
@@ -1451,7 +1504,23 @@ create policy "members can leave itinerary items" on itinerary_item_attendees fo
 -- path (see the table comment above), not by arbitrary experience members.
 create policy "recipients can view their own notifications" on notifications for select to authenticated
   using (recipient_id = auth.uid());
+
+-- Marking read is the *only* update permitted, and the column grant below is
+-- what makes that true — RLS decides who, the grant decides what. Until
+-- 2026-08-05 this policy carried only a USING clause, so the check fell back
+-- to it and a recipient could rewrite their own notification's body or move it
+-- to another experience (F-054). WITH CHECK alone could not have fixed that: it
+-- sees only the new row and cannot tell which columns moved.
 create policy "recipients can mark their own notifications read" on notifications for update to authenticated
+  using (recipient_id = auth.uid())
+  with check (recipient_id = auth.uid());
+revoke update on table public.notifications from anon, authenticated;
+grant update (read_at) on table public.notifications to authenticated;
+
+-- Dismissal (F-143). Deleting rather than a `dismissed_at` column: a dismissed
+-- notification has no second life, nothing reports on them, and the
+-- alternative is a table that only ever grows.
+create policy "recipients can dismiss their own notifications" on notifications for delete to authenticated
   using (recipient_id = auth.uid());
 
 -- friendships: each party can see their own friendships; either party

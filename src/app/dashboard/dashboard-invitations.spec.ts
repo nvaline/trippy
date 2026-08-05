@@ -6,6 +6,7 @@ import { ExperienceService } from './experience.service';
 import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService, MyExperienceInvite } from '../experiences/member-invites.service';
+import { NotificationsService } from '../core/notifications.service';
 
 /**
  * The invitee's half of F-150 — the one surface the three-account e2e suite
@@ -54,6 +55,19 @@ describe('DashboardComponent — invitations', () => {
         {
           provide: MemberInvitesService,
           useValue: { myInvites: invites.asReadonly(), accept, decline },
+        },
+        // Not exercised here, but the component injects it (F-143), and
+        // without a stub the real service is constructed and reaches for
+        // SupabaseService.
+        {
+          provide: NotificationsService,
+          useValue: {
+            notifications: signal([]),
+            unreadCount: signal(0),
+            markRead: () => Promise.resolve(),
+            markAllRead: () => Promise.resolve(),
+            dismiss: () => Promise.resolve(true),
+          },
         },
       ],
     }).compileComponents();

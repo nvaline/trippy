@@ -107,8 +107,9 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
     absent), F-151 (zero indexes; worse on mobile networks), F-127 (session storage hygiene —
     `localStorage` in a WebView is neither secure nor durable).
   - **Push notifications and offline** are the two large additions mobile actually requires. The
-    `notifications` table already exists and nothing reads it; on mobile that stops being an
-    afterthought and becomes the reason an app stays installed.
+    `notifications` table is now read, dismissible and written by two triggers (F-143, 2026-08-05),
+    so the in-app half exists; what mobile adds is *delivery* — push, when the app is closed —
+    which is the reason an app stays installed.
   - **Retiring magic link removed a mobile blocker** without setting out to — email-link sign-in on
     mobile needs the universal-link machinery for *every sign-in*, not just recovery.
 
@@ -725,6 +726,7 @@ npm run audit:probe:security   # the 2026-08-05 security fixes (F-185/186/187)
 npm run audit:probe:edit       # update_experience — the edit-experience RPC (F-142)
 npm run audit:probe:itinerary-edit  # itinerary item edit: pinned columns + chat rewrite (F-145)
 npm run audit:e2e:edit-permissions  # 3 accounts: a member who is not the creator cannot edit
+npm run audit:e2e:notifications # 2 accounts: notification triggers, and the cascade guard
 npm run monitors:setup:dry     # UptimeRobot monitors, printed without calling anything
 npm run audit:check-ledger     # validates audit/FINDINGS.md against itself; also in CI
 ```

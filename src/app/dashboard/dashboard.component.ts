@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
+import { NotificationsService } from '../core/notifications.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { ExperienceLoadStateComponent } from '../shared/experience-load-state.component';
@@ -11,7 +13,7 @@ import { ExperienceService } from './experience.service';
 @Component({
   selector: 'app-dashboard',
   templateUrl: './dashboard.component.html',
-  imports: [RouterLink, FormsModule, ExperienceLoadStateComponent],
+  imports: [RouterLink, FormsModule, ExperienceLoadStateComponent, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardComponent {
@@ -36,6 +38,32 @@ export class DashboardComponent {
   });
 
   protected readonly myAvatarUrl = computed(() => this.authService.profile()?.avatar_url ?? null);
+
+  // Notifications (F-143). Written only by security-definer triggers — an
+  // experience deleted, or an itinerary item you were attending removed — and
+  // until now nothing read them, so they accumulated where nobody could see
+  // them. Loaded by the service at construction and on user change.
+  private readonly notificationsService = inject(NotificationsService);
+  protected readonly notifications = this.notificationsService.notifications;
+  protected readonly unreadCount = this.notificationsService.unreadCount;
+  protected readonly notificationError = signal<string | null>(null);
+
+  markNotificationRead(id: string): void {
+    void this.notificationsService.markRead(id);
+  }
+
+  markAllNotificationsRead(): void {
+    void this.notificationsService.markAllRead();
+  }
+
+  async dismissNotification(id: string): Promise<void> {
+    this.notificationError.set(null);
+    // Says so rather than leaving the row sitting there looking ignored: the
+    // service only removes it locally once the delete actually lands.
+    if (!(await this.notificationsService.dismiss(id))) {
+      this.notificationError.set("Couldn't dismiss that notification. Try again.");
+    }
+  }
 
   // Invitations to experiences (F-150). Loaded by the service at construction
   // and on user change; accept navigates into the newly joined experience,

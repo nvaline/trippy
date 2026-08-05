@@ -139,7 +139,7 @@ re-verified against current source.
 | F-051 | M3 | MEDIUM | The adjacent-photo query reports failure on the *comments* signal, and races `loadComments`'s reset | `src/app/experiences/photo-detail.component.ts:161` | fixed | 2026-08-03 |
 | F-052 | L1 | LOW | A failed friend search renders as "No users found."; the component's `searchError` branch is unreachable | `src/app/friends/friends.service.ts:117` | fixed | 2026-08-02 |
 | F-053 | L2 | LOW | The chat channel is `unsubscribe()`d but never `removeChannel`d, so `teardown()` never runs | `src/app/experiences/experience-chat.store.ts:45` | fixed | 2026-08-03 |
-| F-054 | L3 | LOW | `notifications` UPDATE policy is named "mark read" but pins only `recipient_id` | `supabase/schema.sql` (notifications update policy) | open | 2026-08-02 |
+| F-054 | L3 | LOW | `notifications` UPDATE policy is named "mark read" but pins only `recipient_id` — with USING and no WITH CHECK, a recipient could rewrite their own notification's `body` or move it to another experience. **Fixed 2026-08-05** alongside F-143, with the column-grant pattern rather than a wider policy: RLS decides who, `grant update (read_at)` decides what, since WITH CHECK sees only the new row and cannot tell which columns moved | `supabase/migrations/20260805210334_notifications_readable_and_honest.sql`; `audit/probes/suites/notifications-e2e.mjs` (body/recipient rewrites refused) | fixed | 2026-08-05 |
 | F-055 | L4 | LOW | Rendered balances drop non-member participants, so the displayed list need not sum to zero | `src/app/experiences/expenses.store.ts:132` | fixed | 2026-08-02 |
 | F-056 | I3 | INFO | `media.taken_at` is never written, so the "chronological" timeline is ordered by upload time | `src/app/experiences/timeline-photo.store.ts:143` | open | 2026-08-03 |
 
@@ -1136,7 +1136,7 @@ writes. Headline: **MVP items 1 and 2 are partially shipped** — "Photo/video u
 | F-140 | H1 | HIGH | feature | Video upload (MVP item 2) is impossible at three layers — the media bucket's mime list refuses `video/mp4` (probed), the client filters to `image/*`, the timeline queries photos only — while `media.media_type` was designed for it | `supabase/schema.sql` (media bucket `allowed_mime_types` vs `media` type check), `src/app/experiences/timeline-photo.store.ts:82,139` | open | 2026-08-03 |
 | F-141 | H2 | HIGH | feature | Reactions (MVP item 2) have a table, policies and zero client code — and no DELETE policy, so even as designed a reaction is irrevocable (probed: insert allowed, delete impossible). Decomposed from F-027; policy half handed to `trippy-auditor`. **Two further gaps found on fixing**: `emoji` was unbounded text (the text-limits migration skipped it, since nothing wrote to the table) and the table had no index | `supabase/schema.sql` (`reactions` policies) | fixed | 2026-08-05 |
 | F-142 | M1 | MEDIUM | feature | An experience can never be edited (MVP 1's "CRUD" has no U): no UPDATE path, no UI, and the frozen `start_date..end_date` bricks the itinerary day grid for a rescheduled trip; the only correction path destroys all content. The schema comment already designs the fix (whitelisting definer RPC). **Built 2026-08-05 exactly as that comment prescribed** — `update_experience`, creator-only, still no UPDATE policy. **Scope narrowed the same day**: the name is *not* editable (location and dates only), so the RPC writes three columns and the name joins `created_by`/`cover_photo_url` as unreachable through it — see the `ACCEPTED.md` entry, and note the consequence it explicitly does not accept (a misspelled name is permanent); it also clears the cached lat/lng when the location text changes, since those are a geocode of the old string. `ExperienceContext.experience` was a snapshot captured at construction and is now a getter, without which the edit persisted correctly while the open page kept rendering the old name and dates | `supabase/migrations/20260805181153_update_experience.sql`; `supabase/schema.sql` (`update_experience`); `src/app/experiences/experience-context.ts`; `audit/probes/suites/experience-edit.mjs` (14/14) | fixed | 2026-08-05 |
-| F-143 | M2 | MEDIUM | feature | Notifications are half-built with live data: the deletion trigger writes rows (real rows found in dev this run), nothing reads them, and no DELETE policy means they could never be dismissed — an experience deletion is silent for every member. Decomposed from F-045; unblocks F-054's probe | `supabase/schema.sql` (`notifications`, `notify_members_of_experience_deletion`) | open | 2026-08-03 |
+| F-143 | M2 | MEDIUM | feature | **Fixed 2026-08-05.** Notifications were half-built with live data: the deletion trigger writes rows (real rows found in dev this run), nothing reads them, and no DELETE policy means they could never be dismissed — an experience deletion is silent for every member. Decomposed from F-045; unblocks F-054's probe | `supabase/migrations/20260805210334_notifications_readable_and_honest.sql`; `supabase/schema.sql` (`notify_attendees_of_itinerary_item_deletion`, notifications policies); `src/app/core/notifications.service.ts`; `audit/probes/suites/notifications-e2e.mjs` (15/15) | fixed | 2026-08-05 |
 | F-144 | M3 | MEDIUM | feature | The roster is a one-way door for everyone: no self-leave policy exists at all, member removal has a live policy and no UI (the F-064 vector), and the `admin` role is unreachable, leaving two policies dead code. Decomposed from F-029/F-047 | `supabase/schema.sql` (`experience_members` policies), `src/app/experiences/experience-detail.component.html` (member row) | open | 2026-08-03 |
 | F-145 | M4 | MEDIUM | feature | Itinerary items can't be edited; the delete-and-recreate workaround drops every attendee and pending invite (cascade) and writes two permanent chat messages per typo fix — worse collateral than the *decided* expense case in `ACCEPTED.md`. Decomposed from F-029/F-047. **Fixed 2026-08-05** with column grants rather than an RPC (the opposite choice from F-142 next door, because the rule here is "the creator, and only these four columns" rather than anything procedural): `title`/`item_date`/`start_time`/`end_time` are granted, and `is_private`/`experience_id`/`created_by`/`source_idea_id` are unwritable at the privilege layer — each attacked individually in the probe, since RLS WITH CHECK sees only the new row and cannot tell which columns moved. An after-update trigger rewrites the item's existing system chat message **in place**, so the transcript stays truthful without the second message that was the original complaint | `supabase/migrations/20260805182001_edit_itinerary_items.sql`; `supabase/schema.sql` ("creator can edit their itinerary item", `sync_chat_with_itinerary_item`); `audit/probes/suites/itinerary-edit.mjs` (14/14) | fixed | 2026-08-05 |
 | F-146 | L1 | LOW | feature | Chat messages can be neither edited nor deleted — the only permanent-by-accident content in the app, an unexplained asymmetry with comments' edit/soft-delete (round 7's uncleanable `[collab]` messages are the proof by consequence) | `supabase/schema.sql` (`chat_messages` policies) | open | 2026-08-03 |
@@ -1680,7 +1680,7 @@ Statuses below match the per-round tables.
 | F-114 / F-115 / F-116 / F-117 | MEDIUM/LOW | The collab-lane round-7 rows still `open` — F-111, F-112 and F-113 were **fixed** in `collab-round7-fixes`. F-116 and F-117 are each under ten lines | a collab pass; F-115 needs a decision about ghost pages |
 | F-086 … F-089, F-091 … F-110 | MEDIUM/LOW/INFO | The ux-lane round-6 rows still `open` — F-083, F-084, F-085 and F-090 were **fixed** in `ux-round6-highs`. F-086 (nothing writes `cover_photo_url`) is the trust one | a UX pass; F-102 needs real design time |
 | F-082 | INFO | The `is_experience_member`/`is_experience_admin` revoke/grant pair — the only round-5 row still `open`; the other **fourteen** (F-068 … F-081) were fixed in `docs-truth-fixes` | `trippy-auditor`'s call; needs a read-path exercise, not a probe |
-| F-054 | LOW | `notifications` UPDATE pins only `recipient_id` | the notifications UI (F-143) — its probe is unblocked as of round 10: `notifications` rows exist in dev |
+| F-054 | LOW | `notifications` UPDATE pins only `recipient_id` | **now fixed** (2026-08-05, with F-143) — it waited for the notifications UI, and was closed by the same migration that built it |
 | F-043 | LOW | Zoneless flip not made | a decision, not work |
 | F-044 | LOW | **Closed 2026-08-04 — canonical status is `fixed`.** Host chosen (Netlify), SPA rewrite and CSP shipped in `public/` and verified live. Its console-only-monitoring clause carries on as F-180 | nothing — the host decision it waited on was made |
 | F-064 | — | Comment/media UPDATE and `delete_comment` membership re-check: **fixed** 2026-08-03 in `collab-round7-fixes` (`20260803234212_require_membership_for_content_writes.sql`) | nothing — listed only because the previous table still called it open |
@@ -2633,3 +2633,46 @@ system:
   the `-H "apikey: …"` line. The workflow has carried the header since 03:14 UTC. Recorded because
   the ledger is the memory: a filtered log is evidence about the filter as much as about the
   system, and "verify before reporting" applies to one's own greps.
+
+
+## Round 21 — feature work, not an audit — notifications, 2026-08-05
+
+`F-143` was built at the user's request and `F-054` closed alongside it, since both live in the same
+table and the second was waiting on the first. The round also turned up a defect nothing had
+recorded.
+
+**The app claimed a notification it never sent.** Deleting an itinerary item told the deleter
+*"'Sushi dinner' was removed from the calendar — AB, CD were notified."* Nobody was notified: the
+only trigger on `itinerary_items` delete tombstones a chat message, and no notification row was
+written by that path or any other. The `notifications` table's own comment uses this exact scenario
+as its example — the feature had been described in the schema, advertised in the UI, and never
+built in between. It is fixed here rather than filed, but it is worth its own line because it is a
+different failure from F-143: not "the data is invisible", but "the interface asserts something
+untrue about the data".
+
+Verification, all against dev: `audit/probes/suites/notifications-e2e.mjs` (**15/15**,
+`npm run audit:e2e:notifications`), `npm run audit:probe` (41/41), `npm run test:ci` (**285
+specs**, up from 268 — 8 for the service, 9 for the dashboard section),
+`audit:e2e:edit-permissions` (15/15), `db:check-live` (129 columns, **59** policies, 16 indexes),
+`db:check-sync`, lint, typecheck. Applied to **dev only**; production has this migration pending.
+
+Notes on round 21:
+
+- **The cascade guard is the part that needed measuring.** Deleting an experience cascades to its
+  itinerary items, so the new per-item trigger would fire once per item *on top of* the single
+  "experience deleted" notification — twenty-one messages for one action on a twenty-event trip.
+  The guard is that during a cascade the parent row is already gone from the transaction's view,
+  which is what distinguishes "this item was removed" from "all of this is being removed". No
+  policy read shows this; the probe deletes an experience holding two attended items and asserts
+  the other member received exactly **one** notification.
+- **The suite found four notifications already waiting for a dev user**, left by earlier e2e runs
+  that delete experiences. That is F-143 stated as evidence rather than as a claim: rows had been
+  accumulating for anyone who was ever a member of a deleted experience, and nothing could show or
+  clear them. The suite now sweeps `[e2e]` notifications for both users, including other suites'.
+- **Cleanup order is load-bearing and was wrong first time.** Deleting an experience *writes* a
+  notification, so any id collected before that point is stale — the first run passed every real
+  assertion and failed its own cleanup check. Experiences first, then sweep by body.
+- **Adding a dependency to `DashboardComponent` broke a sibling spec**, and only in the full run:
+  `dashboard-invitations.spec.ts` did not provide `NotificationsService`, so the real one was
+  constructed and reached for `SupabaseService`. Running one spec file in isolation cannot catch
+  that class of failure, which is the argument for running `test:ci` before believing anything.

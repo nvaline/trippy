@@ -310,10 +310,25 @@ export class ItineraryStore {
     this.closeItemModal();
   }
 
-  /** Deletes an itinerary item outright (cascades its attendee rows) and notifies any other attendees it had. */
+  /**
+   * Deletes an itinerary item outright (cascading its attendee rows) and tells
+   * the deleter who was notified.
+   *
+   * That claim used to be false: the toast said "AB, CD were notified" and no
+   * notification was written anywhere — the only delete trigger tombstoned the
+   * chat message. `notify_attendees_of_itinerary_item_deletion` makes it true
+   * (F-143), and the filter below is deliberately the same rule the trigger
+   * uses — everyone but the person doing the deleting — so the sentence and
+   * the rows cannot drift apart.
+   *
+   * Only the item's creator can delete it (RLS), so owner and actor are the
+   * same person here; keying on the *current user* rather than on the owner
+   * keeps that true if the delete policy ever widens.
+   */
   private async removeItineraryItem(item: ItineraryItem): Promise<void> {
+    const myId = this.authService.userId();
     const otherNames = item.attendees
-      .filter((a) => a.member.id !== item.owner.id)
+      .filter((a) => a.member.id !== myId)
       .map((a) => a.member.initials);
 
     const { error } = await this.supabase.client.from('itinerary_items').delete().eq('id', item.id);
