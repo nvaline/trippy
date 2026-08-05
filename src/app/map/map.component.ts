@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import * as L from 'leaflet';
+import { tooltipLabel } from './tooltip-label';
 import { Router, RouterLink } from '@angular/router';
 import { Experience, isCompleted } from '../dashboard/experience';
 import { ExperienceService } from '../dashboard/experience.service';
@@ -132,9 +133,11 @@ export class MapComponent implements OnDestroy {
       return;
     }
 
+    // A node, never a string — see tooltipLabel (F-188). Passing
+    // `experience.name` directly reached Leaflet's `innerHTML` assignment.
     const marker = L.marker([experience.latitude, experience.longitude])
       .addTo(this.map)
-      .bindTooltip(experience.name);
+      .bindTooltip(tooltipLabel(experience.name));
     marker.on('click', () => this.router.navigate(['/experiences', experience.id]));
     this.markers.set(experience.id, marker);
   }
