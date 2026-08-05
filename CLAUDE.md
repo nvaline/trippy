@@ -10,7 +10,9 @@ The differentiator vs. plain photo-sharing or expense-splitting apps: it unifies
 
 ### MVP scope
 
-1. Experience CRUD + invite link + membership
+1. Experience CRUD + invite link + membership (plus **in-app friend invites** since 2026-08-05 —
+   `experience_member_invites`, accepted via `accept_experience_invite()`; the share link remains
+   for people who aren't on trippy yet)
 2. Photo/video upload, shared chronological timeline, comments/reactions
 3. Expenses: manual entry, split evenly / by amount / by percentage, running balances
 4. Payment deep-links (Venmo/Cash App/PayPal) + mark-paid

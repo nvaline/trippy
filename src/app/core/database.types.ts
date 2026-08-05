@@ -331,6 +331,52 @@ export type Database = {
           },
         ]
       }
+      experience_member_invites: {
+        Row: {
+          created_at: string
+          experience_id: string
+          id: string
+          invited_by: string
+          invitee_id: string
+        }
+        Insert: {
+          created_at?: string
+          experience_id: string
+          id?: string
+          invited_by: string
+          invitee_id: string
+        }
+        Update: {
+          created_at?: string
+          experience_id?: string
+          id?: string
+          invited_by?: string
+          invitee_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "experience_member_invites_experience_id_fkey"
+            columns: ["experience_id"]
+            isOneToOne: false
+            referencedRelation: "experiences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "experience_member_invites_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "experience_member_invites_invitee_id_fkey"
+            columns: ["invitee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       experience_members: {
         Row: {
           experience_id: string
@@ -827,6 +873,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_experience_invite: {
+        Args: { p_invite_id: string }
+        Returns: string
+      }
       accept_friend_request: {
         Args: { p_friendship_id: string }
         Returns: undefined
@@ -852,6 +902,16 @@ export type Database = {
         Returns: boolean
       }
       join_experience_by_token: { Args: { p_token: string }; Returns: string }
+      list_my_experience_invites: {
+        Args: never
+        Returns: {
+          created_at: string
+          experience_id: string
+          experience_name: string
+          invite_id: string
+          invited_by_name: string
+        }[]
+      }
       mark_split_paid: { Args: { p_split_id: string }; Returns: undefined }
       normalize_search_email: { Args: { email: string }; Returns: string }
       payment_handles_for: {

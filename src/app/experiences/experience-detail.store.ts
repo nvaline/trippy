@@ -2,6 +2,9 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { ExperienceMediaDeleteError, ExperienceService } from '../dashboard/experience.service';
+import { FriendsService } from '../friends/friends.service';
+import { MemberInvitesService, PendingMemberInvite } from './member-invites.service';
+import { invitableFriends } from './invitable-friends';
 import { ExperienceContext } from './experience-context';
 
 /**
@@ -17,6 +20,8 @@ export class ExperienceDetailStore {
   private readonly router = inject(Router);
   private readonly experienceService = inject(ExperienceService);
   private readonly authService = inject(AuthService);
+  private readonly friendsService = inject(FriendsService);
+  private readonly memberInvitesService = inject(MemberInvitesService);
   private readonly context = inject(ExperienceContext);
 
   private get experience() {
@@ -61,10 +66,33 @@ export class ExperienceDetailStore {
   /** When the current link actually dies — a reused token may have far less than 7 days left. */
   readonly inviteExpiresAt = signal<Date | null>(null);
 
+  // Friend invites (F-150): one row per friend, sent from the modal; the
+  // friend accepts from their dashboard. "Friends only" and "not already a
+  // member" are enforced by the insert policy — the filtering here just keeps
+  // the picker honest about who is left to invite.
+  readonly pendingFriendInvites = signal<PendingMemberInvite[]>([]);
+  readonly friendInviteError = signal<string | null>(null);
+  readonly sendingFriendInviteIds = signal<ReadonlySet<string>>(new Set());
+  readonly revokingFriendInviteIds = signal<ReadonlySet<string>>(new Set());
+
+  readonly invitableFriends = computed(() =>
+    invitableFriends(
+      this.friendsService.friends().map((f) => f.user),
+      this.experience?.members.map((m) => m.id) ?? [],
+      this.pendingFriendInvites().map((i) => i.invitee.id),
+    ),
+  );
+
   async openInviteModal(): Promise<void> {
     this.invitingOpen.set(true);
     this.inviteCopied.set(false);
-    if (this.inviteLink() || !this.experience) {
+    if (!this.experience) {
+      return;
+    }
+
+    void this.loadPendingFriendInvites();
+
+    if (this.inviteLink()) {
       return;
     }
 
@@ -78,6 +106,59 @@ export class ExperienceDetailStore {
       this.inviteError.set('Could not create an invite link. Please try again.');
     } finally {
       this.inviteLoading.set(false);
+    }
+  }
+
+  private async loadPendingFriendInvites(): Promise<void> {
+    if (!this.experience) {
+      return;
+    }
+    try {
+      this.pendingFriendInvites.set(await this.memberInvitesService.pendingForExperience(this.experience.id));
+    } catch {
+      // The list is auxiliary; sending still works and reports its own errors.
+    }
+  }
+
+  async sendFriendInvite(friendUserId: string): Promise<void> {
+    if (!this.experience || this.sendingFriendInviteIds().has(friendUserId)) {
+      return;
+    }
+
+    this.sendingFriendInviteIds.update((ids) => new Set(ids).add(friendUserId));
+    this.friendInviteError.set(null);
+    try {
+      await this.memberInvitesService.invite(this.experience.id, friendUserId);
+      await this.loadPendingFriendInvites();
+    } catch {
+      this.friendInviteError.set("Couldn't send the invitation. Try again.");
+    } finally {
+      this.sendingFriendInviteIds.update((ids) => {
+        const next = new Set(ids);
+        next.delete(friendUserId);
+        return next;
+      });
+    }
+  }
+
+  async revokeFriendInvite(inviteId: string): Promise<void> {
+    if (this.revokingFriendInviteIds().has(inviteId)) {
+      return;
+    }
+
+    this.revokingFriendInviteIds.update((ids) => new Set(ids).add(inviteId));
+    this.friendInviteError.set(null);
+    try {
+      await this.memberInvitesService.revoke(inviteId);
+      await this.loadPendingFriendInvites();
+    } catch {
+      this.friendInviteError.set("Couldn't cancel the invitation. Try again.");
+    } finally {
+      this.revokingFriendInviteIds.update((ids) => {
+        const next = new Set(ids);
+        next.delete(inviteId);
+        return next;
+      });
     }
   }
 

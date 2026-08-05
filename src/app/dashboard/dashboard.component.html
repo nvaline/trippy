@@ -83,6 +83,41 @@
       }
     </div>
 
+    @if (myInvites().length > 0) {
+      <section class="mb-8">
+        <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">Invitations</h2>
+        <div class="space-y-3">
+          @for (invite of myInvites(); track invite.inviteId) {
+            <div class="flex flex-wrap items-center gap-3 bg-white dark:bg-gray-900 rounded-2xl border border-indigo-100 dark:border-indigo-950 shadow-sm px-4 py-3">
+              <div class="flex-1 min-w-0">
+                <p class="font-semibold text-gray-800 dark:text-gray-200 truncate">{{ invite.experienceName }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400 truncate">Invited by {{ invite.invitedByName }}</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  (click)="acceptInvite(invite.inviteId)"
+                  [disabled]="respondingInviteIds().has(invite.inviteId)"
+                  class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+                >
+                  Accept
+                </button>
+                <button
+                  (click)="declineInvite(invite.inviteId)"
+                  [disabled]="respondingInviteIds().has(invite.inviteId)"
+                  class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-60"
+                >
+                  Decline
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+        @if (inviteError(); as error) {
+          <p class="text-xs text-rose-600 dark:text-rose-400 mt-2">{{ error }}</p>
+        }
+      </section>
+    }
+
     <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-6">Your Experiences</h1>
 
     <app-experience-load-state>

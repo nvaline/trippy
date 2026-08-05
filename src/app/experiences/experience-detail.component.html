@@ -363,7 +363,66 @@
           class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
         >
           <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Invite people</h3>
-          <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
+          <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">Invite a friend directly, or share a link.</p>
+
+          @if (store.invitableFriends().length > 0) {
+            <div class="space-y-2 mb-3">
+              @for (friend of store.invitableFriends(); track friend.id) {
+                <div class="flex items-center gap-2.5">
+                  <div
+                    class="h-8 w-8 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0"
+                    [class]="friend.color"
+                  >
+                    {{ friend.initials }}
+                  </div>
+                  <span class="flex-1 min-w-0 truncate text-sm text-gray-700 dark:text-gray-300">{{ friend.displayName }}</span>
+                  <button
+                    (click)="store.sendFriendInvite(friend.id)"
+                    [disabled]="store.sendingFriendInviteIds().has(friend.id)"
+                    class="shrink-0 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-60"
+                  >
+                    {{ store.sendingFriendInviteIds().has(friend.id) ? 'Sending…' : 'Invite' }}
+                  </button>
+                </div>
+              }
+            </div>
+          } @else if (store.pendingFriendInvites().length === 0) {
+            <p class="text-sm text-gray-500 dark:text-gray-400 mb-3">
+              <a routerLink="/friends" class="text-indigo-600 dark:text-indigo-400 font-medium hover:underline">Add friends</a>
+              to invite them directly.
+            </p>
+          }
+
+          @if (store.pendingFriendInvites().length > 0) {
+            <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Invited &middot; awaiting response</p>
+            <div class="space-y-2 mb-3">
+              @for (invite of store.pendingFriendInvites(); track invite.inviteId) {
+                <div class="flex items-center gap-2.5 opacity-70">
+                  <div
+                    class="h-8 w-8 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0"
+                    [class]="invite.invitee.color"
+                  >
+                    {{ invite.invitee.initials }}
+                  </div>
+                  <span class="flex-1 min-w-0 truncate text-sm text-gray-700 dark:text-gray-300">{{ invite.invitee.displayName }}</span>
+                  <button
+                    (click)="store.revokeFriendInvite(invite.inviteId)"
+                    [disabled]="store.revokingFriendInviteIds().has(invite.inviteId)"
+                    class="shrink-0 text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60"
+                  >
+                    {{ store.revokingFriendInviteIds().has(invite.inviteId) ? 'Cancelling…' : 'Cancel' }}
+                  </button>
+                </div>
+              }
+            </div>
+          }
+
+          @if (store.friendInviteError(); as error) {
+            <p class="text-xs text-rose-600 dark:text-rose-400 mb-3">{{ error }}</p>
+          }
+
+          <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2 mt-4">Or share a link</p>
+          <p class="text-sm text-gray-600 dark:text-gray-400 mb-3">
             Anyone with this link can join "{{ experience.name }}".
             @if (store.inviteExpiresAt(); as expiresAt) {
               Expires {{ expiresAt | date: 'MMM d, h:mm a' }}.
