@@ -1,0 +1,23 @@
+# Netlify build configuration (https://docs.netlify.com/configure-builds/file-based-configuration/).
+#
+# Node version comes from .nvmrc (22.12.0) — Netlify reads it; don't duplicate it here.
+# Headers and redirects live in public/_headers and public/_redirects, which the
+# Angular build copies into the publish directory — not here, so they stay next
+# to their documentation and deploy even if this file is ever removed.
+#
+# Deploy previews and branch deploys build the *development* configuration,
+# which swaps in environment.development.ts via fileReplacements — so preview
+# URLs talk to the dev Supabase project, never production. This is why the CSP
+# in public/_headers allows both Supabase origins: this file can vary the build
+# per context, but _headers cannot. Production deploys (main) use the default
+# command below and get the production project.
+
+[build]
+  command = "npm run build"
+  publish = "dist/trippy/browser"
+
+[context.deploy-preview]
+  command = "npm run build -- --configuration development"
+
+[context.branch-deploy]
+  command = "npm run build -- --configuration development"
