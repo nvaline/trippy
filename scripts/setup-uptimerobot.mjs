@@ -1,10 +1,10 @@
 // Creates trippy's UptimeRobot monitors from code rather than by clicking.
 //
-// Why a script for four monitors: this repo has been bitten repeatedly by
+// Why a script for three monitors: this repo has been bitten repeatedly by
 // configuration that lives only in someone's dashboard — the Supabase auth
 // settings (F-118, F-134), the Netlify build switches, the deploy-notification
 // toggles. Each is real, load-bearing, and invisible to every check in CI.
-// Four monitors is small enough to click and exactly small enough to forget
+// Three monitors is small enough to click and exactly small enough to forget
 // what was clicked, so the definition lives here and this file is the record.
 //
 // It does NOT replace .github/workflows/uptime.yml. UptimeRobot's "custom
@@ -19,26 +19,48 @@
 //   node scripts/setup-uptimerobot.mjs             # create what's missing
 //
 // Needs UPTIMEROBOT_API_KEY in .env.audit (gitignored, LF-terminated — see
-// CLAUDE.md) or the environment. Use the account's *main* API key; a
-// monitor-specific key cannot create monitors.
+// CLAUDE.md) or the environment. Use the account's *main* API key.
 //
-// Idempotent: monitors are matched by friendly name, and an existing one is
-// left alone rather than duplicated. Safe to re-run.
+// Idempotent, matched **by URL** rather than by name: a monitor added by hand
+// in the dashboard is the same check under a different label, and matching on
+// name alone silently creates a second monitor pointed at the same URL.
 //
-// Targets the v2 API deliberately. v3 exists and is the future, but v2 is
-// stable, documented, and its request shape is a flat form POST that is easy
-// to read in a log when something goes wrong. Revisit if v2 is retired.
+// **v3 only.** The legacy v2 API cannot do this job on a current account:
+//
+//   - it misreports state. This account's own email alert contact comes back
+//     as `status: 1` — "paused" in every client library's enum — while v3 and
+//     the dashboard both say Active for the same contact id. A guard built on
+//     v2's status refuses to run against a perfectly healthy account.
+//   - it cannot write at all. Every `newMonitor` call fails with "You are not
+//     allowed to use some settings with your current plan", including a bare
+//     HTTP monitor carrying no optional settings whatsoever. Bisected: not the
+//     keyword type, not the custom headers, not the alert-contact syntax. v2
+//     writes are simply unavailable here.
+//
+// v3's create schema is not published (no OpenAPI document is served), so the
+// shape below was derived by driving the endpoint and reading its validation
+// errors, then confirmed by reading each created monitor back. The probe
+// monitors made during that were deleted. Required fields turn out to be
+// friendlyName, url, type, interval and timeout; the API defaults the rest.
 
 import { readFileSync, existsSync } from 'node:fs';
 
-const API = 'https://api.uptimerobot.com/v2';
+const API = 'https://api.uptimerobot.com/v3';
 const SECRETS_FILE = '.env.audit';
 
 /** Free plan's floor, and the whole reason for using this instead of cron. */
 const INTERVAL_SECONDS = 300;
 
-const MONITOR_TYPE = { http: 1, keyword: 2 };
-const KEYWORD_TYPE = { exists: 1, notExists: 2 };
+/** Required by the API; 30s is what it defaults a monitor to anyway. */
+const TIMEOUT_SECONDS = 30;
+
+const MONITOR_TYPE = { http: 'HTTP', keyword: 'KEYWORD' };
+
+// Reads backwards and is correct: a keyword monitor alerts when its condition
+// is MET, so "alert when <app-root> does NOT exist" is the check wanted here.
+// Inverted, it would be green precisely when the site is broken — worse than
+// no monitor, hence naming it rather than passing the string inline.
+const ALERT_WHEN_MISSING = 'ALERT_NOT_EXISTS';
 
 // The production publishable key, already shipped in the client bundle and
 // public by design (RLS is the boundary, not this key). Inline for the same
@@ -55,43 +77,47 @@ const SUPABASE_PROJECT = 'mbbgexgpxcljjukjkgav';
  * passes on any 200, and the failure this needs to catch is a 200 that serves
  * the wrong thing: F-181's superseded-chunk case answered 200 with the app
  * shell, and a broken SPA fallback would answer 200 with something that is not
- * the app. Asserting `<app-root>` is present is what makes the check mean
- * "trippy is being served" rather than "a web server replied".
+ * the app. Asserting `<app-root>` is what makes the check mean "trippy is
+ * being served" rather than "a web server replied".
  */
 const MONITORS = [
   {
-    friendly_name: 'trippy — apex serves the app',
+    friendlyName: 'trippy — apex serves the app',
     url: 'https://itrippy.net/',
     type: MONITOR_TYPE.keyword,
-    keyword_type: KEYWORD_TYPE.notExists,
-    keyword_value: '<app-root>',
+    keywordType: ALERT_WHEN_MISSING,
+    keywordValue: '<app-root>',
+    // Required whenever keywordType is set. Insensitive on purpose: the tag is
+    // lowercase in every build today, and nothing else on the page could match
+    // it by accident, so there is no precision to gain and a rename-by-casing
+    // to lose.
+    keywordCaseType: 'CaseInsensitive',
   },
   {
     // The deep route proves public/_redirects is still doing its job. Same
     // keyword, different path: a 404 page would also be a 200 here.
-    friendly_name: 'trippy — SPA fallback serves deep routes',
+    friendlyName: 'trippy — SPA fallback serves deep routes',
     url: 'https://itrippy.net/dashboard',
     type: MONITOR_TYPE.keyword,
-    keyword_type: KEYWORD_TYPE.notExists,
-    keyword_value: '<app-root>',
+    keywordType: ALERT_WHEN_MISSING,
+    keywordValue: '<app-root>',
+    // Required whenever keywordType is set. Insensitive on purpose: the tag is
+    // lowercase in every build today, and nothing else on the page could match
+    // it by accident, so there is no precision to gain and a rename-by-casing
+    // to lose.
+    keywordCaseType: 'CaseInsensitive',
   },
   {
     // Catches the free tier's week-of-inactivity pause, which nothing else
     // surfaces until a user meets a dead login form. The apikey header is
     // required: without it this endpoint answers 401 on both projects, which
     // is what made the workflow's first version fail every run.
-    friendly_name: 'trippy — production Supabase auth',
+    friendlyName: 'trippy — production Supabase auth',
     url: `https://${SUPABASE_PROJECT}.supabase.co/auth/v1/health`,
     type: MONITOR_TYPE.http,
-    custom_http_headers: JSON.stringify({ apikey: SUPABASE_PUBLISHABLE_KEY }),
+    customHttpHeaders: { apikey: SUPABASE_PUBLISHABLE_KEY },
   },
 ];
-
-// `keyword_type: notExists` reads backwards and is correct: UptimeRobot's
-// keyword monitors alert when the condition is MET, so "alert when <app-root>
-// does NOT exist" is the check we want. Getting this inverted produces a
-// monitor that is green precisely when the site is broken, which is worse than
-// no monitor — hence this comment rather than a bare 2.
 
 function readSecret(key) {
   if (process.env[key]) return process.env[key];
@@ -104,29 +130,47 @@ function readSecret(key) {
   return null;
 }
 
-async function call(endpoint, params) {
-  const body = new URLSearchParams({ api_key: apiKey, format: 'json', ...params });
-  const response = await fetch(`${API}/${endpoint}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Cache-Control': 'no-cache' },
-    body,
+async function request(path, init = {}) {
+  const response = await fetch(`${API}/${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      Accept: 'application/json',
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...init.headers,
+    },
   });
 
   const text = await response.text();
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new Error(`${endpoint}: non-JSON reply (HTTP ${response.status}): ${text.slice(0, 300)}`);
+
+  // The free plan allows 10 requests a minute, and this script spends 2-3 per
+  // run — so the only way to meet this is to re-run in quick succession, which
+  // is exactly what someone iterating does. Say so instead of showing a stack.
+  if (response.status === 429) {
+    console.error(
+      'setup-uptimerobot: rate limited by UptimeRobot (10 requests/minute on the free plan).\n' +
+        'Nothing was changed. Wait a minute and re-run — this script is idempotent.',
+    );
+    process.exit(1);
   }
 
-  // The API answers HTTP 200 with {"stat":"fail"} for real errors, so the
-  // status code is not the arbiter — the same trap as a PostgREST 204.
-  if (json.stat !== 'ok') {
-    throw new Error(`${endpoint}: ${json.error?.message ?? JSON.stringify(json.error ?? json)}`);
+  if (!response.ok) {
+    // v3 reports validation problems as a message array, and they are the
+    // most useful thing in the whole exchange — surface them verbatim.
+    let detail = text.slice(0, 400);
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed.message) detail = [].concat(parsed.message).join('; ');
+    } catch {
+      /* keep the raw body */
+    }
+    throw new Error(`${init.method ?? 'GET'} ${path}: HTTP ${response.status}: ${detail}`);
   }
-  return json;
+
+  return text ? JSON.parse(text) : null;
 }
+
+const list = async (path) => (await request(path)).data ?? [];
 
 const dryRun = process.argv.includes('--dry-run');
 const apiKey = readSecret('UPTIMEROBOT_API_KEY');
@@ -136,8 +180,7 @@ if (!apiKey && !dryRun) {
     'setup-uptimerobot: no UPTIMEROBOT_API_KEY.\n\n' +
       `Add it to ${SECRETS_FILE} (gitignored) or the environment:\n` +
       '  UPTIMEROBOT_API_KEY=u1234567-abcdef...\n\n' +
-      "It is the account's *main* API key (uptimerobot.com → Integrations & API →\n" +
-      'Main API key). A monitor-specific key cannot create monitors.\n\n' +
+      "It is the account's *main* API key (uptimerobot.com → Integrations & API).\n\n" +
       'Run with --dry-run to see what would be created without a key.',
   );
   process.exit(1);
@@ -147,12 +190,12 @@ if (dryRun) {
   console.log('DRY RUN: nothing will be created.\n');
   console.log(`Would ensure ${MONITORS.length} monitors exist at a ${INTERVAL_SECONDS}s interval:\n`);
   for (const monitor of MONITORS) {
-    console.log(`  ${monitor.friendly_name}`);
+    console.log(`  ${monitor.friendlyName}`);
     console.log(`    ${monitor.url}`);
     console.log(
-      `    type=${monitor.type === MONITOR_TYPE.keyword ? 'keyword' : 'http'}` +
-        (monitor.keyword_value ? `, alert when "${monitor.keyword_value}" is absent` : '') +
-        (monitor.custom_http_headers ? ', with an apikey request header' : ''),
+      `    type=${monitor.type}` +
+        (monitor.keywordValue ? `, alert when "${monitor.keywordValue}" is absent` : '') +
+        (monitor.customHttpHeaders ? ', with an apikey request header' : ''),
     );
     console.log('');
   }
@@ -164,33 +207,19 @@ if (dryRun) {
 // ---- alert contacts ------------------------------------------------------
 // A monitor with no contact attached watches in silence, which is the one
 // outcome indistinguishable from not having set this up at all.
-const contactsReply = await call('getAlertContacts', {});
-const contacts = contactsReply.alert_contacts ?? [];
-
-// 0 = not activated (the address has never confirmed), 1 = paused,
-// 2 = active. Only 2 actually delivers, so only 2 counts as usable.
-const STATUS = { 0: 'not activated — the confirmation email was never clicked', 1: 'paused', 2: 'active' };
-const usable = contacts.filter((c) => String(c.status) === '2');
+const contacts = await list('alert-contacts');
+const usable = contacts.filter((c) => String(c.status).toLowerCase() === 'active');
 
 if (usable.length === 0) {
-  // Distinguish "you have none" from "you have one that will not fire" — the
-  // fix is completely different, and the second is the easy state to reach by
-  // signing up and not clicking the confirmation mail.
   const detail = contacts.length
-    ? 'Found ' +
-      contacts.length +
-      ', none of them active:\n' +
-      contacts
-        .map((c) => `  • ${c.friendly_name || c.value || `id ${c.id}`} — status ${c.status} (${STATUS[c.status] ?? 'unknown'})`)
-        .join('\n') +
-      '\n\nActivate it in UptimeRobot → My Settings → Alert Contacts (a "not activated"\n' +
-      'contact needs the confirmation email clicking; a paused one needs resuming),\n' +
-      'then re-run.'
+    ? `Found ${contacts.length}, none reported Active:\n` +
+      contacts.map((c) => `  • ${c.friendlyName || c.value || `id ${c.id}`} — status ${c.status}`).join('\n') +
+      '\n\nActivate it in UptimeRobot → My Settings → Alert Contacts, then re-run.'
     : 'The account has no alert contact at all. Add and confirm one in\n' +
       'UptimeRobot → My Settings → Alert Contacts, then re-run.';
 
   console.error(
-    'setup-uptimerobot: no *active* alert contact, so nothing was created.\n\n' +
+    'setup-uptimerobot: no Active alert contact, so nothing was created.\n\n' +
       detail +
       '\n\nRefusing rather than proceeding on purpose: monitors attached to no working\n' +
       'contact watch in silence, which looks exactly like a working setup until the\n' +
@@ -199,50 +228,62 @@ if (usable.length === 0) {
   process.exit(1);
 }
 
-// "id_threshold_recurrence" per contact, joined by '-'. 0_0 = alert
-// immediately, once, which is what an uptime check should do.
-const alertContacts = usable.map((c) => `${c.id}_0_0`).join('-');
-console.log(`alerting ${usable.length} contact(s): ${usable.map((c) => c.friendly_name ?? c.value).join(', ')}\n`);
+// threshold/recurrence are required by the schema and 0/0 means "alert
+// immediately, once" — the free plan's only behaviour, and the one wanted.
+const assignedAlertContacts = usable.map((c) => ({ alertContactId: c.id, threshold: 0, recurrence: 0 }));
+console.log(`alerting ${usable.length} contact(s): ${usable.map((c) => c.friendlyName || c.value).join(', ')}\n`);
 
 // ---- create what's missing -----------------------------------------------
-const existingReply = await call('getMonitors', {});
-const existing = new Map((existingReply.monitors ?? []).map((m) => [m.friendly_name, m]));
+/** Trailing slashes and case differ between what a person types and what the
+ *  API stores, and neither makes it a different check. */
+const sameUrl = (a, b) => String(a).replace(/\/+$/, '').toLowerCase() === String(b).replace(/\/+$/, '').toLowerCase();
+
+const before = await list('monitors');
 
 let created = 0;
 for (const monitor of MONITORS) {
-  const already = existing.get(monitor.friendly_name);
+  const already = before.find((m) => sameUrl(m.url, monitor.url));
   if (already) {
-    console.log(`exists, left alone: ${monitor.friendly_name} (id ${already.id})`);
+    const weaker = monitor.type === MONITOR_TYPE.keyword && already.type !== MONITOR_TYPE.keyword;
+    console.log(
+      `already covered by "${already.friendlyName || already.id}" (${already.url})` +
+        (weaker
+          ? ` — NOTE: a plain ${already.type} check, so it does not assert "${monitor.keywordValue}"; a 200 serving the wrong page would pass it`
+          : ''),
+    );
     continue;
   }
 
-  await call('newMonitor', {
-    ...monitor,
-    interval: String(INTERVAL_SECONDS),
-    alert_contacts: alertContacts,
+  await request('monitors', {
+    method: 'POST',
+    body: JSON.stringify({
+      ...monitor,
+      interval: INTERVAL_SECONDS,
+      timeout: TIMEOUT_SECONDS,
+      assignedAlertContacts,
+    }),
   });
   created++;
-  console.log(`created: ${monitor.friendly_name}`);
+  console.log(`created: ${monitor.friendlyName}`);
 }
 
 // ---- verify by reading back ----------------------------------------------
 // Never trust the create call: this repo's standing lesson is that a write's
 // own reply is not evidence the write landed the way it was meant to.
-const afterReply = await call('getMonitors', {});
-const after = new Map((afterReply.monitors ?? []).map((m) => [m.friendly_name, m]));
+const after = await list('monitors');
 
 const problems = [];
 for (const monitor of MONITORS) {
-  const live = after.get(monitor.friendly_name);
+  const live = after.find((m) => sameUrl(m.url, monitor.url));
   if (!live) {
-    problems.push(`missing after creation: ${monitor.friendly_name}`);
+    problems.push(`missing after creation: ${monitor.friendlyName}`);
     continue;
   }
   if (Number(live.interval) !== INTERVAL_SECONDS) {
-    problems.push(`${monitor.friendly_name}: interval is ${live.interval}s, expected ${INTERVAL_SECONDS}s`);
+    problems.push(`${monitor.friendlyName}: interval is ${live.interval}s, expected ${INTERVAL_SECONDS}s`);
   }
-  if (Number(live.type) !== monitor.type) {
-    problems.push(`${monitor.friendly_name}: type is ${live.type}, expected ${monitor.type}`);
+  if (!(live.assignedAlertContacts ?? []).length) {
+    problems.push(`${monitor.friendlyName}: no alert contact attached — it would fail silently`);
   }
 }
 
@@ -252,5 +293,5 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log(`verified: ${MONITORS.length} monitors live at ${INTERVAL_SECONDS}s (${created} created this run).`);
+console.log(`verified: ${MONITORS.length} URLs monitored at ${INTERVAL_SECONDS}s (${created} created this run).`);
 console.log('The CSP check stays in .github/workflows/uptime.yml — UptimeRobot cannot assert a response header.');

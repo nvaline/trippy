@@ -318,16 +318,36 @@ npm run monitors:setup:dry   # print the monitors, call nothing, no key needed
 npm run monitors:setup       # create whatever is missing, then read back and verify
 ```
 
-Three monitors at the free plan's 300s floor: the apex, a deep route through the SPA fallback, and
+Three URLs at the free plan's 300s floor: the apex, a deep route through the SPA fallback, and
 production Supabase auth (with the `apikey` request header — that endpoint answers 401 without it).
-Both page checks are **keyword** monitors asserting `<app-root>` is present, not plain HTTP checks:
-the failure worth catching is a 200 serving the wrong thing, which is exactly what F-181's
-superseded chunks and a broken SPA fallback both look like. Idempotent, matched by friendly name,
-and it refuses to run if the account has no active alert contact — a monitor that watches in
-silence is indistinguishable from not having set one up.
+The page checks are **keyword** monitors asserting `<app-root>`, not plain HTTP checks: the failure
+worth catching is a 200 serving the wrong thing, which is exactly what F-181's superseded chunks and
+a broken SPA fallback both look like. It refuses to run if no alert contact is Active — a monitor
+that watches in silence is indistinguishable from never having set one up.
 
-Needs `UPTIMEROBOT_API_KEY` in `.env.audit` (the account's **main** key; a monitor-specific key
-cannot create monitors).
+**Idempotent by URL, not by name.** The apex was already monitored by hand as `itrippy.net`; name
+matching would have created a second monitor on the same URL. The script reports that one as
+already covering the apex and notes that, being a plain HTTP check, it does *not* assert
+`<app-root>` — replace it with the keyword version when convenient.
+
+Needs `UPTIMEROBOT_API_KEY` in `.env.audit` (the account's **main** key).
+
+Three things learned setting it up, all of which would otherwise be rediscovered the hard way:
+
+- **The legacy v2 API is unusable here.** It reports the account's own email contact as
+  `status: 1` — "paused" in every client library's enum — while v3 and the dashboard say Active,
+  and *every* v2 `newMonitor` call fails with "You are not allowed to use some settings with your
+  current plan", including a bare HTTP monitor with no optional settings. Bisected: not the keyword
+  type, the custom headers, or the alert-contact syntax. The script is v3-only for both reads and
+  writes.
+- **v3's create schema is not published** (no OpenAPI document is served). The shape in the script
+  was derived by driving the endpoint and reading its validation errors — required fields are
+  `friendlyName`, `url`, `type`, `interval`, `timeout`, plus `keywordCaseType` whenever
+  `keywordType` is set, and `assignedAlertContacts` as `[{alertContactId, threshold, recurrence}]`.
+- **10 requests/minute on the free plan**, and this script spends two or three per run. Re-running
+  while iterating trips it; the script says so and exits without changing anything rather than
+  showing a stack trace. Wait a minute rather than retrying in a loop — each retry spends a request
+  and keeps the limit tripped.
 
 **The GitHub workflow stays.** UptimeRobot's "custom headers" are custom *request* headers — it
 cannot assert that a *response* carries one, so **the CSP check has no equivalent there** and lives
