@@ -37,6 +37,13 @@ jobs:
       # argument as db:check-sync above, applied to the ledger.
       - run: npm run audit:check-ledger
 
+      # Unit tests for scripts/, which the Karma suite cannot reach — it bundles
+      # src/ only. Covers check-live-schema.mjs's SQL parsing, whose first
+      # version produced ~100 false positives against a clean database. Note
+      # db:check-live itself cannot run here: it needs a linked project and
+      # credentials (F-178).
+      - run: npm run test:scripts
+
       - run: npm run build
 
       # ChromeHeadless is preinstalled on ubuntu-latest runners.
