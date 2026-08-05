@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AuthService } from '../core/auth.service';
+import { AuthService, type PaymentHandleRow } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
 import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 import { describeWriteError } from '../core/supabase-error';
@@ -39,11 +39,31 @@ export class ProfileComponent {
   protected readonly uploadingAvatar = signal(false);
   protected readonly avatarError = signal<string | null>(null);
 
+  /**
+   * Own payment handles, read once when this screen opens.
+   *
+   * Not on `Profile`: since F-186 the columns carry no select grant and come
+   * back through payment_handles_for(). Null means "not loaded yet", which is
+   * why the sync effect below waits for it rather than seeding empty strings
+   * over real handles.
+   */
+  private readonly ownHandles = signal<PaymentHandleRow | null>(null);
+
+  /**
+   * False when the handle read failed, as opposed to returning no handles.
+   *
+   * The distinction matters on save: a failed read leaves three empty inputs
+   * that look exactly like "the user cleared them", and submitting that would
+   * wipe real handles the user never touched. When this is false the save
+   * omits the handle columns entirely instead of writing nulls.
+   */
+  private readonly handlesLoaded = signal(false);
+
   protected readonly form = this.fb.nonNullable.group({
     displayName: [this.authService.profile()?.display_name ?? '', Validators.required],
-    venmoHandle: [this.authService.profile()?.venmo_handle ?? ''],
-    cashappHandle: [this.authService.profile()?.cashapp_handle ?? ''],
-    paypalHandle: [this.authService.profile()?.paypal_handle ?? ''],
+    venmoHandle: [''],
+    cashappHandle: [''],
+    paypalHandle: [''],
   });
 
   protected readonly saving = signal(false);
@@ -60,16 +80,30 @@ export class ProfileComponent {
     // an arriving profile can never overwrite something the user has typed.
     effect(() => {
       const profile = this.authService.profile();
-      if (!profile || !this.form.pristine) {
+      const handles = this.ownHandles();
+      if (!profile || !handles || !this.form.pristine) {
         return;
       }
       this.form.setValue({
         displayName: profile.display_name ?? '',
-        venmoHandle: profile.venmo_handle ?? '',
-        cashappHandle: profile.cashapp_handle ?? '',
-        paypalHandle: profile.paypal_handle ?? '',
+        venmoHandle: handles.venmo_handle ?? '',
+        cashappHandle: handles.cashapp_handle ?? '',
+        paypalHandle: handles.paypal_handle ?? '',
       });
     });
+
+    // One read on open. A failure leaves the handle fields empty rather than
+    // blocking the screen — but it must not then be *saved* as a wipe, which
+    // is why loadFailed guards the patch in save().
+    void this.loadHandles();
+  }
+
+  private async loadHandles(): Promise<void> {
+    const row = await this.authService.loadOwnPaymentHandles();
+    this.ownHandles.set(
+      row ?? { id: '', venmo_handle: null, cashapp_handle: null, paypal_handle: null },
+    );
+    this.handlesLoaded.set(row !== null);
   }
 
   async save(): Promise<void> {
@@ -87,9 +121,16 @@ export class ProfileComponent {
     try {
       await this.authService.updateProfile({
         display_name: displayName.trim(),
-        venmo_handle: venmoHandle.trim() || null,
-        cashapp_handle: cashappHandle.trim() || null,
-        paypal_handle: paypalHandle.trim() || null,
+        // Only written when the read that populated them succeeded — see
+        // handlesLoaded. Otherwise the name still saves and the handles are
+        // left exactly as they are.
+        ...(this.handlesLoaded()
+          ? {
+              venmo_handle: venmoHandle.trim() || null,
+              cashapp_handle: cashappHandle.trim() || null,
+              paypal_handle: paypalHandle.trim() || null,
+            }
+          : {}),
       });
       this.saved.set(true);
     } catch (err) {

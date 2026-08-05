@@ -5,25 +5,43 @@ import { safeReturnUrl } from '../auth/return-url';
 import { SupabaseService } from './supabase.service';
 import { toThemePreference, type ThemePreference } from './theme-preference';
 
+/**
+ * The session's view of the signed-in user.
+ *
+ * Deliberately has no payment handles: they are readable only through
+ * payment_handles_for() since F-186, and are needed on exactly two screens
+ * (settle-up, and the profile form). Loading them here would add an RPC to
+ * every profile read — and the profile is re-read on every auth event
+ * (F-126), so that cost lands repeatedly for data almost no page uses.
+ */
 export interface Profile {
   id: string;
   display_name: string;
   avatar_url: string | null;
-  venmo_handle: string | null;
-  cashapp_handle: string | null;
-  paypal_handle: string | null;
   theme_preference: ThemePreference;
 }
 
-export interface ProfileUpdate {
-  display_name: string;
+/** What payment_handles_for() returns for one user. */
+export interface PaymentHandleRow {
+  id: string;
   venmo_handle: string | null;
   cashapp_handle: string | null;
   paypal_handle: string | null;
 }
 
-const PROFILE_SELECT =
-  'id, display_name, avatar_url, venmo_handle, cashapp_handle, paypal_handle, theme_preference';
+/**
+ * A profile edit. The handles are optional so a caller that could not read
+ * them can leave them untouched rather than writing nulls over real values —
+ * see ProfileComponent.handlesLoaded (F-186 made reading them fallible).
+ */
+export interface ProfileUpdate {
+  display_name: string;
+  venmo_handle?: string | null;
+  cashapp_handle?: string | null;
+  paypal_handle?: string | null;
+}
+
+const PROFILE_SELECT = 'id, display_name, avatar_url, theme_preference';
 
 /**
  * Narrows a profiles row to the app's Profile.
@@ -176,6 +194,30 @@ export class AuthService {
     }
 
     this._profile.set(toProfile(data));
+  }
+
+  /**
+   * The signed-in user's own payment handles, for the profile form.
+   *
+   * Not part of `Profile`, and not cached: this is read once when the form
+   * opens. Since F-186 the columns carry no select grant, so this goes
+   * through payment_handles_for(), which always returns the caller's own row.
+   */
+  async loadOwnPaymentHandles(): Promise<PaymentHandleRow | null> {
+    const userId = this.userId();
+    if (!userId) {
+      return null;
+    }
+
+    const { data, error } = await this.supabase.client.rpc('payment_handles_for', {
+      user_ids: [userId],
+    });
+
+    if (error || !data || data.length === 0) {
+      return null;
+    }
+
+    return data[0];
   }
 
   async uploadAvatar(file: File): Promise<void> {

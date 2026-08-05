@@ -29,9 +29,6 @@ describe('AuthService.ready', () => {
       id: userId,
       display_name: displayName,
       avatar_url: null,
-      venmo_handle: null,
-      cashapp_handle: null,
-      paypal_handle: null,
       theme_preference: 'system',
     };
   }

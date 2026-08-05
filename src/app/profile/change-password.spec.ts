@@ -20,9 +20,6 @@ describe('profile change password', () => {
       id: 'u1',
       display_name: 'Real Name',
       avatar_url: null,
-      venmo_handle: null,
-      cashapp_handle: null,
-      paypal_handle: null,
       theme_preference: 'system',
     };
   }

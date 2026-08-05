@@ -103,10 +103,13 @@ export class ExpensesStore {
       return;
     }
 
-    const { data } = await this.supabase.client
-      .from('profiles')
-      .select('id, venmo_handle, cashapp_handle, paypal_handle')
-      .in('id', missing);
+    // Through the RPC rather than a table select: since F-186 the handle
+    // columns carry no select grant, and the function returns rows only for
+    // people the caller currently shares an experience with. A settle-up
+    // payee always qualifies.
+    const { data } = await this.supabase.client.rpc('payment_handles_for', {
+      user_ids: missing,
+    });
 
     if (!data) {
       return;

@@ -854,6 +854,15 @@ export type Database = {
       join_experience_by_token: { Args: { p_token: string }; Returns: string }
       mark_split_paid: { Args: { p_split_id: string }; Returns: undefined }
       normalize_search_email: { Args: { email: string }; Returns: string }
+      payment_handles_for: {
+        Args: { user_ids: string[] }
+        Returns: {
+          cashapp_handle: string
+          id: string
+          paypal_handle: string
+          venmo_handle: string
+        }[]
+      }
       search_users: {
         Args: { p_query: string }
         Returns: {

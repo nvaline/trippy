@@ -574,12 +574,66 @@ $$;
 
 -- profiles: readable by anyone authenticated (needed to show names/avatars
 -- across shared experiences); writable only by the owning user.
+--
+-- The row policy is deliberately still `true`, but the readable *columns* are
+-- narrowed by grant below (F-186). Restricting rows instead would have to
+-- answer "which profiles may I see", and the honest answer is broad — member
+-- lists, the friends graph and search all read display names app-wide. Only
+-- the payment handles are sensitive, so only they moved.
 create policy "profiles are readable by authenticated users"
   on profiles for select to authenticated using (true);
 create policy "users manage their own profile"
   on profiles for update to authenticated using (id = auth.uid());
 create policy "users insert their own profile"
   on profiles for insert to authenticated with check (id = auth.uid());
+
+-- F-186: venmo_handle, cashapp_handle and paypal_handle are excluded from the
+-- select grant, so `using (true)` no longer hands every signed-in user the
+-- whole directory's payment handles. ACCEPTED.md's entry for the broad read
+-- was written when this table held only display-facing columns; handles
+-- shipped 2026-08-03 and public signups opened 2026-08-04, which were that
+-- entry's own two revisit conditions.
+--
+-- UPDATE is untouched: the owner still writes their own handles, restricted to
+-- their row by the policy above. Only reading is narrowed.
+--
+-- Still readable app-wide, deliberately: display_name and avatar_url. The
+-- directory remains enumerable (F-192, F-193) — a separate decision about
+-- friends and search, not something this grant pretends to solve.
+revoke select on table public.profiles from anon, authenticated;
+grant select (id, display_name, avatar_url, theme_preference, created_at)
+  on table public.profiles to authenticated;
+
+-- The two screens that legitimately need a handle — settle-up, and your own
+-- profile form — read it through here instead. Definer because the caller no
+-- longer holds column select; it re-checks authorization in its own body
+-- rather than trusting the privilege system, returning rows only for the
+-- caller or for someone they *currently* share an experience with. A handle
+-- stops being visible the moment you leave the experience that exposed it,
+-- the same rule as F-064.
+create or replace function public.payment_handles_for(user_ids uuid[])
+returns table (id uuid, venmo_handle text, cashapp_handle text, paypal_handle text)
+language sql
+security definer set search_path = public
+stable
+as $$
+  select p.id, p.venmo_handle, p.cashapp_handle, p.paypal_handle
+  from profiles p
+  where p.id = any(user_ids)
+    and (
+      p.id = auth.uid()
+      or exists (
+        select 1
+        from experience_members mine
+        join experience_members theirs on theirs.experience_id = mine.experience_id
+        where mine.user_id = auth.uid()
+          and theirs.user_id = p.id
+      )
+    );
+$$;
+
+revoke execute on function public.payment_handles_for(uuid[]) from public, anon;
+grant execute on function public.payment_handles_for(uuid[]) to authenticated;
 
 -- experiences: members can read; any authenticated user can create
 -- (the on_experience_created trigger above makes them the owner).
