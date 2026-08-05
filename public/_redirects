@@ -19,7 +19,18 @@
 # A 404 makes the failure legible instead: the dynamic import rejects, and
 # the app can react. The body is still index.html because Netlify needs
 # some file to serve; the STATUS is what matters here, not the bytes.
-/*.js   /index.html  404
-/*.css  /index.html  404
+# These MUST be trailing-splat patterns. The first version of this fix used
+# `/*.js` and `/*.css`, which Netlify never matches — its splat matches the
+# rest of the path, so a suffix after `*` matches nothing. Those rules were
+# dead on arrival while looking correct; caught on a branch preview.
+#
+# The four prefixes are every hashed artifact the production build emits
+# (`<prefix>-<8 chars>.<ext>`); `assets/` and `media/` are real directories
+# and unaffected. If a build ever emits a fifth prefix, add it here — the
+# consequence of missing one is silent, which is the whole finding.
+/main-*       /index.html  404
+/chunk-*      /index.html  404
+/polyfills-*  /index.html  404
+/styles-*     /index.html  404
 
 /*  /index.html  200
