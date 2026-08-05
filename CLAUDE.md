@@ -225,9 +225,17 @@ build's `index.html`, not dev's.
 
 What this section does *not* cover: the Netlify dashboard state (build image, deploy
 notifications, member list) lives in no file here — same class of unrecorded config as the
-Supabase dashboard, same drift risk. Still open from the hosting cluster: F-044's monitoring
-half / F-171 (no uptime check, no alerting; Netlify deploy-failure emails are the cheap first
-step) and F-168's outcome.
+Supabase dashboard, same drift risk.
+
+Monitoring (F-171), as of 2026-08-04: `.github/workflows/uptime.yml` probes every 15 minutes —
+apex serves `<app-root>`, CSP header present, production Supabase auth health (catches the
+free-tier week-of-inactivity pause), and a deep route through the SPA fallback. Alerting is
+GitHub's failed-workflow email to the repo owner. Two honest limits, both in the file's header:
+GitHub cron is best-effort, and **scheduled workflows die silently after 60 days without repo
+activity** — this is a floor to replace with a real uptime service when users would notice an
+outage before a commit does. Still open: the Netlify deploy-failure email toggle (dashboard,
+one-time), and client-side error monitoring — the F-044 remainder, since `app-error-handler.ts`
+still only `console.error`s into the void.
 
 ## Supabase auth configuration (dashboard-only)
 

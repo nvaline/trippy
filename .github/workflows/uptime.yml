@@ -1,0 +1,57 @@
+name: Uptime
+
+# The floor of F-171, not the ceiling: GitHub's cron is best-effort (runs can
+# lag the schedule by 15+ minutes under load), and GitHub disables scheduled
+# workflows after 60 days without repo activity — fine while the repo is
+# worked on, wrong the day it goes quiet. If trippy ever has users who would
+# notice an outage before a commit does, replace this with a real uptime
+# service (1-minute checks, a status page); until then this catches the
+# failure modes that matter: the site down, the CSP gone, or the Supabase
+# project down/paused.
+#
+# Alerting is GitHub's built-in behaviour: the repo owner is emailed when a
+# scheduled workflow fails — check GitHub notification settings have
+# "Actions: Failed workflows only" email enabled. No secrets, no tokens:
+# every endpoint probed here is public.
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/uptime.yml']
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+
+    steps:
+      # One flaky network hop shouldn't page anyone: curl retries twice
+      # before a check is allowed to fail.
+      - name: itrippy.net serves the app
+        run: |
+          body=$(curl -sf --retry 2 --retry-delay 5 https://itrippy.net/)
+          echo "$body" | grep -q '<app-root>' || { echo "::error::index.html served but no <app-root> — wrong content at the apex"; exit 1; }
+
+      # The CSP is the app's main injection defence and lives in a file the
+      # host must honour — its absence is an incident even with the site up.
+      - name: security headers still served
+        run: |
+          curl -sfI --retry 2 --retry-delay 5 https://itrippy.net/ | grep -qi '^content-security-policy:' \
+            || { echo "::error::CSP header missing from https://itrippy.net/"; exit 1; }
+
+      # GoTrue's public health endpoint, no key needed. Fails if production
+      # Supabase is down — or paused, which the free tier does after a week
+      # of inactivity and which nothing else would surface until a user hits
+      # a dead login form.
+      - name: production Supabase is up
+        run: |
+          curl -sf --retry 2 --retry-delay 5 https://mbbgexgpxcljjukjkgav.supabase.co/auth/v1/health >/dev/null \
+            || { echo "::error::production Supabase auth health check failed (down or paused)"; exit 1; }
+
+      # Deep route through the SPA fallback: proves the _redirects rule is
+      # still doing its job, not just that a file server answers.
+      - name: SPA fallback serves deep routes
+        run: |
+          code=$(curl -s --retry 2 --retry-delay 5 -o /dev/null -w "%{http_code}" https://itrippy.net/dashboard)
+          [ "$code" = "200" ] || { echo "::error::deep route returned $code — SPA fallback broken"; exit 1; }
