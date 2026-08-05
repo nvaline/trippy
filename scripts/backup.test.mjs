@@ -130,12 +130,20 @@ test('guardedObjects derives the restricted names from the revokes only', () => 
 test('the real schema.sql declares the atoms the restore must replay', () => {
   // Guards against the parser silently matching nothing after a schema.sql
   // reformat — an empty replay would fail open, exactly as F-215 did.
+  //
+  // Deliberately a superset check, not an exact list. The first version
+  // asserted equality and broke the moment F-145 revoked UPDATE on
+  // itinerary_items — a legitimate addition failing a test that was supposed
+  // to watch the parser, not the schema. What must not change is that these
+  // known column-pinned objects are still seen.
   const schemaSql = readFileSync('supabase/schema.sql', 'utf8');
   const statements = declaredGrantStatements(schemaSql);
   const guarded = guardedObjects(schemaSql);
 
   assert.ok(statements.length >= 20, `expected the declared atoms, found ${statements.length}`);
-  assert.deepEqual(guarded.tables, ['comments', 'media', 'profiles']);
+  for (const table of ['comments', 'media', 'profiles', 'itinerary_items']) {
+    assert.ok(guarded.tables.includes(table), `${table} should be guarded, got ${guarded.tables.join(', ')}`);
+  }
   assert.ok(guarded.functions.includes('payment_handles_for'));
   assert.ok(statements.some((s) => /revoke select on table public\.profiles/i.test(s)));
 });

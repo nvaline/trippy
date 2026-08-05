@@ -20,7 +20,9 @@ import { ExperienceDetailStore } from './experience-detail.store';
  */
 describe('ExperienceDetailStore — editing an experience (F-142)', () => {
   const MINE = 'u1';
-  const EDIT = { name: 'Renamed', location: 'Osaka', startDate: '2026-08-11', endDate: '2026-08-15' };
+  // No name: an experience cannot be renamed after creation, and the input
+  // type has no field for it.
+  const EDIT = { location: 'Osaka', startDate: '2026-08-11', endDate: '2026-08-15' };
 
   let updateExperience: jasmine.Spy;
   let store: ExperienceDetailStore;
@@ -78,13 +80,13 @@ describe('ExperienceDetailStore — editing an experience (F-142)', () => {
   });
 
   it('translates a length violation into something actionable', async () => {
-    // The name column's check constraint is the backstop for the input's
-    // maxlength; "Try again" cannot fix a name that is too long.
+    // The location column's check constraint is the backstop for the input's
+    // maxlength; "Try again" cannot fix a location that is too long.
     store = setup();
     store.openEditExperience();
     updateExperience.and.rejectWith({
       code: '23514',
-      message: 'new row for relation "experiences" violates check constraint "experiences_name_length"',
+      message: 'new row for relation "experiences" violates check constraint "experiences_location_length"',
     });
 
     await store.saveExperience(EDIT);

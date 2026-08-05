@@ -340,3 +340,32 @@ one somehow approaches 1,000 — that would still be F-163's defect, just reloca
 **Revisit when:** any single experience's expenses, itinerary items or ideas approach ~500 — or when
 a feature makes any of them grow faster than a human enters them (a receipt-import or
 recurring-expense feature would do it to expenses).
+
+---
+
+## An experience's name cannot be changed after it is created
+
+**What:** `update_experience` writes `location`, `start_date` and `end_date` only. There is no
+rename — not in the UI, not in the RPC's argument list, and not through the table (which has no
+UPDATE policy at all). Decided 2026-08-05, the day after F-142 shipped the edit screen, which
+originally did include the name.
+
+**Why:** The name is the shared reference point every member already holds. It is in the chat they
+have read, the invite they accepted, and the dashboard card they recognise. Letting the creator
+rename it after people join moves that underneath everyone else, silently and with no history —
+unlike an itinerary edit, which rewrites its own chat announcement so the change is visible where
+the original claim was made.
+
+The parameter is **absent rather than ignored**. A function that accepts a name and discards it is
+a trap for the next caller, and the argument list *is* the whitelist — that is the entire reason
+this is a security-definer RPC instead of an UPDATE policy.
+
+**Scope:** this accepts the *omission*, not every consequence of it. A misspelled name is currently
+permanent for the life of the experience, and the only correction is delete-and-recreate — which is
+exactly the workaround F-142 and F-145 were filed to remove. An auditor may still report that
+consequence; what it may not report is "the edit screen forgot the name field."
+
+**Revisit when:** users actually hit the typo case, or an experience outlives its name for a real
+reason (a trip that moves city, a wedding that changes venue). The answer then is a rename the
+members can *see* — a system chat message, the way `sync_chat_with_itinerary_item` handles an
+itinerary edit — not a quietly re-added parameter.

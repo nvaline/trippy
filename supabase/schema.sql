@@ -754,20 +754,30 @@ revoke execute on function public.set_experience_coordinates(uuid, double precis
 grant execute on function public.set_experience_coordinates(uuid, double precision, double precision) to authenticated;
 
 -- update_experience: the edit-experience screen (F-142). Creator-only, and
--- writes exactly five columns — created_by and cover_photo_url are unreachable
--- through it by construction, which is the whole point of doing this in a
--- function rather than with an UPDATE policy (see the experiences policies
--- above). Creator-only rather than admin-gated to match the delete policy;
--- `admin` is an unreachable role today (F-144), so an admin gate would be
--- untestable, and widening this later is one line while narrowing is a
+-- writes exactly three columns — name, created_by and cover_photo_url are all
+-- unreachable through it by construction, which is the whole point of doing
+-- this in a function rather than with an UPDATE policy (see the experiences
+-- policies above). Creator-only rather than admin-gated to match the delete
+-- policy; `admin` is an unreachable role today (F-144), so an admin gate would
+-- be untestable, and widening this later is one line while narrowing is a
 -- takeaway.
+--
+-- **The name is deliberately not editable** (decided 2026-08-05, the day after
+-- F-142 shipped). It is the shared reference point every member already has —
+-- in the chat they have read, the invite they accepted, the dashboard card
+-- they recognise — and renaming it after people join moves that underneath
+-- them silently. The parameter is absent rather than ignored: the argument
+-- list *is* the whitelist, and a function that accepts a name and discards it
+-- is a trap for the next caller. Consequence, accepted knowingly: a misspelled
+-- name is permanent. If that bites, the answer is a rename the members can
+-- *see* — a system chat message, the way an itinerary edit rewrites its own
+-- announcement — not a quietly re-added parameter.
 --
 -- Clears latitude/longitude when the location text changes: they are a cache
 -- of the previous location, and keeping them would silently pin the map to the
 -- old place.
 create function public.update_experience(
   p_experience_id uuid,
-  p_name text,
   p_location text,
   p_start_date date,
   p_end_date date
@@ -777,7 +787,6 @@ language plpgsql
 security definer set search_path = public
 as $$
 declare
-  v_name text := btrim(p_name);
   v_location text := nullif(btrim(p_location), '');
   v_previous_location text;
 begin
@@ -791,10 +800,6 @@ begin
     raise exception 'Only the creator can edit this experience';
   end if;
 
-  if v_name is null or v_name = '' then
-    raise exception 'An experience needs a name';
-  end if;
-
   if p_start_date is null or p_end_date is null then
     raise exception 'An experience needs a start and an end date';
   end if;
@@ -804,8 +809,7 @@ begin
   end if;
 
   update experiences
-  set name = v_name,
-      location = v_location,
+  set location = v_location,
       start_date = p_start_date,
       end_date = p_end_date,
       latitude = case when v_location is distinct from v_previous_location then null else latitude end,
@@ -814,8 +818,8 @@ begin
 end;
 $$;
 
-revoke execute on function public.update_experience(uuid, text, text, date, date) from public, anon;
-grant execute on function public.update_experience(uuid, text, text, date, date) to authenticated;
+revoke execute on function public.update_experience(uuid, text, date, date) from public, anon;
+grant execute on function public.update_experience(uuid, text, date, date) to authenticated;
 
 -- experience_members: members can view the roster; owners/admins can manage it.
 create policy "members can view roster"

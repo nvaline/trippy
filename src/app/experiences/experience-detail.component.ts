@@ -119,9 +119,11 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
 
   private readonly fb = inject(FormBuilder);
 
+  // No `name` control: an experience cannot be renamed after creation (see
+  // EditExperienceInput). The modal shows the name as read-only context so it
+  // is clear which experience is being edited.
   protected readonly editForm = this.fb.nonNullable.group(
     {
-      name: ['', Validators.required],
       location: [''],
       startDate: ['', Validators.required],
       endDate: [''],
@@ -158,7 +160,6 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     this.editForm.reset({
-      name: experience.name,
       location: experience.location,
       startDate: experience.startDate,
       // An experience whose end equals its start is a one-day trip; showing
@@ -230,8 +231,8 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
       return;
     }
 
-    const { name, location, startDate, endDate } = this.editForm.getRawValue();
-    await this.store.saveExperience({ name, location, startDate, endDate: endDate || startDate });
+    const { location, startDate, endDate } = this.editForm.getRawValue();
+    await this.store.saveExperience({ location, startDate, endDate: endDate || startDate });
   }
 
   private readonly coverContainer = viewChild<ElementRef<HTMLDivElement>>('coverContainer');

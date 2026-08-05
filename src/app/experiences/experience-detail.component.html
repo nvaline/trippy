@@ -568,25 +568,22 @@
           (dismiss)="store.closeEditExperience()"
           class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
         >
-          <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-4">Edit experience</h3>
+          <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Edit experience</h3>
+          <!-- The name is shown, not edited: it is the shared reference point
+               every member already has. Stated plainly rather than rendered as
+               a disabled input, which reads as something that ought to work. -->
+          <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
+            <span class="font-semibold text-gray-900 dark:text-gray-100">{{ experience.name }}</span>
+            <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              The name can't be changed once an experience is created.
+            </span>
+          </p>
 
           <form [formGroup]="editForm" (ngSubmit)="submitEditExperience()" class="flex flex-col gap-3">
             <label class="block">
-              <span class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Name</span>
-              <input
-                data-modal-initial-focus
-                formControlName="name"
-                maxlength="120"
-                class="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:border-indigo-500 focus:outline-none"
-              />
-              @if (editForm.controls.name.touched && editForm.controls.name.invalid) {
-                <span class="mt-1 block text-xs text-rose-600 dark:text-rose-400">Give your experience a name.</span>
-              }
-            </label>
-
-            <label class="block">
               <span class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Location</span>
               <input
+                data-modal-initial-focus
                 formControlName="location"
                 maxlength="200"
                 class="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:border-indigo-500 focus:outline-none"

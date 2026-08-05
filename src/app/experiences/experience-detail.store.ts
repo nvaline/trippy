@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { describeWriteError } from '../core/supabase-error';
-import { ExperienceMediaDeleteError, ExperienceService, NewExperienceInput } from '../dashboard/experience.service';
+import { EditExperienceInput, ExperienceMediaDeleteError, ExperienceService } from '../dashboard/experience.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService, PendingMemberInvite } from './member-invites.service';
 import { invitableFriends } from './invitable-friends';
@@ -76,7 +76,7 @@ export class ExperienceDetailStore {
    * Returns true when the edit was saved, so the caller can close the form
    * only on success and leave the user's typing in place on failure.
    */
-  async saveExperience(input: NewExperienceInput): Promise<boolean> {
+  async saveExperience(input: EditExperienceInput): Promise<boolean> {
     if (!this.experience || !this.isCreator() || this.savingExperience()) {
       return false;
     }

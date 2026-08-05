@@ -161,7 +161,6 @@ try {
   // ---- F-142: only the creator may edit the experience --------------------
   const memberEdit = await member.client.rpc('update_experience', {
     p_experience_id: created.id,
-    p_name: '[e2e] renamed by a member',
     p_location: 'Osaka, Japan',
     p_start_date: '2026-08-01',
     p_end_date: '2026-08-02',
@@ -174,7 +173,6 @@ try {
 
   const outsiderEdit = await outsider.client.rpc('update_experience', {
     p_experience_id: created.id,
-    p_name: '[e2e] renamed by an outsider',
     p_location: 'Nowhere',
     p_start_date: '2026-08-01',
     p_end_date: '2026-08-02',
@@ -251,7 +249,6 @@ try {
   // ---- and the owner still can, which is the half that proves the rest -----
   const ownerEdit = await owner.client.rpc('update_experience', {
     p_experience_id: created.id,
-    p_name: '[e2e] renamed by the owner',
     p_location: 'Osaka, Japan',
     p_start_date: '2026-08-12',
     p_end_date: '2026-08-14',
@@ -263,8 +260,13 @@ try {
     .single();
   check(
     'the creator can still edit the experience',
-    !ownerEdit.error && afterOwnerEdit.name === '[e2e] renamed by the owner',
-    ownerEdit.error?.message ?? afterOwnerEdit.name,
+    !ownerEdit.error && afterOwnerEdit.location === 'Osaka, Japan',
+    ownerEdit.error?.message ?? afterOwnerEdit.location,
+  );
+  check(
+    'even the creator cannot rename the experience',
+    afterOwnerEdit.name === ORIGINAL.name,
+    afterOwnerEdit.name,
   );
 
   const ownerItemEdit = await owner.client

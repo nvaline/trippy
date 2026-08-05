@@ -12,12 +12,18 @@
 //
 // The read-backs matter more than the verdicts. PostgREST answers a
 // zero-row UPDATE with 204, so "the call succeeded" never proves a column
-// moved — and the columns this must NOT move (created_by, cover_photo_url)
-// are exactly the ones a caller cannot name, so their absence is only
-// observable by reading the row afterwards.
+// moved — and the columns this must NOT move (name, created_by,
+// cover_photo_url) are exactly the ones a caller cannot name, so their absence
+// is only observable by reading the row afterwards.
+//
+// `name` joined that list on 2026-08-05: an experience cannot be renamed after
+// creation, so the suite asserts the name is untouched after an edit that
+// changes everything it *is* allowed to change, and attacks it twice — once
+// through the RPC (which no longer has the parameter) and once directly
+// against the table (which has no UPDATE policy).
 
 const FOREIGN_UUID = '00000000-0000-0000-0000-0000000000ff';
-const LONG_NAME = 'x'.repeat(121);
+const ORIGINAL_NAME = '[probe] editable experience';
 
 /** Reads one column back; the arbiter for every "did it actually change" claim. */
 async function read(authed, id, columns) {
@@ -34,7 +40,7 @@ export default [
       const result = await authed
         .from('experiences')
         .insert({
-          name: '[probe] editable experience',
+          name: ORIGINAL_NAME,
           location: 'Kyoto, Japan',
           start_date: '2026-08-10',
           end_date: '2026-08-12',
@@ -56,7 +62,6 @@ export default [
     run: ({ authed }) =>
       authed.rpc('update_experience', {
         p_experience_id: FOREIGN_UUID,
-        p_name: 'hijacked',
         p_location: '',
         p_start_date: '2026-08-10',
         p_end_date: '2026-08-12',
@@ -69,7 +74,6 @@ export default [
       if (!state.experienceId) return 'skip';
       return authed.rpc('update_experience', {
         p_experience_id: state.experienceId,
-        p_name: '[probe] editable experience',
         p_location: 'Kyoto, Japan',
         p_start_date: '2026-08-12',
         p_end_date: '2026-08-10',
@@ -77,14 +81,16 @@ export default [
     },
   },
   {
-    name: 'edit-rejects-a-blank-name',
+    name: 'edit-rpc-takes-no-name-parameter',
     expect: 'deny',
     run: ({ authed, state }) => {
       if (!state.experienceId) return 'skip';
-      // Whitespace, not empty string: btrim is what makes these the same case.
+      // The name is not editable, and the parameter is absent rather than
+      // ignored — so a caller that still sends one gets an error instead of a
+      // silent no-op. This is the probe that would fail if anyone re-added it.
       return authed.rpc('update_experience', {
         p_experience_id: state.experienceId,
-        p_name: '   ',
+        p_name: 'renamed behind the whitelist',
         p_location: 'Kyoto, Japan',
         p_start_date: '2026-08-10',
         p_end_date: '2026-08-12',
@@ -92,19 +98,18 @@ export default [
     },
   },
   {
-    name: 'edit-rejects-a-name-over-120-chars',
+    name: 'edit-direct-name-update-is-refused',
     expect: 'deny',
-    run: ({ authed, state }) => {
+    run: async ({ authed, state }) => {
       if (!state.experienceId) return 'skip';
-      // The table's check constraint, not the function — proof it still
-      // applies through a security-definer path.
-      return authed.rpc('update_experience', {
-        p_experience_id: state.experienceId,
-        p_name: LONG_NAME,
-        p_location: '',
-        p_start_date: '2026-08-10',
-        p_end_date: '2026-08-12',
-      });
+      // The other half of "not editable": with no UPDATE policy on the table,
+      // going around the RPC changes nothing either. A zero-row update answers
+      // 204, so this is classified by re-reading rather than by status.
+      await authed.from('experiences').update({ name: 'renamed directly' }).eq('id', state.experienceId);
+      const row = await read(authed, state.experienceId, 'name');
+      return row?.name === ORIGINAL_NAME
+        ? { verdict: 'deny', detail: 'update matched no rows; name unchanged' }
+        : { verdict: 'allow', detail: `NAME CHANGED to ${row?.name}` };
     },
   },
   {
@@ -113,7 +118,6 @@ export default [
     run: ({ anon, state }) =>
       anon.rpc('update_experience', {
         p_experience_id: state.experienceId ?? FOREIGN_UUID,
-        p_name: 'anon edit',
         p_location: '',
         p_start_date: '2026-08-10',
         p_end_date: '2026-08-12',
@@ -126,7 +130,7 @@ export default [
       if (!state.experienceId) return 'skip';
       const row = await read(authed, state.experienceId, 'name, start_date, end_date');
       const untouched =
-        row?.name === '[probe] editable experience' && row?.start_date === '2026-08-10' && row?.end_date === '2026-08-12';
+        row?.name === ORIGINAL_NAME && row?.start_date === '2026-08-10' && row?.end_date === '2026-08-12';
       return untouched
         ? { verdict: 'allow', detail: 'name and dates still at their created values' }
         : { verdict: 'deny', detail: `row moved: ${JSON.stringify(row)}` };
@@ -152,7 +156,7 @@ export default [
     },
   },
   {
-    name: 'edit-creator-can-change-name-and-dates',
+    name: 'edit-creator-can-change-location-and-dates',
     // void RPC — see edit-setup-cache-coordinates. That this one was *not*
     // refused is the claim here; that it landed is the next probe's.
     expect: 'empty',
@@ -160,7 +164,6 @@ export default [
       if (!state.experienceId) return 'skip';
       return authed.rpc('update_experience', {
         p_experience_id: state.experienceId,
-        p_name: '[probe] renamed experience',
         p_location: 'Osaka, Japan',
         p_start_date: '2026-08-11',
         p_end_date: '2026-08-15',
@@ -174,7 +177,9 @@ export default [
       if (!state.experienceId) return 'skip';
       const row = await read(authed, state.experienceId, 'name, location, start_date, end_date');
       const landed =
-        row?.name === '[probe] renamed experience' &&
+        // The name must be exactly what it was created as: the edit above
+        // changed everything it is allowed to change, and not this.
+        row?.name === ORIGINAL_NAME &&
         row?.location === 'Osaka, Japan' &&
         row?.start_date === '2026-08-11' &&
         row?.end_date === '2026-08-15';
@@ -207,7 +212,6 @@ export default [
       // away a good cache on every unrelated edit.
       await authed.rpc('update_experience', {
         p_experience_id: state.experienceId,
-        p_name: '[probe] renamed experience',
         p_location: 'Osaka, Japan',
         p_start_date: '2026-08-11',
         p_end_date: '2026-08-16',
