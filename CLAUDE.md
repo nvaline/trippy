@@ -239,9 +239,11 @@ URL and the whole redirect boundary were **measured** the same day (13-candidate
 the Redirect URLs list was entered by the owner. Note the dashboard change took a few minutes to
 reach GoTrue: the first probe after saving still measured the old Site URL, so probe after a delay
 before concluding anything. Dev row unchanged, verified 2026-08-03. Production runs custom SMTP
-through Resend (`itrippy.net` verified), which lifted the built-in 2-emails/hour cap (F-166) — but
-its confirmation emails were landing in spam (F-168), a deliverability tune whose post-launch
-outcome should be recorded here after the first real signups.
+through Resend (`itrippy.net` verified), which lifted the built-in 2-emails/hour cap (F-166).
+F-168 (confirmation emails landing in spam) got its first live data point 2026-08-04: the first
+real production signup's confirmation arrived in the **inbox** (Gmail). One recipient at one
+provider — encouraging, not closing; F-168 should stay open until a couple more providers
+(Outlook is the usual offender) have been seen, but the DMARC/SPF work is no longer urgent.
 
 **The rule GoTrue actually applies**, measured rather than assumed:
 
@@ -288,8 +290,9 @@ Consequences of the current state:
   was wrong (F-125).
 - **Dev has email confirmations off**, so signup completes with no inbox. Production keeps them on;
   `signUpWithPassword`'s "check your inbox" branch ran against a live production signup for the
-  first time on 2026-08-04 (owner test signup). Record here where the confirmation email landed —
-  inbox or spam — since that is F-168's first real data point.
+  first time on 2026-08-04 (owner test signup) and worked end to end: email delivered to the
+  inbox (Gmail — F-168's first live data point), confirmation link landed back on
+  `https://itrippy.net` correctly.
 
 The rule when adding entries: **exact origin plus a path wildcard** — `https://example.com/**`. Never a
 bare wildcard, and never a wildcard in the host. A too-broad entry is what would make
