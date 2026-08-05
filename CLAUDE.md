@@ -308,8 +308,31 @@ times what gets delivered. This file said "probes every 15 minutes" until it was
 kind of claim that reads as a fact and is really a request.
 
 The other standing limit: **scheduled workflows die silently after 60 days without repo activity**.
-Both together make this a floor to replace with a real uptime service once users would notice an
-outage before a commit does.
+Both together are why the real 5-minute checks below exist.
+
+**UptimeRobot (5-minute checks) — `scripts/setup-uptimerobot.mjs`.** Defined as code, not clicked,
+because dashboard-only configuration is the drift this file complains about everywhere else:
+
+```
+npm run monitors:setup:dry   # print the monitors, call nothing, no key needed
+npm run monitors:setup       # create whatever is missing, then read back and verify
+```
+
+Three monitors at the free plan's 300s floor: the apex, a deep route through the SPA fallback, and
+production Supabase auth (with the `apikey` request header — that endpoint answers 401 without it).
+Both page checks are **keyword** monitors asserting `<app-root>` is present, not plain HTTP checks:
+the failure worth catching is a 200 serving the wrong thing, which is exactly what F-181's
+superseded chunks and a broken SPA fallback both look like. Idempotent, matched by friendly name,
+and it refuses to run if the account has no active alert contact — a monitor that watches in
+silence is indistinguishable from not having set one up.
+
+Needs `UPTIMEROBOT_API_KEY` in `.env.audit` (the account's **main** key; a monitor-specific key
+cannot create monitors).
+
+**The GitHub workflow stays.** UptimeRobot's "custom headers" are custom *request* headers — it
+cannot assert that a *response* carries one, so **the CSP check has no equivalent there** and lives
+only in `uptime.yml`. The workflow is also the free fallback if the UptimeRobot account ever
+lapses. The two overlap on purpose; only the CSP check is unique to one of them.
 
 The Supabase step needs the publishable key — `/auth/v1/health` answers **401** without an `apikey`
 header, on both projects, so the original keyless version failed every run from the moment it
@@ -659,6 +682,7 @@ npm run audit:probe:security   # the 2026-08-05 security fixes (F-185/186/187)
 npm run audit:probe:edit       # update_experience — the edit-experience RPC (F-142)
 npm run audit:probe:itinerary-edit  # itinerary item edit: pinned columns + chat rewrite (F-145)
 npm run audit:e2e:edit-permissions  # 3 accounts: a member who is not the creator cannot edit
+npm run monitors:setup:dry     # UptimeRobot monitors, printed without calling anything
 npm run audit:check-ledger     # validates audit/FINDINGS.md against itself; also in CI
 ```
 
