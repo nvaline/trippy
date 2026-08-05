@@ -113,14 +113,17 @@ monitoring half carried forward and is tracked as `F-045`.
 | F-041 | L5 | LOW | The itinerary member filter permanently hides anyone who joins later | `src/app/experiences/tabs/member-filter.ts` | fixed | 2026-08-02 |
 | F-042 | L6 | LOW | The invite modal always claims seven days, including for a reused token | `src/app/experiences/experience-detail.component.html` | fixed | 2026-08-02 |
 | F-043 | L7 | LOW | Zoneless is blocked by three plain fields | `src/app/app.config.ts:15` | open | 2026-08-03 |
-| F-044 | L8 | LOW | No host, no SPA rewrite rule, no CSP; error monitoring is a `console.error` | `src/app/core/app-error-handler.ts` | open | 2026-08-02 |
+| F-044 | L8 | LOW | No host, no SPA rewrite rule, no CSP; error monitoring is a `console.error`. **Closed 2026-08-04 by the Netlify launch**: `itrippy.net` is live, `public/_redirects` carries the SPA fallback and `public/_headers` the CSP — all three verified on the live origin by the round-15 production lane. The fourth clause (console-only monitoring) is **not** fixed and is split out as **F-180**, rather than left dangling under a title that is now mostly false | `src/app/core/app-error-handler.ts`; `netlify.toml`, `public/_headers`, `public/_redirects` | fixed | 2026-08-04 |
 | F-045 | I1 | INFO | What is still designed-but-unbuilt | `supabase/schema.sql` | obsolete | 2026-08-03 |
 | F-046 | I2 | INFO | Operations with no policy, so the corresponding edit still cannot exist | `supabase/schema.sql` | obsolete | 2026-08-03 |
 | F-047 | I3 | INFO | Smaller gaps the code implies | — | obsolete | 2026-08-03 |
 
 `F-043`'s blockers were removed (the three plain fields are signals now); what remains is the
-decision to call `provideZonelessChangeDetection()`, not work. `F-044` is partly closed — an
-`ErrorHandler` exists — and the rest waits on a host being chosen.
+decision to call `provideZonelessChangeDetection()`, not work. `F-044` is **closed as of 2026-08-04**:
+the host decision it waited on was made (Netlify, `itrippy.net`), and the SPA rewrite and CSP shipped
+with it. Its console-only-monitoring clause was never fixed and continues as `F-180` — the same
+split-by-outcome treatment `F-026` got, for the same reason: a row whose title is three-quarters
+false stops being findable.
 
 ## Round 3 — `2026-08-02-audit-3.md`
 
@@ -1484,7 +1487,7 @@ into the fix note so it stays tracked:
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-168 | — | MEDIUM | prod | Production confirmation/reset emails deliver but land in **spam** — a deliverability tune (DMARC record, SPF/DKIM alignment, sender-domain warmup), not a throughput problem. A confirmation email in spam is nearly as blocking to onboarding as no email, so this is a launch-readiness item, deferred by the owner 2026-08-04 | Resend + DNS for `itrippy.net`; production project SMTP config | open | 2026-08-04 |
+| F-168 | — | MEDIUM | prod | Production confirmation/reset emails deliver but land in **spam** — a deliverability tune (DMARC record, SPF/DKIM alignment, sender-domain warmup), not a throughput problem. A confirmation email in spam is nearly as blocking to onboarding as no email, so this is a launch-readiness item, deferred by the owner 2026-08-04. **First live data point 2026-08-04**: the first real production signup's confirmation arrived in a Gmail **inbox**. One recipient, one provider, one day — encouraging, not closing. The measurable half is unchanged and re-measured by the round-15 production lane: DKIM present and aligned, SPF present on the Resend return-path, **`_dmarc.itrippy.net` still ENOTFOUND** | Resend + DNS for `itrippy.net`; production project SMTP config | open | 2026-08-04 |
 
 Belongs to the production lane (email deliverability is its territory) and is its to verify when it
 runs; recorded here as a known open item, not a lane finding.
@@ -1592,13 +1595,13 @@ and a legal surface of exactly zero documents.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-169 | H1 | HIGH | prod | No data-durability story: no backups on the (apparently free) production plan, no restore ever rehearsed, storage objects excluded from DB backups on **any** plan, and none of it recorded in the repo — becomes CRITICAL the day a real user exists | nowhere (`grep -ri backup` matches only the auditor roster); Supabase backup docs read 2026-08-04 | open | 2026-08-04 |
-| F-170 | M1 | MEDIUM | prod | Production is 2 migrations behind dev (`20260804162302` indexes, `20260804170419` the F-161 signup-500 fix) and nothing notices — the ledger's `fixed` on F-151/F-161 is true of dev only, and no check enforces parity | production `mbbgexgpxcljjukjkgav` migration history; measured `{"local":"20260804162302","remote":""}` ×2 | open | 2026-08-04 |
-| F-171 | M2 | MEDIUM | prod | Nothing watches production: no uptime check, no alert channel, free-tier server logs kept **1 day** (pricing page, read 2026-08-04), and a free project pauses after a week of inactivity — detection for downtime, pause, or a server-side error is "a user emails" | no monitoring config anywhere in repo or recorded dashboard state; client half is F-044 | open | 2026-08-04 |
-| F-172 | M3 | MEDIUM | prod | The legal surface is zero: no privacy policy, no ToS, no data-export path — for an app holding photos, emails, location text and payment handles, with third-party egress to Nominatim and payment providers; deletion-flow absence is F-129/F-162, this row is the policy/ToS/export surface | absent from every route and document (grep + route walk); `docs/auth-roadmap.md` D2 already names the missing hosted policy | open | 2026-08-04 |
+| F-169 | H1 | CRITICAL | prod | No data-durability story: no backups on the (apparently free) production plan, no restore ever rehearsed, storage objects excluded from DB backups on **any** plan, and none of it recorded in the repo. **Re-graded HIGH → CRITICAL 2026-08-04** on the condition this row itself named — production reopened, `disable_signup: false` measured, and it holds real user data from today, so an unrecoverable loss now has unbounded cost. Nothing about the gap changed: `grep -ril backup` still returns one hit, the auditor-roster line in `CLAUDE.md` | nowhere (`grep -ril backup` matches only the auditor roster); Supabase backup docs read 2026-08-04 | open | 2026-08-04 |
+| F-170 | M1 | HIGH | prod | Production is 2 migrations behind dev and nothing notices — no check enforces parity. Live half closed the same day (see below); **re-graded MEDIUM → HIGH 2026-08-04** because hosting changed what the structural half costs: `netlify.toml` deploys the client from `main` on push while migrations are pushed by hand, so the two halves of one change ship in the unsafe order with nothing enforcing it, and every migration is forward-only. Concretely today: the repo holds **22** migrations, `CLAUDE.md` claims 21/21 at a commit predating the reactions migration, the reactions DELETE call is live in the deployed bundle, and production's migration state **could not be measured** — no link, no access token, no `.env.audit`, and no CI check that would answer it | production `mbbgexgpxcljjukjkgav` migration history; `netlify.toml`; live `https://itrippy.net/chunk-A5A34LZE.js` | open | 2026-08-04 |
+| F-171 | M2 | MEDIUM | prod | Nothing watches production. **Partly answered 2026-08-04** by `.github/workflows/uptime.yml` (15-minute cron; its Supabase step was broken from the moment it shipped and was fixed in `9b9ff56` — re-measured correct: `/auth/v1/health` is 401 without an `apikey`, 200 with the publishable key). **Stays MEDIUM, does not close**, because what shipped answers a different question: three of four steps cannot fail while the origin resolves — `<app-root>` is in `index.html` whether or not the app boots (it would have stayed green through the hour-long unstyled outage), the CSP step greps for the header's presence not its content, GoTrue's `/health` never touches Postgres (`/rest/v1` is unprobed), and the deep-route step asserts a 200 that *every* path returns (F-181). And the alert is a failed-run email, so not-running reads as healthy: private repo, GitHub Free's 2,000 Actions minutes/month, ~2,880 scheduled runs/month before CI, plus GitHub's documented dropping of queued cron jobs at high load. Free-tier log retention of 1 day is unchanged | `.github/workflows/uptime.yml`; client half is F-180 | open | 2026-08-04 |
+| F-172 | M3 | HIGH | prod | The legal surface is zero: no privacy policy, no ToS, no data-export path — for an app holding photos, emails, location text and payment handles, with third-party egress to Nominatim and payment providers; deletion-flow absence is F-129/F-162, this row is the policy/ToS/export surface | absent from every route and document (grep + route walk, re-verified 2026-08-04); `docs/auth-roadmap.md` D2 already names the missing hosted policy | open | 2026-08-04 |
 | F-173 | L1 | LOW | prod | No abuse ceiling beyond auth: the only storage bounds are per-object (15 MB media / 5 MB avatars), so one member — or one buggy retry loop — can fill the shared bucket and exhaust the app-wide quota; PostgREST writes are unmetered | `supabase/schema.sql` (`storage.buckets` inserts), media INSERT policy (membership only) | open | 2026-08-04 |
 | F-174 | L2 | LOW | prod | Interrupted photo operations leave unreconciled states nothing lists or repairs: upload (object→row) orphans a quota-consuming invisible file until the *experience* is deleted; delete (object→row, ordering forced by the storage RLS lookup) can leave a ghost `media` row rendering a broken image forever | `timeline-photo.store.ts:232-249`, `photo-detail.component.ts:456-466`, sweep at `experience.service.ts:273-301` | open | 2026-08-04 |
-| F-175 | I1 | INFO | prod | `main` cannot be protected on the current GitHub plan (API: 403 "Upgrade to GitHub Pro or make this repository public"), CI is advisory, and no release is ever tagged — free today, a deploy-integrity gap the day deploys track `main` | GitHub repo `nvaline/trippy`; `.github/workflows/ci.yml`; `git tag` empty | open | 2026-08-04 |
+| F-175 | I1 | MEDIUM | prod | `main` cannot be protected on the current GitHub plan (API: 403 "Upgrade to GitHub Pro or make this repository public"), CI is advisory, and no release is ever tagged. **Re-graded INFO → MEDIUM 2026-08-04** on the trigger this row named — deploys now track `main`. Netlify builds independently of GitHub Actions and its command is `npm run build` alone, so lint, typecheck, `db:check-sync`, `audit:check-ledger`, `test:scripts` and the spec suite are advisory *with respect to what reaches users*: a red CI run and a green production deploy can coexist. Netlify's publish-a-previous-deploy rollback is good and is written down nowhere; it is also not the story for a migration (F-170) and re-breaks sessions per F-181 | GitHub repo `nvaline/trippy` (private, confirmed by an unauthenticated 404); `netlify.toml`; `.github/workflows/ci.yml`; `git tag` empty | open | 2026-08-04 |
 
 Notes on round 13:
 
@@ -1679,7 +1682,7 @@ Statuses below match the per-round tables.
 | F-082 | INFO | The `is_experience_member`/`is_experience_admin` revoke/grant pair — the only round-5 row still `open`; the other **fourteen** (F-068 … F-081) were fixed in `docs-truth-fixes` | `trippy-auditor`'s call; needs a read-path exercise, not a probe |
 | F-054 | LOW | `notifications` UPDATE pins only `recipient_id` | the notifications UI (F-143) — its probe is unblocked as of round 10: `notifications` rows exist in dev |
 | F-043 | LOW | Zoneless flip not made | a decision, not work |
-| F-044 | LOW | No host, SPA rewrite rule, CSP; console-only monitoring | choosing a host — and see F-118, which is the same decision |
+| F-044 | LOW | **Closed 2026-08-04 — canonical status is `fixed`.** Host chosen (Netlify), SPA rewrite and CSP shipped in `public/` and verified live. Its console-only-monitoring clause carries on as F-180 | nothing — the host decision it waited on was made |
 | F-064 | — | Comment/media UPDATE and `delete_comment` membership re-check: **fixed** 2026-08-03 in `collab-round7-fixes` (`20260803234212_require_membership_for_content_writes.sql`) | nothing — listed only because the previous table still called it open |
 | F-027 / F-045 | INFO | **Obsolete as rows** — decomposed by round 10 into F-141 (reactions, HIGH) and F-143 (notifications, MEDIUM). Payment deep-links (MVP 4) shipped 2026-08-03; `documents` was cut and its table dropped | — |
 | F-140 … F-150 | HIGH…INFO | The round-10 feature-lane rows. **F-141 (reactions) fixed 2026-08-05** — see the fixes section above; **video (F-140) is now the only unfinished half of MVP item 2** and the one to take first. F-142…F-145 are the edit/roster/notification gaps; F-146…F-150 the LOW/INFO tail | product decisions; F-140 next |
@@ -2100,3 +2103,86 @@ Rows whose subject matter today's change touches. `last verified` refreshed to 2
 
 Not re-verified, for lack of credentials and a browser: F-123, F-124, F-126, F-128, F-137, F-138.
 Their subject matter is untouched by today's change; they need the next full run.
+
+---
+
+## Round 15 — production lane — `2026-08-04-production-2.md`
+
+Second run of `trippy-production-auditor`. **Delta**, scoped to the Netlify launch of 2026-08-04 and
+its consequences, at `982bdfe`. Report: `audit/reports/production/2026-08-04-production-2.md`.
+
+The instruments: a production build at HEAD diffed byte-for-byte against the live `index.html`; a
+second production build of the **previous** deploy (`09316e9`, in a throwaway worktree, removed
+after) to recover its content-hashed chunk names, which were then fetched from the live site;
+`audit/probes/archive/production/2026-08-04-launch-surface.mjs` (headers, cache policy, stale
+chunks, SPA-fallback content types, the Supabase endpoints the uptime workflow does and does not
+probe, the extra origins, sender DNS); `npm audit --omit=dev` (0 vulnerabilities);
+`npm run db:check-sync` (green); `npm run db:which` / `db:push:dry`; `GET /auth/v1/settings` and
+`/auth/v1/health` on production; and GitHub's Actions-billing and `schedule` documentation fetched
+during the run. All production traffic was read-only — no rows written anywhere, no mail sent, no
+dashboard touched.
+
+**Three instruments this lane had in round 13 were gone**, and it bounds the round: `supabase/.temp/`
+does not exist and the Supabase CLI has no access token (`supabase projects list` →
+`LegacyPlatformAuthRequiredError`), so **production's migration state could not be measured**;
+`.env.audit` is absent, so `audit:probe` and `db:check-live` could not run; and no browser was
+available, so nothing was driven through the UI. Nothing below rests on any of them.
+
+Headline: the launch converted this lane's ledger from hypothetical to live. F-169 crossed the line
+it named for itself, and the two new HIGHs are both silent failures the launch created.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-180 | H2 | HIGH | prod | Nothing the browser experiences leaves the device. `AppErrorHandler` is still `console.error` and nothing else, and the CSP carries **no `report-uri`/`report-to`** (measured), so a CSP violation is as invisible as an exception. The F-044 remainder, and no longer theoretical: today's launch shipped a production-only Beasties transform the CSP blocked, leaving the live site **unstyled for roughly an hour** with real signups happening — no JS threw, so an exception reporter would also have said nothing, while every page load emitted a CSP violation that died in the user's console. Detection was a person looking at the site | `src/app/core/app-error-handler.ts:19-21`; `public/_headers` (CSP, no reporting endpoint) | open | 2026-08-04 |
+| F-181 | H1 | HIGH | prod | A deploy silently breaks every navigation for anyone with the app already open. All 19 routes are `loadComponent`; Netlify deploys are atomic, so a superseded deploy's content-hashed chunks stop existing and `public/_redirects`' `/*  /index.html  200` answers for them — **measured against the real chunks of this morning's deploy** (`09316e9`): `main-6V42CWBM.js` and `chunk-FM3HJAJR.js` both return `200 text/html`, the 1,666-byte app shell. `nosniff` (set by the same `_headers`) makes the browser refuse the module, the router rejects the navigation into `AppErrorHandler` (F-180), and with deferred URL updates the user clicks a link and nothing at all happens. Trigger is routine operation: `main` took fifteen merges on launch day | `public/_redirects`, `src/app/app.routes.ts` (19 lazy routes), `src/app/app.config.ts:12` (no `withNavigationErrorHandler`) | open | 2026-08-04 |
+| F-182 | M2 | MEDIUM | prod | The production build path is the one nobody verifies. `optimization.styles.inlineCritical` runs on production builds only; `ng serve` and `npm test` build the development configuration and skip it entirely, and CI's `npm run build` produces `dist/trippy/browser/index.html` and then asserts nothing about it. So the defect was observable only where the built HTML and `public/_headers` meet, and nothing in the repo puts those in the same room — the whole toolchain was green throughout the outage. `inlineCritical: false` closed the instance; the class is open, and the CSP script hash sits on the same unwatched seam | `angular.json` (production `optimization` block vs `development`), `.github/workflows/ci.yml`, `public/_headers` | open | 2026-08-04 |
+| F-183 | L1 | LOW | prod | Every content-hashed asset is served `cache-control: public,max-age=0,must-revalidate` — Netlify's default, and `public/_headers` sets no `Cache-Control` at all. `outputHashing: "all"` exists precisely so these can be cached immutably. Measured on `styles-UCDLSUMH.css`, `chunk-MKFMXNCU.js`, `chunk-VJTY2A3C.js` and `assets/images/favicon-32.png`. Revalidations return 304 so bandwidth is fine, but the render-blocking stylesheet costs a full round trip before first paint on every repeat visit, on a phone-first product | Netlify default cache policy; `public/_headers`; `angular.json` (`outputHashing`) | open | 2026-08-04 |
+| F-184 | L2 | LOW | prod | Production's blast radius is wider than the apex, twice over. The CSP names the **dev** Supabase project in `connect-src`/`img-src`/`media-src` — unavoidable in `_headers`, which cannot vary by deploy context, but dev has open signups and confirmation off, so it is a marginally better exfiltration destination than an arbitrary origin. And `https://itrippy.netlify.app` returns **200 serving the production app** rather than redirecting the way `www` correctly 301s — a second indexable copy with no canonical. Both are config-only: `netlify.toml` supports `[[context.<name>.headers]]`, which is exactly the per-context tool `_headers` lacks | `public/_headers`; Netlify's default subdomain | open | 2026-08-04 |
+
+Notes on round 15:
+
+- **F-169 is re-graded HIGH → CRITICAL, on the condition the row wrote for itself.** Round 13's text
+  read "becomes CRITICAL the day a real user exists". Production measures `disable_signup: false`,
+  `CLAUDE.md` records the first real signup, and the durability gap is byte-for-byte unchanged —
+  `grep -ril backup` across `src`, `supabase`, `docs`, `scripts` and the root markdown still returns
+  one hit, the auditor-roster line. Nothing was discovered; a precondition arrived. This is the only
+  finding in the lane whose cost is unbounded, which is what the severity scale reserves CRITICAL
+  for.
+- **F-171 stays MEDIUM and is rewritten rather than closed or downgraded.** The uptime workflow is a
+  real improvement and the `9b9ff56` fix is correct — verified independently: `/auth/v1/health`
+  returns 401 without an `apikey` and 200 with it, and the inlined key is byte-identical to the one
+  in `environment.ts`, which is the right call (publishable by design, already in the bundle, and a
+  secret would only make the file harder to read). What blocks the close is that the workflow's green
+  is nearly unfalsifiable while the origin resolves — it would have stayed green through the
+  unstyled hour — and its only alert is a failed-run email, so every way it can stop running looks
+  exactly like health. One extra assertion would change that: fetch the `main-*.js` name out of the
+  live `index.html` and require a `javascript` content-type, which covers F-181's class and today's
+  incident at once.
+- **F-175 re-graded INFO → MEDIUM, also on its own trigger.** It said the gap would matter "the day a
+  host exists and deploys track `main`". Netlify builds on push with `npm run build` alone and does
+  not consult GitHub Actions, so the entire verify suite is advisory with respect to what reaches
+  users. The plan constraint on branch protection is real but sidesteppable — put the checks in the
+  Netlify build command and the deploy becomes the gate.
+- **F-170 re-graded MEDIUM → HIGH.** Not new evidence of drift; a new amplifier. The client now
+  deploys itself and the schema does not, in the unsafe order, with nothing enforcing it and no
+  rollback for a forward-only migration. The concrete instance is unresolved rather than benign: the
+  reactions DELETE call is live in production's bundle and this working copy cannot say whether the
+  migration carrying its policy reached production.
+- **F-044 closed and split.** Host, SPA rewrite and CSP all shipped and were verified on the live
+  origin; the console-only-monitoring clause continues as F-180. Same treatment F-026 got, for the
+  same reason.
+- **Two `ACCEPTED.md` "watch this one" triggers fired and both landed benign**, recorded because
+  those entries ask for it. Payment deep-links are `<a target="_blank">` navigations, which
+  `form-action 'self'` does not govern and no `navigate-to` directive is shipped — unbroken.
+  Nominatim still receives `https://itrippy.net` as its `Referer` origin, because the shipped
+  `strict-origin-when-cross-origin` is what browsers already default to, and `connect-src` lists the
+  host explicitly — unbroken.
+- **Stated positively rather than filed:** the header set is genuinely good (`object-src 'none'`,
+  `base-uri 'self'`, `frame-ancestors 'none'`, no `unsafe-eval`, the single inline script hash-pinned
+  and the hash verified correct against the live page); the deployed artifact is exactly the repo (a
+  build at HEAD reproduces the live `index.html` byte for byte); `npm audit --omit=dev` still reports
+  0 vulnerabilities and nothing would need rotating if the repo went public; environment separation
+  fails safe (with nothing linked, `db:push:dry` refuses rather than guessing, and preview contexts
+  build the dev configuration); `payment-links.ts` has not drifted toward handling funds.
+- **Nothing regressed.** F-173 and F-174 re-verified unchanged at LOW; F-177 could not be
+  re-verified for lack of a link, which is stated rather than assumed.
