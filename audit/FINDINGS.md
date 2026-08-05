@@ -2676,3 +2676,18 @@ Notes on round 21:
   `dashboard-invitations.spec.ts` did not provide `NotificationsService`, so the real one was
   constructed and reached for `SupabaseService`. Running one spec file in isolation cannot catch
   that class of failure, which is the argument for running `test:ci` before believing anything.
+
+**Rolled out to production 2026-08-05**, after a pre-flight `db:backup --db-only` (305 kB, 620 TOC
+entries, 25 rows / 22 tables). `db:check-live` green on production — 129 columns, **59** policies,
+16 indexes, identical to dev — and the privilege and trigger state read directly, since
+`db:check-live` covers columns, policies and indexes and **not** grants or triggers, which is the
+F-215 blind spot: `notifications` holds no table-level UPDATE for `anon`/`authenticated`, the only
+column grant is `authenticated.read_at`, all three policies are present (SELECT/UPDATE/DELETE), and
+`on_itinerary_item_deleted_notify_attendees` is attached alongside the four existing triggers with
+its function security-definer.
+
+Note the deployed client still predates all of this, so on production the notifications section is
+not yet visible — but the triggers are live, which means rows will start accumulating for real
+users from now, and will be waiting when the bundle ships. That is the right order (schema ahead of
+client) and worth knowing: the first production deploy will surface a backlog rather than an empty
+list.
