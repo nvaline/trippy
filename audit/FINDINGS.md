@@ -2583,3 +2583,25 @@ Follow-up on round 20, same day — the three gaps that section named as "still 
   entering a password, which is out of scope for the assistant, so the UI is verified by AOT
   production build, component-level specs and probes — not by use. That is a real gap and is worth
   a human five minutes with `npm start`.
+
+**Rolled out to production 2026-08-05**, at the user's instruction and after a pre-flight
+`db:backup --db-only` (299 kB, 610 TOC entries, 25 rows / 22 tables). Three migrations applied —
+`update_experience`, `edit_itinerary_items`, `experience_name_not_editable`; the dry run showed
+`reapply_declared_grants` was already there, confirming the F-215 fix had landed earlier. Database
+before client, deliberately: Netlify auto-deploys are paused, so production runs the older bundle,
+and a schema that is *ahead* of the client is the safe half of F-170's unsafe ordering.
+
+Verified on production rather than assumed, because `db:check-live` reports columns, policies and
+indexes and **not** functions or grants — the exact blind spot F-215 lived in. `db:check-live` is
+green (129 columns, 58 policies, 16 indexes, identical to dev), and the privilege state was read
+directly: `update_experience` exists with the **new four-argument signature only** (the original
+five-argument form was dropped, not left behind as a second overload anyone could still call),
+`itinerary_items` holds no table-level UPDATE for `anon`/`authenticated` with exactly the four
+column grants, and all ten previously guarded functions are still `authenticated`-only.
+
+One observation from that read, deliberately not filed as a finding: the new trigger function
+`sync_chat_with_itinerary_item` carries PUBLIC and `anon` EXECUTE, exactly as every other trigger
+function in this schema does (`handle_new_user`, `notify_chat_of_new_itinerary_item`, …). Checked
+rather than reasoned about — PostgREST does not expose trigger functions at all ("could not find
+the function … in the schema cache"), so the grant is unreachable. The general question of
+anon-executable functions remains F-195.
