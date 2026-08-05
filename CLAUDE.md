@@ -643,6 +643,7 @@ npm run audit:probe            # baseline RLS suite — dev only, always
 npm run audit:probe:security   # the 2026-08-05 security fixes (F-185/186/187)
 npm run audit:probe:edit       # update_experience — the edit-experience RPC (F-142)
 npm run audit:probe:itinerary-edit  # itinerary item edit: pinned columns + chat rewrite (F-145)
+npm run audit:e2e:edit-permissions  # 3 accounts: a member who is not the creator cannot edit
 npm run audit:check-ledger     # validates audit/FINDINGS.md against itself; also in CI
 ```
 

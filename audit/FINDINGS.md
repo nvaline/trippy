@@ -2563,3 +2563,23 @@ the config rather than trusting either, so a machine-specific build difference s
 disagreement instead of as a green run. The three fixed rows above it (F-181, F-182, F-183) all
 came from the same lesson: **a config that parses is not a config that works**, and only the
 bytes that will actually be served can settle it.
+
+Follow-up on round 20, same day — the three gaps that section named as "still not done":
+
+- **The non-creator boundary is now measured.** `audit/probes/suites/edit-permissions-e2e.mjs`
+  (**14/14**, `npm run audit:e2e:edit-permissions`) runs three real accounts: the owner, a member
+  who joined through a real invite token, and a non-member. Both denials are asserted against a
+  member who can *see* the experience and the item — so the refusal is about editing, not about
+  visibility, which a two-account run could not have separated. The system chat message is checked
+  too, since it is derived from the item by trigger and would have been rewritten by a silent edit
+  the row comparison might have missed. The owner's own edit is re-asserted afterwards, because a
+  suite that only proves denials passes just as happily against a feature nobody can use.
+- **The store logic is covered where a browser cannot be driven.** `itinerary-edit.spec.ts` (7) and
+  `experience-edit.spec.ts` (6) bring the suite to **268**. The self-conflict exclusion was
+  verified the way this repo verifies checks — by reintroducing the defect and watching the spec
+  fail — since without it every edit, including a pure retitle, offers to delete the event being
+  edited.
+- **Still genuinely not done: nobody has clicked either form.** Signing a browser in requires
+  entering a password, which is out of scope for the assistant, so the UI is verified by AOT
+  production build, component-level specs and probes — not by use. That is a real gap and is worth
+  a human five minutes with `npm start`.
