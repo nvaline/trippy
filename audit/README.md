@@ -1,6 +1,6 @@
 # audit/
 
-Nine read-only audit lanes share this directory. It is the project's memory of what has been looked
+Ten read-only audit lanes share this directory. It is the project's memory of what has been looked
 at, what was found, and what was deliberately let stand.
 
 ## Which file answers which question
@@ -28,7 +28,9 @@ probes/archive/<lane>/   one-shot evidence for a finding, never re-run
 ```
 
 `reports/core/` holds rounds 1–4, which predate the nine-lane split (2026-08-03) and were produced by
-a single combined agent.
+a single combined agent. `reports/security/` starts empty: the security lane was split out of
+`trippy-auditor` on 2026-08-04, so its history lives in `reports/core/` and `reports/` rounds filed
+under that name — the ledger rows moved lanes, the old reports did not.
 
 ## The two rules that matter
 

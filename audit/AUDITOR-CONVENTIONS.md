@@ -12,15 +12,31 @@ exists to prevent.
 
 | Agent | Owns |
 |---|---|
-| `trippy-auditor` | Security & RLS, correctness, money & data integrity — the probe-backed core |
+| `trippy-security-auditor` | **All security** — RLS & policy logic, `SECURITY DEFINER`, storage, invite tokens, client trust boundary, headers/CSP, secrets, egress, supply chain, future vulnerability classes |
+| `trippy-auditor` | Correctness, money & data integrity — the probe-backed core |
 | `trippy-code-auditor` | Angular practice, architecture, database craft, test quality |
 | `trippy-feature-auditor` | Built vs designed vs promised; product gaps and enhancements |
 | `trippy-production-auditor` | Hosting, monitoring, backups, legal/compliance surface, release process |
 | `trippy-ux-auditor` | Visual design, layout, copy, mobile ergonomics, empty/loading states |
 | `trippy-collab-auditor` | Two-client behaviour: races, realtime, presence, permissions in practice |
 | `trippy-scale-auditor` | Cost, quotas, growth curves, performance at realistic data volumes |
-| `trippy-auth-auditor` | Magic-link flow, sessions, tokens, sign-out, identity & redirect config |
+| `trippy-auth-auditor` | Password sign-in/signup/reset, sessions, tokens, sign-out, identity & redirect config |
 | `trippy-docs-auditor` | Whether the prose (CLAUDE.md, schema comments, ledgers) matches executable truth |
+
+**The security lane was split out of `trippy-auditor` on 2026-08-04.** Every security row in the
+ledger — including those `trippy-auditor` filed in rounds 1–14 — is now owned and regressed by
+`trippy-security-auditor`. Rows carry the auditor who *filed* them; ownership follows the lane, not
+the byline.
+
+Three borders that come up constantly:
+
+- **Security vs. correctness** — intent. A bug that makes a balance *wrong* is `trippy-auditor`'s;
+  a hole that lets a user *rewrite someone else's* balance is security's.
+- **Security vs. auth** — `trippy-auth-auditor` owns how a session comes to exist; security owns
+  what it can do once it does. A redirect hole that leaks a token is auth's; the data that token
+  then reaches is security's.
+- **Security vs. production** — `trippy-production-auditor` owns whether an operational control
+  *exists* (monitoring, backups, a header); security owns whether its absence is *exploitable*.
 
 Accessibility is split on purpose: **`trippy-auditor` owns a11y defects** (unusable by a real user —
 missing labels, keyboard traps), **`trippy-ux-auditor` owns a11y quality** (contrast, focus

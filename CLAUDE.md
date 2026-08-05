@@ -487,13 +487,18 @@ inspection query):
 
 ## Auditing
 
-Nine read-only audit agents in `.claude/agents/`, each owning one lane. Invoke the one that matches
-the question; `trippy-auditor` alone is the closest thing to "the audit", since it owns the
-probe-backed core.
+Ten read-only audit agents in `.claude/agents/`, each owning one lane. Invoke the one that matches
+the question; `trippy-security-auditor` and `trippy-auditor` together are the closest thing to "the
+audit", since they own the probe-backed core between them.
+
+All run on Opus except **`trippy-security-auditor`, which is pinned to Fable 5** (`model: fable` in
+its frontmatter) — deliberate, because that lane is the deepest and most adversarial of the ten.
+Don't "fix" that line to match the others.
 
 | agent | owns |
 |---|---|
-| `trippy-auditor` | security & RLS, correctness, money & data integrity |
+| `trippy-security-auditor` | **all security** — RLS, definer functions, storage, tokens, client trust boundary, headers/CSP, secrets, egress, supply chain, future vulnerability classes |
+| `trippy-auditor` | correctness, money & data integrity |
 | `trippy-code-auditor` | Angular practice, architecture, database craft, test quality |
 | `trippy-feature-auditor` | built vs designed vs promised; product gaps |
 | `trippy-production-auditor` | hosting, monitoring, backups, release, legal surface |
@@ -510,7 +515,7 @@ Four files support them — `audit/README.md` is the entry point and maps the re
   *how*, so a convention changes in one place.
 - **`audit/ACCEPTED.md`** — deliberate tradeoffs no auditor may re-report. Each entry's `Scope:` line
   matters: an entry can accept an *omission* without accepting its *consequence*.
-- **`audit/FINDINGS.md`** — the cross-round ledger, shared by all nine with one `F-nnn` space. Every
+- **`audit/FINDINGS.md`** — the cross-round ledger, shared by all ten with one `F-nnn` space. Every
   finding ever reported, with a stable id and a status. Reports are snapshots; this is the memory,
   and every run updates it.
 
