@@ -2421,11 +2421,20 @@ re-send-after-decline, duplicate, self-invite, re-invite-a-member, outsider-invi
 and the F-214 forgery with a real second party. Accept, decline and revoke had never executed
 before that run.
 
-Still unexecuted: the invitee's **dashboard card itself** — its data is verified through
-`list_my_experience_invites` and its accept/decline handlers by the e2e suite, but no browser has
-rendered it, since that needs a session signed in as the invitee. Also untested: two clients
-racing the *same* invite (double-accept, accept-while-revoked), which is `trippy-collab-auditor`'s
-lane and now has the accounts it needs.
+The invitee's **dashboard card** is covered by `src/app/dashboard/dashboard-invitations.spec.ts`
+(7 specs): it renders the experience name and inviter, hides entirely when there are none, wires
+both buttons to the right calls, surfaces a failed accept instead of silently doing nothing, and
+re-enables the buttons afterwards so a retry is possible. One of those specs pins an ordering the
+e2e suite cannot see — accept must reload the experiences cache **before** navigating, or the
+detail route's resolver looks up an experience the cache has never heard of and the user lands on
+a blank page having just accepted.
+
+Still not done, and worth being exact about: **no browser has rendered the invitee's card**. Every
+layer beneath it is executed — RPCs by the e2e suite, template and handlers by the component
+specs — but a rendered-pixels check needs a session signed in as the invitee, and the assistant
+does not enter passwords into login forms regardless of whose account it is. Also untested: two
+clients racing the *same* invite (double-accept, accept-while-revoked), which is
+`trippy-collab-auditor`'s lane and now has the accounts it needs.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
