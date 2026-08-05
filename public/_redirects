@@ -7,4 +7,19 @@
 # path — built assets, /_headers rules, and /.well-known/* files all keep
 # shadowing it. Never add `!` here: a forced rewrite would serve HTML in
 # place of the AASA file and silently break universal links.
+#
+# Asset rules come FIRST because _redirects is first-match-wins. Without
+# them the catch-all below answered a missing .js with the app shell at
+# status 200 — so a session open across a deploy requested its old chunk
+# hash, got HTML, and (thanks to nosniff) had the module refused with no
+# error the user could see. Every route here is lazy, so that killed
+# navigation silently until a manual reload. F-181, measured on the live
+# site: main-OLDHASH1.js -> 200 text/html, 1666 bytes.
+#
+# A 404 makes the failure legible instead: the dynamic import rejects, and
+# the app can react. The body is still index.html because Netlify needs
+# some file to serve; the STATUS is what matters here, not the bytes.
+/*.js   /index.html  404
+/*.css  /index.html  404
+
 /*  /index.html  200
