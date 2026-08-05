@@ -268,16 +268,43 @@ export class ExpensesStore {
     return true;
   }
 
-  async markSplitPaid(splitId: string): Promise<void> {
-    this.error.set(null);
-    const { error } = await this.supabase.client.rpc('mark_split_paid', { p_split_id: splitId });
+  /**
+   * Split ids with a mark-paid request in flight (F-116).
+   *
+   * mark_split_paid is deliberately not re-runnable, so a double-click's
+   * second call fails and rendered "Couldn't mark that as paid. Try again."
+   * beside a row that had just settled correctly — the alarming half of a
+   * successful action. The guard is here rather than only on the button
+   * because the store is what knows the request is outstanding.
+   */
+  readonly settling = signal<ReadonlySet<string>>(new Set());
 
-    if (error) {
-      this.error.set("Couldn't mark that as paid. Try again.");
+  async markSplitPaid(splitId: string): Promise<void> {
+    if (this.settling().has(splitId)) {
       return;
     }
 
-    await this.load();
+    this.error.set(null);
+    this.settling.update((ids) => new Set(ids).add(splitId));
+
+    try {
+      const { error } = await this.supabase.client.rpc('mark_split_paid', { p_split_id: splitId });
+
+      if (error) {
+        this.error.set("Couldn't mark that as paid. Try again.");
+        return;
+      }
+
+      await this.load();
+    } finally {
+      // Released in a finally so a thrown error cannot leave the row stuck
+      // disabled with no way back.
+      this.settling.update((ids) => {
+        const next = new Set(ids);
+        next.delete(splitId);
+        return next;
+      });
+    }
   }
 
   readonly deletingExpenseId = signal<string | null>(null);

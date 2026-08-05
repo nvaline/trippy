@@ -47,6 +47,20 @@ export class MapComponent implements OnDestroy {
   private readonly markers = new Map<string, L.Marker>();
   private initialized = false;
 
+  /**
+   * Set by ngOnDestroy so the geocoding loop stops (F-157).
+   *
+   * populateMarkers walks every experience without coordinates, one per 1.1s
+   * to respect Nominatim's rate limit — so it routinely outlives the screen
+   * that started it. Without this it kept geocoding, kept writing coordinates,
+   * and kept calling addMarker against a map that had already been removed,
+   * for as long as the list was.
+   */
+  private destroyed = false;
+
+  /** Lets ngOnDestroy cut the in-flight rate-limit wait short. */
+  private pendingDelay: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | null = null;
+
   constructor() {
     // ExperienceService loads its data asynchronously, so `completed()` is
     // still empty on the very first render — a one-time ngAfterViewInit
@@ -76,7 +90,23 @@ export class MapComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+
+    // Resolve rather than abandon: the loop is parked on this promise, and a
+    // never-settling one would leave it suspended forever instead of waking
+    // it to see `destroyed` and return.
+    if (this.pendingDelay) {
+      clearTimeout(this.pendingDelay.timer);
+      this.pendingDelay.resolve();
+      this.pendingDelay = null;
+    }
+
     this.map?.remove();
+    // Nulled, not just removed. addMarker guards on `!this.map`, and a removed
+    // Leaflet map is still a truthy object — so the guard only started working
+    // once this line existed.
+    this.map = null;
+    this.markers.clear();
   }
 
   private initializeMap(el: HTMLDivElement, experiences: Experience[]): void {
@@ -98,12 +128,23 @@ export class MapComponent implements OnDestroy {
     }
     this.fitToMarkers();
 
+    // Checked before every await and after every one: each iteration spans at
+    // least one network call plus a 1.1s wait, so the component can be
+    // destroyed at any of them (F-157).
     for (const experience of withoutCoords) {
+      if (this.destroyed) {
+        return;
+      }
+
       if (!experience.location.trim()) {
         continue;
       }
 
       const result = await this.geocodingService.geocode(experience.location);
+      if (this.destroyed) {
+        return;
+      }
+
       if (!result) {
         await this.delay();
         continue;
@@ -116,6 +157,10 @@ export class MapComponent implements OnDestroy {
         continue;
       }
 
+      if (this.destroyed) {
+        return;
+      }
+
       this.experienceService.updateExperienceCoordinates(experience.id, result.lat, result.lng);
       this.addMarker({ ...experience, latitude: result.lat, longitude: result.lng });
       this.fitToMarkers();
@@ -125,7 +170,13 @@ export class MapComponent implements OnDestroy {
   }
 
   private delay(): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, NOMINATIM_DELAY_MS));
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingDelay = null;
+        resolve();
+      }, NOMINATIM_DELAY_MS);
+      this.pendingDelay = { timer, resolve };
+    });
   }
 
   private addMarker(experience: Experience): void {

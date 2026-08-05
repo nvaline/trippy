@@ -160,9 +160,10 @@
                 }
                 <button
                   (click)="expenses.markSplitPaid(split.id)"
-                  class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 shrink-0 py-2.5 -my-2.5"
+                  [disabled]="expenses.settling().has(split.id)"
+                  class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 shrink-0 py-2.5 -my-2.5 disabled:opacity-40 disabled:hover:text-indigo-600 dark:disabled:hover:text-indigo-400"
                 >
-                  Mark paid
+                  {{ expenses.settling().has(split.id) ? 'Marking…' : 'Mark paid' }}
                 </button>
               }
             </li>
