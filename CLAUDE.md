@@ -223,6 +223,23 @@ optimization block; don't re-enable it while the CSP stands. The dev configurati
 inliner, which is why no local check caught it — verify CSP interactions against the *production*
 build's `index.html`, not dev's.
 
+**Netlify's splat only matches at the end of a pattern.** `/*.js` matches *nothing* — the splat
+consumes the rest of the path, so any suffix after it can never match. A rule written that way
+deploys without complaint and silently does nothing, which is how F-181's first fix reached
+production looking correct and changing no behaviour. Asset rules must use trailing-splat
+prefixes (`/main-*`, `/chunk-*`, `/polyfills-*`, `/styles-*` — the four hashed prefixes the
+production build emits). Same lesson as the inliner above, one layer out: **a config file that
+parses is not a config file that works**, and only a deployed URL can tell you which you have
+(F-182).
+
+**Branch deploys are on, and they are the way to test any of this.** Push a branch and it builds
+at `https://<branch>--itrippy.netlify.app`, on the *dev* Supabase project per `netlify.toml`.
+Two gotchas that cost time on 2026-08-04: deleting the branch tears the deploy down (don't delete
+until you've finished measuring), and enabling branch deploys does not retroactively build
+branches pushed before — push again. Note preview builds use the development configuration, so
+their filenames are **unhashed** (`main.js`, not `main-ABC12345.js`); a check that greps for
+hashed names silently measures nothing there.
+
 What this section does *not* cover: the Netlify dashboard state (build image, deploy
 notifications, member list) lives in no file here — same class of unrecorded config as the
 Supabase dashboard, same drift risk.
