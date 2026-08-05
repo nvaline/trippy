@@ -11,7 +11,11 @@ import {
   viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { dateRangeValidator } from './date-range-validator';
+import { countItemsOutsideRange } from './items-outside-range';
 import type { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { formatDayHeader, formatTime } from '../dashboard/experience';
@@ -66,7 +70,7 @@ function naturalHeightOf(element: HTMLElement): number {
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule],
   // ExperienceContext must be listed before the stores that inject it.
   providers: [
     ExperienceContext,
@@ -99,13 +103,80 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   // undefined, but only one of them is the user's fault to act on.
   protected readonly loadFailed = inject(ExperienceService).loadFailed;
 
-  protected readonly experience = this.context.experience;
+  // A getter for the same reason ExperienceContext's is one: the template must
+  // re-read the cached row so an edit (F-142) repaints the hero immediately.
+  protected get experience() {
+    return this.context.experience;
+  }
   protected readonly isCreator = this.store.isCreator;
 
   protected readonly extraMembers = computed(() => {
     const members = this.experience?.members ?? [];
     return Math.max(0, members.length - 6);
   });
+
+  // ---- edit experience (F-142) -------------------------------------------
+
+  private readonly fb = inject(FormBuilder);
+
+  protected readonly editForm = this.fb.nonNullable.group(
+    {
+      name: ['', Validators.required],
+      location: [''],
+      startDate: ['', Validators.required],
+      endDate: [''],
+    },
+    { validators: dateRangeValidator },
+  );
+
+  private readonly editFormValue = toSignal(this.editForm.valueChanges, {
+    initialValue: this.editForm.getRawValue(),
+  });
+
+  /**
+   * Itinerary items that would fall outside the dates currently typed into the
+   * edit form.
+   *
+   * A warning, never a block. Narrowing a trip's dates is a legitimate edit and
+   * the items survive it untouched — but `experienceDays` generates the day grid
+   * from start_date..end_date, so anything outside the new range stops being
+   * rendered and would otherwise vanish with no explanation.
+   */
+  protected readonly itemsOutsideEditedRange = computed(() => {
+    const { startDate, endDate } = this.editFormValue();
+    return countItemsOutsideRange(
+      this.itinerary.itinerary().map((item) => item.date),
+      startDate ?? '',
+      endDate ?? '',
+    );
+  });
+
+  protected openEditExperience(): void {
+    const experience = this.experience;
+    if (!experience) {
+      return;
+    }
+
+    this.editForm.reset({
+      name: experience.name,
+      location: experience.location,
+      startDate: experience.startDate,
+      // An experience whose end equals its start is a one-day trip; showing
+      // the end date back as blank matches how the create form takes it.
+      endDate: experience.endDate === experience.startDate ? '' : experience.endDate,
+    });
+    this.store.openEditExperience();
+  }
+
+  protected async submitEditExperience(): Promise<void> {
+    if (this.editForm.invalid) {
+      this.editForm.markAllAsTouched();
+      return;
+    }
+
+    const { name, location, startDate, endDate } = this.editForm.getRawValue();
+    await this.store.saveExperience({ name, location, startDate, endDate: endDate || startDate });
+  }
 
   private readonly coverContainer = viewChild<ElementRef<HTMLDivElement>>('coverContainer');
   private readonly memberRow = viewChild<ElementRef<HTMLDivElement>>('memberRow');

@@ -667,13 +667,13 @@ create policy "members can view experiences"
   using (is_experience_member(id) or created_by = auth.uid());
 create policy "authenticated users can create experiences"
   on experiences for insert to authenticated with check (created_by = auth.uid());
--- Deliberately no UPDATE policy. Nothing in the client updates an experience
--- row directly (lat/lng goes through set_experience_coordinates below), and a
--- row-level update policy permits writing *every* column in the row — an
--- admin-gated one would have let an admin reassign created_by, which is what
--- the delete policy keys off. When an edit-experience screen exists, give it a
--- security-definer RPC that whitelists the editable columns, the way
--- set_experience_coordinates already does.
+-- Deliberately no UPDATE policy, still. Nothing in the client updates an
+-- experience row directly: lat/lng goes through set_experience_coordinates and
+-- the edit screen goes through update_experience (both below). A row-level
+-- update policy permits writing *every* column in the row — an admin-gated one
+-- would have let an admin reassign created_by, which is what the delete policy
+-- keys off. Whitelisting columns inside a definer function is what lets "edit
+-- the trip" express less authority than "own the trip".
 create policy "creator can delete their experience"
   on experiences for delete to authenticated
   using (created_by = auth.uid());
@@ -710,6 +710,70 @@ $$;
 -- own auth.uid() check regardless — the grant is the belt, not the guard.
 revoke execute on function public.set_experience_coordinates(uuid, double precision, double precision) from public, anon;
 grant execute on function public.set_experience_coordinates(uuid, double precision, double precision) to authenticated;
+
+-- update_experience: the edit-experience screen (F-142). Creator-only, and
+-- writes exactly five columns — created_by and cover_photo_url are unreachable
+-- through it by construction, which is the whole point of doing this in a
+-- function rather than with an UPDATE policy (see the experiences policies
+-- above). Creator-only rather than admin-gated to match the delete policy;
+-- `admin` is an unreachable role today (F-144), so an admin gate would be
+-- untestable, and widening this later is one line while narrowing is a
+-- takeaway.
+--
+-- Clears latitude/longitude when the location text changes: they are a cache
+-- of the previous location, and keeping them would silently pin the map to the
+-- old place.
+create function public.update_experience(
+  p_experience_id uuid,
+  p_name text,
+  p_location text,
+  p_start_date date,
+  p_end_date date
+)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_name text := btrim(p_name);
+  v_location text := nullif(btrim(p_location), '');
+  v_previous_location text;
+begin
+  select location into v_previous_location
+  from experiences
+  where id = p_experience_id and created_by = auth.uid();
+
+  -- NOT FOUND covers "no such experience" and "not yours" alike, so the error
+  -- cannot confirm the existence of one the caller can't see.
+  if not found then
+    raise exception 'Only the creator can edit this experience';
+  end if;
+
+  if v_name is null or v_name = '' then
+    raise exception 'An experience needs a name';
+  end if;
+
+  if p_start_date is null or p_end_date is null then
+    raise exception 'An experience needs a start and an end date';
+  end if;
+
+  if p_end_date < p_start_date then
+    raise exception 'The end date cannot be before the start date';
+  end if;
+
+  update experiences
+  set name = v_name,
+      location = v_location,
+      start_date = p_start_date,
+      end_date = p_end_date,
+      latitude = case when v_location is distinct from v_previous_location then null else latitude end,
+      longitude = case when v_location is distinct from v_previous_location then null else longitude end
+  where id = p_experience_id;
+end;
+$$;
+
+revoke execute on function public.update_experience(uuid, text, text, date, date) from public, anon;
+grant execute on function public.update_experience(uuid, text, text, date, date) to authenticated;
 
 -- experience_members: members can view the roster; owners/admins can manage it.
 create policy "members can view roster"

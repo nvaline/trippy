@@ -25,8 +25,28 @@ export class ExperienceContext {
   private readonly experienceService = inject(ExperienceService);
   private readonly authService = inject(AuthService);
 
-  readonly experience = this.experienceService.getById(this.route.snapshot.paramMap.get('id')!);
-  readonly days = computed(() => (this.experience ? experienceDays(this.experience) : []));
+  readonly experienceId = this.route.snapshot.paramMap.get('id')!;
+
+  /**
+   * A getter, not a field captured at construction.
+   *
+   * getById() reads ExperienceService's experiences signal, so reading it here
+   * on every access means anything that renders `experience` — the hero, the
+   * day grid, the calendar — re-renders when the cached row changes. As a
+   * captured field it was a snapshot taken once per page load, and an edit
+   * (F-142) would have persisted correctly while the open page kept showing
+   * the old name and dates until you navigated away.
+   *
+   * Every call site keeps working unchanged: property syntax doesn't change.
+   */
+  get experience() {
+    return this.experienceService.getById(this.experienceId);
+  }
+
+  readonly days = computed(() => {
+    const experience = this.experience;
+    return experience ? experienceDays(experience) : [];
+  });
 
   isMe(member: { id: string }): boolean {
     return member.id === this.authService.userId();

@@ -1,7 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth.service';
-import { ExperienceMediaDeleteError, ExperienceService } from '../dashboard/experience.service';
+import { describeWriteError } from '../core/supabase-error';
+import { ExperienceMediaDeleteError, ExperienceService, NewExperienceInput } from '../dashboard/experience.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService, PendingMemberInvite } from './member-invites.service';
 import { invitableFriends } from './invitable-friends';
@@ -54,6 +55,43 @@ export class ExperienceDetailStore {
           : 'Failed to delete experience. Please try again.',
       );
       this.deletingExperience.set(false);
+    }
+  }
+
+  // Edit experience (creator-only, F-142)
+  readonly editingExperience = signal(false);
+  readonly savingExperience = signal(false);
+  readonly editExperienceError = signal<string | null>(null);
+
+  openEditExperience(): void {
+    this.editExperienceError.set(null);
+    this.editingExperience.set(true);
+  }
+
+  closeEditExperience(): void {
+    this.editingExperience.set(false);
+  }
+
+  /**
+   * Returns true when the edit was saved, so the caller can close the form
+   * only on success and leave the user's typing in place on failure.
+   */
+  async saveExperience(input: NewExperienceInput): Promise<boolean> {
+    if (!this.experience || !this.isCreator() || this.savingExperience()) {
+      return false;
+    }
+
+    this.savingExperience.set(true);
+    this.editExperienceError.set(null);
+    try {
+      await this.experienceService.updateExperience(this.experience.id, input);
+      this.editingExperience.set(false);
+      return true;
+    } catch (error) {
+      this.editExperienceError.set(describeWriteError(error, "Couldn't save those changes. Try again."));
+      return false;
+    } finally {
+      this.savingExperience.set(false);
     }
   }
 

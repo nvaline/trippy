@@ -224,6 +224,53 @@ export class ExperienceService {
     return experience;
   }
 
+  /**
+   * Edits an experience's name, location and dates (F-142).
+   *
+   * Goes through the update_experience RPC rather than a plain update: there
+   * is deliberately no UPDATE policy on the table, because a row-level policy
+   * would grant every column including created_by. The function whitelists the
+   * five editable ones.
+   *
+   * Re-fetches rather than patching the five fields locally, for the same
+   * reason addExperience does: the RPC returns nothing, and the server may
+   * have changed more than was sent — it clears latitude/longitude when the
+   * location text changes, and a locally-patched row would keep showing the
+   * old coordinates on the map.
+   */
+  async updateExperience(id: string, input: NewExperienceInput): Promise<Experience> {
+    const { error: rpcError } = await this.supabase.client.rpc('update_experience', {
+      p_experience_id: id,
+      p_name: input.name,
+      p_location: input.location,
+      p_start_date: input.startDate,
+      p_end_date: input.endDate,
+    });
+
+    if (rpcError) {
+      throw rpcError;
+    }
+
+    const { data, error } = await this.supabase.client
+      .from('experiences')
+      .select(EXPERIENCE_SELECT)
+      .eq('id', id)
+      .eq('media.media_type', 'photo')
+      .single();
+
+    if (error || !data) {
+      throw error ?? new Error('Failed to load the updated experience');
+    }
+
+    const experience = toExperience(data);
+    this._experiences.update((experiences) =>
+      // Re-sorted, not replaced in place: start_date is editable and the list
+      // is ordered by it, so an edited experience can belong somewhere else.
+      sortByStartDate(experiences.map((e) => (e.id === id ? experience : e))),
+    );
+    return experience;
+  }
+
   /** Patches local state after GeocodingService has already persisted the coordinates via RPC — no network call here. */
   updateExperienceCoordinates(id: string, latitude: number, longitude: number): void {
     this._experiences.update((experiences) =>
