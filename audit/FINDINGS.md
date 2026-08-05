@@ -2186,3 +2186,101 @@ Notes on round 15:
   build the dev configuration); `payment-links.ts` has not drifted toward handling funds.
 - **Nothing regressed.** F-173 and F-174 re-verified unchanged at LOW; F-177 could not be
   re-verified for lack of a link, which is stated rather than assumed.
+
+---
+
+## Round 16 — security lane — `2026-08-04-security.md`
+
+**First run of `trippy-security-auditor`**, and the first audit of the security dimension since it
+was transferred out of `trippy-auditor` earlier the same day at `326986d`. **Full**, at `326986d`.
+Report: `audit/reports/security/2026-08-04-security.md`. Every security row in rounds 1–14,
+whatever its byline, is now this lane's to own and regress.
+
+Instruments: `audit/probes/archive/security/2026-08-04-anon-surface.mjs` — 51 unauthenticated
+requests against **dev**, enumerating every table, every RPC, both storage buckets and the OpenAPI
+route as `anon`; a count-only unauthenticated avatars-bucket listing against **both** projects; live
+header, CSP-hash and 46-chunk bundle measurement of `https://itrippy.net`; storage bucket-flag probes
+on both projects; `npm audit --omit=dev` (0 vulnerabilities); `npm run db:check-sync` (green);
+`npm run typecheck` (clean); `git log --all -p` secret scan (nothing). All production traffic was
+read-only and unauthenticated — no rows written anywhere, no signed-in session, no mail sent.
+
+**Three instruments were unavailable and it bounds the round.** `.env.audit` does not exist, so
+`npm run audit:probe` and all four suites could not run — **no authenticated database claim below
+was executed**, and every such row is labelled PLAUSIBLE. No browser, so nothing was driven through
+the UI. `supabase/.temp/` is absent and the CLI has no token, so `db:check-live` could not run and
+**neither project's live schema was compared to `schema.sql`** (F-176/F-177 not re-verified). The
+dev publishable key is committed, which is why the entire **anon** surface could still be executed.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-185 | C1 | CRITICAL | security | Storage authorizes object deletion by consulting `public.media`, whose `storage_path`/`thumb_path` the client writes and no policy validates. `"members can upload media"` pins only `experience_id` and `uploaded_by`, so any member can insert a row naming **another user's** object with `uploaded_by = self`, and `"uploader can delete their media file"` then admits the delete. Consequences: silent destruction of another member's photo file; **content substitution** (no bucket UPDATE policy, but delete-then-reupload passes the folder-only INSERT check); and reach into folders of experiences the caller is **not** a member of, since the fake row's `experience_id` need not match the path — so a removed member can keep destroying an experience's photos indefinitely, defeating F-064's premise. No backups (F-169), no orphan reconciliation (F-174) | `supabase/schema.sql` (`media` INSERT policy; `"uploader can delete their media file"` on `storage.objects`) | open | 2026-08-04 |
+| F-186 | H1 | HIGH | security | `profiles for select using (true)` now dumps every user's **Venmo, Cash App and PayPal handle** to anyone who registers. Both of the `ACCEPTED.md` entry's own revisit triggers have fired: payment deep-links shipped 2026-08-03 making the handles load-bearing, and production opened to public signups 2026-08-04 with real users, so "every authenticated user" now means anyone on the internet. No column grants restrict SELECT, so one unfiltered `.select('*')` is the whole directory. The careful design of `search_users` (exact email, never returns it, `limit 1`) guards a door this leaves open beside it | `supabase/schema.sql` (`"profiles are readable by authenticated users"`), `src/app/experiences/expenses.store.ts:107-109`, `audit/ACCEPTED.md` (`profiles` entry) | open | 2026-08-04 |
+| F-187 | H2 | HIGH | security | Any user can conscript any other user into an experience they own and attach an unpayable debt. `"admins can add members"` pins `role` but not **who**, `is_experience_admin` is true for the owner of any self-created experience, and there is no acceptance step and no self-leave policy — so the victim cannot leave, cannot delete the expense (`paid_by`-keyed) and cannot settle it (`mark_split_paid` is payer-only). `create_expense`'s "every participant must be a member" guard is satisfied by the membership the attacker just fabricated. The security consequence of F-144's one-way door: the door is one-way *inward* as well | `supabase/schema.sql` (`"admins can add members"`, `create_expense`, absent self-leave policy) | open | 2026-08-04 |
+| F-188 | H3 | HIGH | security | Stored HTML injection: `bindTooltip(experience.name)` reaches Leaflet's `node.innerHTML = content` (`leaflet-src.js:10034`) with an unsanitized 120-char user-typed string, on `/map`, rendered to every member of a shared experience. The codebase is otherwise clean — zero application hits for `innerHTML`/`bypassSecurityTrust`/`eval`. Script execution is blocked by the live CSP (no `unsafe-inline` in `script-src`, verified), but `style-src 'unsafe-inline'` permits a full-viewport overlay and navigation is not a CSP-governed sink, so an `<a href>` phishing surface renders inside a trusted origin — and `ng serve` on `localhost:4200` has **no CSP at all** | `src/app/map/map.component.ts:132-134`, `node_modules/leaflet/dist/leaflet-src.js:10027-10034`, `public/_headers` (CSP) | open | 2026-08-04 |
+| F-189 | M1 | MEDIUM | security | A signed media URL outlives the membership that minted it by up to **12 hours**. `SIGNED_URL_TTL_SECONDS` was raised from 1 h to 12 h for F-165's cache-stability reasons; `clearOnUserChange` drops the local copy on an account switch but cannot revoke a URL and does not fire on removal from an experience. So membership removal — the app's only revocation control — is not effective for half a day on the data most worth revoking. No code change closes it; the TTL is the only lever, and 12 was chosen for UX without the security meaning being recorded | `src/app/experiences/signed-url-cache.ts:13,55-60` | open | 2026-08-04 |
+| F-190 | M2 | MEDIUM | security | Removal from an experience is undone by the invite link the removed member already holds. `join_experience_by_token` gates on token validity alone — no record that anyone was ever removed, and no check against one — so a removed member re-inserts themselves by revisiting the URL, for as long as the token lives (≤7 days, and `getOrCreateInviteLink` keeps handing the same one out). Revoking the link works but revokes it for everyone, so the owner's choice is "keep them out" or "keep the share link working", not both. Restores everything F-064 took away | `supabase/schema.sql` (`join_experience_by_token`) | open | 2026-08-04 |
+| F-191 | M3 | MEDIUM | security | CI hands a repo-write token to every dependency install script, on a branch nothing protects, that Netlify deploys. Neither workflow declares `permissions:`, and `actions/checkout@v4` defaults to `persist-credentials: true`, writing the `GITHUB_TOKEN` into `.git/config`; `npm ci` then runs four install scripts (`@parcel/watcher`, `esbuild`, `lmdb`, `msgpackr-extract`) in the same job. With `main` unprotectable (F-175) and Netlify building `main` on push without consulting Actions, a single compromised transitive **dev** dependency reaches production users with no human in the path — and `npm audit --omit=dev`, the repo's only supply-chain signal, does not look at dev dependencies at all | `.github/workflows/ci.yml`, `.github/workflows/uptime.yml`, `netlify.toml` | open | 2026-08-04 |
+| F-192 | L1 | LOW | security | `"avatar images are publicly readable"` is the **only** policy in the schema with no `to <role>` clause, so it defaults to `public` and admits `anon`. Objects are stored at `<user_id>/avatar`, so an unauthenticated listing returns one entry per user with an avatar, plus timestamps and sizes — a user-id and headcount oracle. **Probed on both projects: HTTP 200, not 403**; empty only because nobody has uploaded an avatar yet. The bucket's `public: true` flag is what serves the images, and that route bypasses RLS, so narrowing the policy to `authenticated` costs nothing | `supabase/schema.sql` (`"avatar images are publicly readable"`) | open | 2026-08-04 |
+| F-193 | L2 | LOW | security | Five DELETE policies still key on authorship alone — `ideas`, `itinerary_items`, `expenses`, `idea_votes`, `itinerary_item_attendees` — where F-064's migration fixed four objects and stated the principle it did not then apply: *"relying on the shape of someone else's query planner is not a security boundary."* Filed as a **hazard, not a bug**: there is no exploit path today, because each table's SELECT policy requires membership and a filtered DELETE reads the row. Any future widening of a SELECT policy (public experiences, a guest role, a shareable recap) silently re-opens all five at once, with nothing in the diff to show it | `supabase/schema.sql` (the five DELETE policies), `supabase/migrations/20260803234212_require_membership_for_content_writes.sql` | open | 2026-08-04 |
+| F-194 | L3 | LOW | security | `https://itrippy.net/.well-known/apple-app-site-association` returns **200 with `Content-Type: application/json` and the Angular app shell as the body** — measured. `public/` contains only `_headers` and `_redirects`; no `.well-known` directory exists, the SPA fallback answers, and the `_headers` rule relabels it. The file's own comment says "the rule only fires if the file does", which is measurably false. Low today (`nosniff`, nothing consumes it) but every `/.well-known/` path now 200s, so a missing well-known file is indistinguishable from a present one — and iOS will fetch this exact URL when Capacitor lands | `public/_headers:44-47`, `public/_redirects` (catch-all), measured on the live origin | open | 2026-08-04 |
+| F-195 | I1 | INFO | security | Three functions are executable by `anon` and only two are on the accepted list. Probed: `is_experience_member` → `200 false`, `is_experience_admin` → `200 false` (both the deliberate exclusion in `ACCEPTED.md`/F-082, and both leak nothing since `auth.uid()` is null), and `normalize_search_email` → `200 "abc@example.com"` — a third unrevoked function that **no entry covers**, falling between F-057's seven client RPCs and `ACCEPTED.md`'s two helpers. Pure and harmless; the finding is the inventory gap. Also recorded: `normalize_search_email` and `normalize_friendship_pair` are the only two functions with no `set search_path`, and both are sound because neither is `security definer` | `supabase/schema.sql` (`normalize_search_email`, `normalize_friendship_pair`), `audit/ACCEPTED.md` (`is_experience_*` entry) | open | 2026-08-04 |
+| F-196 | I2 | INFO | security | Future-vulnerability register: eight forward-looking classes with their preconditions, in `audit/reports/security/2026-08-04-security.md`. Headlines — video upload (F-140) adds a decode surface and has no EXIF-stripping equivalent, so **fix F-185 before video ships**; AI features are the first user content leaving for a third party and the first provider key, which is `ACCEPTED.md`'s publishable-key revisit condition verbatim; Capacitor makes deep links an input surface and needs F-194 fixed first; a real payment API would forfeit five security properties the current string-builder design has for free; account deletion (F-129/F-162) makes ~18 undeclared FK on-delete choices into money-integrity decisions; data export (F-172) is an exfiltration primitive if built as a definer RPC; and the two most likely contributor mistakes are widening a SELECT policy (re-opens F-193) and adding `unsafe-inline` to `script-src` (converts F-188 to full stored XSS) | `audit/reports/security/2026-08-04-security.md` (Future-vulnerability register) | open | 2026-08-04 |
+
+### Regression pass, round 16 (security lane — all lanes' security rows)
+
+| ID | How re-verified | Result |
+|---|---|---|
+| F-057 | **executed**: all seven client-callable RPCs answered `permission denied for function` as `anon` against dev | holds — proven, not read |
+| F-002 | attendee UPDATE policy's WITH CHECK re-pins `user_id`, `status`, `invited_by` and the parent-item EXISTS | holds |
+| F-004 | `expires_at not null default (now() + interval '7 days')` plus a DELETE (revoke) policy | holds |
+| F-005 | `friendships` has no UPDATE policy at all; `accept_friend_request` is the only status write path | holds |
+| F-009 | `SignedUrlCache.signAll` re-signs on staleness; `refresh()` calls it | holds — but the TTL grew 1 h → 12 h, filed as F-189 rather than as a regression |
+| F-011 | `npm audit --omit=dev` → 0 vulnerabilities; Angular `^20.3.27` | holds |
+| F-013 | `experiences` has no UPDATE policy | holds |
+| F-021 | both `is_experience_*` helpers carry `security definer set search_path = public` | holds |
+| F-032 | invite INSERT WITH CHECK carries `expires_at <= now() + interval '7 days'` | holds |
+| F-036 | `safeReturnUrl` read in full — five escape shapes handled, fragment dropped (auth's row, re-read as the guard in front of this lane's data) | holds |
+| F-048 | `expenses` has no INSERT policy; `create_expense` is the only write path | holds |
+| F-049 | `experience_members` split per operation with pinned columns; no `FOR ALL` policy anywhere in the schema | holds |
+| F-059 | `npm run db:check-sync` green, output names `grants` | holds |
+| F-060 | both `deleted_comments` profile FKs named, `on delete cascade`, and indexed | holds |
+| F-064 | membership clause present on all four objects it fixed | holds **as written** — its *premise* is defeated elsewhere by F-185 and F-190, filed as new rows because they are different objects |
+| F-044 | CSP, SPA fallback and asset-404 rules measured on the live origin; script hash recomputed from the deployed HTML and matching | holds |
+| F-181 | `/main-DEADBEEF.js` and `/chunk-DEADBEEF.js` both → 404 on the live site | holds — the trailing-splat fix works |
+| storage ambiguous-`name` fix (`20260802234808`) | `"experience creator can delete its media files"` uses fully-qualified `storage.foldername(storage.objects.name)` | holds |
+| F-176 / F-177 | **not re-verifiable** — `db:check-live` needs a linked project and `.env.audit`, neither of which exists | not verified, stated rather than assumed |
+
+Notes on round 16:
+
+- **Nothing regressed.** Two rows carry a caveat rather than a clean tick, and the distinction
+  matters: F-009's fix is intact but its constant grew 12× (F-189), and F-064's four objects are
+  still correct while the property it set out to establish — "removed means removed for writes in
+  both directions" — is defeated by two objects it never touched (F-185, F-190). Neither is a
+  regression under this ledger's definition, since the fixed code is still fixed. Both are cases
+  where closing a row created the impression that a *class* was handled.
+- **The anon boundary is completely sound and was proven so**, not read: all 17 tables `200 []`,
+  every attempted insert refused by RLS, all seven RPCs `permission denied`, and
+  `GET /rest/v1/` (the OpenAPI schema dump) 401. `deleted_comments` behaves exactly as its zero-policy
+  design intends.
+- **Two `ACCEPTED.md` entries had their revisit conditions fire, and unlike round 15's pair these did
+  not land benign.** The `profiles` entry named payment deep-links as the change that would make the
+  handles load-bearing; they shipped 2026-08-03 (F-186). The publishable-key entry's condition
+  ("revisit if the app gains a server/edge-function tier that holds real credentials") has **not**
+  fired, and is recorded in F-196 as the thing AI features will trip.
+- **Stated positively rather than filed:** no secret of any kind exists in the repo, in
+  `git log --all -p`, or in the 46 chunks of the live bundle — only the publishable key, and the
+  production bundle references only the production project; the CSP is strict, complete and
+  byte-identical to `public/_headers` with its script hash verified against the deployed HTML;
+  the application code contains zero `innerHTML`/`bypassSecurityTrust`/`eval` sinks (F-188 is
+  entirely inside Leaflet); `payment-links.ts` `encodeURIComponent`s every interpolation and has not
+  drifted past `ACCEPTED.md`'s scope; EXIF including GPS is stripped from uploads by an
+  always-re-encode path; invite tokens are 128 bits with the expiry pinned on the write side;
+  storage bucket flags were verified **live on both projects** (media private, avatars public);
+  realtime is scoped by RLS rather than by the channel filter; and cross-tenant media *reads* are
+  closed even though `media.storage_path` is unvalidated.
+- **`npm run lint`, `npm run test:ci` and `npm run build` could not run**: the local Node is v20.9.0
+  and the Angular CLI requires ≥ v20.19. `npm run typecheck` (plain `tsc`) is clean. Handed to the
+  code lane.
+- **What the next run of this lane must do first:** restore `.env.audit`. F-185, F-187 and F-193 are
+  precisely the shape the probe suite exists for — "the policy reads like it refuses this" — and all
+  three went unprobed. They should be promoted into `audit/probes/suites/` once they can run.
