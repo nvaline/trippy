@@ -8,6 +8,25 @@
 //
 // See scripts/audit-probe.mjs for the probe contract and the dev-only rules.
 
+import { readFileSync } from 'node:fs';
+
+/**
+ * The reaction palette, read out of the *client's* own list rather than
+ * hand-copied here.
+ *
+ * The point of the palette probe is that the client and the check constraint
+ * agree on six exact strings — and '❤️' is U+2764 U+FE0F, which is a different
+ * string from '❤'. A duplicated array in this file could drift from db-enums.ts
+ * and the probe would keep passing while the app failed, which is the opposite
+ * of what a probe is for.
+ */
+function clientReactionPalette() {
+  const source = readFileSync('src/app/core/db-enums.ts', 'utf8');
+  const literal = source.match(/REACTION_EMOJI\s*=\s*\[([^\]]*)\]/);
+  if (!literal) throw new Error('could not find REACTION_EMOJI in src/app/core/db-enums.ts');
+  return [...literal[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+}
+
 // 1×1 transparent PNG, so storage probes fail on the *path policy* rather than
 // being rejected earlier by the bucket's MIME allow-list.
 const PNG_1PX = Buffer.from(
@@ -526,6 +545,84 @@ export default [
       return data?.length
         ? { verdict: 'allow', detail: `archived body readable: ${data[0].body}` }
         : { verdict: 'deny', detail: 'RLS returned no rows' };
+    },
+  },
+  // ---- reactions: usable at all (F-141) --------------------------------
+  // The table shipped with SELECT and INSERT policies, no DELETE policy and no
+  // constraint on `emoji`, and zero client code. These encode the three things
+  // that had to become true for it to be a feature rather than a table.
+  {
+    name: 'reaction-insert-allowed-for-member',
+    expect: 'allow',
+    run: async ({ authed, userId, state }) => {
+      if (!state.mediaId) return 'skip';
+      const { data, error } = await authed
+        .from('reactions')
+        .insert({ media_id: state.mediaId, user_id: userId, emoji: '👍' })
+        .select('id')
+        .single();
+      if (error || !data) return { verdict: 'deny', detail: error?.message ?? 'no row returned' };
+      state.reactionId = data.id;
+      return 'allow';
+    },
+  },
+  {
+    // The finding itself: before the DELETE policy existed this was impossible,
+    // so a reaction was a one-way door.
+    name: 'reaction-delete-allowed-for-owner',
+    expect: 'allow',
+    run: async ({ authed, state }) => {
+      if (!state.reactionId) return 'skip';
+      const { error } = await authed.from('reactions').delete().eq('id', state.reactionId);
+      if (error) return { verdict: 'deny', detail: error.message };
+      // PostgREST returns 204 for a delete RLS filtered to zero rows, so the
+      // re-read is what tells success apart from a silent no-op.
+      const { data } = await authed.from('reactions').select('id').eq('id', state.reactionId);
+      return data?.length === 0 ? 'allow' : { verdict: 'deny', detail: 'row survived the delete' };
+    },
+  },
+  {
+    name: 'reaction-foreign-user-id-insert-denied',
+    expect: 'deny',
+    run: ({ authed, state }) => {
+      if (!state.mediaId) return 'skip';
+      // Authorship is pinned by the INSERT policy's `user_id = auth.uid()`;
+      // without it a member could react on someone else's behalf.
+      return authed
+        .from('reactions')
+        .insert({ media_id: state.mediaId, user_id: '00000000-0000-0000-0000-000000000000', emoji: '👍' });
+    },
+  },
+  {
+    name: 'reaction-emoji-outside-the-set-denied',
+    expect: 'deny',
+    run: ({ authed, userId, state }) => {
+      if (!state.mediaId) return 'skip';
+      // `emoji` was unbounded text until F-141 — a member could store a
+      // megabyte of anything and the page would render it.
+      return authed.from('reactions').insert({ media_id: state.mediaId, user_id: userId, emoji: '🦄' });
+    },
+  },
+  {
+    name: 'reaction-every-client-palette-emoji-accepted',
+    expect: 'allow',
+    run: async ({ authed, userId, state }) => {
+      if (!state.mediaId) return 'skip';
+      const palette = clientReactionPalette();
+      if (palette.length === 0) return { verdict: 'deny', detail: 'client palette is empty' };
+
+      const { error } = await authed
+        .from('reactions')
+        .insert(palette.map((emoji) => ({ media_id: state.mediaId, user_id: userId, emoji })));
+      if (error) return { verdict: 'deny', detail: `${error.message} — client palette disagrees with the constraint` };
+
+      const { data } = await authed.from('reactions').select('emoji').eq('media_id', state.mediaId);
+      const stored = data?.length ?? 0;
+      await authed.from('reactions').delete().eq('media_id', state.mediaId);
+
+      return stored === palette.length
+        ? { verdict: 'allow', detail: `${stored} of ${palette.length} round-tripped byte-identically` }
+        : { verdict: 'deny', detail: `inserted ${palette.length}, stored ${stored}` };
     },
   },
   {
