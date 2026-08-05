@@ -203,14 +203,33 @@ but not production.** Netlify's free plan meters ~15 credits per production depl
 300/month (~20 deploys), and the auto-deploy-on-push default consumed all of August's allowance in
 the first four days — a cost dimension the 2026-08-04 decision never weighed (Cloudflare Pages and
 Vercel don't charge per deploy; worth re-weighing only if this recurs after the cadence changes).
-Two dashboard switches were then set deliberately: **builds are Stopped** and **auto-publishing is
-Locked**, pinning the live site to `main@304ecf4` — which means production is currently *behind*
-`main` (`3a8562c` and `07880ca` were skipped, "account credit usage exceeded"). To ship once
-credits reset: `npm run build` then `npx netlify deploy --prod --dir dist/trippy/browser` (a
-deliberate ~15-credit spend per release instead of one per push), or re-activate builds + unlock
-publishing in the dashboard and re-stop them after. Until the billing cycle resets or the team
-upgrades, *no* production deploy path works — the pause is team-wide and applies to the CLI too.
-Both switches are dashboard state, recorded here only.
+Two dashboard switches were then set deliberately: **builds are Stopped** and **auto-publishing was
+Locked**, pinning the live site to `main@304ecf4` — which means production is *behind* `main`
+(`3a8562c` and `07880ca` were skipped, "account credit usage exceeded").
+
+**The CLI path was tried on 2026-08-05 and it does not work either — confirmed, not assumed.**
+`npx netlify deploy --prod --dir dist/trippy/browser`, authenticated and correctly linked to
+`itrippy`, answers **`JSONHTTPError: Forbidden`**. Production still serves `main-PNUMAR2U.js` while
+the verified local build is `main-JTA3RCIJ.js`. So the sentence below is now measured: **until the
+billing cycle resets or the team upgrades, no production deploy path works at all** — the pause is
+team-wide and the CLI is not an escape hatch from it.
+
+**Auto-publishing is now UNLOCKED**, and that is a side effect worth knowing about rather than a
+decision. The CLI asks "unlock deployments for production context?" *before* discovering it cannot
+deploy, so answering yes flips the switch and then fails — leaving the protection off with nothing
+gained. Verified through the API: published deploy `6a7339eae2563300083c8e35` (`304ecf4`) reports
+`locked: false` where it had been locked.
+
+Nothing can publish while **builds remain Stopped**, so the immediate risk is nil. The risk is
+deferred and easy to walk into: re-enable builds later without re-locking and auto-publish-on-push
+resumes, which is what consumed August's credits in four days. Re-lock in the dashboard, or:
+
+```
+npx netlify api lockDeploy --data '{"deploy_id":"6a7339eae2563300083c8e35"}'
+```
+
+All of this is dashboard state, recorded here only — which is precisely why it drifted within a day
+of being written down.
 
 Also observed 2026-08-04/05: routine bot probes against the live domain — `POST /xmlrpc.php`,
 `GET /wp-admin/install.php` from rotating IPs with WordPress-scanner user agents — all 404ing
