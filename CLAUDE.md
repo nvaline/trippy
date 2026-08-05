@@ -325,10 +325,12 @@ worth catching is a 200 serving the wrong thing, which is exactly what F-181's s
 a broken SPA fallback both look like. It refuses to run if no alert contact is Active — a monitor
 that watches in silence is indistinguishable from never having set one up.
 
-**Idempotent by URL, not by name.** The apex was already monitored by hand as `itrippy.net`; name
-matching would have created a second monitor on the same URL. The script reports that one as
-already covering the apex and notes that, being a plain HTTP check, it does *not* assert
-`<app-root>` — replace it with the keyword version when convenient.
+**Idempotent by URL, not by name.** The apex had been monitored by hand as `itrippy.net`, and name
+matching would have created a second monitor on the same URL rather than noticing. It is gone now
+(deleted 2026-08-05 and replaced by the keyword version), so **all three monitors are the ones this
+script defines** and the account holds nothing that only exists in the dashboard — which was the
+point. The URL matching stays: it is what makes a hand-made monitor visible to the script instead
+of silently duplicated, and what lets this file remain the record of what is watched.
 
 Needs `UPTIMEROBOT_API_KEY` in `.env.audit` (the account's **main** key).
 
