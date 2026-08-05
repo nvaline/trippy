@@ -233,9 +233,11 @@ free-tier week-of-inactivity pause), and a deep route through the SPA fallback. 
 GitHub's failed-workflow email to the repo owner. Two honest limits, both in the file's header:
 GitHub cron is best-effort, and **scheduled workflows die silently after 60 days without repo
 activity** — this is a floor to replace with a real uptime service when users would notice an
-outage before a commit does. Still open: the Netlify deploy-failure email toggle (dashboard,
-one-time), and client-side error monitoring — the F-044 remainder, since `app-error-handler.ts`
-still only `console.error`s into the void.
+outage before a commit does. Both alert channels confirmed on 2026-08-04: GitHub failed-workflow
+email and Netlify deploy-failure email (dashboard toggles both — recorded here only, drift
+unwatched). First scheduled run verified green the same day. Still open: client-side error
+monitoring — the F-044 remainder, since `app-error-handler.ts` still only `console.error`s into
+the void.
 
 ## Supabase auth configuration (dashboard-only)
 
