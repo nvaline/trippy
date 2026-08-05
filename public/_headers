@@ -1,0 +1,47 @@
+# Netlify headers (https://docs.netlify.com/routing/headers/).
+# Everything in public/ is copied verbatim into dist/trippy/browser by the
+# Angular build (angular.json assets), so this file deploys with the app and
+# is versioned next to the code it protects. Repo-side half of F-044.
+#
+# --- Content-Security-Policy notes ---
+#
+# script-src hash: allows the ONLY inline script — the theme-flash snippet in
+# src/index.html <head>. The build copies it byte-for-byte, so the hash is
+# derived from the source file. If you edit that snippet, regenerate with:
+#
+#   python3 -c "
+#   import re, hashlib, base64
+#   html = open('src/index.html').read()
+#   s = re.search(r'<script(?![^>]*src=)[^>]*>(.*?)</script>', html, re.S).group(1)
+#   print('sha256-' + base64.b64encode(hashlib.sha256(s.encode()).digest()).decode())"
+#
+# A stale hash fails loudly: the theme script is refused, the console names the
+# expected hash, and the app still boots (light theme flash, nothing worse).
+#
+# style-src 'unsafe-inline': required by Angular's runtime-injected component
+# styles and critical-CSS inlining, plus Leaflet's style attributes. Per-request
+# nonces (ngCspNonce) need a dynamic server — not available on static hosting.
+#
+# Both Supabase projects appear in connect/img/media-src because deploy
+# previews build the dev configuration (see netlify deploy contexts) and this
+# file cannot vary per context. Both origins are ours.
+#
+# picsum.photos + fastly.picsum.photos (302 target): the F-086 placeholder
+# covers. Remove both when F-086 replaces them.
+#
+# media-src: no video today (F-140), but the origin is pre-listed so the fix
+# isn't blocked on a headers change when the bucket starts accepting video.
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-L5ZnCHqv9WMUQQ9LMBnNvXy99c20lWnOTCxloV0ezyE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://mbbgexgpxcljjukjkgav.supabase.co https://iyajwrexifaeqqnkepvy.supabase.co https://*.tile.openstreetmap.org https://picsum.photos https://fastly.picsum.photos; connect-src 'self' https://mbbgexgpxcljjukjkgav.supabase.co wss://mbbgexgpxcljjukjkgav.supabase.co https://iyajwrexifaeqqnkepvy.supabase.co wss://iyajwrexifaeqqnkepvy.supabase.co https://nominatim.openstreetmap.org; media-src 'self' https://mbbgexgpxcljjukjkgav.supabase.co https://iyajwrexifaeqqnkepvy.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; manifest-src 'self'; worker-src 'self'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=31536000
+
+# Universal links (iOS) require this file served as JSON with NO extension and
+# no redirect. Inert until an app exists — the rule only fires if the file does.
+# Android's assetlinks.json already carries .json and needs no override.
+/.well-known/apple-app-site-association
+  Content-Type: application/json

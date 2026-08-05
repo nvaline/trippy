@@ -1,0 +1,10 @@
+# Netlify redirects (https://docs.netlify.com/routing/redirects/).
+# SPA fallback: any path with no matching file serves the app shell, so
+# deep links and refreshes reach the Angular router instead of a 404
+# (the hosting half of F-001's class; repo-side half of F-044).
+#
+# A 200 rewrite WITHOUT `!` only applies when no real file exists at the
+# path — built assets, /_headers rules, and /.well-known/* files all keep
+# shadowing it. Never add `!` here: a forced rewrite would serve HTML in
+# place of the AASA file and silently break universal links.
+/*  /index.html  200
