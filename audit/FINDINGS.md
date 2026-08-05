@@ -2411,11 +2411,21 @@ and the new suite `audit/probes/suites/member-invites.mjs` (**10/10**). Both mig
 to **dev only** — production is untouched and still 2 migrations behind on this feature, which is
 F-170's structural half, unchanged by this work.
 
-Not verified: the UI was never driven end to end. The dev browser session had expired and signing
-in means typing a password, which the assistant does not do. So the modal, the picker and the
-Invitations card are verified by unit tests and by the policies underneath them, **not** by a
-human-visible run — and the two-client flow (A invites B, B accepts, B lands in the experience)
-has never been executed at all. That belongs to `trippy-collab-auditor`, which has both accounts.
+**Both gaps this section originally recorded were then closed, same day.** The UI *was* driven,
+once the owner signed in: empty picker → friend request → friend appears in picker → invite →
+"Invited · awaiting response" → invitee accepts → member avatar appears on the dashboard card →
+picker correctly re-empties because the new member is excluded. And the owner then created three
+dev accounts (`dev1/2/3@trippy.local`), which made a real multi-party suite possible:
+`audit/probes/suites/invite-flow-e2e.mjs`, **22/22**, covering accept, decline, revoke,
+re-send-after-decline, duplicate, self-invite, re-invite-a-member, outsider-invite, role-on-join,
+and the F-214 forgery with a real second party. Accept, decline and revoke had never executed
+before that run.
+
+Still unexecuted: the invitee's **dashboard card itself** — its data is verified through
+`list_my_experience_invites` and its accept/decline handlers by the e2e suite, but no browser has
+rendered it, since that needs a session signed in as the invitee. Also untested: two clients
+racing the *same* invite (double-accept, accept-while-revoked), which is `trippy-collab-auditor`'s
+lane and now has the accounts it needs.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|

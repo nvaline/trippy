@@ -632,11 +632,24 @@ enough. `audit/probes/suites/security-fixes.mjs` was written to settle them and 
 Restoring `.env.audit` (probe user email/password, plus `SUPABASE_DB_PASSWORD_DEV` for
 `db:check-live`) is the single highest-value thing available to this repo.
 
-**Two dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user
-whose credentials are in `.env.audit` (gitignored), and a second account whose credentials live only
-in the Supabase dashboard. `seed.sql` adds every other dev auth user to `[seed] Kyoto Autumn 2026`,
-so both are members of the seeded experience. `trippy-collab-auditor` needs both and is instructed
-to stop if it can only get one.
+**Five dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user
+(`SUPABASE_AUDIT_*` in `.env.audit`, gitignored), a second account whose credentials live only in
+the Supabase dashboard, and — added 2026-08-05 — **`dev1@trippy.local`, `dev2` and `dev3`**, whose
+credentials are in the same `.env.audit` as `DEV_USER_{1,2,3}_EMAIL` / `_PASSWORD`. `seed.sql` adds
+every other dev auth user to `[seed] Kyoto Autumn 2026`, so they are members of the seeded
+experience. `trippy-collab-auditor` needs at least two and is instructed to stop if it can only get
+one.
+
+Three accounts is the threshold that matters: two can prove "a friend may, a stranger may not", but
+only a third can prove a *non-member who is a friend* still cannot reach in — which is a different
+policy clause. `audit/probes/suites/invite-flow-e2e.mjs` (22 assertions, standalone) is the first
+suite to use all three.
+
+**`.env.audit` must stay LF-terminated.** Appending a CRLF line to it makes that line invisible to
+`scripts/check-live-schema.mjs`, whose `/(.*)$/` cannot match before a `\r` — the key parses as
+absent and the script reports a *missing* credential for one that is plainly in the file. Cost an
+otherwise inexplicable debugging detour on 2026-08-05; `audit-probe.mjs` and the e2e suite tolerate
+both, `check-live-schema.mjs` does not.
 
 The dev-only rule is enforced in `scripts/audit-probe.mjs`, not by convention — the URL and key are
 hard-coded and a `SUPABASE_URL` pointing elsewhere aborts the run. Probes authenticate with the
