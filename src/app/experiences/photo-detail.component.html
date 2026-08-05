@@ -115,6 +115,35 @@
       </p>
     }
 
+    <div class="shrink-0 bg-white dark:bg-gray-900 px-4 pt-3">
+      <div class="flex items-center gap-1.5 flex-wrap">
+        @for (tally of reactions(); track tally.emoji) {
+          <button
+            type="button"
+            (click)="toggleReaction(tally)"
+            [disabled]="togglingEmoji() !== null"
+            [attr.aria-pressed]="tally.mine"
+            [attr.aria-label]="tally.emoji + ', ' + tally.count + (tally.count === 1 ? ' reaction' : ' reactions')"
+            class="flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm transition-colors disabled:opacity-60"
+            [class]="
+              tally.mine
+                ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-600'
+            "
+          >
+            <span aria-hidden="true">{{ tally.emoji }}</span>
+            @if (tally.count > 0) {
+              <span class="text-xs font-medium tabular-nums">{{ tally.count }}</span>
+            }
+          </button>
+        }
+      </div>
+
+      @if (reactionError(); as error) {
+        <p class="text-xs text-rose-600 dark:text-rose-400 mt-1.5">{{ error }}</p>
+      }
+    </div>
+
     <div class="shrink-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-3">
       <div class="flex items-center gap-2">
         <button

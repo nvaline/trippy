@@ -1131,7 +1131,7 @@ writes. Headline: **MVP items 1 and 2 are partially shipped** — "Photo/video u
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
 | F-140 | H1 | HIGH | feature | Video upload (MVP item 2) is impossible at three layers — the media bucket's mime list refuses `video/mp4` (probed), the client filters to `image/*`, the timeline queries photos only — while `media.media_type` was designed for it | `supabase/schema.sql` (media bucket `allowed_mime_types` vs `media` type check), `src/app/experiences/timeline-photo.store.ts:82,139` | open | 2026-08-03 |
-| F-141 | H2 | HIGH | feature | Reactions (MVP item 2) have a table, policies and zero client code — and no DELETE policy, so even as designed a reaction is irrevocable (probed: insert allowed, delete impossible). Decomposed from F-027; policy half handed to `trippy-auditor` | `supabase/schema.sql` (`reactions` policies) | open | 2026-08-03 |
+| F-141 | H2 | HIGH | feature | Reactions (MVP item 2) have a table, policies and zero client code — and no DELETE policy, so even as designed a reaction is irrevocable (probed: insert allowed, delete impossible). Decomposed from F-027; policy half handed to `trippy-auditor`. **Two further gaps found on fixing**: `emoji` was unbounded text (the text-limits migration skipped it, since nothing wrote to the table) and the table had no index | `supabase/schema.sql` (`reactions` policies) | fixed | 2026-08-05 |
 | F-142 | M1 | MEDIUM | feature | An experience can never be edited (MVP 1's "CRUD" has no U): no UPDATE path, no UI, and the frozen `start_date..end_date` bricks the itinerary day grid for a rescheduled trip; the only correction path destroys all content. The schema comment already designs the fix (whitelisting definer RPC) | `supabase/schema.sql` (`experiences` no-UPDATE comment), `src/app/dashboard/experience.ts` (`experienceDays`) | open | 2026-08-03 |
 | F-143 | M2 | MEDIUM | feature | Notifications are half-built with live data: the deletion trigger writes rows (real rows found in dev this run), nothing reads them, and no DELETE policy means they could never be dismissed — an experience deletion is silent for every member. Decomposed from F-045; unblocks F-054's probe | `supabase/schema.sql` (`notifications`, `notify_members_of_experience_deletion`) | open | 2026-08-03 |
 | F-144 | M3 | MEDIUM | feature | The roster is a one-way door for everyone: no self-leave policy exists at all, member removal has a live policy and no UI (the F-064 vector), and the `admin` role is unreachable, leaving two policies dead code. Decomposed from F-029/F-047 | `supabase/schema.sql` (`experience_members` policies), `src/app/experiences/experience-detail.component.html` (member row) | open | 2026-08-03 |
@@ -1682,7 +1682,7 @@ Statuses below match the per-round tables.
 | F-044 | LOW | No host, SPA rewrite rule, CSP; console-only monitoring | choosing a host — and see F-118, which is the same decision |
 | F-064 | — | Comment/media UPDATE and `delete_comment` membership re-check: **fixed** 2026-08-03 in `collab-round7-fixes` (`20260803234212_require_membership_for_content_writes.sql`) | nothing — listed only because the previous table still called it open |
 | F-027 / F-045 | INFO | **Obsolete as rows** — decomposed by round 10 into F-141 (reactions, HIGH) and F-143 (notifications, MEDIUM). Payment deep-links (MVP 4) shipped 2026-08-03; `documents` was cut and its table dropped | — |
-| F-140 … F-150 | HIGH…INFO | The round-10 feature-lane rows, all `open`: video (F-140) and reactions (F-141) are the unfinished halves of MVP item 2; F-142…F-145 are the edit/roster/notification gaps; F-146…F-150 the LOW/INFO tail | product decisions; F-140 and F-141 are the ones to take first |
+| F-140 … F-150 | HIGH…INFO | The round-10 feature-lane rows. **F-141 (reactions) fixed 2026-08-05** — see the fixes section above; **video (F-140) is now the only unfinished half of MVP item 2** and the one to take first. F-142…F-145 are the edit/roster/notification gaps; F-146…F-150 the LOW/INFO tail | product decisions; F-140 next |
 | F-154 … F-160, F-162 | MEDIUM…INFO | The round-11 code-lane rows still `open`. **F-151 (indexes), F-152 (untyped boundary) and F-161 (long-email signup) all fixed 2026-08-04.** F-155 (write-path error policy stops at 7 of 10 call sites) is the largest remaining — same class as F-122, which was closed on the auth side only | a stores pass for F-155 |
 | F-028 / F-046 | INFO | **Obsolete as rows** — decomposed by round 10: experiences UPDATE → F-142, itinerary UPDATE → F-145; the rest decided (`ACCEPTED.md`) or resolved (`accept_friend_request`) | — |
 | F-029 / F-047 | INFO | **Obsolete as rows** — decomposed by round 10 into F-144 (roster: leave/removal/roles, MEDIUM) and F-145 (item editing, MEDIUM) | — |
@@ -1897,3 +1897,92 @@ column, a `default auth.uid()` on `itinerary_item_attendees.invited_by`, and a
 `"scratch drift policy"` on `public.media` (`using (false)`, granting nothing). Each reverted in a
 `finally`, and `db:check-live` confirmed the database clean again after every one. Production was
 read only — never written, and the link returned to dev after each read.
+
+---
+
+## F-141 fixed — reactions (2026-08-05, branch `reactions`)
+
+MVP item 2 promises "comments/reactions". Reactions had a table, a SELECT policy and an INSERT
+policy since the baseline, and nothing else. Fixing it turned up **four** gaps, not the two filed:
+
+| gap | state before |
+|---|---|
+| DELETE policy | absent — RLS denied every delete, so a reaction was a one-way door |
+| client code | none |
+| `emoji` constraint | none at all — unbounded `text`, so a member could store a megabyte of anything |
+| index on `reactions (media_id)` | none — F-151 skipped the table, correctly, because nothing queried it |
+
+The last two were not in the finding. Neither was reachable before, because there was no client; both
+became live the moment one existed.
+
+### What shipped
+
+Migration `20260805003250_reactions_delete_and_emoji_set.sql`: a DELETE policy keyed on **current
+membership** as well as authorship (mirroring "uploader can delete their media" — authorship is not
+permanent, and a removed member must not reach back into content, F-064); a
+`reactions_emoji_allowed` check constraint fixing the palette at six; and `reactions_media_idx`.
+
+A fixed palette rather than a length cap, decided with the owner: it bounds the column absolutely,
+makes the picker six buttons instead of an emoji-keyboard dependency, and makes "add another
+reaction" an explicit migration rather than a silent data change. The client's copy lives in
+`src/app/core/db-enums.ts` per the `check (x in (…))` convention.
+
+Client: `reaction-summary.ts` (pure, spec'd) folds rows into one tally per emoji in palette order,
+always returning all six — the picker is also the only affordance for *adding* a reaction, so hiding
+zero-count emoji would make the first reaction on any photo impossible to place. IO sits inline in
+`PhotoDetailComponent`, matching how that component already handles comments and the caption. A
+per-emoji in-flight guard, because "Mark paid" shipped without one and a double-click rendered an
+error beside the row it had just settled (F-116).
+
+### Verified by attempting the writes
+
+Five probes added to the baseline suite — **41/41 passing, zero skips**:
+
+| probe | result |
+|---|---|
+| `reaction-insert-allowed-for-member` | allow |
+| `reaction-delete-allowed-for-owner` | **allow** — impossible before this migration; the finding itself. Re-reads the row, since PostgREST returns 204 for a delete RLS filtered to zero rows |
+| `reaction-foreign-user-id-insert-denied` | deny — `new row violates row-level security policy` |
+| `reaction-emoji-outside-the-set-denied` | deny — `violates check constraint "reactions_emoji_allowed"` |
+| `reaction-every-client-palette-emoji-accepted` | allow — **6 of 6 round-tripped byte-identically** |
+
+That last probe reads the palette out of `src/app/core/db-enums.ts` by regex rather than
+hand-copying it, so it tests the *client's actual list* against the *live constraint*. The reason is
+U+FE0F: `'❤️'` is U+2764 U+FE0F and `'❤'` is U+2764, which are different strings to Postgres. A
+duplicated array here could drift from the client and the probe would keep passing while the app
+failed — the opposite of what a probe is for.
+
+Browser pass on dev: 👍 → count 1, `aria-pressed="true"`, highlighted, label `"👍, 1 reaction"`
+(singular); clicked again → count 0, `aria-pressed="false"`; ❤️ → inserted, proving the U+FE0F path
+works end to end through the real UI. Deleting the photo afterwards left **zero** reaction rows,
+exercising the `on delete cascade`.
+
+`db:check-live` confirmed the migration landed exactly as declared — **54 policies (was 53), 15
+indexes (was 14)** — the first real use of the check built for F-178 the same day.
+
+### One probe this suite cannot make
+
+"A user cannot delete someone else's reaction" is not proven here. The baseline suite runs as a
+single user, and the INSERT policy pins `user_id = auth.uid()`, so there is no way to create another
+user's reaction to attempt deleting. It follows from `user_id = auth.uid()` in the DELETE policy's
+USING clause plus the foreign-`user_id` insert denial above, but *follows from* is reading, not
+probing — the distinction this repo exists to maintain. It needs two clients, so it belongs to
+`trippy-collab-auditor`. Recorded here rather than left implied.
+
+### Deliberately out of scope
+
+- **No realtime.** Photo comments have none either (F-066); adding it for reactions alone would be
+  an inconsistency, and F-066 is the row that should cover both surfaces at once.
+- **No reaction counts on the timeline grid.** Grid-polish territory (F-108/F-110), and a separate
+  product decision.
+- **No optimistic update.** The row is re-read after each write. A six-button row does not earn
+  rollback machinery, and being briefly wrong about your own reaction is worse than being briefly
+  slow.
+
+### Dev writes, disclosed (operating rule 2)
+
+One photo uploaded through the real UI to `[seed] Kyoto Autumn 2026`, reacted to, and deleted —
+storage folder confirmed empty and reaction rows back to zero afterwards. The probe suite's own
+media row and reactions clean up after themselves, as always. **Not mine and left untouched:** three
+photos in `TEST02` uploaded by the owner at 21:30 UTC, each with a thumbnail, which are the F-164
+pipeline working on real user-initiated uploads.

@@ -212,9 +212,17 @@ create table reactions (
   id uuid primary key default gen_random_uuid(),
   media_id uuid not null references media (id) on delete cascade,
   user_id uuid not null references profiles (id),
+  -- A fixed set, not free text: it bounds the column absolutely and makes the
+  -- picker six buttons rather than an emoji keyboard. The column had no limit
+  -- at all until 2026-08-05 (F-141) — the text-limits migration skipped it
+  -- because nothing wrote to the table. The client's copy is in
+  -- src/app/core/db-enums.ts, per the convention for `check (x in (...))`.
+  -- '❤️' carries U+FE0F; '❤' without it is a different string to Postgres.
   emoji text not null,
   created_at timestamptz not null default now(),
-  unique (media_id, user_id, emoji)
+  -- One of each emoji per person per photo, so toggling is delete-or-insert.
+  unique (media_id, user_id, emoji),
+  constraint reactions_emoji_allowed check (emoji in ('👍', '❤️', '😂', '😮', '😢', '🎉'))
 );
 
 -- ============================================================
@@ -840,6 +848,20 @@ create policy "members can add reactions" on reactions for insert to authenticat
     select 1 from media where media.id = reactions.media_id
     and is_experience_member(media.experience_id)
   ));
+-- Until 2026-08-05 there was no DELETE policy, so RLS denied every delete and a
+-- reaction was irrevocable — the table was unusable as designed, independently
+-- of there being no client code (F-141). Current membership is required as well
+-- as authorship, like "uploader can delete their media": authorship is not
+-- permanent, and a removed member must not reach back into content (F-064).
+create policy "user can remove their own reaction" on reactions for delete to authenticated
+  using (
+    user_id = auth.uid()
+    and exists (
+      select 1 from media
+      where media.id = reactions.media_id
+        and is_experience_member(media.experience_id)
+    )
+  );
 
 create policy "members can view expenses" on expenses for select to authenticated
   using (is_experience_member(experience_id));
@@ -1332,6 +1354,10 @@ create index experience_invites_experience_idx on experience_invites (experience
 -- Read as .or(user_id_1.eq.<me>, user_id_2.eq.<me>). The composite unique
 -- indexes the left column only, so half of every friend lookup scanned.
 create index friendships_user2_idx on friendships (user_id_2);
+
+-- F-151 skipped reactions, correctly: nothing queried the table. The photo page
+-- reads them by media_id on every open as of F-141.
+create index reactions_media_idx on reactions (media_id);
 
 -- Delete paths ---------------------------------------------------------------
 

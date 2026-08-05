@@ -22,6 +22,7 @@ import { Experience, ExperienceMember } from '../dashboard/experience';
 // Shared with the timeline grid so the two signed-URL paths can't drift apart —
 // this page had its own copy still set to one hour after the grid's was raised.
 import { SIGNED_URL_TTL_SECONDS, SignedUrlCache } from './signed-url-cache';
+import { ReactionTally, summarizeReactions } from './reaction-summary';
 
 
 interface PhotoDetail {
@@ -102,6 +103,17 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   protected readonly prevPhotoId = signal<string | null>(null);
   protected readonly nextPhotoId = signal<string | null>(null);
 
+  /** All six tallies, in palette order — zero-count ones included (F-141). */
+  protected readonly reactions = signal<ReactionTally[]>(summarizeReactions([], null));
+  /**
+   * The emoji whose toggle is in flight, or null. Per-emoji rather than a
+   * single boolean so reacting with 🎉 doesn't freeze 👍 — and present at all
+   * because "Mark paid" shipped without one and a double-click rendered an
+   * error beside the row it had just settled (F-116).
+   */
+  protected readonly togglingEmoji = signal<string | null>(null);
+  protected readonly reactionError = signal<string | null>(null);
+
   protected readonly downloadLoading = signal(false);
   protected readonly photoDownloadError = signal<string | null>(null);
 
@@ -171,7 +183,12 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       return;
     }
 
-    await Promise.all([this.loadPhoto(), this.loadComments(), this.loadAdjacentPhotoIds()]);
+    await Promise.all([
+      this.loadPhoto(),
+      this.loadComments(),
+      this.loadReactions(),
+      this.loadAdjacentPhotoIds(),
+    ]);
     this.loading.set(false);
   }
 
@@ -280,6 +297,63 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
         deletedAt: row.deleted_at ? new Date(row.deleted_at) : null,
       })),
     );
+  }
+
+  private async loadReactions(): Promise<void> {
+    const { data, error } = await this.supabase.client
+      .from('reactions')
+      .select('emoji, user_id')
+      .eq('media_id', this.photoId);
+
+    if (error || !data) {
+      // Unlike comments this has no "couldn't load" state of its own: an empty
+      // picker is still a usable one, and a failed read shouldn't put an error
+      // above a photo the user came here to look at. The next open retries.
+      this.reactions.set(summarizeReactions([], this.authService.userId()));
+      return;
+    }
+
+    this.reactions.set(summarizeReactions(data, this.authService.userId()));
+  }
+
+  /**
+   * Adds the reaction, or removes it if it is already mine.
+   *
+   * Not optimistic: the row is re-read after the write, so what the picker
+   * shows is what the database holds. A six-button row does not earn the
+   * rollback machinery optimism needs, and being briefly wrong about your own
+   * reaction is worse than being briefly slow.
+   */
+  protected async toggleReaction(tally: ReactionTally): Promise<void> {
+    const userId = this.authService.userId();
+    if (!userId || this.togglingEmoji()) {
+      return;
+    }
+
+    this.togglingEmoji.set(tally.emoji);
+    this.reactionError.set(null);
+
+    try {
+      const { error } = tally.mine
+        ? await this.supabase.client
+            .from('reactions')
+            .delete()
+            .eq('media_id', this.photoId)
+            .eq('user_id', userId)
+            .eq('emoji', tally.emoji)
+        : await this.supabase.client
+            .from('reactions')
+            .insert({ media_id: this.photoId, user_id: userId, emoji: tally.emoji });
+
+      if (error) {
+        this.reactionError.set("Couldn't save that reaction. Try again.");
+        return;
+      }
+
+      await this.loadReactions();
+    } finally {
+      this.togglingEmoji.set(null);
+    }
   }
 
   canDeletePhoto(): boolean {

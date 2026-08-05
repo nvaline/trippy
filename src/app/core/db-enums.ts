@@ -30,3 +30,23 @@ export function toSplitMethod(value: string): SplitMethod {
 export function toAttendeeStatus(value: string): 'pending' | 'accepted' {
   return value === 'pending' ? 'pending' : 'accepted';
 }
+
+/**
+ * `reactions.emoji` — check (👍 ❤️ 😂 😮 😢 🎉), no default (F-141).
+ *
+ * The one column here whose *order* is meaningful: this array is also the order
+ * the picker renders, so it is the list, not a set.
+ *
+ * '❤️' is U+2764 followed by U+FE0F. '❤' alone is a different string and the
+ * check constraint rejects it, which is why these are written once here rather
+ * than retyped at each call site — and why the reaction probe inserts every one
+ * of them against the live constraint.
+ */
+export const REACTION_EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🎉'] as const;
+
+export type ReactionEmoji = (typeof REACTION_EMOJI)[number];
+
+/** Whether a stored value is still one the client knows how to render. */
+export function isReactionEmoji(value: string): value is ReactionEmoji {
+  return (REACTION_EMOJI as readonly string[]).includes(value);
+}
