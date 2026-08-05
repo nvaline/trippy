@@ -722,8 +722,21 @@ grant execute on function public.join_experience_by_token(text) to authenticated
 -- standard "members can read/write" pattern.
 create policy "members can view media" on media for select to authenticated
   using (is_experience_member(experience_id));
+-- storage_path and thumb_path are pinned into the experience's own folder
+-- (F-185). Without that, a member could insert a row naming another user's
+-- storage object with uploaded_by = self, and the storage delete policy —
+-- which trusts this table — would let them destroy or overwrite it. The
+-- forged row's experience_id did not have to match the folder, so the reach
+-- crossed experiences and survived removal from the one being attacked.
+-- split_part rather than storage.foldername: a policy on a public table
+-- should not depend on the storage schema's helpers.
 create policy "members can upload media" on media for insert to authenticated
-  with check (is_experience_member(experience_id) and uploaded_by = auth.uid());
+  with check (
+    is_experience_member(experience_id)
+    and uploaded_by = auth.uid()
+    and split_part(storage_path, '/', 1) = experience_id::text
+    and (thumb_path is null or split_part(thumb_path, '/', 1) = experience_id::text)
+  );
 -- Authorship is not permanent: every one of these also requires *current*
 -- membership, so a removed member cannot reach back into an experience's
 -- content (F-064, proven reachable via the admin-removal policy).
@@ -1295,6 +1308,15 @@ create policy "experience creator can delete its media files"
 -- would strand a permanently undeletable, quota-consuming orphan. The
 -- creator-side policy above needs no equivalent: it matches on the folder, so
 -- it already covers everything in the experience.
+--
+-- The last two conditions are F-185, and neither is redundant with the media
+-- insert policy that now also pins the path. This policy trusts a row in
+-- another table; it verifies rather than assumes, because the two were
+-- previously trusting each other in a circle and that circle was the
+-- vulnerability. The folder check ties the object to the row that claims it,
+-- and the membership check applies the rule the public.media delete policy
+-- already had (F-064): authorship is not permanent, so a removed member
+-- cannot reach back into an experience's files.
 create policy "uploader can delete their media file"
   on storage.objects for delete to authenticated
   using (
@@ -1303,6 +1325,8 @@ create policy "uploader can delete their media file"
       select 1 from public.media
       where (media.storage_path = storage.objects.name or media.thumb_path = storage.objects.name)
         and media.uploaded_by = auth.uid()
+        and media.experience_id = (storage.foldername(storage.objects.name))[1]::uuid
+        and is_experience_member(media.experience_id)
     )
   );
 
