@@ -2552,3 +2552,14 @@ Notes on round 20:
   suites are single-user, so "another member cannot edit my experience / my item" is asserted by
   reading the policy and the grant, not by attempting it. That needs the three-account suite and
   is the obvious next probe.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-216 | — | MEDIUM | prod | A production deploy from a Windows working copy would have shipped a **CSP-blocked theme script**. `src/index.html`'s inline script is allowed by a sha256 in `public/_headers`, and a hash is over bytes: with no `.gitattributes`, git checked the file out CRLF, so a local `npm run build` emitted `sha256-7y39ZWTM8…` where `_headers` declares `sha256-L5ZnCHqv9…` (the LF form) — measured both ways. Netlify builds on Linux, so CI and auto-deploys were never affected and production is correct today; the exposure is the deploy path `CLAUDE.md` documents **while auto-deploys are paused** — `npm run build` then `netlify deploy --prod --dir dist/trippy/browser` from a developer machine. That ships the local bytes, and a blocked theme script is the launch-day Beasties defect over again (unstyled until someone looks). Found by `npm run check:deploy`, which is exactly what F-182 built it for; fixed by pinning `eol=lf` on the three files whose bytes are part of the deployment contract | `.gitattributes` (new); `src/index.html`, `public/_headers`, `public/_redirects`; `scripts/check-deploy-config.mjs` | fixed | 2026-08-05 |
+
+Note on F-216: this is the first defect `check:deploy` caught that was **not** deliberately
+reintroduced to test it. It also failed in the useful direction — the check compares the build to
+the config rather than trusting either, so a machine-specific build difference surfaced as a
+disagreement instead of as a green run. The three fixed rows above it (F-181, F-182, F-183) all
+came from the same lesson: **a config that parses is not a config that works**, and only the
+bytes that will actually be served can settle it.

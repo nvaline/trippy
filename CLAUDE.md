@@ -255,6 +255,15 @@ prefixes (`/main-*`, `/chunk-*`, `/polyfills-*`, `/styles-*` — the four hashed
 production build emits). Same lesson as the inliner above, one layer out: **a config file that
 parses is not a config file that works.**
 
+**A local `npm run build` is not byte-identical to Netlify's**, and the difference is load-bearing
+for exactly the manual deploy path above. The CSP allows `index.html`'s inline theme script by
+sha256, and a hash is over bytes: git checks the file out CRLF on Windows, so a build here produced
+a script the CSP rejects, while Netlify's Linux build (LF) matched. CI and auto-deploys were never
+affected — `netlify deploy --prod` from this machine would have been (F-216). `.gitattributes` now
+pins `eol=lf` on `src/index.html`, `public/_headers` and `public/_redirects`; `check:deploy` is what
+caught it. **Run `npm run verify:deploy` before any manual deploy**, and treat a line-ending
+difference as a real disagreement rather than local noise.
+
 Both of those are now checked, so neither has to be remembered:
 
 ```
