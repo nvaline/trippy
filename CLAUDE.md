@@ -125,7 +125,9 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
   This was the most blocking open decision in the project; closing it unblocked the F-118 rollout
   (done, same day), the SPA-rewrite/CSP half of F-044 (shipped in `public/`), and the
   universal-link prerequisites `docs/mobile-evaluation.md` needs. Still open from that cluster:
-  F-044's monitoring half (F-171) and F-168's deliverability outcome.
+  F-044's monitoring half (F-171) and F-168's deliverability outcome. **2026-08-05: automatic
+  deploys are paused** — free-tier credits exhausted; see the Hosting section before expecting a
+  push to `main` to reach production.
 
 ## Verified working
 
@@ -192,6 +194,25 @@ on Squarespace DNS, where Resend's DKIM/SPF records live, and moving that zone m
 deliverability tuning) was the risk that ruled Cloudflare out. Vercel fell to its free tier's
 non-commercial clause. Bandwidth was a non-factor: photos and API traffic go browser↔Supabase
 directly; the host serves only the ~140 kB app shell.
+
+**Update 2026-08-05 — automatic deploys are paused, so pushes to `main` currently reach GitHub
+but not production.** Netlify's free plan meters ~15 credits per production deploy against
+300/month (~20 deploys), and the auto-deploy-on-push default consumed all of August's allowance in
+the first four days — a cost dimension the 2026-08-04 decision never weighed (Cloudflare Pages and
+Vercel don't charge per deploy; worth re-weighing only if this recurs after the cadence changes).
+Two dashboard switches were then set deliberately: **builds are Stopped** and **auto-publishing is
+Locked**, pinning the live site to `main@304ecf4` — which means production is currently *behind*
+`main` (`3a8562c` and `07880ca` were skipped, "account credit usage exceeded"). To ship once
+credits reset: `npm run build` then `npx netlify deploy --prod --dir dist/trippy/browser` (a
+deliberate ~15-credit spend per release instead of one per push), or re-activate builds + unlock
+publishing in the dashboard and re-stop them after. Until the billing cycle resets or the team
+upgrades, *no* production deploy path works — the pause is team-wide and applies to the CLI too.
+Both switches are dashboard state, recorded here only.
+
+Also observed 2026-08-04/05: routine bot probes against the live domain — `POST /xmlrpc.php`,
+`GET /wp-admin/install.php` from rotating IPs with WordPress-scanner user agents — all 404ing
+harmlessly. A static bundle has no server code to exploit; these are background noise, not
+incidents. The boundaries that matter remain Supabase RLS and the CSP in `public/_headers`.
 
 Everything the host does is config-as-code in the repo:
 
