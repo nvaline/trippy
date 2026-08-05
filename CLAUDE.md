@@ -215,6 +215,14 @@ CNAME **still resolves** because `*.netlify.app` wildcard-resolves — resolutio
 `dig` the authoritative servers (`nsc1-4.squarespacedns.com`) instead; and headers can only be
 verified on a deployed URL, never locally.
 
+One production-only trap, found live 2026-08-04: Angular's critical-CSS inliner (Beasties, prod
+builds only) rewrites the stylesheet link to `media="print" onload="this.media='all'"` — an
+inline event handler the CSP rightly blocks, leaving the full stylesheet stuck on `media="print"`
+and the app unstyled. `inlineCritical` is therefore **off** in `angular.json`'s production
+optimization block; don't re-enable it while the CSP stands. The dev configuration skips the
+inliner, which is why no local check caught it — verify CSP interactions against the *production*
+build's `index.html`, not dev's.
+
 What this section does *not* cover: the Netlify dashboard state (build image, deploy
 notifications, member list) lives in no file here — same class of unrecorded config as the
 Supabase dashboard, same drift risk. Still open from the hosting cluster: F-044's monitoring
