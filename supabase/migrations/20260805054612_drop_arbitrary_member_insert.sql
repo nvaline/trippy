@@ -1,0 +1,27 @@
+-- F-187 (HIGH): any user could conscript any other user into an experience
+-- and attach a debt they could not escape.
+--
+-- "admins can add members" pinned `role` but not *who*. is_experience_admin()
+-- is true for the owner of any experience, and anyone can create one — so the
+-- attacker made an experience, inserted the victim's user_id, and called
+-- create_expense() naming them a participant. That RPC's "every participant
+-- must be a member" guard was satisfied by the membership just fabricated.
+--
+-- The victim could not get out: the expense is keyed to paid_by so they cannot
+-- delete it, mark_split_paid() is payer-only so they cannot settle it, and
+-- "admins can remove non-owners" requires admin so they cannot even remove
+-- their own membership row. F-144 called experience_members a one-way door;
+-- this is that door being one-way *inward*.
+--
+-- Dropped rather than narrowed, because nothing calls it. The client only ever
+-- reads experience_members (a nested select in experience.service.ts); real
+-- joins go through join_experience_by_token(), and the owner row is written by
+-- the handle_new_experience trigger. Both are security definer and unaffected.
+-- This policy has been a capability with no caller since it was written.
+--
+-- When the invite-a-friend picker F-150 describes gets built, this does NOT
+-- come back as-is. Adding someone to a shared space is a request, not a write:
+-- it needs an invitation the invitee accepts, so consent is recorded rather
+-- than assumed. Re-adding a bare INSERT policy re-opens this finding exactly.
+
+drop policy if exists "admins can add members" on experience_members;

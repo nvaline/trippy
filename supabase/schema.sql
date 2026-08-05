@@ -706,9 +706,20 @@ create policy "members can view roster"
 -- Ordinary joins don't need an INSERT policy: the owner row is written by the
 -- handle_new_experience trigger and invite joins go through
 -- join_experience_by_token, both security definer.
-create policy "admins can add members"
-  on experience_members for insert to authenticated
-  with check (is_experience_admin(experience_id) and role = 'member');
+-- No INSERT policy either, since F-187 dropped "admins can add members". It
+-- pinned `role` but not *who*, and is_experience_admin() is true for the owner
+-- of any experience — which anyone can create. So any user could insert any
+-- other user's id and then attach a debt they could not escape: the expense is
+-- keyed to paid_by so the victim cannot delete it, mark_split_paid() is
+-- payer-only so they cannot settle it, and the delete policy below requires
+-- admin so they cannot even remove their own row. F-144 called this table a
+-- one-way door; that was it being one-way *inward*.
+--
+-- Nothing called the policy: the client only reads this table, joins go through
+-- join_experience_by_token() and the owner row comes from the
+-- handle_new_experience trigger, both definer. When the invite-a-friend picker
+-- (F-150) is built, a bare INSERT policy re-opens F-187 verbatim — adding
+-- someone to a shared space is a request needing acceptance, not a write.
 create policy "admins can remove non-owners"
   on experience_members for delete to authenticated
   using (is_experience_admin(experience_id) and role <> 'owner');
