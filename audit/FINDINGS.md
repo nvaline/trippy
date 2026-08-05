@@ -756,7 +756,7 @@ was sent**. Each row below says which side of that boundary its evidence comes f
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-118 | C1 | CRITICAL | auth | Production's Site URL is `http://localhost:3000` (the Supabase default), and GoTrue admits **any path** on the Site URL's origin regardless of the allow-list — so a production magic link delivers its token to whatever the user runs on their own port 3000 | Supabase dashboard, project `mbbgexgpxcljjukjkgav` → URL Configuration; consumed by `src/app/core/auth.service.ts:163-169` | open | 2026-08-03 |
+| F-118 | C1 | CRITICAL | auth | Production's Site URL is `http://localhost:3000` (the Supabase default), and GoTrue admits **any path** on the Site URL's origin regardless of the allow-list — so a production magic link delivers its token to whatever the user runs on their own port 3000 | Supabase dashboard, project `mbbgexgpxcljjukjkgav` → URL Configuration; consumed by `src/app/core/auth.service.ts:163-169` | fixed | 2026-08-04 |
 | F-119 | H1 | HIGH | auth | An expired link poisons every later link: `state.url` carries the error fragment into `returnUrl`, `safeReturnUrl` preserves the hash, GoTrue merges its callback params into it, and `auth-js` refuses any fragment containing `error_description` before reading `access_token` | `src/app/auth/auth.guard.ts:28`, `src/app/auth/return-url.ts:50`, `src/app/core/auth.service.ts:164` | fixed | 2026-08-03 |
 | F-120 | H2 | HIGH | auth | A failed magic link landing on `/` — the Site-URL fallback, and today the only landing production can produce — renders the marketing welcome screen with no error; `authErrorFromUrl()` is only ever called from `authGuard` | `src/app/auth/auth.guard.ts:10-14,26` vs `src/app/app.routes.ts:13,19` | fixed | 2026-08-03 |
 | F-121 | H3 | HIGH | auth | Nothing reacts to session loss: after `SIGNED_OUT` (which supabase-js broadcasts to every other tab on any sign-out) a tab keeps rendering 40 chat messages and an enabled composer, and `/profile` keeps the user's email on screen; only a *top-level* navigation bounces, because `authGuard` sits on the parent route | `src/app/core/auth.service.ts:48-51`, `src/app/app.routes.ts:55` | fixed | 2026-08-03 |
@@ -905,12 +905,12 @@ anything gated on production's confirm-email setting.
 | F-131 | H2 | HIGH | auth | `updatePassword` is a bare `updateUser({password})` — no current password, no reauthentication — so any live session converts to permanent takeover; and the global revocation it triggers is **refresh-token-only**: the revoked device kept writing (`"Profile saved."`) with ~58 min of access token left | `src/app/core/auth.service.ts:219-224`, `src/app/profile/profile.component.ts:108-127`, `src/app/auth/reset-password.component.ts:42` | fixed | 2026-08-03 |
 | F-132 | H3 | HIGH | auth | Sign-in navigates to `/profile` before the profile signal loads, so the form initialises from `null` and **saving deletes the payment handles**: seeded `r9-venmo/r9-cashapp/r9-paypal` → all four fields rendered empty, email shown as the name → after "Save changes" the row read back `null, null, null`. `ready` covers only the constructor's `getSession()` | `src/app/core/auth.service.ts:40-52`, `src/app/auth/auth.guard.ts:21`, `src/app/profile/profile.component.ts:41-46` | fixed | 2026-08-03 |
 | F-133 | H4 | HIGH | auth | Password reset for a **registered** address can fail permanently and says "Couldn't send the email. Try again." (`email_address_invalid`, unmapped), while an unregistered address gets the neutral "on its way" screen — so the only recovery path gives false advice *and* is an enumeration oracle, inverted from the one the code comment defends | `src/app/core/auth-error.ts:13-23`, `src/app/auth/forgot-password.component.ts:41` | fixed | 2026-08-03 |
-| F-134 | M1 | MEDIUM | auth | Redirect allow-list drift, invisible to CI: **both** projects admit any loopback origin on any port and path (production on any scheme too — `https://127.0.0.1:8080/x`, `http://[::1]:8080/x`, `http://127.0.0.2:8080/x`), and dev now admits `http://localhost:9999/steal` where round 8 measured it **rejected**. The rule `CLAUDE.md` records is incomplete, and F-118's dead-origin mitigation does not cover a crafted `redirect_to` | Supabase dashboard → URL Configuration, both projects; `CLAUDE.md` ("Supabase auth configuration") | open | 2026-08-03 |
-| F-135 | M2 | MEDIUM | auth | Signup's collision disclosure (`user_already_exists`) is dev's confirm-email setting talking, not a decision — production obfuscates and both forms go neutral; and the "check your inbox" branch, production's **only** terminal signup state, is one sentence with no resend, no address correction and no sign-in link, whose link today points at a `.invalid` origin | `src/app/core/auth.service.ts:173-196`, `src/app/auth/signup.component.ts:55-59`, `src/app/auth/signup.component.html:10-14` | open | 2026-08-03 |
+| F-134 | M1 | HIGH | auth | GoTrue admits **any loopback IP literal** — the whole of `127.0.0.0/8`, and `::1` in any spelling — on any scheme, port and path, on **both** projects, regardless of Site URL or Redirect URLs. The publishable key is public, so anyone can `POST /auth/v1/recover` for a known address with `redirect_to=http://127.0.0.1:8080/x` and have a genuine DKIM-signed link deliver the victim's tokens to their own loopback. F-118's shape, surviving F-118's fix. **Re-graded MEDIUM → HIGH 2026-08-04**: the three things that made it cost nothing (zero users, dead Site URL, no working sender) were all removed by the same-day rollout | Supabase dashboard → URL Configuration, both projects; GoTrue v2.195.0; `CLAUDE.md` ("Supabase auth configuration") | open | 2026-08-04 |
+| F-135 | M2 | MEDIUM | auth | Signup's collision disclosure (`user_already_exists`) is dev's confirm-email setting talking, not a decision — production obfuscates and both forms go neutral; and the "check your inbox" branch, production's **only** terminal signup state, is one sentence with no resend, no address correction and no sign-in link. **Updated 2026-08-04:** the "`.invalid` origin" clause is obsolete — the link works and the round trip ran for real. What is newly live is the failure side: a typo'd address, or an existing confirmed account that GoTrue obfuscates, both land on this screen and no mail ever arrives. Held at MEDIUM (nobody is locked out) and compounded by F-168 | `src/app/core/auth.service.ts:260-286`, `src/app/auth/signup.component.ts:55-59`, `src/app/auth/signup.component.html:10-14` | open | 2026-08-04 |
 | F-136 | M3 | MEDIUM | auth | `describeAuthError` has nothing to map for the two states users actually reach: `AuthSessionMissingError` carries **no `code`**, so a dead session on either password form says "Try again"; and `weak_password`'s copy hard-codes "use at least 8 characters" while the error carries a `reasons` array — false the day required characters or leaked-password protection are enabled | `src/app/core/auth-error.ts:13-23,31-42` | fixed | 2026-08-03 |
 | F-137 | L1 | LOW | auth | `returnUrl` survives the straight invite path (executed: `/join/:token` → login → signup → **back to the join**) but is dropped by every detour — signup's "Sign in" link is a bare `/login`, and login's "Forgot password?" and the whole reset flow carry nothing | `src/app/auth/signup.component.html:87-88`, `src/app/auth/login.component.html`, `src/app/core/auth.service.ts:210-217` | open | 2026-08-03 |
 | F-138 | L2 | LOW | auth | A whitespace-only display name is accepted end to end: Angular's `Validators.required` passes `'   '`, `.trim()` writes `''`, and `profiles` has only a `<= 80` length constraint — verified by writing `''` and reverting | `src/app/auth/signup.component.ts:21,52`, `src/app/profile/profile.component.ts:42,67`, `supabase/schema.sql` (`profiles_display_name_length`) | open | 2026-08-03 |
-| F-139 | I1 | INFO | auth | The credential-stuffing surface passwords brought: 33 consecutive wrong-password attempts before a per-IP `over_request_rate_limit` 429, no captcha, no leaked-password protection, no per-account signal. INFO because production has zero users by design and the roadmap already names both toggles | dashboard (unconfigured), `src/app/auth/login.component.ts`, `docs/auth-roadmap.md:93-95` | open | 2026-08-03 |
+| F-139 | I1 | MEDIUM | auth | The credential-stuffing surface passwords brought: 33 consecutive wrong-password attempts before a per-IP `over_request_rate_limit` 429, no captcha, no leaked-password protection, no per-account signal. **Re-graded INFO → MEDIUM 2026-08-04**: the INFO rested on "production has zero users by design", and the F-118 rollout re-enabled signups (`disable_signup: false`, measured) on a project that now holds real accounts. `describeAuthError` already maps the `pwned` reason, so the copy for leaked-password protection is written and the feature is merely switched off | dashboard (unconfigured), `src/app/auth/login.component.ts`, `src/app/core/auth-error.ts` (`BY_WEAK_PASSWORD_REASON`), `docs/auth-roadmap.md:93-95` | open | 2026-08-04 |
 
 Notes on round 9:
 
@@ -1666,12 +1666,12 @@ Statuses below match the per-round tables.
 
 | ID | Sev | Summary | Blocked on |
 |---|---|---|---|
-| F-118 | CRITICAL | Production Site URL **was** `http://localhost:3000`; set to `https://sign-in-disabled.invalid` 2026-08-03 and re-confirmed by measurement in round 9, so the default landing is safe. Still `open`: no real host, and F-134 shows the dead origin does not cover a crafted `redirect_to` | a decision about the production host |
+| F-118 | CRITICAL | **Closed 2026-08-04 — canonical status is `fixed`.** Production Site URL was `http://localhost:3000`, parked on `https://sign-in-disabled.invalid` 2026-08-03, and flipped to `https://itrippy.net` when hosting shipped; re-measured by the round-14 auth lane. The crafted-`redirect_to` residual it never covered lives on as F-134, now HIGH | nothing — the host decision it waited on was made |
 | F-132 | HIGH | ~~Saving your profile after signing in deletes your payment handles.~~ **Fixed 2026-08-03**, branch `auth-phase4-retirement` — see the fixes section above | — |
 | F-130 / F-131 | HIGH | ~~`/reset-password` and `updatePassword` both act on whatever session is live~~ **Fixed 2026-08-03** (`auth-r9-highs`). F-131 half accepted: revocation latency, see `ACCEPTED.md` | — |
 | F-133 | HIGH | ~~Password reset says "Try again" when the send has permanently failed, and the failure discloses that the account exists~~ **Fixed 2026-08-03** (`auth-r9-reset-errors`). Residual: a timing side-channel the client cannot close — and one this round could not reproduce | — |
-| F-134 | MEDIUM | Redirect boundary admits all of loopback on both projects, including production whose list is **empty**. Cause **confirmed 2026-08-03**: a server-side Supabase change, not configuration — both lists are unchanged since 2026-08-02 | a decision about whether loopback acceptance is tolerable once production reopens; nothing in the repo can fix it's Pass 5 |
-| F-135, F-137, F-138, F-139 | MEDIUM/LOW/INFO | The remaining round-9 rows. **F-136 fixed 2026-08-03** with F-133 | an auth pass |
+| F-134 | HIGH | Redirect boundary admits every loopback IP literal on both projects, on any scheme/port/path, regardless of Site URL or allow-list. Cause **confirmed 2026-08-03**: server-side Supabase behaviour, not configuration. **Re-graded MEDIUM → HIGH 2026-08-04** — production reopened with real users and a working sender, which is exactly the condition round 9 said would make it live | a decision about whether loopback acceptance is tolerable now that production *has* reopened; nothing in the repo can fix it |
+| F-135, F-137, F-138, F-139 | MEDIUM/LOW | The remaining round-9 rows. **F-136 fixed 2026-08-03** with F-133; **F-139 re-graded INFO → MEDIUM 2026-08-04** when production reopened | an auth pass |
 | F-121 / F-122 | HIGH/MEDIUM | ~~No reaction to session loss, and an expired session reading as "Try again"~~ **Fixed 2026-08-04** (`auth-session-loss`) — one interception point, verified in-browser on the child-route case `authGuard` could not reach | — |
 | F-123, F-124, F-126, F-128, F-129 | MEDIUM/LOW/INFO | The rest of the round-8 rows, all still `open` and all re-verified in round 9. **F-127 fixed 2026-08-04** with F-153. **F-123 should drop to LOW** — round 9 re-graded it and warned against the obvious fix (do not switch `signOut` to `scope: 'local'`; the real defect was F-131, now fixed). That re-grade has not been applied | an auth pass |
 | F-114 / F-115 / F-116 / F-117 | MEDIUM/LOW | The collab-lane round-7 rows still `open` — F-111, F-112 and F-113 were **fixed** in `collab-round7-fixes`. F-116 and F-117 are each under ten lines | a collab pass; F-115 needs a decision about ghost pages |
@@ -1986,3 +1986,117 @@ storage folder confirmed empty and reaction rows back to zero afterwards. The pr
 media row and reactions clean up after themselves, as always. **Not mine and left untouched:** three
 photos in `TEST02` uploaded by the owner at 21:30 UTC, each with a thumbnail, which are the F-164
 pipeline working on real user-initiated uploads.
+
+---
+
+## Round 14 — auth lane — `2026-08-04-auth.md`
+
+Third run of `trippy-auth-auditor`. **Delta**, scoped to the F-118 rollout of 2026-08-04 and its
+consequences, at `39f045d`. Report: `audit/reports/auth/2026-08-04-auth.md`.
+
+The instruments were entirely unauthenticated this run: 60 read-only `GET /auth/v1/verify` calls with
+a deliberately invalid token across both projects
+(`audit/probes/archive/auth/2026-08-04-redirect-boundary.mjs`,
+`audit/probes/archive/auth/2026-08-04-loopback-shape.mjs`), `GET /auth/v1/settings` and
+`GET /auth/v1/health` on both, four `POST /auth/v1/recover` on **dev** for an address with no account,
+and a fetch-and-grep of the live production JS bundle. `npm run typecheck` clean, **218 specs** pass.
+
+**Two instruments this lane normally has were unavailable, and it matters.** There was no browser, so
+**no flow was driven through the UI** — the flow table marks every such row. And `.env.audit` does not
+exist in this working copy, so `npm run audit:probe` and all three auth probe suites could not run.
+Nothing below rests on them.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-179 | M1 | MEDIUM | auth | The "dashboard-only" auth configuration is **publicly measurable and unmeasured**: `/auth/v1/settings` returns `disable_signup` and `mailer_autoconfirm` and the provider list, the bogus-token `verify` technique returns the Site URL and the whole redirect boundary, `/auth/v1/health` returns the GoTrue version — all with the publishable key that already ships in the bundle. Nothing asserts any of it; the uptime workflow probes this host every 15 minutes and checks none of it. Compounded by a documentation error: `CLAUDE.md` calls the boundary "not stable — three measurements, three shapes", which is wrong (see below) and is the belief that makes a CI assertion look pointless | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)"), `.github/workflows/uptime.yml` | open | 2026-08-04 |
+
+Notes on round 14:
+
+- **F-118 is closed**, and closed by measurement rather than assertion. Thirteen declined redirect
+  candidates all land on `https://itrippy.net`, which is how the Site URL is read without dashboard
+  access. Separately, the live bundle at `https://itrippy.net/chunk-F4WPUB3J.js` carries
+  `mbbgexgpxcljjukjkgav` and the production publishable key with **zero** occurrences of the dev ref,
+  so the apex deploy is the production configuration and `netlify.toml`'s preview-builds-dev rule is
+  not leaking. The lane's only CRITICAL is gone.
+- **The redirect boundary is deterministic, and the "third shape of drift" reading is wrong.** This is
+  the round's main correction. Production's behaviour today is byte-for-byte what round 9 recorded on
+  the same project — `http://localhost:3000/steal` rejected, IP literals accepted — with only the Site
+  URL changed in between. Dev is likewise unchanged since round 9. **There has been one drift event
+  (round 8 → round 9), not three.** The full rule, measured:
+
+  1. Any path **and query** on the Site URL's exact scheme+host+port. Other ports and schemes of the
+     same host are rejected (`https://itrippy.net:8443`, `http://itrippy.net` both fall back).
+  2. The Redirect URLs list governs other origins. Production's `https://itrippy.net/**` entry is
+     **entirely redundant** with rule 1 — it admits nothing rule 1 did not already admit.
+  3. Any Go-parseable **loopback IP literal** on any scheme, port and path, regardless of either
+     setting, on both projects: all of `127.0.0.0/8` (`127.0.0.0` and `127.255.255.254` measured in,
+     `126.255.255.255` and `128.0.0.1` measured out), and `::1` in every spelling (`::2` out). These
+     are `net.IP.IsLoopback()` semantics; `127.1` is out because Go will not parse it.
+  4. `localhost` **by name** is admitted at any port *only* when the Site URL's host is `localhost`,
+     and only on the Site URL's scheme. Dev qualifies; production rejects even `http://localhost:3000`,
+     its own former default. This one rule is the entire apparent dev/production difference.
+  5. Integer/hex host forms (`http://2130706433:8080`), `[::ffff:127.0.0.1]` and `169.254.169.254`
+     never reach GoTrue — Supabase's edge WAF answers 403 with no `Location`. Recorded because an
+     ad-hoc classifier that only asks "is the Location the Site URL?" scores those as accepted; they
+     are not.
+
+  Because the rule is describable, it is assertable — which is F-179.
+- **F-134 re-graded MEDIUM → HIGH.** Round 9 wrote that the loopback exemption "costs nothing today —
+  production has zero users by design — and becomes live the moment users and a working sender exist."
+  All three conditions were met on 2026-08-04. The attack needs nothing privileged: the publishable key
+  is in the bundle, `POST /auth/v1/recover` for a known address with a loopback `redirect_to`, and the
+  victim receives a genuine DKIM-signed `no-reply@itrippy.net` mail whose link hands their tokens to
+  their own loopback port. Client code is not the gap — `AuthService.emailRedirectTo` pins every
+  redirect to `window.location.origin` and runs `safeReturnUrl` first; an attacker calling GoTrue
+  directly never touches it.
+
+  **The confidence split is deliberate and should not be collapsed.** Every redirect decision is
+  CONFIRMED. The end-to-end chain is PLAUSIBLE: verifying that `/recover` stores the attacker's
+  `redirect_to` into the emailed link needs an inbox. The request side is not decisive — dev returns
+  `200 {}` for `redirect_to=https://evil.example/steal` exactly as it does for the loopback, so GoTrue
+  downgrades silently rather than erroring.
+- **F-139 re-graded INFO → MEDIUM.** Its severity sentence read "INFO because production has zero users
+  by design"; production measures `disable_signup: false` and now holds real accounts, so the premise
+  is gone. The surface itself is unchanged and was not re-measured (no credentials, and the run rules
+  forbid wrong-password sequences against production).
+- **F-135 keeps MEDIUM but its reasoning inverted.** The clause "whose link today points at a
+  `.invalid` origin" is obsolete; the round trip ran for real. What is newly live is the failure side —
+  typo'd address, or an existing confirmed account GoTrue obfuscates — landing on a screen with no
+  resend, no correction and no sign-in link, while F-168 keeps the mail's arrival uncertain. HIGH was
+  considered and declined: nobody is locked out.
+- **Stated positively rather than filed.** Every host-shaped near-miss is rejected on production —
+  `www.itrippy.net`, `itrippy.netlify.app`, `evil.itrippy.net`, `itrippy.net.attacker.example`,
+  `https://itrippy.net@evil.example/x` (userinfo), wrong scheme, wrong port, `evil.example`.
+  `safeReturnUrl` is applied at all three call sites and again inside `emailRedirectTo`. No OAuth
+  provider is enabled on either project, independently confirming roadmap Phase 2 has not shipped.
+  `Referrer-Policy: strict-origin-when-cross-origin` is served on the apex. No auth source file changed
+  today.
+- **Handoff, not filed (monitoring is the production lane's).** `.github/workflows/uptime.yml`'s
+  "production Supabase is up" step calls `/auth/v1/health` with a comment saying "no key needed". That
+  is no longer true: the endpoint returns **401** without an `apikey`, and the step's exact
+  `curl -sf --retry 2 --retry-delay 5` exits non-zero. The check has been failing since it shipped. One
+  header fixes it. Same class of platform drift as F-134, one day after the workflow landed.
+- **Dev writes disclosed (operating rule 2).** Four `POST /auth/v1/recover` against **dev** for
+  `no-such-account-audit-r14@trippy.local`, which has no account — GoTrue sends no mail for an unknown
+  address. **Nothing was written to either project and no account was created anywhere**, so unlike
+  rounds 8 and 9 there is no throwaway user awaiting owner deletion. All production traffic was
+  read-only: bogus-token `verify` (consumes nothing, sends nothing), `/auth/v1/settings`,
+  `/auth/v1/health`, and static asset fetches from `https://itrippy.net`.
+
+### Regression pass, round 14 (auth lane)
+
+Rows whose subject matter today's change touches. `last verified` refreshed to 2026-08-04 for each.
+**Nothing regressed.**
+
+| ID | Re-verified how | Result |
+|---|---|---|
+| F-118 | 13 declined `verify` candidates all landing on `https://itrippy.net`; live bundle carries the production ref and key, zero dev refs | **fixed** — the `localhost:3000` default and the `.invalid` placeholder are both gone. The crafted-`redirect_to` residual was never this row's; it is F-134's |
+| F-134 | 60 verify measurements, both projects, five link types, the full loopback range and its boundaries | still present, **re-graded to HIGH**, rule now fully characterised. Production's shape is unchanged since round 9 |
+| F-125 | re-read `CLAUDE.md`'s redirect section against today's measurements | the claims F-125 named are still gone, so it holds as **fixed**. Its replacement's rule 3 is now measurably wrong — carried forward into F-179 rather than filed as a regression, because it is different content |
+| F-135 | read the template; measured `mailer_autoconfirm: false` on production | still present; one clause obsolete, reasoning inverted |
+| F-139 | re-read the severity sentence against measured `disable_signup: false` and production holding users | still present, **re-graded to MEDIUM** |
+| F-036 | all four `safeReturnUrl` call sites read; 15 `return-url.spec.ts` cases inside 218 passing specs | holds — by code and spec, not by browser this session |
+| F-129 | `grep -rn "signInWithOtp\|shouldCreateUser" src` → no hits; no email-change or deletion flow in `src/app/profile` | still open, unchanged — and materially worse in principle now that production holds real accounts |
+
+Not re-verified, for lack of credentials and a browser: F-123, F-124, F-126, F-128, F-137, F-138.
+Their subject matter is untouched by today's change; they need the next full run.

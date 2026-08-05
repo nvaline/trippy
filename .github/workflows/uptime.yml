@@ -40,13 +40,23 @@ jobs:
           curl -sfI --retry 2 --retry-delay 5 https://itrippy.net/ | grep -qi '^content-security-policy:' \
             || { echo "::error::CSP header missing from https://itrippy.net/"; exit 1; }
 
-      # GoTrue's public health endpoint, no key needed. Fails if production
-      # Supabase is down — or paused, which the free tier does after a week
-      # of inactivity and which nothing else would surface until a user hits
-      # a dead login form.
+      # GoTrue's health endpoint. It DOES need the publishable key — without
+      # an apikey header it answers 401 and `curl -sf` exits 22, so the
+      # original keyless version of this step failed every run from the
+      # moment it shipped (caught by the auth lane's 2026-08-04 delta, not by
+      # this workflow, which cannot tell "Supabase is down" from "I asked
+      # wrong"). The key is the publishable one already in the shipped client
+      # bundle — public by design, RLS enforces access — so it is inline here
+      # rather than a secret.
+      #
+      # Fails if production Supabase is down, or paused, which the free tier
+      # does after a week of inactivity and which nothing else would surface
+      # until a user hits a dead login form.
       - name: production Supabase is up
         run: |
-          curl -sf --retry 2 --retry-delay 5 https://mbbgexgpxcljjukjkgav.supabase.co/auth/v1/health >/dev/null \
+          curl -sf --retry 2 --retry-delay 5 \
+            -H "apikey: sb_publishable_8fMvSPx1myYVRW7nF7M5Sw_x_--TAWO" \
+            https://mbbgexgpxcljjukjkgav.supabase.co/auth/v1/health >/dev/null \
             || { echo "::error::production Supabase auth health check failed (down or paused)"; exit 1; }
 
       # Deep route through the SPA fallback: proves the _redirects rule is
