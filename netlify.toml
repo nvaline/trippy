@@ -15,6 +15,11 @@
 [build]
   command = "npm run build"
   publish = "dist/trippy/browser"
+  # F-180's report collector. This is Netlify's default location, stated
+  # explicitly because everything else the host does is config-as-code here and
+  # a directory that works by convention is the kind of thing that disappears in
+  # a reorganisation without anything failing.
+  functions = "netlify/functions"
 
 [context.deploy-preview]
   command = "npm run build -- --configuration development"

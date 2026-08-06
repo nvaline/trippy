@@ -5,6 +5,11 @@ dist/
 # Audit probe credentials (dev project test user — see scripts/audit-probe.mjs)
 .env.audit
 
+# Database backups (scripts/backup.mjs). These contain real user data —
+# emails, payment handles, message text — and must never be committed.
+# Storing them off this machine is the point; see docs/backup-restore.md.
+backups/
+
 # Logs
 logs
 *.log

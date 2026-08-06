@@ -122,7 +122,47 @@ if (redirects && !/^\s*\/\*\s+\/index\.html\s+200\s*$/m.test(redirects)) {
 }
 checked.push('SPA fallback present and unforced');
 
-// --- 5. External origins are allowed by the CSP -----------------------------
+// --- 5. The CSP's reporting endpoint is actually routed ---------------------
+//
+// F-180's own version of the `/*.js` lesson. `report-uri` and `report-to` both
+// deploy fine while pointing at a path nothing serves — and the failure is
+// perfectly silent, because a browser never surfaces a failed report delivery.
+// The endpoint would look configured and collect nothing, which is the state
+// F-180 was filed about in the first place.
+// `[^\s;]+`, not `\S+`: directives are semicolon-separated, so `\S+` captures
+// `/api/report;` and every path comparison below silently stops matching.
+const reportUri = /(?:^|;)\s*report-uri\s+([^\s;]+)/.exec(csp)?.[1] ?? '';
+const reportTo = /(?:^|;)\s*report-to\s+([^\s;]+)/.exec(csp)?.[1] ?? '';
+
+if (csp && !reportUri && !reportTo) {
+  problems.push(
+    `the CSP names no reporting endpoint (report-uri / report-to).\n` +
+      `    A violation is then as invisible as it was before F-180.`,
+  );
+} else if (reportUri) {
+  // Same-origin path: something must answer it ahead of the SPA fallback,
+  // otherwise the report is swallowed by index.html at status 200.
+  const routed =
+    new RegExp(`^\\s*${reportUri}\\s+\\S+\\s+200\\s*$`, 'm').test(redirects) ||
+    existsSync(join('netlify/functions', 'report.mjs'));
+  if (!routed) {
+    problems.push(
+      `the CSP reports to ${reportUri}, but no _redirects rule and no Netlify\n` +
+        `    function serves that path — the SPA fallback would answer it with HTML.`,
+    );
+  }
+
+  // report-to is inert unless a Reporting-Endpoints header defines the group.
+  if (reportTo && !new RegExp(`Reporting-Endpoints:.*\\b${reportTo}\\s*=`, 'm').test(headers)) {
+    problems.push(
+      `the CSP uses \`report-to ${reportTo}\` but no Reporting-Endpoints header defines\n` +
+        `    a "${reportTo}" group — modern Chrome will send nothing.`,
+    );
+  }
+}
+checked.push(`CSP reporting endpoint ${reportUri || reportTo} is routed`);
+
+// --- 6. External origins are allowed by the CSP -----------------------------
 //
 // A new fetch/image/tile host added in code but not here fails only in a
 // browser, on whichever page uses it.

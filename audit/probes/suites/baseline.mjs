@@ -43,7 +43,12 @@ export default [
   },
   {
     name: 'anon-cannot-read-profiles',
-    expect: 'empty',
+    // `deny`, not `empty`: until F-186 the anon role held table-wide select and
+    // RLS filtered every row away, so the read succeeded and returned nothing.
+    // The F-186 fix revoked select from anon outright, so the request now fails
+    // on privilege before a policy is ever consulted. Strictly stronger — but
+    // it means a regression to `empty` here would be a real loss, not a wobble.
+    expect: 'deny',
     run: ({ anon }) => anon.from('profiles').select('id').limit(1),
   },
   {

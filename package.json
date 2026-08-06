@@ -14,6 +14,8 @@
     "verify:deploy": "npm run build && node scripts/check-deploy-config.mjs",
     "db:check-sync": "node scripts/check-schema-sync.mjs",
     "db:check-live": "node scripts/check-live-schema.mjs",
+    "db:backup": "node scripts/backup.mjs",
+    "db:restore": "node scripts/restore.mjs",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "db:gen-types": "node scripts/gen-types.mjs",
     "audit:probe": "node scripts/audit-probe.mjs",

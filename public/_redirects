@@ -33,4 +33,12 @@
 /polyfills-*  /index.html  404
 /styles-*     /index.html  404
 
+# F-180's collector, ahead of the catch-all for the same first-match-wins
+# reason as the asset rules: without this the SPA fallback would answer every
+# CSP report and every client error with the app shell at 200, and the reports
+# would vanish exactly as silently as they did when there was no endpoint.
+# netlify/functions/report.mjs also declares this path itself; the rule is the
+# belt, and costs nothing.
+/api/report  /.netlify/functions/report  200
+
 /*  /index.html  200

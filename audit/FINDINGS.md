@@ -2133,8 +2133,8 @@ it named for itself, and the two new HIGHs are both silent failures the launch c
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-180 | H2 | HIGH | prod | Nothing the browser experiences leaves the device. `AppErrorHandler` is still `console.error` and nothing else, and the CSP carries **no `report-uri`/`report-to`** (measured), so a CSP violation is as invisible as an exception. The F-044 remainder, and no longer theoretical: today's launch shipped a production-only Beasties transform the CSP blocked, leaving the live site **unstyled for roughly an hour** with real signups happening — no JS threw, so an exception reporter would also have said nothing, while every page load emitted a CSP violation that died in the user's console. Detection was a person looking at the site | `src/app/core/app-error-handler.ts:19-21`; `public/_headers` (CSP, no reporting endpoint) | open | 2026-08-04 |
-| F-181 | H1 | HIGH | prod | A deploy silently breaks every navigation for anyone with the app already open. All 19 routes are `loadComponent`; Netlify deploys are atomic, so a superseded deploy's content-hashed chunks stop existing and `public/_redirects`' `/*  /index.html  200` answers for them — **measured against the real chunks of this morning's deploy** (`09316e9`): `main-6V42CWBM.js` and `chunk-FM3HJAJR.js` both return `200 text/html`, the 1,666-byte app shell. `nosniff` (set by the same `_headers`) makes the browser refuse the module, the router rejects the navigation into `AppErrorHandler` (F-180), and with deferred URL updates the user clicks a link and nothing at all happens. Trigger is routine operation: `main` took fifteen merges on launch day | `public/_redirects`, `src/app/app.routes.ts` (19 lazy routes), `src/app/app.config.ts:12` (no `withNavigationErrorHandler`) | open | 2026-08-04 |
+| F-180 | H2 | HIGH | prod | Nothing the browser experiences leaves the device. `AppErrorHandler` is still `console.error` and nothing else, and the CSP carries **no `report-uri`/`report-to`** (measured), so a CSP violation is as invisible as an exception. The F-044 remainder, and no longer theoretical: today's launch shipped a production-only Beasties transform the CSP blocked, leaving the live site **unstyled for roughly an hour** with real signups happening — no JS threw, so an exception reporter would also have said nothing, while every page load emitted a CSP violation that died in the user's console. Detection was a person looking at the site | `src/app/core/app-error-handler.ts:19-21`; `public/_headers` (CSP, no reporting endpoint) | fixed | 2026-08-05 |
+| F-181 | H1 | HIGH | prod | A deploy silently breaks every navigation for anyone with the app already open. All 19 routes are `loadComponent`; Netlify deploys are atomic, so a superseded deploy's content-hashed chunks stop existing and `public/_redirects`' `/*  /index.html  200` answers for them — **measured against the real chunks of this morning's deploy** (`09316e9`): `main-6V42CWBM.js` and `chunk-FM3HJAJR.js` both return `200 text/html`, the 1,666-byte app shell. `nosniff` (set by the same `_headers`) makes the browser refuse the module, the router rejects the navigation into `AppErrorHandler` (F-180), and with deferred URL updates the user clicks a link and nothing at all happens. Trigger is routine operation: `main` took fifteen merges on launch day | `public/_redirects`, `src/app/app.routes.ts` (19 lazy routes), `src/app/app.config.ts:12` (no `withNavigationErrorHandler`) | fixed | 2026-08-05 |
 | F-182 | M2 | MEDIUM | prod | The production build path is the one nobody verifies. `optimization.styles.inlineCritical` runs on production builds only; `ng serve` and `npm test` build the development configuration and skip it entirely, and CI's `npm run build` produces `dist/trippy/browser/index.html` and then asserts nothing about it. So the defect was observable only where the built HTML and `public/_headers` meet, and nothing in the repo puts those in the same room — the whole toolchain was green throughout the outage. `inlineCritical: false` closed the instance; the class is open, and the CSP script hash sits on the same unwatched seam | `angular.json` (production `optimization` block vs `development`), `.github/workflows/ci.yml`, `public/_headers` | fixed | 2026-08-05 |
 | F-183 | L1 | LOW | prod | Every content-hashed asset is served `cache-control: public,max-age=0,must-revalidate` — Netlify's default, and `public/_headers` sets no `Cache-Control` at all. `outputHashing: "all"` exists precisely so these can be cached immutably. Measured on `styles-UCDLSUMH.css`, `chunk-MKFMXNCU.js`, `chunk-VJTY2A3C.js` and `assets/images/favicon-32.png`. Revalidations return 304 so bandwidth is fine, but the render-blocking stylesheet costs a full round trip before first paint on every repeat visit, on a phone-first product | Netlify default cache policy; `public/_headers`; `angular.json` (`outputHashing`) | open | 2026-08-04 |
 | F-184 | L2 | LOW | prod | Production's blast radius is wider than the apex, twice over. The CSP names the **dev** Supabase project in `connect-src`/`img-src`/`media-src` — unavoidable in `_headers`, which cannot vary by deploy context, but dev has open signups and confirmation off, so it is a marginally better exfiltration destination than an arbitrary origin. And `https://itrippy.netlify.app` returns **200 serving the production app** rather than redirecting the way `www` correctly 301s — a second indexable copy with no canonical. Both are config-only: `netlify.toml` supports `[[context.<name>.headers]]`, which is exactly the per-context tool `_headers` lacks | `public/_headers`; Netlify's default subdomain | open | 2026-08-04 |
@@ -2396,3 +2396,85 @@ Notes on round 17:
 - **The lane's own definition is stale** (`nine agent definitions`, and the pre-foldering report path), which
   is in F-206 and F-207. Recorded explicitly because an auditor correcting its own brief is the one case
   where "verify before reporting, and not from your own agent file" has to be applied to itself.
+
+---
+
+## Round 18 — security & durability remediation, 2026-08-05
+
+Not an audit round: a **fix** round, run by the coordinator at the user's request ("security and user
+data protection should fall in line with the app's top priorities"), starting from the round-14
+security report and the open CRITICAL/HIGH tail. Recorded here because it changes statuses.
+
+### The headline: the 2026-08-05 security fixes are now executed, not read
+
+`.env.audit` was absent, which is why F-185 (CRITICAL), F-186 and F-187 were closed on a reading of
+the SQL — the exact standard `CLAUDE.md` says is not enough, and the reason
+`audit/probes/suites/security-fixes.mjs` was written and had never run.
+
+Unblocked without needing the owner's credentials: dev has email confirmations **off**, so a probe
+account was provisioned by ordinary signup (`audit-probe+r18@itrippy.net`), and the
+`on_experience_created` trigger made it the owner of a fresh experience, which is all the suite
+needs — every probe in it is single-user.
+
+```
+npm run audit:probe:security   → 15 passed, 0 failed, 0 skipped
+npm run audit:probe            → 37 passed, 1 failed, 3 skipped of 41
+```
+
+The three skips are the new account having no second user's comments and no invites. **The one
+failure was the probe being stale, not a regression**: `anon-cannot-read-profiles` expected `empty`
+(anon held table-wide select and RLS filtered every row) and got `deny` — because F-186's fix
+revoked select from `anon` outright, so the request now fails on privilege before a policy is
+consulted. Strictly stronger. Expectation updated to `deny`, with a note that a future drift back to
+`empty` would be a real loss.
+
+So F-185, F-186 and F-187 keep their `fixed` status, but it now rests on attempted attacks: forged
+`storage_path` and `thumb_path` inserts both refused, `select *` and each payment-handle column
+refused while display columns still read, `payment_handles_for` returning the caller's own row and
+nothing for a stranger and refusing anon, and member-insert refused for both a foreign user and self.
+Six deliberate allow-cases passed too, so this is not an over-restriction pass.
+
+### Fixed
+
+| id | was | what changed |
+|---|---|---|
+| F-181 | HIGH, open | `withNavigationErrorHandler` + `src/app/core/stale-deploy-recovery.ts`. The `_redirects` half had already landed (stale chunks 404 instead of serving HTML), so the import rejected cleanly and **nothing was listening** — the navigation still died silently. Now a stale-chunk failure re-enters the app at the URL the user was trying to reach (`location.assign`, not `reload` — Angular defers the URL update, so reloading would discard the click), guarded once per URL per 30 s so a genuinely broken deploy cannot loop. 12 specs |
+| F-180 | HIGH, open | `/api/report` — a Netlify function (`netlify/functions/report.mjs`) receiving CSP violations (`report-uri` + `report-to`, with `Reporting-Endpoints`) and unhandled client errors via `src/app/core/error-reporter.ts`. **Reduced, not closed:** log-only, no alerting. See `docs/monitoring.md` |
+
+F-180's fix had to not become its own vulnerability: the endpoint is public and unauthenticated by
+necessity (browsers post CSP reports without credentials), so the client strips **URL fragments** —
+where this app's Supabase access and recovery tokens live — and query strings, sends no user id or
+email, and caps volume; the function re-truncates rather than trusting any of it. `error-reporter.spec.ts`
+serialises a report from `/reset-password#access_token=SECRET` and asserts the token is not in the bytes.
+
+`check-deploy-config.mjs` gained a fifth check for the same reason the fourth exists: a `report-uri`
+pointing at a path nothing serves deploys fine and collects nothing, and a failed report delivery is
+never surfaced to anyone — F-180's own version of the `/*.js` lesson. Both branches (unrouted path,
+`report-to` with no `Reporting-Endpoints` group) verified by reintroducing the defect and watching the
+check fail.
+
+### Reduced, still open
+
+| id | severity | today's measurement |
+|---|---|---|
+| F-169 | CRITICAL | `supabase backups list` on production: `pitr_enabled: false`, `backups: []`. `walg_enabled: true` reads reassuringly and is not — no restorable backup is exposed. Now: `npm run db:backup` / `npm run db:restore` (`scripts/backup.mjs`, `scripts/restore.mjs`, 20 unit tests) and `docs/backup-restore.md`. **Four gaps remain, all named in that doc: photos are not covered** (storage is excluded from DB backups on every plan and reaching it needs a service-role key this repo does not hold), `auth.users` is not covered (deliberately — password hashes in a gitignored folder is a worse risk), nothing is scheduled, and **the restore has never been rehearsed**. Docker is absent so `supabase db dump` cannot run; the backup is written against the `pg` client using `json_agg` |
+| F-134 | HIGH | **Re-measured on production today, still present.** `redirect_to=http://127.0.0.1:8080/x` → `303` to that exact URL; `http://itrippy.net.attacker.example/x` correctly falls back to the Site URL. Unchanged since round 14, and nothing in this repo can change it. Worth stating precisely, because the row reads more alarming than the mechanism is: the victim clicks, so the token lands on the **victim's own** loopback — exploitation needs something attacker-controlled already listening there (a local dev server, a malicious desktop app, an extension). It is a phishing amplifier with a genuine DKIM-signed sender, not a remote takeover. It still needs an owner decision: accept with monitoring, or escalate to Supabase |
+
+### Verification
+
+`npm run lint`, `npm run typecheck`, **246 specs** via `npm run test:ci` (226 before this round;
++12 for F-181, +8 for F-180), `npm run test:scripts` (**37**, up from 17: +11 backup, +9 restore),
+`npm run verify:deploy`, `npm run db:check-sync`, `npm run audit:check-ledger`, and
+`npm audit --omit=dev` (0 vulnerabilities). Probes as above, against dev.
+
+**Not verified:** `scripts/backup.mjs` and `scripts/restore.mjs` have never connected to a database —
+no `SUPABASE_DB_PASSWORD_DEV` exists in the working copy, and the repo convention is that nothing here
+reads the OS credential store. Their pure logic is unit-tested; their behaviour against Postgres is
+reasoned. `db:check-live` is blocked on the same missing value. The rehearsal in
+`docs/backup-restore.md` is what would let F-169 close, and it is the single highest-value thing the
+owner can unblock — the same sentence `CLAUDE.md` used to carry about `.env.audit`, which this round
+otherwise retired.
+
+Also unverified: no CSP violation or client error has been **observed arriving** in the Netlify
+function log on the real domain. The config is checked; the mechanism is not yet witnessed. That is
+F-182's standing lesson and it applies to this round's own work.

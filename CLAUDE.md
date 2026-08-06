@@ -129,12 +129,22 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 ## Verified working
 
-**Verified 2026-08-04** (at `9a4a711`, on `main`): `npm run lint`, `npm run typecheck`, **209
-specs** via `npm run test:ci`, the production build (551.88 kB raw / 138.49 kB transfer initial —
-unchanged by the photo pipeline work, which lands in the lazy experiences chunk),
-`npm run db:check-sync`, `npm run audit:check-ledger` (178 findings, one canonical row each), and
-`npm audit --omit=dev` (0 vulnerabilities) all pass. RLS probes **36/36 baseline, zero skips**,
-against dev — re-run this pass because the `media_thumbnails` migration changed a storage policy.
+**Verified 2026-08-05** (round 18, the security & durability remediation): `npm run lint`,
+`npm run typecheck`, **246 specs** via `npm run test:ci`, `npm run test:scripts` (**37**),
+`npm run verify:deploy` (build + the five deploy-config checks), and `npm run audit:check-ledger`
+(213 findings, one canonical row each) all pass. Probes against dev:
+**`audit:probe:security` 15/15**, **`audit:probe` 37 passed / 1 stale expectation fixed / 3 skipped
+of 41** — the first time the F-185/186/187 fixes have been attacked rather than read.
+
+**Verified 2026-08-04** (at `9a4a711`, on `main`), not all re-run since: the production build
+(551.88 kB raw / 138.49 kB transfer initial), `npm run db:check-sync`, and `npm audit --omit=dev`
+(0 vulnerabilities).
+
+**Not verified, and it is the important line:** `scripts/backup.mjs` and `scripts/restore.mjs`
+(F-169) have **never connected to a database** — no `SUPABASE_DB_PASSWORD_DEV` in the working copy.
+Their pure logic is unit-tested; their behaviour against Postgres is reasoned. Same blocker as
+`db:check-live`. And no CSP violation or client error has been observed *arriving* in the Netlify
+function log (F-180) — that config is checked, not witnessed.
 
 **21 migrations, all 21 applied to both projects** — and this time that claim was checked the
 expensive way. `db:status` reports 21/21 on each, *and* a full type-level diff of the two **live**
@@ -269,9 +279,15 @@ GitHub cron is best-effort, and **scheduled workflows die silently after 60 days
 activity** — this is a floor to replace with a real uptime service when users would notice an
 outage before a commit does. Both alert channels confirmed on 2026-08-04: GitHub failed-workflow
 email and Netlify deploy-failure email (dashboard toggles both — recorded here only, drift
-unwatched). First scheduled run verified green the same day. Still open: client-side error
-monitoring — the F-044 remainder, since `app-error-handler.ts` still only `console.error`s into
-the void.
+unwatched). First scheduled run verified green the same day.
+
+Client-side monitoring — the F-044/F-180 remainder — **shipped 2026-08-05**: `/api/report`
+(`netlify/functions/report.mjs`) receives CSP violations via `report-uri`/`report-to` and unhandled
+errors via `src/app/core/error-reporter.ts`. It is **log-only, with no alerting**, and the reports
+are deliberately anonymous — fragments and query strings are stripped client-side because Supabase
+delivers auth tokens in the URL fragment, and this endpoint is public by necessity. `docs/monitoring.md`
+has the full picture including what it cannot see. `check:deploy` now asserts the endpoint is
+actually routed, because a `report-uri` pointing at nothing deploys fine and collects nothing.
 
 ## Supabase auth configuration (dashboard-only)
 
@@ -310,7 +326,15 @@ provider — encouraging, not closing; F-168 should stay open until a couple mor
    are correctly rejected. **This is F-134, re-graded HIGH on 2026-08-04** now that production has
    real users and a working sender: the publishable key is in the shipped bundle, so anyone can
    `POST /auth/v1/recover` for a known address with a loopback `redirect_to`. Nothing in this repo
-   can change it.
+   can change it. **Re-measured 2026-08-05 on production, unchanged**: `127.0.0.1:8080` accepted,
+   `itrippy.net.attacker.example` correctly falling back to the Site URL.
+
+   Worth stating the mechanism precisely, because the row reads more alarming than it is: the
+   *victim* clicks the link, so the token lands on the **victim's own** loopback. Exploiting it needs
+   something attacker-controlled already listening there — a local dev server, a malicious desktop
+   app, a browser extension. It is a phishing amplifier with a genuine DKIM-signed sender, not a
+   remote takeover. That does not make it fine; it makes it an owner decision between accepting it
+   with monitoring and escalating to Supabase, which is where it still sits.
 4. **`localhost` by name** is admitted at any port *only* when the Site URL's host is `localhost`,
    and only on the Site URL's scheme.
 
@@ -384,7 +408,14 @@ npm run db:link:dev        # switch the link to dev
 npm run db:link:prod       # switch the link to production
 npm run db:gen-types       # regenerate database.types.ts — after any table change
 npm run db:check-live      # does the LINKED project's real schema match schema.sql? (F-178)
+npm run db:backup          # dump the LINKED project's public-schema rows (F-169)
+npm run db:restore -- --from backups/<dir>   # dry run by default; --confirm to write
 ```
+
+**`db:backup` covers database rows only — not photos, not accounts.** Storage objects are excluded
+from database backups on every Supabase plan, and `auth.users` is deliberately not captured. Read
+`docs/backup-restore.md` before relying on it; production was measured on 2026-08-05 with
+`pitr_enabled: false` and an empty backup list, and **the restore has never been rehearsed**.
 
 **The link is global state** in `supabase/.temp/project-ref` — there is no per-command target. So
 `db:push` applies to whatever was linked last, which is the one genuinely dangerous thing about this
@@ -551,13 +582,25 @@ refuse, because reading a policy is not enough to know what it permits: a `FOR A
 policy subquery silently resolves to the wrong table's column. Both shipped here; both were only
 caught by attempting the write.
 
-**Nothing has been probed since 2026-08-04, because `.env.audit` is absent from the working copy.**
-That is not a small gap: F-185 (CRITICAL), F-186 and F-187 were all fixed and pushed to both
-projects on 2026-08-05 with **no attack ever attempted, before or after** — closed on a reading of
-the SQL plus a green toolchain, which is exactly the standard the paragraph above says is not
-enough. `audit/probes/suites/security-fixes.mjs` was written to settle them and has never run.
-Restoring `.env.audit` (probe user email/password, plus `SUPABASE_DB_PASSWORD_DEV` for
-`db:check-live`) is the single highest-value thing available to this repo.
+**The security fixes are probed as of 2026-08-05.** F-185 (CRITICAL), F-186 and F-187 were fixed and
+pushed to both projects that morning with no attack ever attempted — closed on a reading of the SQL
+plus a green toolchain, which is exactly the standard the paragraph above says is not enough. They
+have since been *attacked*: `npm run audit:probe:security` is **15/15** against dev, and
+`npm run audit:probe` **37 passed, 3 skipped of 41**. The one failure was a stale expectation, not a
+regression — `anon-cannot-read-profiles` expected `empty` and got `deny`, because F-186's revoke now
+fails the request on privilege before RLS is consulted. Fixed in the suite; a drift back to `empty`
+would be a real loss.
+
+**`.env.audit` was absent and was rebuilt, which is worth knowing how.** Dev has email confirmations
+**off**, so a probe account can be provisioned by ordinary signup with the publishable key — no
+dashboard access and no owner credentials needed — and creating one experience makes it a member via
+the `on_experience_created` trigger, which is all the single-user suites need. The account in use is
+`audit-probe+r18@itrippy.net`.
+
+**Still missing from `.env.audit`: `SUPABASE_DB_PASSWORD_DEV` / `_PROD`.** That blocks
+`db:check-live` (F-178) *and* the new `db:backup`/`db:restore` (F-169), so the backup path has never
+connected to a database. That is now the single highest-value thing the owner can unblock; nothing
+here reads the OS credential store by convention.
 
 **Two dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user
 whose credentials are in `.env.audit` (gitignored), and a second account whose credentials live only
