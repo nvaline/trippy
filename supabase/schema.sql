@@ -632,6 +632,28 @@ create table experience_member_invites (
 );
 
 -- ============================================================
+-- experience_member_removals (F-190): the record that an admin removed a
+-- member. Before this existed, removal was undone by the invite link the
+-- removed member already held — join_experience_by_token gated on token
+-- validity alone, so the owner's choice was "keep them out" (revoke the link
+-- for everyone) or "keep the share link working", not both.
+--
+-- Written only by remove_experience_member(), consulted by
+-- join_experience_by_token (refuses), cleared by accept_experience_invite
+-- (a directed, member-vouched invite is the deliberate re-admit path). One
+-- row per (experience, user): a re-removal updates removed_by/removed_at
+-- rather than stacking rows. Client roles never touch it — RLS on with zero
+-- policies, the deleted_comments pattern.
+-- ============================================================
+create table experience_member_removals (
+  experience_id uuid not null references experiences (id) on delete cascade,
+  user_id uuid not null references profiles (id) on delete cascade,
+  removed_by uuid not null references profiles (id) on delete cascade,
+  removed_at timestamptz not null default now(),
+  primary key (experience_id, user_id)
+);
+
+-- ============================================================
 -- Row Level Security
 -- Access model: a user can read/write experience-scoped data only if
 -- they're a member of that experience (via experience_members).
@@ -657,6 +679,9 @@ alter table itinerary_item_attendees enable row level security;
 alter table notifications enable row level security;
 alter table friendships enable row level security;
 alter table experience_member_invites enable row level security;
+-- experience_member_removals: no policies, like deleted_comments — only
+-- definer functions read or write it.
+alter table experience_member_removals enable row level security;
 
 create function is_experience_member(target_experience_id uuid)
 returns boolean
@@ -874,39 +899,76 @@ $$;
 revoke execute on function public.update_experience(uuid, text, date, date) from public, anon;
 grant execute on function public.update_experience(uuid, text, date, date) to authenticated;
 
--- experience_members: members can view the roster; owners/admins can manage it.
+-- experience_members: members can view the roster; every WRITE goes through a
+-- security-definer function — the client role can neither insert nor update
+-- nor delete a row here directly.
 create policy "members can view roster"
   on experience_members for select to authenticated
   using (is_experience_member(experience_id));
--- Management is split per operation with pinned columns, the same shape as
--- experience_invites below and for the same reason: a FOR ALL policy with no
--- WITH CHECK reuses USING for writes and pins nothing — which let an admin add
--- arbitrary users at any role with no invite, rewrite or delete any member row,
--- and irreversibly demote themselves out of admin (F-049).
---
 -- No update policy, deliberately: "change the role and nothing else" is not
 -- expressible row-wise. Role changes belong in a definer RPC that refuses to
 -- move the last owner, written alongside the member-management UI that needs it.
--- Ordinary joins don't need an INSERT policy: the owner row is written by the
--- handle_new_experience trigger and invite joins go through
--- join_experience_by_token, both security definer.
--- No INSERT policy either, since F-187 dropped "admins can add members". It
--- pinned `role` but not *who*, and is_experience_admin() is true for the owner
--- of any experience — which anyone can create. So any user could insert any
--- other user's id and then attach a debt they could not escape: the expense is
--- keyed to paid_by so the victim cannot delete it, mark_split_paid() is
--- payer-only so they cannot settle it, and the delete policy below requires
--- admin so they cannot even remove their own row. F-144 called this table a
--- one-way door; that was it being one-way *inward*.
 --
--- Nothing called the policy: the client only reads this table, joins go through
--- join_experience_by_token() and the owner row comes from the
--- handle_new_experience trigger, both definer. When the invite-a-friend picker
--- (F-150) is built, a bare INSERT policy re-opens F-187 verbatim — adding
--- someone to a shared space is a request needing acceptance, not a write.
-create policy "admins can remove non-owners"
-  on experience_members for delete to authenticated
-  using (is_experience_admin(experience_id) and role <> 'owner');
+-- No INSERT policy, since F-187 dropped "admins can add members". It pinned
+-- `role` but not *who*, and is_experience_admin() is true for the owner of any
+-- experience — which anyone can create. So any user could insert any other
+-- user's id and then attach a debt they could not escape: the expense is keyed
+-- to paid_by so the victim cannot delete it, mark_split_paid() is payer-only so
+-- they cannot settle it, and removal requires admin so they cannot even remove
+-- their own row. F-144 called this table a one-way door; that was it being
+-- one-way *inward*. Joins don't need one: the owner row is written by the
+-- handle_new_experience trigger, invite joins go through
+-- join_experience_by_token and accept_experience_invite, all security definer.
+-- A bare INSERT policy re-opens F-187 verbatim — adding someone to a shared
+-- space is a request needing acceptance, not a write.
+--
+-- No DELETE policy either, since F-190 replaced "admins can remove non-owners"
+-- with remove_experience_member() below: a raw row delete leaves no record
+-- that anyone was removed, and the removal record is what keeps the removed
+-- member from walking back in with the invite link they already hold.
+
+-- The only way out of the roster (F-190). Admin-gated like the policy it
+-- replaced, refuses owner rows like the policy it replaced — and additionally
+-- records the removal in experience_member_removals, which
+-- join_experience_by_token checks. An admin deleting their OWN row is leaving,
+-- not banning, so no record is written for it.
+create function public.remove_experience_member(p_experience_id uuid, p_user_id uuid)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_removed uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  if not is_experience_admin(p_experience_id) then
+    raise exception 'Only admins can remove members';
+  end if;
+
+  delete from experience_members
+  where experience_id = p_experience_id
+    and user_id = p_user_id
+    and role <> 'owner'
+  returning user_id into v_removed;
+
+  if v_removed is null then
+    raise exception 'No removable member';
+  end if;
+
+  if p_user_id <> auth.uid() then
+    insert into experience_member_removals (experience_id, user_id, removed_by)
+    values (p_experience_id, p_user_id, auth.uid())
+    on conflict (experience_id, user_id)
+      do update set removed_by = excluded.removed_by, removed_at = now();
+  end if;
+end;
+$$;
+
+revoke execute on function public.remove_experience_member(uuid, uuid) from public, anon;
+grant execute on function public.remove_experience_member(uuid, uuid) to authenticated;
 
 -- experience_invites: members can view, create and revoke invites for their
 -- experience. Split into three policies rather than one FOR ALL, because FOR ALL
@@ -954,6 +1016,20 @@ begin
 
   if v_experience_id is null then
     raise exception 'Invalid or expired invite';
+  end if;
+
+  -- F-190: a removed member holds the same still-valid token as everyone
+  -- else. The removal record is what makes "remove" mean removed without
+  -- revoking the link for the rest of the group. The message is distinct
+  -- from 'Invalid or expired invite' because the distinction is server
+  -- truth, even though the client currently collapses both into one
+  -- generic error.
+  if exists (
+    select 1 from experience_member_removals r
+    where r.experience_id = v_experience_id
+      and r.user_id = auth.uid()
+  ) then
+    raise exception 'Removed from this experience';
   end if;
 
   insert into experience_members (experience_id, user_id, role)
@@ -1035,6 +1111,15 @@ begin
   if v_experience_id is null then
     raise exception 'No invite to accept';
   end if;
+
+  -- F-190: a directed invite is the deliberate re-admit path — a current
+  -- member put the removed person's name on an invitation, which is the
+  -- opposite of them letting themselves back in with an old link. Clearing
+  -- the record also means a future token join isn't blocked by a removal
+  -- that a re-admission already forgave.
+  delete from experience_member_removals
+  where experience_id = v_experience_id
+    and user_id = auth.uid();
 
   insert into experience_members (experience_id, user_id, role)
   values (v_experience_id, auth.uid(), 'member')
@@ -1809,6 +1894,12 @@ create index notifications_experience_idx on notifications (experience_id);
 -- sequentially scan the comment archive.
 create index deleted_comments_author_idx on deleted_comments (author_id);
 create index deleted_comments_deleted_by_idx on deleted_comments (deleted_by);
+
+-- cascade from profiles (user_id, removed_by); the primary key covers the
+-- experience cascade and the join-path lookup. Same reasoning as
+-- deleted_comments above.
+create index experience_member_removals_user_idx on experience_member_removals (user_id);
+create index experience_member_removals_removed_by_idx on experience_member_removals (removed_by);
 
 -- Forward-looking: nothing reads notifications yet (F-143), but recipient_id is
 -- the only column any future query would filter on. Recorded so the gap does

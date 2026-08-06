@@ -377,6 +377,49 @@ export type Database = {
           },
         ]
       }
+      experience_member_removals: {
+        Row: {
+          experience_id: string
+          removed_at: string
+          removed_by: string
+          user_id: string
+        }
+        Insert: {
+          experience_id: string
+          removed_at?: string
+          removed_by: string
+          user_id: string
+        }
+        Update: {
+          experience_id?: string
+          removed_at?: string
+          removed_by?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "experience_member_removals_experience_id_fkey"
+            columns: ["experience_id"]
+            isOneToOne: false
+            referencedRelation: "experiences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "experience_member_removals_removed_by_fkey"
+            columns: ["removed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "experience_member_removals_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       experience_members: {
         Row: {
           experience_id: string
@@ -922,6 +965,10 @@ export type Database = {
           paypal_handle: string
           venmo_handle: string
         }[]
+      }
+      remove_experience_member: {
+        Args: { p_experience_id: string; p_user_id: string }
+        Returns: undefined
       }
       search_users: {
         Args: { p_query: string }

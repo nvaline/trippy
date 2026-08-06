@@ -727,6 +727,7 @@ npm run audit:probe:edit       # update_experience — the edit-experience RPC (
 npm run audit:probe:itinerary-edit  # itinerary item edit: pinned columns + chat rewrite (F-145)
 npm run audit:e2e:edit-permissions  # 3 accounts: a member who is not the creator cannot edit
 npm run audit:e2e:notifications # 2 accounts: notification triggers, and the cascade guard
+npm run audit:e2e:member-removal # 3 accounts: removal is recorded and blocks the token rejoin (F-190)
 npm run monitors:setup:dry     # UptimeRobot monitors, printed without calling anything
 npm run audit:check-ledger     # validates audit/FINDINGS.md against itself; also in CI
 ```
@@ -746,13 +747,30 @@ failed 5 of 15 — not because those fixes were wrong (they were correct, and ar
 because the morning's restore rehearsal had silently stripped the privileges they depend on
 (**F-215**; see "Backups and restore"). Before recording that a tool cannot run, try running it.
 
-**Five dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user
+**Probed 2026-08-06 (F-190 fix): baseline 38 passed / 3 skipped, `security-fixes.mjs` 15/15,
+`member-removal-e2e.mjs` 17/17.** The three baseline skips are missing *seed data*, not policy
+drift: the probe user currently sees zero `experience_invites` and zero foreign comments on dev
+(measured directly), so `invite-expiry-update-ineffective` and the two comment probes have nothing
+to attempt. Plausibly fallout from the 2026-08-05 restore rehearsals. Re-seeding requires the dev
+SQL editor (`delete from supabase_migrations.seed_files`, see Database migrations) and so is
+pending; until then "38/41 with 3 data skips" is the honest baseline number.
+
+**Eight dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user
 (`SUPABASE_AUDIT_*` in `.env.audit`, gitignored), a second account whose credentials live only in
-the Supabase dashboard, and — added 2026-08-05 — **`dev1@trippy.local`, `dev2` and `dev3`**, whose
-credentials are in the same `.env.audit` as `DEV_USER_{1,2,3}_EMAIL` / `_PASSWORD`. `seed.sql` adds
+the Supabase dashboard, **`dev1@trippy.local`, `dev2` and `dev3`** (added 2026-08-05), and
+**`dev4`–`dev6@trippy.local`** (added 2026-08-06). `seed.sql` adds
 every other dev auth user to `[seed] Kyoto Autumn 2026`, so they are members of the seeded
 experience. `trippy-collab-auditor` needs at least two and is instructed to stop if it can only get
 one.
+
+**`.env.audit` is per-machine, and the machines differ.** The copy on this Mac held only the
+`SUPABASE_AUDIT_*` pair on 2026-08-06 — no `DEV_USER_*`, no `SUPABASE_DB_PASSWORD_*`, no service
+role, no UptimeRobot key — while the paragraph above (written on another machine) described a
+complete file. That is why dev4–6 exist: dev1–3's passwords weren't available here, and dev signups
+are open with confirmation off, so minting fresh accounts was cheaper than recovering. This Mac's
+copy now maps `DEV_USER_{1,2,3}_*` to **dev4/dev5/dev6**. Anything needing the DB passwords
+(`db:check-live`) or the service role (`db:backup`'s mirror) still cannot run from this machine
+until those keys are added here.
 
 Three accounts is the threshold that matters: two can prove "a friend may, a stranger may not", but
 only a third can prove a *non-member who is a friend* still cannot reach in — which is a different
