@@ -40,11 +40,11 @@
     />
   </label>
 } @else if (photos.photosLoading()) {
-  <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-4">Loading photos…</p>
+  <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-4">Loading photos…</p>
 } @else if (photos.photosLoadFailed()) {
   <div class="flex flex-col items-center justify-center text-center py-16">
     <p class="text-gray-500 dark:text-gray-400 mb-1">Couldn't load photos</p>
-    <p class="text-xs text-gray-400 dark:text-gray-500">Check your connection and reload the page.</p>
+    <p class="text-xs text-gray-500 dark:text-gray-400">Check your connection and reload the page.</p>
   </div>
 } @else if (!photos.photosLoading()) {
   <div class="flex flex-col items-center justify-center text-center py-16">

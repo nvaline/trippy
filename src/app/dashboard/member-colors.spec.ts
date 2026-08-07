@@ -1,29 +1,25 @@
 import { MEMBER_COLOR_PALETTES, blockColorForId, colorForId } from './experience';
 
 /**
- * The two member palettes, and the contrast claim F-231 rests on.
+ * The member palette, measured against WCAG AA rather than described.
  *
- * The itinerary's event blocks put white *text* on a member's color. On the
- * `-500` shades the avatars use, that fails WCAG AA on every entry — the audit
- * measured indigo at 4.47:1 and called it marginal, not realising indigo is the
- * best of the eight and amber is 2.15:1. So text-bearing surfaces use a
- * parallel `-700` palette.
+ * There were two palettes until 2026-08-07: avatars at `-500`, and a parallel
+ * `-700` set added by F-231 for "surfaces that put text on the color rather
+ * than a two-letter initial". This spec used to assert that the avatar shades
+ * *fail* AA, and treat that as the justification for the second palette.
  *
- * These specs compute the ratios from Tailwind's own hex values rather than
- * restating numbers a comment claims, so the day someone re-tunes a hue the
- * arithmetic is redone here instead of being inherited.
+ * That was the wrong reading, and F-087 is the correction: a two-letter initial
+ * **is** text — at 9–11px it is the smallest text in the app — so the palette
+ * behind it needs the same 4.5:1 the event blocks needed. The two palettes are
+ * now one, at `-700`.
+ *
+ * The ratios are computed from Tailwind's hex values rather than restated from
+ * a comment, so re-tuning a hue redoes the arithmetic here instead of
+ * inheriting a number nobody checked.
  */
 
-/** Tailwind 3.4 palette values for the eight hues, at the two shades in use. */
+/** Tailwind 3.4 values for the eight hues in use, plus the shades ruled out. */
 const TAILWIND: Record<string, string> = {
-  'bg-indigo-500': '#6366f1',
-  'bg-emerald-500': '#10b981',
-  'bg-amber-500': '#f59e0b',
-  'bg-rose-500': '#f43f5e',
-  'bg-sky-500': '#0ea5e9',
-  'bg-violet-500': '#8b5cf6',
-  'bg-teal-500': '#14b8a6',
-  'bg-orange-500': '#f97316',
   'bg-indigo-700': '#4338ca',
   'bg-emerald-700': '#047857',
   'bg-amber-700': '#b45309',
@@ -32,6 +28,10 @@ const TAILWIND: Record<string, string> = {
   'bg-violet-700': '#6d28d9',
   'bg-teal-700': '#0f766e',
   'bg-orange-700': '#c2410c',
+  // Kept so the rejected alternatives stay measurable, not remembered.
+  'bg-amber-500': '#f59e0b',
+  'bg-amber-600': '#d97706',
+  'bg-indigo-500': '#6366f1',
 };
 
 /** WCAG 2.1 relative luminance. */
@@ -53,30 +53,9 @@ function contrastWithWhite(className: string): number {
   return 1.05 / (luminance(hex) + 0.05);
 }
 
-describe('member color palettes', () => {
-  it('pairs every avatar color with a block color of the same hue', () => {
-    // Derived-by-replacement would be invisible to Tailwind's JIT, so the two
-    // arrays are literal — which means nothing but this spec keeps them aligned.
-    const { avatar, block } = MEMBER_COLOR_PALETTES;
-    expect(block.length).toBe(avatar.length);
-    expect(block.map((c) => c.replace('-700', ''))).toEqual(avatar.map((c) => c.replace('-500', '')));
-  });
-
-  it('gives one member the same hue in both palettes', () => {
-    for (const id of ['abc', 'a-user-uuid', '', 'zzzzzzzz']) {
-      expect(blockColorForId(id).replace('-700', '')).toBe(colorForId(id).replace('-500', ''));
-    }
-  });
-
-  it('confirms white text fails AA on every avatar shade — which is why block colors exist', () => {
-    const failing = MEMBER_COLOR_PALETTES.avatar.filter((c) => contrastWithWhite(c) < 4.5);
-    expect(failing.length)
-      .withContext('if an avatar shade now passes, the F-231 rationale needs revisiting')
-      .toBe(MEMBER_COLOR_PALETTES.avatar.length);
-  });
-
-  it('carries white text at AA on every block shade', () => {
-    const failing = MEMBER_COLOR_PALETTES.block
+describe('member colors', () => {
+  it('carries white text at AA on every shade', () => {
+    const failing = MEMBER_COLOR_PALETTES.avatar
       .map((c) => ({ c, ratio: contrastWithWhite(c) }))
       .filter(({ ratio }) => ratio < 4.5);
 
@@ -86,12 +65,36 @@ describe('member color palettes', () => {
   });
 
   it('records amber as the tightest of the eight, so a re-tune knows what to protect', () => {
-    const ratios = MEMBER_COLOR_PALETTES.block.map((c) => contrastWithWhite(c));
+    const ratios = MEMBER_COLOR_PALETTES.avatar.map((c) => contrastWithWhite(c));
     const worst = Math.min(...ratios);
-    const worstColor = MEMBER_COLOR_PALETTES.block[ratios.indexOf(worst)];
 
-    expect(worstColor).toBe('bg-amber-700');
+    expect(MEMBER_COLOR_PALETTES.avatar[ratios.indexOf(worst)]).toBe('bg-amber-700');
     expect(worst).toBeGreaterThan(4.5);
-    expect(worst).toBeLessThan(5.5); // it clears AA, with little room — don't lighten it
+    expect(worst).toBeLessThan(5.5); // clears AA with little room — don't lighten it
+  });
+
+  it('keeps the rejected shades rejected, with the arithmetic attached', () => {
+    // The tempting middle ground fails too, which is the non-obvious part: -600
+    // looks dark enough and isn't. Recorded so the next person who thinks "-700
+    // is heavy, try -600" has the number in front of them.
+    expect(contrastWithWhite('bg-amber-500')).toBeLessThan(4.5);
+    expect(contrastWithWhite('bg-amber-600')).toBeLessThan(4.5);
+    // Even the best of the old avatar palette missed — the audit measured this
+    // one, called it marginal, and did not check the other seven (F-231).
+    expect(contrastWithWhite('bg-indigo-500')).toBeLessThan(4.5);
+  });
+
+  it('gives one member one color everywhere', () => {
+    // blockColorForId is now an alias. The two used to differ by shade, and a
+    // member showing two colors on one screen would be the visible symptom of
+    // that split coming back.
+    for (const id of ['abc', 'a-user-uuid', '', 'zzzzzzzz']) {
+      expect(blockColorForId(id)).toBe(colorForId(id));
+    }
+  });
+
+  it('is stable for a given id, so a member keeps their color across loads', () => {
+    expect(colorForId('a-user-uuid')).toBe(colorForId('a-user-uuid'));
+    expect(MEMBER_COLOR_PALETTES.avatar).toContain(colorForId('anything'));
   });
 });

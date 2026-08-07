@@ -23,7 +23,28 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
 
   const member = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500' };
 
-  async function setup(options: { loadFailed: boolean; loading?: boolean; balanceCents?: number }): Promise<void> {
+  /**
+   * One expense, fully paid. The balance card's "settled up" branch needs an
+   * expense to exist before the phrase means anything (F-100), so every fixture
+   * carries this unless a spec opts out with `hasExpenses: false`.
+   */
+  const settledExpense = {
+    id: 'x1',
+    description: 'Dinner',
+    amountCents: 4000,
+    date: '2026-08-10',
+    paidBy: member,
+    splitMethod: 'even' as const,
+    splits: [{ id: 's1', member, amountCents: 4000, isPaid: true }],
+  };
+
+  async function setup(options: {
+    loadFailed: boolean;
+    loading?: boolean;
+    balanceCents?: number;
+    /** Whether any expense exists at all — settled-up is a *result*, and needs one (F-100). */
+    hasExpenses?: boolean;
+  }): Promise<void> {
     loadFailed = signal(options.loadFailed);
     loading = signal(options.loading ?? false);
     load = jasmine.createSpy('load').and.resolveTo(undefined);
@@ -43,7 +64,7 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
         {
           provide: ExpensesStore,
           useValue: {
-            expenses: signal([]),
+            expenses: signal(options.hasExpenses === false ? [] : [settledExpense]),
             loading: loading.asReadonly(),
             loadFailed: loadFailed.asReadonly(),
             load,
@@ -84,8 +105,20 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
   });
 
   it('says settled up only when a successful load says so', async () => {
+    // With an expense on file and a zero balance, "settled up" is a real
+    // result. The fixture carries one deliberately: with none, the card
+    // correctly says something else — see the next spec.
     await setup({ loadFailed: false });
     expect(text()).toContain("Everyone's settled up");
+  });
+
+  it('does not claim settled up before there is anything to settle', async () => {
+    // F-100: the card announced "Everyone's settled up" directly above "No
+    // expenses yet", each denying the other. Settled-up is a result, and a
+    // group that has spent nothing has not reached it.
+    await setup({ loadFailed: false, hasExpenses: false });
+    expect(text()).not.toContain("Everyone's settled up");
+    expect(text()).toContain('Nothing to split yet');
   });
 
   it('never claims settled up on a failed first load', async () => {

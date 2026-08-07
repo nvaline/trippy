@@ -13,35 +13,28 @@ export interface ExperienceMember {
   color: string;
 }
 
-const MEMBER_COLOR_PALETTE = [
-  'bg-indigo-500',
-  'bg-emerald-500',
-  'bg-amber-500',
-  'bg-rose-500',
-  'bg-sky-500',
-  'bg-violet-500',
-  'bg-teal-500',
-  'bg-orange-500',
-];
-
 /**
- * The same eight hues at `-700`, for surfaces that put **text** on the color
- * rather than a two-letter initial.
+ * The eight member hues, at `-700`.
  *
- * White on the `-500` shades fails WCAG AA (4.5:1) on every entry — computed
- * from Tailwind's own values: indigo 4.47, violet 4.23, rose 3.67, orange 2.80,
- * sky 2.77, emerald 2.54, teal 2.49, amber **2.15**. The itinerary's event
- * blocks were rendering white titles and times on exactly these (F-231), and
- * indigo — the best of the eight, and the one the audit happened to measure —
- * still missed. At `-700` all eight pass: amber is the new worst at 5.02.
+ * **One palette, because every surface that uses it puts white text on it.**
+ * There were two until 2026-08-07: avatars at `-500` and a parallel `-700` set
+ * for "surfaces that put text on the color rather than a two-letter initial"
+ * (F-231). That distinction does not survive contact with WCAG — a two-letter
+ * initial *is* text, and at 9–11px it is the smallest text in the app. Computed
+ * from Tailwind 3.4's own values, white on the `-500` shades failed AA on all
+ * eight: indigo 4.47, violet 4.23, rose 3.67, orange 2.80, sky 2.77, emerald
+ * 2.54, teal 2.49, amber **2.15** (F-087). `-600` does not rescue it either —
+ * amber only reaches 3.19. At `-700` all eight pass, amber worst at 5.02.
  *
- * Kept as a literal parallel array rather than derived by string replacement,
- * because Tailwind's JIT only emits classes it can find in the source. A
- * computed `color.replace('-500', '-700')` produces class names that exist
- * nowhere in the codebase and are therefore never generated — the styles would
- * silently not apply. `colorPalettesAreAligned` in the spec pins the pairing.
+ * The two non-text uses — the itinerary's member-filter dots — inherit the
+ * darker shade and are unharmed by it.
+ *
+ * Literal class names, never derived by string replacement: Tailwind's JIT only
+ * emits classes it can find in the source, so a computed
+ * `color.replace('-500', '-700')` yields names that exist nowhere and are never
+ * generated. The styles would silently not apply.
  */
-const MEMBER_BLOCK_COLOR_PALETTE = [
+const MEMBER_COLOR_PALETTE = [
   'bg-indigo-700',
   'bg-emerald-700',
   'bg-amber-700',
@@ -66,19 +59,16 @@ export function colorForId(id: string): string {
 }
 
 /**
- * The text-bearing variant of {@link colorForId} — same hue for the same
- * member, dark enough to carry white text. Use it wherever the member color is
- * a background behind words rather than behind initials.
+ * Was the text-bearing variant of {@link colorForId}, back when avatars used a
+ * lighter palette. Now an alias: there is one palette and it carries text
+ * everywhere (F-087). Kept so the itinerary's event blocks keep reading as
+ * "deliberately the text-safe colour" at the call site rather than looking like
+ * they picked the avatar colour by accident.
  */
-export function blockColorForId(id: string): string {
-  return MEMBER_BLOCK_COLOR_PALETTE[paletteIndex(id)];
-}
+export const blockColorForId = colorForId;
 
-/** Exported for the spec that keeps the two palettes in step. */
-export const MEMBER_COLOR_PALETTES = {
-  avatar: MEMBER_COLOR_PALETTE,
-  block: MEMBER_BLOCK_COLOR_PALETTE,
-} as const;
+/** Exported for the spec that measures the palette against WCAG AA. */
+export const MEMBER_COLOR_PALETTES = { avatar: MEMBER_COLOR_PALETTE } as const;
 
 /**
  * display_name may still be a raw email: signup has collected a name since

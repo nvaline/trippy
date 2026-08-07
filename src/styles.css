@@ -2,6 +2,41 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * The two things the pre-paint theme script in index.html could not do (F-089).
+ *
+ * That script adds `.dark` before first paint, so Angular never renders the
+ * wrong theme — but `html`/`body` carried no background of their own, and the
+ * page backgrounds live on component root divs that do not exist until the
+ * bundle has parsed and bootstrapped. So a dark-theme cold load painted the
+ * browser's default **white** for as long as that took, on the device where it
+ * takes longest. Putting the colour on `html` means the very first paint is
+ * already the right one.
+ *
+ * `color-scheme` is the other half, and it is not cosmetic: it is what tells
+ * the browser to render *native* chrome — date pickers, `<select>` popups,
+ * checkboxes, form controls, the scrollbar — in dark. Without it the itinerary's
+ * two `type="time"` inputs and the expense `type="date"` field open blinding
+ * white panels in a dark app. Declared on `html` rather than in a `<meta>` tag
+ * because it has to follow the class the script sets, and `.trippy` is a dark
+ * theme too (the script adds `dark` alongside it).
+ *
+ * Literal hex rather than `theme()`: this block must survive a Tailwind config
+ * change that renames a colour, and these two values are load-bearing enough to
+ * be worth stating outright. white / gray-950.
+ */
+@layer base {
+  html {
+    color-scheme: light;
+    background-color: #ffffff;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    background-color: #030712;
+  }
+}
+
 /* Phone/touch-first: content stays scrollable, scrollbar chrome is just hidden. */
 * {
   scrollbar-width: none;

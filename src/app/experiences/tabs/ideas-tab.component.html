@@ -7,7 +7,7 @@
   }
 
   @if (ideas.ideasLoading()) {
-    <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-4">Loading ideas…</p>
+    <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-4">Loading ideas…</p>
   }
 
   @for (idea of ideas.sortedIdeas(); track idea.id) {
@@ -17,7 +17,7 @@
           (click)="toggleVote(idea)"
           [disabled]="ideas.isVoting(idea.id)"
           class="flex flex-col items-center justify-center w-10 shrink-0 transition-colors disabled:opacity-60"
-          [class]="hasVoted(idea) ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300'"
+          [class]="hasVoted(idea) ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'"
         >
           <svg
             class="h-4 w-4"
@@ -56,7 +56,7 @@
           } @else {
             <button
               (click)="confirmingDeleteIdeaId.set(idea.id)"
-              class="text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 shrink-0 p-3 -m-3"
+              class="text-gray-500 dark:text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0 p-3 -m-3"
               aria-label="Delete idea"
             >
               <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -71,7 +71,7 @@
         @if (hasItineraryItem(idea)) {
           <button
             (click)="viewItineraryItem(idea.id)"
-            class="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center gap-1"
+            class="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center gap-1"
           >
             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
@@ -99,7 +99,7 @@
               aria-label="Start time"
               class="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
-            <span class="text-xs text-gray-400 dark:text-gray-500">to</span>
+            <span class="text-xs text-gray-500 dark:text-gray-400">to</span>
             <input
               [(ngModel)]="ideaItemEndTime"
               name="endTime"
@@ -147,7 +147,7 @@
       </div>
     </div>
   } @empty {
-    <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-8">No ideas yet — be the first to suggest something!</p>
+    <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">No ideas yet — be the first to suggest something!</p>
   }
 
   <!-- addIdea() clears the field itself; resetForm() only added the null the

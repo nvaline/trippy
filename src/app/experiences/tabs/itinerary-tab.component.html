@@ -21,7 +21,7 @@
 }
 
 @if (itinerary.itineraryLoading()) {
-  <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-4">Loading itinerary…</p>
+  <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-4">Loading itinerary…</p>
 }
 
 @if (itinerary.myPendingInvites().length > 0) {
@@ -78,7 +78,7 @@
     <div class="h-11 border-b border-gray-100 dark:border-gray-800"></div>
     @for (hour of hours(); track hour) {
       <div
-        class="border-b border-gray-50 dark:border-gray-800 text-[10px] text-gray-400 dark:text-gray-500 text-right pr-1 relative"
+        class="border-b border-gray-50 dark:border-gray-800 text-[10px] text-gray-500 dark:text-gray-400 text-right pr-1 relative"
         [style.height.px]="ROW_HEIGHT"
       >
         <span class="absolute -top-1.5 right-1">{{ hourLabel(hour) }}</span>
@@ -92,7 +92,7 @@
         <div class="flex-1 min-w-28 border-r border-gray-100 dark:border-gray-800 last:border-r-0">
           <div class="h-11 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between pl-2 pr-1.5">
             <div class="flex flex-col leading-tight">
-              <span class="text-[10px] font-medium text-gray-400 dark:text-gray-500 uppercase">{{ weekdayLabel(day.date) }}</span>
+              <span class="text-[10px] font-medium text-gray-500 dark:text-gray-400 uppercase">{{ weekdayLabel(day.date) }}</span>
               <span class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ dayNumber(day.date) }}</span>
             </div>
             <button
@@ -195,7 +195,7 @@
             [attr.aria-describedby]="timeError() ? 'add-event-time-error' : null"
             class="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
-          <span class="text-xs text-gray-400 dark:text-gray-500">to</span>
+          <span class="text-xs text-gray-500 dark:text-gray-400">to</span>
           <input
             [(ngModel)]="newItemEndTime"
             name="endTime"

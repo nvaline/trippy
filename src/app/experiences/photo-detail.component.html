@@ -110,7 +110,7 @@
     </div>
 
     @if (adjacentLoadFailed()) {
-      <p class="shrink-0 bg-white dark:bg-gray-900 text-xs text-gray-400 dark:text-gray-500 text-center pt-2 px-4">
+      <p class="shrink-0 bg-white dark:bg-gray-900 text-xs text-gray-500 dark:text-gray-400 text-center pt-2 px-4">
         Couldn't load the next/previous links.
       </p>
     }
@@ -192,15 +192,15 @@
 
     <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4">
       @if (commentsLoadFailed()) {
-        <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-8">
+        <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">
           Couldn't load the comments. Check your connection and reload the page.
         </p>
       } @else if (comments().length === 0) {
-        <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-8">No comments yet — be the first to say something.</p>
+        <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">No comments yet — be the first to say something.</p>
       } @else {
         @for (comment of comments(); track comment.id) {
           @if (comment.deletedAt) {
-            <p class="text-xs text-gray-400 dark:text-gray-500 italic">Comment deleted</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400 italic">Comment deleted</p>
           } @else {
             <div class="flex items-start gap-2.5">
               <div
@@ -243,7 +243,7 @@
                   }
                 } @else {
                   <p class="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">{{ comment.body }}</p>
-                  <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 flex items-center gap-2">
+                  <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 flex items-center gap-2">
                     <span>
                       {{ comment.createdAt | date: 'shortTime' }}
                       @if (comment.editedAt) {

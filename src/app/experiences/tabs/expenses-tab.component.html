@@ -14,16 +14,24 @@
        which has always guarded both. -->
   <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-6">
     @if (expenses.loading()) {
-      <p class="text-lg font-semibold text-gray-400 dark:text-gray-500 text-center mb-1">Loading balances…</p>
+      <p class="text-lg font-semibold text-gray-500 dark:text-gray-400 text-center mb-1">Loading balances…</p>
     } @else if (expenses.loadFailed()) {
-      <p class="text-lg font-semibold text-gray-400 dark:text-gray-500 text-center mb-1">Balances unavailable</p>
+      <p class="text-lg font-semibold text-gray-500 dark:text-gray-400 text-center mb-1">Balances unavailable</p>
     } @else if (expenses.myBalanceCents() > 0) {
-      <p class="text-lg font-semibold text-emerald-600 dark:text-emerald-400 text-center mb-1">
+      <p class="text-lg font-semibold text-emerald-700 dark:text-emerald-400 text-center mb-1">
         You're owed {{ formatCents(expenses.myBalanceCents()) }}
       </p>
     } @else if (expenses.myBalanceCents() < 0) {
       <p class="text-lg font-semibold text-rose-600 dark:text-rose-400 text-center mb-1">
         You owe {{ formatCents(-expenses.myBalanceCents()) }}
+      </p>
+    } @else if (expenses.expenses().length === 0) {
+      <!-- "Everyone's settled up" is a *result*, and with zero expenses there is
+           no result yet — it sat directly above "No expenses yet", each denying
+           the other (F-100). -->
+      <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 text-center mb-1">Nothing to split yet</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400 text-center">
+        Add the first expense and trippy works out who owes what.
       </p>
     } @else {
       <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 text-center mb-1">Everyone's settled up</p>
@@ -42,7 +50,7 @@
               {{ isMe(balance.member) ? 'You' : balance.member.displayName }}
             </span>
             @if (balance.cents > 0) {
-              <span class="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+              <span class="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
                 +{{ formatCents(balance.cents) }}
               </span>
             } @else if (balance.cents < 0) {
@@ -50,7 +58,7 @@
                 &minus;{{ formatCents(-balance.cents) }}
               </span>
             } @else {
-              <span class="text-sm text-gray-400 dark:text-gray-500">settled</span>
+              <span class="text-sm text-gray-500 dark:text-gray-400">settled</span>
             }
           </li>
         }
@@ -71,7 +79,7 @@
   @if (expenses.iOwe().length > 0) {
     <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-6">
       <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">Settle up</p>
-      <p class="text-xs text-gray-400 dark:text-gray-500 mb-4">
+      <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
         Paying opens the other app with the amount filled in. Your friend marks it received here once the money
         lands.
       </p>
@@ -108,7 +116,7 @@
                 }
               </div>
             } @else if (handlesKnown(entry.expense.paidBy.id)) {
-              <p class="mt-2 pl-9 text-xs text-gray-400 dark:text-gray-500">
+              <p class="mt-2 pl-9 text-xs text-gray-500 dark:text-gray-400">
                 No payment handles yet — ask them to add one in their profile.
               </p>
             }
@@ -119,13 +127,13 @@
   }
 
   @if (expenses.loading()) {
-    <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-4">Loading expenses…</p>
+    <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-4">Loading expenses…</p>
   } @else if (expenses.loadFailed()) {
     <!-- Retry rather than "reload the page": the dashboard's equivalent failure
          has always offered one, and asking the user to reload the browser is
          the divergence F-106 is about. -->
     <div class="flex flex-col items-center text-center py-8">
-      <p class="text-sm text-gray-400 dark:text-gray-500 mb-3">Couldn't load the expenses. Check your connection.</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-3">Couldn't load the expenses. Check your connection.</p>
       <button
         type="button"
         (click)="expenses.load()"
@@ -161,7 +169,7 @@
               <span class="text-xs text-gray-600 dark:text-gray-400 flex-1 min-w-0 truncate">
                 {{ isMe(split.member) ? 'You' : split.member.displayName }}
                 @if (split.isPaid) {
-                  <span class="text-emerald-600 dark:text-emerald-400">&middot; settled</span>
+                  <span class="text-emerald-700 dark:text-emerald-400">&middot; settled</span>
                 }
               </span>
               <span class="text-xs text-gray-600 dark:text-gray-400 shrink-0">{{ formatCents(split.amountCents) }}</span>
@@ -214,7 +222,7 @@
             } @else {
               <button
                 (click)="confirmingDeleteId.set(expense.id)"
-                class="text-xs font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400"
+                class="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-rose-600 dark:hover:text-rose-400"
               >
                 Delete
               </button>
@@ -223,7 +231,7 @@
         }
       </div>
     } @empty {
-      <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-8">
+      <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">
         No expenses yet — add the first one to start tracking who owes what.
       </p>
     }
@@ -240,7 +248,7 @@
     >
       <div class="flex items-start justify-between gap-3 mb-4">
         <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400">Add expense</h3>
-        <button (click)="closeAdd()" aria-label="Close" class="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 shrink-0">
+        <button (click)="closeAdd()" aria-label="Close" class="text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0">
           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
@@ -351,7 +359,7 @@
                     [attr.aria-label]="splitMethod() === 'percentage' ? 'Percentage for this person' : 'Amount for this person'"
                     class="w-20 shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-2 py-1 text-xs text-right focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
-                  <span class="text-xs text-gray-400 dark:text-gray-500 w-3 shrink-0">
+                  <span class="text-xs text-gray-500 dark:text-gray-400 w-3 shrink-0">
                     {{ splitMethod() === 'percentage' ? '%' : '$' }}
                   </span>
                 } @else if (isParticipant(member.id) && shareFor(member.id) !== null) {
@@ -374,7 +382,7 @@
             <p aria-live="polite" class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
           }
         } @else if (splitMethod() !== 'even' && preview().shares.length > 0) {
-          <p class="text-xs text-emerald-600 dark:text-emerald-400">Shares add up to the full amount.</p>
+          <p class="text-xs text-emerald-700 dark:text-emerald-400">Shares add up to the full amount.</p>
         }
 
         @if (formError(); as message) {
