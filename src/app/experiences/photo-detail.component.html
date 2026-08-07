@@ -124,7 +124,7 @@
             [disabled]="togglingEmoji() !== null"
             [attr.aria-pressed]="tally.mine"
             [attr.aria-label]="tally.emoji + ', ' + tally.count + (tally.count === 1 ? ' reaction' : ' reactions')"
-            class="flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm transition-colors disabled:opacity-60"
+            class="flex items-center justify-center gap-1 rounded-full border px-3 min-h-11 min-w-11 text-sm transition-colors disabled:opacity-60"
             [class]="
               tally.mine
                 ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
@@ -252,7 +252,7 @@
                         <button
                           (click)="deleteComment(comment.id)"
                           [disabled]="deletingCommentId() === comment.id"
-                          class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60"
+                          class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60 inline-flex items-center min-h-11 px-1 -my-3"
                         >
                           {{ deletingCommentId() === comment.id ? 'Deleting…' : 'Confirm delete' }}
                         </button>
@@ -260,14 +260,14 @@
                           #commentDeleteCancel
                           (click)="confirmingCommentDeleteId.set(null)"
                           [disabled]="deletingCommentId() === comment.id"
-                          class="font-medium hover:text-gray-600 dark:hover:text-gray-300 disabled:opacity-60"
+                          class="font-medium hover:text-gray-600 dark:hover:text-gray-300 disabled:opacity-60 inline-flex items-center min-h-11 px-1 -my-3"
                         >
                           Cancel
                         </button>
                       } @else {
                         <button
                           (click)="startCommentEdit(comment)"
-                          class="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 py-2 -my-2"
+                          class="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 inline-flex items-center min-h-11 px-1 -my-3"
                         >
                           Edit
                         </button>

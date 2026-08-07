@@ -62,7 +62,15 @@
 
       <div class="absolute bottom-4 left-4 right-4 text-white">
         <h1 class="text-2xl font-bold drop-shadow-sm">{{ experience.name }}</h1>
-        <p class="text-sm text-white/85">{{ experience.location }} &middot; {{ experience.dateRange }}</p>
+        <!-- Location is optional in the form, so the separator is too — an
+             experience created without one rendered a leading "· Sep 11 – 12"
+             (F-232). -->
+        <p class="text-sm text-white/85">
+          @if (experience.location) {
+            {{ experience.location }} &middot;
+          }
+          {{ experience.dateRange }}
+        </p>
       </div>
     </div>
 
@@ -479,7 +487,7 @@
                   <button
                     (click)="store.sendFriendInvite(friend.id)"
                     [disabled]="store.sendingFriendInviteIds().has(friend.id)"
-                    class="shrink-0 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-60"
+                    class="shrink-0 inline-flex items-center justify-center min-h-11 min-w-11 px-2 -my-2 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-60"
                   >
                     {{ store.sendingFriendInviteIds().has(friend.id) ? 'Sending…' : 'Invite' }}
                   </button>
@@ -552,7 +560,7 @@
             <button
               (click)="store.revokeInviteLink()"
               [disabled]="store.revokingInvite()"
-              class="text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60 mb-4"
+              class="inline-flex items-center min-h-11 px-1 -ml-1 mb-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60"
             >
               {{ store.revokingInvite() ? 'Revoking…' : 'Revoke this link' }}
             </button>

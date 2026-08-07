@@ -105,8 +105,15 @@
         <div class="space-y-3">
           @for (invite of myInvites(); track invite.inviteId) {
             <div class="flex flex-wrap items-center gap-3 bg-white dark:bg-gray-900 rounded-2xl border border-indigo-100 dark:border-indigo-950 shadow-sm px-4 py-3">
-              <div class="flex-1 min-w-0">
-                <p class="font-semibold text-gray-800 dark:text-gray-200 truncate">{{ invite.experienceName }}</p>
+              <!-- basis-full below sm, so the name gets its own line and the
+                   buttons drop beneath it. Sharing a row, the text block could
+                   shrink to zero before the button group ever wrapped, which
+                   cut a 30-character trip name to 13 on a phone — on the one
+                   card whose entire job is telling you which trip to accept
+                   (F-226). Names still truncate at two lines rather than
+                   pushing the buttons off the card. -->
+              <div class="basis-full sm:basis-auto sm:flex-1 min-w-0">
+                <p class="font-semibold text-gray-800 dark:text-gray-200 line-clamp-2">{{ invite.experienceName }}</p>
                 <p class="text-sm text-gray-500 dark:text-gray-400 truncate">Invited by {{ invite.invitedByName }}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
@@ -148,7 +155,7 @@
           @if (unreadCount() > 0) {
             <button
               (click)="markAllNotificationsRead()"
-              class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300"
+              class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 min-h-11 px-2 -mr-2 shrink-0"
             >
               Mark all read
             </button>
@@ -200,11 +207,14 @@
                 </p>
               </div>
 
+              <!-- 44 px minimums (F-227). Dismiss *destroys* the notification
+                   and sits directly beside "Mark read", so a mis-tap here is
+                   not a mis-navigation — it is data the user cannot get back. -->
               <div class="flex items-center gap-1 shrink-0">
                 @if (!notification.readAt) {
                   <button
                     (click)="markNotificationRead(notification.id)"
-                    class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 px-2 py-1"
+                    class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 px-2 min-h-11 min-w-11"
                   >
                     Mark read
                   </button>
@@ -212,7 +222,7 @@
                 <button
                   (click)="dismissNotification(notification.id)"
                   [attr.aria-label]="'Dismiss notification: ' + notification.body"
-                  class="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 p-1"
+                  class="flex items-center justify-center min-h-11 min-w-11 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300"
                 >
                   <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -257,7 +267,7 @@
 
             <div class="p-4">
               <h2 class="font-bold text-indigo-600 dark:text-indigo-400 truncate">{{ exp.name }}</h2>
-              <p class="text-sm text-gray-500 dark:text-gray-400 mb-3 truncate">{{ exp.location }} &middot; {{ exp.dateRange }}</p>
+              <p class="text-sm text-gray-500 dark:text-gray-400 mb-3 truncate">@if (exp.location) { {{ exp.location }} &middot; } {{ exp.dateRange }}</p>
 
               <div class="flex -space-x-2">
                 @for (m of exp.members.slice(0, 4); track m.id) {

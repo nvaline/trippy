@@ -2908,13 +2908,13 @@ and five consecutive Tab stops land on page chrome behind the overlay.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-226 | M1 | MEDIUM | ux | The dashboard **invitation card truncates the experience name to ~13 characters at 390 px** — "[audit-ux] Lis..." rendered for a 30-char name, measured with a real invite. The name `<p>` is `truncate` inside `flex-1 min-w-0` sharing a row with the `shrink-0` Accept/Decline group, so the name shrinks to a stub before the buttons ever wrap. The card is the entire in-app invite experience and the name is the one fact it exists to convey, at the moment the user must choose Accept or Decline | `src/app/dashboard/dashboard.component.html:91-95` | open | 2026-08-07 |
-| F-227 | M2 | MEDIUM | ux | Every surface shipped after the F-085 tap-target fix reintroduced sub-44 px targets, measured at 390: reaction buttons **40×30** (all six), per-friend "Invite" in the invite modal **37.2×20**, notification dismiss X **24×24** beside "Mark read" 75×**24**, "Mark all read" 76×**16**, comment Edit/Delete 21/35×**32.5**. The F-085 sites themselves all still measure ≥44 — the fix held as a batch of sites and failed as a convention (the F-221-vs-F-062 shape). Filed new rather than as an F-085 regression for that reason | `photo-detail.component.html` (reactions), invite-modal friend picker, `dashboard.component.html:133-138,172-188` | open | 2026-08-07 |
+| F-226 | M1 | MEDIUM | ux | The dashboard **invitation card truncates the experience name to ~13 characters at 390 px** — "[audit-ux] Lis..." rendered for a 30-char name, measured with a real invite. The name `<p>` is `truncate` inside `flex-1 min-w-0` sharing a row with the `shrink-0` Accept/Decline group, so the name shrinks to a stub before the buttons ever wrap. The card is the entire in-app invite experience and the name is the one fact it exists to convey, at the moment the user must choose Accept or Decline | `src/app/dashboard/dashboard.component.html:91-95` | fixed | 2026-08-07 |
+| F-227 | M2 | MEDIUM | ux | Every surface shipped after the F-085 tap-target fix reintroduced sub-44 px targets, measured at 390: reaction buttons **40×30** (all six), per-friend "Invite" in the invite modal **37.2×20**, notification dismiss X **24×24** beside "Mark read" 75×**24**, "Mark all read" 76×**16**, comment Edit/Delete 21/35×**32.5**. The F-085 sites themselves all still measure ≥44 — the fix held as a batch of sites and failed as a convention (the F-221-vs-F-062 shape). Filed new rather than as an F-085 regression for that reason | `photo-detail.component.html` (reactions), invite-modal friend picker, `dashboard.component.html:133-138,172-188` | fixed | 2026-08-07 |
 | F-228 | M3 | MEDIUM | ux | **No surface inside an experience ever shows a member's name.** `ExperienceMember` is `{id, initials, color}` — the SELECT fetches `display_name` and the very next `.map` discards it — so the balance list renders `.initials` in its *name* slot ("DE −$30.00"), expense meta reads "paid by DE", attendees read "DE (you) · host", and chat/comments show an unlabelled circle. Observed with two live accounts that both render **"DE"**: identical members, distinguishable only by circle color — the one signal F-087's 7-of-8 palette contrast failures degrade. Fix is one field carried through the map plus four existing text slots | `src/app/dashboard/experience.ts:1-5`, `experience.service.ts:87`, `expenses-tab.component.html:35` | open | 2026-08-07 |
 | F-229 | L1 | LOW | ux | While expenses **load**, the balance card claims "Everyone's settled up" with a per-member "settled" list — observed under a blocked fetch: the card sits above the `@if (expenses.loading())` guard and derives from members (present) + expenses (`[]`). F-218's fix added the `loadFailed` branch to the card but not a `loading` one, so the sentence it was filed to suppress still shows during every fetch — a flash on fast connections, a standing claim on slow ones | `src/app/experiences/tabs/expenses-tab.component.html:10-60` vs `:115` | fixed | 2026-08-07 |
 | F-230 | L2 | LOW | ux | Three signed-out screens, three brand treatments: welcome renders the bare pin + lowercase indigo "trippy" wordmark; login renders a **dark rounded-square image** with "Trippy" capitalized and a baked-in tagline (pixels — cannot theme, and sits as a navy card on the white light-mode page); signup/reset use a small left-aligned pin with no wordmark. Two logos and two capitalizations between "Get Started" and the form it leads to | `welcome.component.html:3-8`, `login.component.html` (logo block), `signup.component.html` | open | 2026-08-07 |
 | F-231 | L3 | LOW | ux | Itinerary event blocks are the smallest type in the app on its densest surface: titles **10 px/600** white on indigo-500 (4.47:1 — a ratio that only passes for large text, which 10 px is not) and times **9 px** at `rgba(255,255,255,0.8)`, compositing to **≈3.2:1**. Measured on rendered blocks at 390 | `itinerary-tab.component.html` (event block title/time) | open | 2026-08-07 |
-| F-232 | L4 | LOW | ux | An experience created without a location renders an orphaned leading separator in the hero subtitle — **"· Sep 11 – 12"** — because the `location · dateRange` join is not conditional on location, which the form treats as optional. Observed on a scratch experience | `experience-detail.component.html` (hero subtitle) | open | 2026-08-07 |
+| F-232 | L4 | LOW | ux | An experience created without a location renders an orphaned leading separator in the hero subtitle — **"· Sep 11 – 12"** — because the `location · dateRange` join is not conditional on location, which the form treats as optional. Observed on a scratch experience | `experience-detail.component.html` (hero subtitle) | fixed | 2026-08-07 |
 
 Material re-shapes recorded on existing rows (status unchanged, canonical rows untouched):
 
@@ -2983,3 +2983,47 @@ re-run**: 8 of the 11 failed, naming each surface. The other 3 assert states tha
 **Not fixed, and worth naming:** F-223 and F-224 are still verified by reading rather than by an
 induced failure — both need request interception, which is a browser lane's instrument, not a
 spec's. The *rendering* of every branch above is spec-covered; the *trigger* for those two is not.
+
+---
+
+## The tap-target batch — F-226, F-227, F-232 fixed, F-233 filed (2026-08-07, on `main`)
+
+Not an audit round. Round 23's three remaining mobile rows, closed together — and the round's own
+diagnosis of F-227 acted on rather than just recorded: *"F-085 was fixed as a batch of sites, not
+adopted as a convention, so every surface built since regressed the class."* Fixing seven more
+sites without changing that would have queued up round 24 to find the eighth.
+
+| ID | What now happens instead |
+|---|---|
+| F-226 | The invitation card's text block is `basis-full sm:basis-auto`, so below `sm` the name takes its own line and the buttons drop beneath it, and the name is `line-clamp-2` rather than `truncate`. Sharing a row, the text could shrink to zero before the button group ever wrapped — which is why a 30-character name rendered as 13 |
+| F-227 | The seven measured sites now carry explicit `min-h-11`/`min-w-11` (44 px): reaction pills, per-friend Invite, notification "Mark read" / "Mark all read" / dismiss, comment Edit/Delete/Cancel, and "Revoke this link" |
+| F-232 | The location separator is conditional. Fixed at **four** sites, not the one filed — the hero was the one observed, but `grep` found the same unguarded `{{ location }} · {{ dateRange }}` on the dashboard card, the calendar and the map |
+
+**The enforcement, which is the point of the batch.** `src/app/dashboard/dashboard-tap-targets.spec.ts`
+renders the real component and **measures** every button with `getBoundingClientRect()`. This works
+because karma loads `src/styles.css`, so Tailwind classes genuinely apply in the test — verified
+directly by a spec that fails if the boxes measure zero, since a silently unstyled fixture would
+make every assertion pass vacuously. It is scoped to the dashboard because that is the surface a
+spec harness can currently build; photo-detail and the invite modal need their own, and the
+`measuredControls()` shape is what they should reuse.
+
+**The measurement agrees with the browser.** Run against the pre-fix markup, the spec reports
+`"Mark all read" 76.2×16.0, "Mark read" 75.4×24.0, "Dismiss notification…" 24.0×24.0` — the round-23
+census's numbers to the decimal, produced by a different instrument (karma + CDP-less Chrome vs. the
+lane's headless CDP session). That is worth more than the fix: it means this class can now be
+regression-tested in CI, where the ux lane's browser cannot go.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-233 | — | LOW | ux | The app's **shared primary button** (`rounded-lg px-4 py-2`, used at **36 template sites**) measures **36 px tall** — under the 44 px floor this lane measures against, though clear of WCAG 2.2 AA's 24 px (2.5.8). Found by the F-227 enforcement spec on its first run, on controls round 23's census did not list: `+ New Experience` 153.1×36.0, `Accept` 79.6×36.0, `Decline` 84.3×38.0. Deliberately **not** swept into the F-227 fix: raising it is an app-wide density change affecting every screen, which is a design decision rather than a defect repair, and doing it silently inside a bug-fix commit is how a visual identity drifts. Exempted **by name with this row attached** in `dashboard-tap-targets.spec.ts`, and a further spec fails if an exemption stops matching anything, so the list cannot rot into a lowered bar | `src/app/dashboard/dashboard-tap-targets.spec.ts` (`PRIMARY_BUTTON_EXEMPTIONS`); the `rounded-lg px-4 py-2` pattern across 36 templates | open | 2026-08-07 |
+
+Notes:
+
+- **F-232 is the F-227 lesson in miniature, and it happened inside this very batch.** The finding
+  named one site; the same defect was live on three more that no audit had reached. Fixing only
+  what was filed would have left three-quarters of it in place — a reminder that a finding is one
+  *observation* of a defect, not its extent.
+- **What is still not enforced anywhere:** the floor holds on the dashboard by measurement, and on
+  every other surface only by the care taken in this commit. That is a better position than
+  yesterday and not a solved problem; the honest summary is that F-227's class is now *testable*,
+  and tested on one screen of eight.
