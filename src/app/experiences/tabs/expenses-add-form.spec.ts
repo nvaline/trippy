@@ -16,10 +16,12 @@ import { ExperienceMember } from '../../dashboard/experience';
  * specific problem before returning. These specs pin that, because "it happens
  * to be written well" is not a guarantee and the next edit does not know.
  *
- * The one gap they record rather than assert away: the messages are rendered
- * but **not announced** — no `role="alert"` on this form's error paragraphs, so
- * a screen-reader user submits and hears nothing. Filed as F-240; when it is
- * fixed, tighten `errorText()` below to read `[role="alert"]`.
+ * `errorText()` reads `[role="alert"]` rather than a colour class, so these
+ * specs now assert the third obligation too — that a refusal is *announced*,
+ * not merely drawn (F-240). The live share-sum hint is deliberately excluded
+ * from that selector: it is `aria-live="polite"`, because it recomputes on every
+ * keystroke and an assertive region would read a running total aloud while the
+ * user is still typing it.
  */
 describe('add expense — what happens when the entry is refused', () => {
   let fixture: ComponentFixture<ExpensesTabComponent>;
@@ -40,11 +42,17 @@ describe('add expense — what happens when the entry is refused', () => {
     fixture.detectChanges();
   }
 
-  /** Every rose message in the modal, in document order. */
+  /** Every announced refusal in the modal, in document order. */
   function errorText(): string[] {
-    return Array.from(fixture.nativeElement.querySelectorAll('form p'))
-      .filter((p) => (p as HTMLElement).className.includes('text-rose-600'))
-      .map((p) => (p as HTMLElement).textContent!.trim());
+    return Array.from(fixture.nativeElement.querySelectorAll('form [role="alert"]')).map((p) =>
+      (p as HTMLElement).textContent!.trim(),
+    );
+  }
+
+  /** The live, politely-announced split hint — a different thing from a refusal. */
+  function liveHint(): string | null {
+    const node = fixture.nativeElement.querySelector('form [aria-live="polite"]');
+    return node ? (node as HTMLElement).textContent!.trim() : null;
   }
 
   function button(label: string): HTMLButtonElement {
@@ -190,12 +198,19 @@ describe('add expense — what happens when the entry is refused', () => {
       input.dispatchEvent(new Event('input'));
     }
     fixture.detectChanges();
-    await submit();
 
     // The live preview and the submit check are the same computation, so the
-    // message is already on screen before the button is pressed.
-    expect(errorText().length).toBeGreaterThan(0);
+    // shortfall is on screen — politely — before the button is pressed.
+    expect(liveHint()).toContain('$20.00');
+    expect(errorText()).toEqual([]);
+
+    await submit();
+
+    // On submit it becomes an announced refusal, and says it exactly once: the
+    // polite copy steps aside rather than both rendering the same sentence.
+    expect(errorText().length).toBe(1);
     expect(errorText()[0]).toContain('$20.00');
+    expect(liveHint()).toBeNull();
     expect(added).toEqual([]);
   });
 

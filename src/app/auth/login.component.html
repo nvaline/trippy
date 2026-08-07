@@ -16,7 +16,7 @@
           class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
         />
         @if (form.controls.email.invalid && form.controls.email.touched) {
-          <p class="text-xs text-rose-600 mt-1">Enter a valid email address.</p>
+          <p role="alert" class="text-xs text-rose-600 mt-1">Enter a valid email address.</p>
         }
       </div>
 
@@ -43,12 +43,12 @@
           </button>
         </div>
         @if (form.controls.password.invalid && form.controls.password.touched) {
-          <p class="text-xs text-rose-600 mt-1">Enter your password.</p>
+          <p role="alert" class="text-xs text-rose-600 mt-1">Enter your password.</p>
         }
       </div>
 
       @if (error()) {
-        <p class="text-xs text-rose-600">{{ error() }}</p>
+        <p role="alert" class="text-xs text-rose-600">{{ error() }}</p>
       }
 
       <button

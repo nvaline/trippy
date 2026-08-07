@@ -76,7 +76,7 @@
           </button>
         </form>
         @if (captionError(); as error) {
-          <p class="text-xs text-rose-600 dark:text-rose-400 mt-1.5 text-center">{{ error }}</p>
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1.5 text-center">{{ error }}</p>
         }
       </div>
     }
@@ -140,7 +140,7 @@
       </div>
 
       @if (reactionError(); as error) {
-        <p class="text-xs text-rose-600 dark:text-rose-400 mt-1.5">{{ error }}</p>
+        <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1.5">{{ error }}</p>
       }
     </div>
 
@@ -183,10 +183,10 @@
       </div>
 
       @if (photoDownloadError(); as error) {
-        <p class="text-xs text-rose-600 dark:text-rose-400 mt-2 text-center">{{ error }}</p>
+        <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-2 text-center">{{ error }}</p>
       }
       @if (deletePhotoError(); as error) {
-        <p class="text-xs text-rose-600 dark:text-rose-400 mt-2 text-center">{{ error }}</p>
+        <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-2 text-center">{{ error }}</p>
       }
     </div>
 
@@ -239,7 +239,7 @@
                     </button>
                   </form>
                   @if (commentEditError(); as error) {
-                    <p class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ error }}</p>
+                    <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ error }}</p>
                   }
                 } @else {
                   <p class="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">{{ comment.body }}</p>
@@ -289,13 +289,13 @@
           }
         }
         @if (commentDeleteError(); as error) {
-          <p class="text-xs text-rose-600 dark:text-rose-400 text-center">{{ error }}</p>
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 text-center">{{ error }}</p>
         }
       }
     </div>
 
     @if (commentError(); as error) {
-      <p class="text-xs text-rose-600 dark:text-rose-400 px-4 pb-2 text-center shrink-0">{{ error }}</p>
+      <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 px-4 pb-2 text-center shrink-0">{{ error }}</p>
     }
 
     <!-- See the chat composer: resetForm() nulls the bound model, and the

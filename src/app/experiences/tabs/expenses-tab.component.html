@@ -1,6 +1,9 @@
 <div class="space-y-4">
-  @if (expenses.error(); as message) {
-    <p class="text-xs text-rose-600 dark:text-rose-400 text-center">{{ message }}</p>
+  <!-- Not while the add modal is open: the modal renders the same signal, and
+       both are in the DOM at once, so an assertive announcement would say it
+       twice (F-240). -->
+  @if (!adding() && expenses.error(); as message) {
+    <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 text-center">{{ message }}</p>
   }
 
   <!-- Where the current user stands, then everyone else. The loading and
@@ -359,18 +362,26 @@
           </ul>
         </fieldset>
 
-        <!-- The live check on whether the shares add up, before the RPC repeats it. -->
+        <!-- The live check on whether the shares add up, before the RPC repeats it.
+             `polite`, not `role="alert"`: this text is recomputed on every
+             keystroke in a share box, and an assertive region would interrupt
+             the screen reader with a running total while the user is still
+             typing it. It is also suppressed once submit has copied it into
+             formError, which announces — otherwise the same sentence is on
+             screen, and spoken, twice (F-240). -->
         @if (preview().error; as message) {
-          <p class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
+          @if (formError() !== message) {
+            <p aria-live="polite" class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
+          }
         } @else if (splitMethod() !== 'even' && preview().shares.length > 0) {
           <p class="text-xs text-emerald-600 dark:text-emerald-400">Shares add up to the full amount.</p>
         }
 
         @if (formError(); as message) {
-          <p class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
         }
         @if (expenses.error(); as message) {
-          <p class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
         }
 
         <div class="flex items-center gap-2 pt-1">

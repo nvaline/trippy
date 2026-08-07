@@ -42,7 +42,8 @@ function value(fixture: ComponentFixture<unknown>, id: string): string {
   return (fixture.nativeElement.querySelector(`#${id}`) as HTMLInputElement).value;
 }
 
-/** Every rose-coloured message currently rendered — the app's one error treatment. */
+/** Every announced refusal currently rendered. Reading `role="alert"` rather
+ * than a colour class asserts that the message is *reachable*, not just drawn. */
 function messages(fixture: ComponentFixture<unknown>): string[] {
   return Array.from(fixture.nativeElement.querySelectorAll('p'))
     .filter((p) => (p as HTMLElement).className.includes('text-rose-600'))

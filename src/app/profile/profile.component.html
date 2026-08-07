@@ -50,7 +50,7 @@
         <p class="font-semibold text-gray-900 dark:text-gray-100 truncate">{{ form.controls.displayName.value || email }}</p>
         <p class="text-sm text-gray-500 dark:text-gray-400 truncate">{{ email }}</p>
         @if (avatarError()) {
-          <p class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ avatarError() }}</p>
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ avatarError() }}</p>
         }
       </div>
     </div>
@@ -66,7 +66,7 @@
           class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
         />
         @if (form.controls.displayName.invalid && form.controls.displayName.touched) {
-          <p class="text-xs text-rose-600 dark:text-rose-400 mt-1">Give yourself a display name.</p>
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Give yourself a display name.</p>
         }
       </div>
 
@@ -114,7 +114,7 @@
       </div>
 
       @if (error()) {
-        <p class="text-xs text-rose-600 dark:text-rose-400">{{ error() }}</p>
+        <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ error() }}</p>
       }
       @if (saved()) {
         <p class="text-xs text-emerald-600 dark:text-emerald-400">Profile saved.</p>
@@ -167,7 +167,7 @@
             class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
           />
           @if (passwordForm.controls.currentPassword.invalid && passwordForm.controls.currentPassword.touched) {
-            <p class="text-xs text-rose-600 mt-1">Enter your current password.</p>
+            <p role="alert" class="text-xs text-rose-600 mt-1">Enter your current password.</p>
           }
         </div>
 
@@ -181,7 +181,7 @@
             class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
           />
           @if (passwordForm.controls.password.invalid && passwordForm.controls.password.touched) {
-            <p class="text-xs text-rose-600 mt-1">At least 8 characters.</p>
+            <p role="alert" class="text-xs text-rose-600 mt-1">At least 8 characters.</p>
           }
         </div>
 
@@ -190,7 +190,7 @@
         </p>
 
         @if (passwordError()) {
-          <p class="text-xs text-rose-600 dark:text-rose-400">{{ passwordError() }}</p>
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ passwordError() }}</p>
         }
         @if (passwordChanged()) {
           <p class="text-xs text-emerald-600 dark:text-emerald-400">Password changed.</p>

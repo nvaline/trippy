@@ -23,7 +23,7 @@
           class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
         />
         @if (form.controls.name.invalid && form.controls.name.touched) {
-          <p class="text-xs text-rose-600 dark:text-rose-400 mt-1">Give your experience a name.</p>
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Give your experience a name.</p>
         }
       </div>
 
@@ -49,7 +49,7 @@
             class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
           />
           @if (form.controls.startDate.invalid && form.controls.startDate.touched) {
-            <p class="text-xs text-rose-600 dark:text-rose-400 mt-1">Required.</p>
+            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Required.</p>
           }
         </div>
         <div>
@@ -62,13 +62,13 @@
             class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
           />
           @if (form.errors?.['dateRange'] && form.controls.endDate.touched) {
-            <p class="text-xs text-rose-600 dark:text-rose-400 mt-1">End date can't be before the start date.</p>
+            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">End date can't be before the start date.</p>
           }
         </div>
       </div>
 
       @if (error(); as message) {
-        <p class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
+        <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
       }
 
       <div class="flex items-center gap-3 pt-2">

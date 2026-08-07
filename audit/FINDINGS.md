@@ -3578,9 +3578,73 @@ the patterns to copy rather than luck:
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-240 | — | LOW | ux | Validation messages are **rendered but not announced**: of the app's ~15 error paragraphs only the two added by F-239's fix carry `role="alert"`, so a screen-reader user submits an invalid form, focus stays on the button, and nothing is spoken — the message is on screen and unreachable. Third of the three obligations in `AUDITOR-CONVENTIONS.md` ("the rejection path is a surface"), and the only one the F-239 fix left unmet elsewhere. Found by writing the rejection specs rather than by an audit lane. **Not a blanket sweep**: `role="alert"` is right for a message that appears *on submit*, and wrong for one that tracks typing — the friends search hint ("Enter a valid, complete email address.") re-renders per keystroke and would interrupt continuously, so it needs `aria-live="polite"` or nothing. Fix per site, not by grep | `login/signup/forgot-password/reset-password.component.html`, `new-experience.component.html:26,52`, `expenses-tab.component.html:364,370,373`, `profile.component.html:69,117,170,184,193`, `experience-detail.component.html:632`, `friends.component.html:41` (the exception) | open | 2026-08-07 |
+| F-240 | — | LOW | ux | Validation messages are **rendered but not announced**: of the app's ~15 error paragraphs only the two added by F-239's fix carry `role="alert"`, so a screen-reader user submits an invalid form, focus stays on the button, and nothing is spoken — the message is on screen and unreachable. Third of the three obligations in `AUDITOR-CONVENTIONS.md` ("the rejection path is a surface"), and the only one the F-239 fix left unmet elsewhere. Found by writing the rejection specs rather than by an audit lane. **Not a blanket sweep**: `role="alert"` is right for a message that appears *on submit*, and wrong for one that tracks typing — the friends search hint ("Enter a valid, complete email address.") re-renders per keystroke and would interrupt continuously, so it needs `aria-live="polite"` or nothing. Fix per site, not by grep | `login/signup/forgot-password/reset-password.component.html`, `new-experience.component.html:26,52`, `expenses-tab.component.html:364,370,373`, `profile.component.html:69,117,170,184,193`, `experience-detail.component.html:632`, `friends.component.html:41` (the exception) | fixed | 2026-08-07 |
 
 The specs record this rather than assert it away: `expenses-add-form.spec.ts` reads rose-coloured
 paragraphs and says in its header that the selector should tighten to `[role="alert"]` when F-240
 closes. That is deliberate — a spec that asserted the current behaviour as correct would have to be
 edited to fix the bug, which is how a guard becomes an obstacle.
+
+---
+
+## F-240 fixed — a refusal you can hear (2026-08-07, on `main`)
+
+**42 messages annotated**, bringing the app to 45 announced refusals from the 3 the F-239 fix left.
+The row above is now `fixed`; **F-241 below** is the neighbouring class this pass deliberately did
+not touch.
+
+The work was classification, not annotation. `role="alert"` is an *assertive* live region: it
+interrupts whatever the screen reader is saying. That is exactly right for a message answering a
+button press, and wrong for one that tracks typing — so each of the 54 message paragraphs in the app
+was sorted by **what makes it appear**, and three different answers came out.
+
+### `role="alert"` — 42 sites, all answering a discrete action
+
+Submit, save, delete, upload, search. Includes every per-control message in the six reactive forms
+(they surface on blur or on the `markAllAsTouched()` a submit triggers, so they are action-driven
+even though they read like static validation), both cross-field date-range messages, and every
+write-failure message on the photo page, the invite modal and the itinerary item modal.
+
+### `aria-live="polite"` — 2 sites, because they track input
+
+- **The expense split-sum hint.** Its text is recomputed on every keystroke in a share box; an
+  assertive region would read a running total aloud while the user is still typing it.
+- **The "N items fall outside these dates" warning** in the edit-experience modal. The count changes
+  as the dates move, and it is guidance about a legitimate edit rather than a refusal.
+
+### Neither — 1 site, and it is the interesting one
+
+The friend-search hint ("Enter a valid, complete email address.") appears after the *first character*
+typed. Nothing has been rejected — the search button is disabled until the address is complete — so
+there is no refusal to announce, and interrupting someone still on their first word to tell them
+their address is incomplete is worse than silence. It is wired with `aria-describedby` on the input
+instead, so it is read on focus. **F-240's own row predicted this exception before the fix was
+written**, which is the only reason it did not get swept up in a `grep -l | xargs sed`.
+
+### Two duplicate announcements the fix exposed
+
+Making messages audible is what makes double-rendering audible, and two sites were saying the same
+sentence twice on screen without anyone noticing:
+
+- `submit()` copies `preview().error` into `formError`, and the template rendered **both**. The
+  polite copy now stands down when `formError` holds the same text, so it is announced once, as a
+  refusal, at the moment of the press.
+- `expenses.error()` renders at tab level **and** inside the add-expense modal. The tab-level copy is
+  now suppressed while the modal is open.
+
+Neither was visible as a bug when the messages were silent — they read as one message, because two
+identical lines of 12px rose text look like one. Both are the kind of thing an accessibility fix
+finds and a visual audit does not.
+
+### Verified
+
+The eight rejection specs now read `[role="alert"]` rather than a colour class, so they assert the
+third obligation — *reachable*, not merely drawn — and would fail if any of the 42 annotations had
+landed on the wrong paragraph. `test:ci` **414**, unchanged in count and now stronger per spec;
+`lint`, `typecheck`, the production build and `audit:check-ledger` green. The expense spec gained an
+assertion that the shortfall is *polite* before the press and *announced* after it, with the polite
+copy gone — the duplicate, pinned.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-241 | — | LOW | ux | **Load-failure banners are unannounced**, the neighbouring class F-240 deliberately left alone. Roughly nine paragraphs — "Couldn't load the itinerary", "Couldn't load your experiences", the timeline, ideas, chat and friends equivalents — appear when a fetch fails *after* the screen has rendered, and carry no live region, so a screen-reader user is looking at a page that quietly failed. Distinguished from F-240 by trigger, and it changes the right answer: these answer **no user action**, so `role="alert"` is too aggressive and `role="status"` (polite) is the correct treatment. Split out rather than swept in, because a sweep would have applied the wrong role to all nine and F-240's whole lesson is that the trigger decides the role | `experience-load-state.component.html`, `dashboard.component.html:138,236`, `itinerary-tab.component.html:20`, `timeline-tab.component.html:2`, `ideas-tab.component.html:3,6`, `chat-tab.component.html:59`, `friends.component.html:15` | open | 2026-08-07 |

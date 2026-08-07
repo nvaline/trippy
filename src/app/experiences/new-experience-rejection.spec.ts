@@ -33,9 +33,9 @@ describe('new experience — what happens when the entry is refused', () => {
   }
 
   function messages(): string[] {
-    return Array.from(fixture.nativeElement.querySelectorAll('p'))
-      .filter((p) => (p as HTMLElement).className.includes('text-rose-600'))
-      .map((p) => (p as HTMLElement).textContent!.trim());
+    return Array.from(fixture.nativeElement.querySelectorAll('[role="alert"]')).map((p) =>
+      (p as HTMLElement).textContent!.trim(),
+    );
   }
 
   async function submit(): Promise<void> {

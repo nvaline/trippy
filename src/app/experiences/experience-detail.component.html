@@ -264,7 +264,7 @@
               </div>
 
               @if (editItemError()) {
-                <p class="text-xs text-rose-600 dark:text-rose-400">{{ editItemError() }}</p>
+                <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ editItemError() }}</p>
               }
 
               <div class="flex items-center gap-2">
@@ -356,7 +356,7 @@
                       }
                     </div>
                     @if (itinerary.inviteMembersError()) {
-                      <p class="text-xs text-rose-600 dark:text-rose-400 mb-2">{{ itinerary.inviteMembersError() }}</p>
+                      <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-2">{{ itinerary.inviteMembersError() }}</p>
                     }
                     <div class="flex items-center gap-2">
                       <button
@@ -527,7 +527,7 @@
           }
 
           @if (store.friendInviteError(); as error) {
-            <p class="text-xs text-rose-600 dark:text-rose-400 mb-3">{{ error }}</p>
+            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3">{{ error }}</p>
           }
 
           <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2 mt-4">Or share a link</p>
@@ -541,7 +541,7 @@
           @if (store.inviteLoading()) {
             <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Generating link…</p>
           } @else if (store.inviteError(); as error) {
-            <p class="text-xs text-rose-600 dark:text-rose-400 mb-4">{{ error }}</p>
+            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-4">{{ error }}</p>
           } @else if (store.inviteLink(); as link) {
             <div class="flex items-center gap-2 mb-3">
               <input
@@ -630,13 +630,19 @@
             </div>
 
             @if (editForm.errors?.['dateRange']) {
-              <p class="text-xs text-rose-600 dark:text-rose-400">The end date can't be before the start date.</p>
+              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">The end date can't be before the start date.</p>
             }
 
             <!-- A warning, not a block: the items are untouched, they just stop
-                 appearing on a day grid that no longer covers them. -->
+                 appearing on a day grid that no longer covers them.
+                 `polite` rather than `role="alert"` for the same reason: the
+                 count changes as the dates are adjusted, and this is guidance
+                 about a legitimate edit, not a refusal (F-240). -->
             @if (itemsOutsideEditedRange(); as outside) {
-              <p class="text-xs text-amber-700 dark:text-amber-500 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-3 py-2">
+              <p
+                aria-live="polite"
+                class="text-xs text-amber-700 dark:text-amber-500 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-3 py-2"
+              >
                 {{ outside }} itinerary {{ outside === 1 ? 'item falls' : 'items fall' }} outside these dates and won't
                 show on the itinerary. Nothing is deleted — widening the dates again brings
                 {{ outside === 1 ? 'it' : 'them' }} back.
@@ -644,7 +650,7 @@
             }
 
             @if (store.editExperienceError(); as error) {
-              <p class="text-xs text-rose-600 dark:text-rose-400">{{ error }}</p>
+              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ error }}</p>
             }
 
             <div class="flex flex-col gap-2 pt-1">
@@ -683,7 +689,7 @@
           </p>
 
           @if (store.deleteExperienceError(); as error) {
-            <p class="text-xs text-rose-600 dark:text-rose-400 mb-4">{{ error }}</p>
+            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-4">{{ error }}</p>
           }
 
           <div class="flex flex-col gap-2">
