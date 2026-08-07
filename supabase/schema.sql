@@ -1379,7 +1379,11 @@ begin
     raise exception 'Amount must be greater than zero';
   end if;
 
-  select count(*), coalesce(sum((value ->> 'share_amount')::numeric), 0)
+  -- Each share rounded to cents BEFORE summing, so the total compared below
+  -- is the total of the values actually inserted. Rounding the raw sum
+  -- instead let sub-cent share sets through as splits that did not add up to
+  -- the expense (F-217).
+  select count(*), coalesce(sum(round((value ->> 'share_amount')::numeric, 2)), 0)
     into v_share_count, v_share_total
   from jsonb_array_elements(p_shares);
 
@@ -1387,10 +1391,8 @@ begin
     raise exception 'An expense needs at least one participant';
   end if;
 
-  -- Rounded to cents on both sides: share_amount is numeric(10,2), so an
-  -- unrounded share would be adjusted on insert and stop matching the total.
-  if round(v_share_total, 2) <> round(p_amount, 2) then
-    raise exception 'Shares total %, but the expense is % — they must match', round(v_share_total, 2), round(p_amount, 2);
+  if v_share_total <> round(p_amount, 2) then
+    raise exception 'Shares total %, but the expense is % — they must match', v_share_total, round(p_amount, 2);
   end if;
 
   -- Without this a caller could attach a debt to an arbitrary user id.
