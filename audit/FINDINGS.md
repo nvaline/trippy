@@ -487,34 +487,34 @@ breakpoints behave as they would at those window sizes.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-083 | H1 | HIGH | ux | At 1280×720 the experience shell leaves `<main>` **64 px** tall under a 548 px cover; cover height is measured once and never recomputed on resize | `src/app/experiences/experience-detail.component.html:15,18`, `experience-detail.component.ts:96-99,142-151` | fixed | 2026-08-03 |
+| F-083 | H1 | HIGH | ux | At 1280×720 the experience shell leaves `<main>` **64 px** tall under a 548 px cover; cover height is measured once and never recomputed on resize | `src/app/experiences/experience-detail.component.html:15,18`, `experience-detail.component.ts:96-99,142-151` | fixed | 2026-08-07 |
 | F-084 | H2 | HIGH | ux | The delete-experience dialog opens with focus on **"Permanently delete"** — Enter destroys the trip; contradicts F-062's deliberate focus-Cancel choice | `src/app/shared/modal.directive.ts:64-65`, `experience-detail.component.html:414-445` | fixed | 2026-08-07 |
-| F-085 | H3 | HIGH | ux | Systematic touch-target failure: tab bar 63×**28**, itinerary "+" **20×20**, ideas delete **16×16**, split checkboxes **13×13**, back chevrons 20×20 | tab bar `experience-detail.component.html:94-164`; +9 sites | fixed | 2026-08-03 |
-| F-086 | M1 | MEDIUM | ux | Every experience renders an unrelated `picsum.photos` stock photo as its cover — `cover_photo_url` is never written by anything | `src/app/dashboard/experience.service.ts:80` | open | 2026-08-03 |
-| F-087 | M2 | MEDIUM | ux | Measured contrast failures on content: balance headline 3.77, muted token 2.31–2.54 (light) / 3.56–4.16 (dark), **7 of 8** member avatar colors 2.15–4.23 | `experience.ts:7-16`, the `text-gray-400 dark:text-gray-500` token, `expenses-tab.component.html` | open | 2026-08-03 |
-| F-088 | M3 | MEDIUM | ux | The zero-experience dashboard — a new user's first screen — has no empty state: four dashed outlines and no sentence of copy | `src/app/dashboard/dashboard.component.html:88-140` | open | 2026-08-03 |
-| F-089 | M4 | MEDIUM | ux | Dark/trippy cold load flashes white (`html`/`body` have no background) and `color-scheme` is never set, so native date/checkbox chrome stays light | `src/index.html:11-26`, `src/styles.css` | open | 2026-08-03 |
-| F-090 | M5 | MEDIUM | ux | trippy's `hue-rotate` on `.bg-indigo-600` rotates the expenses balance dot (a semantic color its own contract calls off-limits) and makes Download redder than Delete | `src/styles.css` (trippy layer) vs `experience-detail.component.html` (tab-bar dot) | fixed | 2026-08-03 |
-| F-091 | M6 | MEDIUM | ux | A caption may be 500 chars and is rendered as ~44 truncated, with no expand and no other surface that shows it | `src/app/experiences/photo-detail.component.html:31,57` | open | 2026-08-03 |
-| F-092 | M7 | MEDIUM | ux | A wrapped (2–3 line) experience name climbs out of the hero's gradient scrim — white on near-white on a light cover | `src/app/experiences/experience-detail.component.html:22,50-53` | open | 2026-08-03 |
-| F-093 | M8 | MEDIUM | ux | On Chat the member row and **Invite** arrive collapsed and only re-expand at `scrollTop <= 0` — 3 244 px of scrolling on the seed fixture | `experience-detail.component.ts:205-233` | open | 2026-08-03 |
-| F-094 | M9 | MEDIUM | ux | The welcome screen and the delete dialog both advertise **documents** (cut 2026-08-02, table dropped); welcome's two CTAs call byte-identical methods | `welcome.component.html:15,20-31`, `welcome.component.ts:12-18`, `experience-detail.component.html:422-425` | open | 2026-08-03 |
-| F-095 | L1 | LOW | ux | Three empty dashed "Coming soon" placeholder circles ship on the dashboard; the tooltip explaining them is hover-only | `src/app/dashboard/dashboard.component.html:70-77` | open | 2026-08-03 |
-| F-096 | L2 | LOW | ux | `-space-x-2` clips member initials to one letter; the dashboard drops members past the 4th with no `+N` chip while the detail row has one | `dashboard.component.html:127-133`, `experience-detail.component.html:65-77`, `calendar.component.html:41` | open | 2026-08-03 |
-| F-097 | L3 | LOW | ux | `<h1>` at five sizes (`text-5xl`…`text-sm`); photo detail's title is 14 px, smaller than its body text; two competing section-heading systems; calendar styles an experience name unlike its siblings | every page component; `photo-detail.component.html:31`, `calendar.component.html:36` | open | 2026-08-03 |
-| F-098 | L4 | LOW | ux | Title Case vs sentence case unenforced; "Required." beside "Give your experience a name."; "No users found."; one `'Sending...'` against 20 `…` | `new-experience.component.html:26,52`, `login.component.html:42`, friends search copy, various | open | 2026-08-03 |
-| F-099 | L5 | LOW | ux | The profile avatar's change-photo affordance is `opacity-0 group-hover:opacity-100` — invisible on the primary device | `src/app/profile/profile.component.html:26-28` | open | 2026-08-03 |
-| F-100 | L6 | LOW | ux | The Settle up card claims "Everyone's settled up" with **zero** expenses, above a line saying there are none | `src/app/experiences/tabs/expenses-tab.component.html` (settle-up card) | open | 2026-08-03 |
-| F-101 | L7 | LOW | ux | "Revoke this link" is irreversible, 85×16 px, and has no confirmation — every other destructive action in the app does | `experience-detail.component.html:393-399` | open | 2026-08-03 |
-| F-102 | L8 | LOW | ux | Chat has no date separators and no same-author grouping (41 identical rows); `items-end` pairs the avatar with the timestamp, reading as the next message's | `chat-tab.component.html:5-22` | open | 2026-08-03 |
-| F-103 | L9 | LOW | ux | The dashboard search is `hidden sm:block` — F-024's fix is absent on phones, the device that needs it | `dashboard.component.html:23` | open | 2026-08-03 |
-| F-104 | L10 | LOW | ux | Loading is one line of text, not a skeleton; the dashboard reflows **844 → 1714 px**, and the create tile is hidden during the load | `experience-load-state.component.html:1-2` | open | 2026-08-03 |
-| F-105 | L11 | LOW | ux | Welcome/login/join are `max-w-sm` with no `sm:`/`lg:` variant; the welcome primary button alone has no `hover:`/`transition` and a different radius | `welcome.component.html`, `login.component.html`, `join.component.html` | open | 2026-08-03 |
-| F-106 | L12 | LOW | ux | Four dead-end states, four treatments; the invalid-invite screen has no chrome at all and the magic-link "sent" state is one grey line with no resend | `join.component.html:1-12`, `experience-load-state.component.html:3-20`, `experience-detail.component.html:1-13`, `login.component.html:11-14` | open | 2026-08-03 |
-| F-107 | I1 | INFO | ux | "Calendar" renders a grouped list, not a calendar; "Map" silently shows only completed trips | `calendar.component.html`, `map.component.html:15` | open | 2026-08-03 |
-| F-108 | I2 | INFO | ux | Photo detail gives the photo 31 % of a phone viewport, shows no uploader or date, and makes **Download** the primary action beside Delete | `photo-detail.component.html` (image block, action row) | open | 2026-08-03 |
-| F-109 | I3 | INFO | ux | The JS scroll-jacked header is the app's largest motion effect and no media query can reach it — `prefers-reduced-motion` is unhandled there | `experience-detail.component.ts:219-241` | open | 2026-08-03 |
-| F-110 | I4 | INFO | ux | The Timeline is a flat photo grid with no day grouping, dates or captions, despite being the "chronological timeline" | `timeline-tab.component.html:6` | open | 2026-08-03 |
+| F-085 | H3 | HIGH | ux | Systematic touch-target failure: tab bar 63×**28**, itinerary "+" **20×20**, ideas delete **16×16**, split checkboxes **13×13**, back chevrons 20×20 | tab bar `experience-detail.component.html:94-164`; +9 sites | fixed | 2026-08-07 |
+| F-086 | M1 | MEDIUM | ux | Every experience renders an unrelated `picsum.photos` stock photo as its cover — `cover_photo_url` is never written by anything | `src/app/dashboard/experience.service.ts:80` | open | 2026-08-07 |
+| F-087 | M2 | MEDIUM | ux | Measured contrast failures on content: balance headline 3.77, muted token 2.31–2.54 (light) / 3.56–4.16 (dark), **7 of 8** member avatar colors 2.15–4.23 | `experience.ts:7-16`, the `text-gray-400 dark:text-gray-500` token, `expenses-tab.component.html` | open | 2026-08-07 |
+| F-088 | M3 | MEDIUM | ux | The zero-experience dashboard — a new user's first screen — has no empty state: four dashed outlines and no sentence of copy | `src/app/dashboard/dashboard.component.html:88-140` | open | 2026-08-07 |
+| F-089 | M4 | MEDIUM | ux | Dark/trippy cold load flashes white (`html`/`body` have no background) and `color-scheme` is never set, so native date/checkbox chrome stays light | `src/index.html:11-26`, `src/styles.css` | open | 2026-08-07 |
+| F-090 | M5 | MEDIUM | ux | trippy's `hue-rotate` on `.bg-indigo-600` rotates the expenses balance dot (a semantic color its own contract calls off-limits) and makes Download redder than Delete | `src/styles.css` (trippy layer) vs `experience-detail.component.html` (tab-bar dot) | fixed | 2026-08-07 |
+| F-091 | M6 | MEDIUM | ux | A caption may be 500 chars and is rendered as ~44 truncated, with no expand and no other surface that shows it | `src/app/experiences/photo-detail.component.html:31,57` | open | 2026-08-07 |
+| F-092 | M7 | MEDIUM | ux | A wrapped (2–3 line) experience name climbs out of the hero's gradient scrim — white on near-white on a light cover | `src/app/experiences/experience-detail.component.html:22,50-53` | open | 2026-08-07 |
+| F-093 | M8 | MEDIUM | ux | On Chat the member row and **Invite** arrive collapsed and only re-expand at `scrollTop <= 0` — 3 244 px of scrolling on the seed fixture | `experience-detail.component.ts:205-233` | open | 2026-08-07 |
+| F-094 | M9 | MEDIUM | ux | The welcome screen and the delete dialog both advertise **documents** (cut 2026-08-02, table dropped); welcome's two CTAs call byte-identical methods | `welcome.component.html:15,20-31`, `welcome.component.ts:12-18`, `experience-detail.component.html:422-425` | open | 2026-08-07 |
+| F-095 | L1 | LOW | ux | Three empty dashed "Coming soon" placeholder circles ship on the dashboard; the tooltip explaining them is hover-only | `src/app/dashboard/dashboard.component.html:70-77` | open | 2026-08-07 |
+| F-096 | L2 | LOW | ux | `-space-x-2` clips member initials to one letter; the dashboard drops members past the 4th with no `+N` chip while the detail row has one | `dashboard.component.html:127-133`, `experience-detail.component.html:65-77`, `calendar.component.html:41` | open | 2026-08-07 |
+| F-097 | L3 | LOW | ux | `<h1>` at five sizes (`text-5xl`…`text-sm`); photo detail's title is 14 px, smaller than its body text; two competing section-heading systems; calendar styles an experience name unlike its siblings | every page component; `photo-detail.component.html:31`, `calendar.component.html:36` | open | 2026-08-07 |
+| F-098 | L4 | LOW | ux | Title Case vs sentence case unenforced; "Required." beside "Give your experience a name."; "No users found."; one `'Sending...'` against 20 `…` | `new-experience.component.html:26,52`, `login.component.html:42`, friends search copy, various | open | 2026-08-07 |
+| F-099 | L5 | LOW | ux | The profile avatar's change-photo affordance is `opacity-0 group-hover:opacity-100` — invisible on the primary device | `src/app/profile/profile.component.html:26-28` | open | 2026-08-07 |
+| F-100 | L6 | LOW | ux | The Settle up card claims "Everyone's settled up" with **zero** expenses, above a line saying there are none | `src/app/experiences/tabs/expenses-tab.component.html` (settle-up card) | open | 2026-08-07 |
+| F-101 | L7 | LOW | ux | "Revoke this link" is irreversible, 85×16 px, and has no confirmation — every other destructive action in the app does | `experience-detail.component.html:393-399` | open | 2026-08-07 |
+| F-102 | L8 | LOW | ux | Chat has no date separators and no same-author grouping (41 identical rows); `items-end` pairs the avatar with the timestamp, reading as the next message's | `chat-tab.component.html:5-22` | open | 2026-08-07 |
+| F-103 | L9 | LOW | ux | The dashboard search is `hidden sm:block` — F-024's fix is absent on phones, the device that needs it | `dashboard.component.html:23` | open | 2026-08-07 |
+| F-104 | L10 | LOW | ux | Loading is one line of text, not a skeleton; the dashboard reflows **844 → 1714 px**, and the create tile is hidden during the load | `experience-load-state.component.html:1-2` | open | 2026-08-07 |
+| F-105 | L11 | LOW | ux | Welcome/login/join are `max-w-sm` with no `sm:`/`lg:` variant; the welcome primary button alone has no `hover:`/`transition` and a different radius | `welcome.component.html`, `login.component.html`, `join.component.html` | open | 2026-08-07 |
+| F-106 | L12 | LOW | ux | Four dead-end states, four treatments; the invalid-invite screen has no chrome at all and the magic-link "sent" state is one grey line with no resend | `join.component.html:1-12`, `experience-load-state.component.html:3-20`, `experience-detail.component.html:1-13`, `login.component.html:11-14` | open | 2026-08-07 |
+| F-107 | I1 | INFO | ux | "Calendar" renders a grouped list, not a calendar; "Map" silently shows only completed trips | `calendar.component.html`, `map.component.html:15` | open | 2026-08-07 |
+| F-108 | I2 | INFO | ux | Photo detail gives the photo 31 % of a phone viewport, shows no uploader or date, and makes **Download** the primary action beside Delete | `photo-detail.component.html` (image block, action row) | open | 2026-08-07 |
+| F-109 | I3 | INFO | ux | The JS scroll-jacked header is the app's largest motion effect and no media query can reach it — `prefers-reduced-motion` is unhandled there | `experience-detail.component.ts:219-241` | open | 2026-08-07 |
+| F-110 | I4 | INFO | ux | The Timeline is a flat photo grid with no day grouping, dates or captions, despite being the "chronological timeline" | `timeline-tab.component.html:6` | open | 2026-08-07 |
 
 ### Fixes applied after round 6 (2026-08-03, branch `ux-round6-highs`)
 
@@ -2879,3 +2879,69 @@ the share and rounding the sum are the same operation, which is why nineteen rou
 single-user baseline never saw it. Baseline re-run after the migration: 38/41, the 3 data skips.
 `db:gen-types` re-run and produced a zero diff, as a body-only replace should. **Dev only** —
 production still runs the old function body; this is its only pending migration.
+
+## Round 23 — ux lane — `2026-08-07-ux.md`
+
+First run of `trippy-ux-auditor` since round 6 (`abb39a2`, 2026-08-03) — ~135 commits later, so
+most of the audited surface postdates this lane's last screenshot. **Full**, at `04ae3fd`.
+Report: `audit/reports/ux/2026-08-07-ux.md`.
+
+Instrument: the Claude-in-Chrome extension was unusable this run (two browsers connected; the MCP
+layer demands a selection via tools this agent does not have — stated as a bound after three
+attempts), so the run drove a **headless Chrome 151 over the DevTools Protocol** — real viewport
+emulation at 390×844 (mobile+touch) and 1280×900/720, real key events, real screenshots, in-page
+measurement for every number. Two accounts live (`dev4`/`dev5@trippy.local`), so the invitation
+card, the notifications section, two-author chat, reactions-from-another-user and the non-owner
+photo view were all observed rather than inferred. Dev writes (two scratch experiences with full
+content, one friendship, one in-app invite) created and cleaned up through the app's own paths;
+the only possible residual is two storage objects if experience-delete does not remove them.
+
+Headline results: **zero horizontal overflow** on every route at 390 in both schemes; **focus
+visibility passes** at all 22 real Tab stops sampled (including the new reaction buttons); the
+**trippy theme honors its contract** (no `filter` anywhere sampled, balance dot emerald, photos
+untouched, `getAnimations()` 5→0 under emulated `prefers-reduced-motion: reduce`); the four
+round-6 fixes **hold under re-measurement**; and F-218's "Balances unavailable" state was observed
+rendered for the first time. All 24 round-6 rows still open were re-verified as still present —
+`last verified` refreshed to 2026-08-07 on the canonical rows. F-221 (core lane's row) was
+observed live: focus → `BODY` after a focused click on "Edit event", the dialog survives Escape,
+and five consecutive Tab stops land on page chrome behind the overlay.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-226 | M1 | MEDIUM | ux | The dashboard **invitation card truncates the experience name to ~13 characters at 390 px** — "[audit-ux] Lis..." rendered for a 30-char name, measured with a real invite. The name `<p>` is `truncate` inside `flex-1 min-w-0` sharing a row with the `shrink-0` Accept/Decline group, so the name shrinks to a stub before the buttons ever wrap. The card is the entire in-app invite experience and the name is the one fact it exists to convey, at the moment the user must choose Accept or Decline | `src/app/dashboard/dashboard.component.html:91-95` | open | 2026-08-07 |
+| F-227 | M2 | MEDIUM | ux | Every surface shipped after the F-085 tap-target fix reintroduced sub-44 px targets, measured at 390: reaction buttons **40×30** (all six), per-friend "Invite" in the invite modal **37.2×20**, notification dismiss X **24×24** beside "Mark read" 75×**24**, "Mark all read" 76×**16**, comment Edit/Delete 21/35×**32.5**. The F-085 sites themselves all still measure ≥44 — the fix held as a batch of sites and failed as a convention (the F-221-vs-F-062 shape). Filed new rather than as an F-085 regression for that reason | `photo-detail.component.html` (reactions), invite-modal friend picker, `dashboard.component.html:133-138,172-188` | open | 2026-08-07 |
+| F-228 | M3 | MEDIUM | ux | **No surface inside an experience ever shows a member's name.** `ExperienceMember` is `{id, initials, color}` — the SELECT fetches `display_name` and the very next `.map` discards it — so the balance list renders `.initials` in its *name* slot ("DE −$30.00"), expense meta reads "paid by DE", attendees read "DE (you) · host", and chat/comments show an unlabelled circle. Observed with two live accounts that both render **"DE"**: identical members, distinguishable only by circle color — the one signal F-087's 7-of-8 palette contrast failures degrade. Fix is one field carried through the map plus four existing text slots | `src/app/dashboard/experience.ts:1-5`, `experience.service.ts:87`, `expenses-tab.component.html:35` | open | 2026-08-07 |
+| F-229 | L1 | LOW | ux | While expenses **load**, the balance card claims "Everyone's settled up" with a per-member "settled" list — observed under a blocked fetch: the card sits above the `@if (expenses.loading())` guard and derives from members (present) + expenses (`[]`). F-218's fix added the `loadFailed` branch to the card but not a `loading` one, so the sentence it was filed to suppress still shows during every fetch — a flash on fast connections, a standing claim on slow ones | `src/app/experiences/tabs/expenses-tab.component.html:10-60` vs `:115` | open | 2026-08-07 |
+| F-230 | L2 | LOW | ux | Three signed-out screens, three brand treatments: welcome renders the bare pin + lowercase indigo "trippy" wordmark; login renders a **dark rounded-square image** with "Trippy" capitalized and a baked-in tagline (pixels — cannot theme, and sits as a navy card on the white light-mode page); signup/reset use a small left-aligned pin with no wordmark. Two logos and two capitalizations between "Get Started" and the form it leads to | `welcome.component.html:3-8`, `login.component.html` (logo block), `signup.component.html` | open | 2026-08-07 |
+| F-231 | L3 | LOW | ux | Itinerary event blocks are the smallest type in the app on its densest surface: titles **10 px/600** white on indigo-500 (4.47:1 — a ratio that only passes for large text, which 10 px is not) and times **9 px** at `rgba(255,255,255,0.8)`, compositing to **≈3.2:1**. Measured on rendered blocks at 390 | `itinerary-tab.component.html` (event block title/time) | open | 2026-08-07 |
+| F-232 | L4 | LOW | ux | An experience created without a location renders an orphaned leading separator in the hero subtitle — **"· Sep 11 – 12"** — because the `location · dateRange` join is not conditional on location, which the form treats as optional. Observed on a scratch experience | `experience-detail.component.html` (hero subtitle) | open | 2026-08-07 |
+
+Material re-shapes recorded on existing rows (status unchanged, canonical rows untouched):
+
+- **F-094 is half fixed.** `bc37038` removed the documents bullet from the welcome screen, but the
+  **delete-experience dialog still says "…expenses, and documents"** (observed live), the emoji
+  bullets remain, and the two CTAs still both navigate to `/login` — now worse than when filed,
+  because `/signup` exists and "Get Started" lands a new user on "Welcome back — enter your
+  details."
+- **F-106 is half fixed.** `/join/<garbage>` is now a designed screen (headline, explanation,
+  back link — observed). Divergence remains: the dashboard failure state has icon + **Try again**;
+  the expenses failure state observed this run has neither and asks the user to "reload the page"
+  while keeping an active **Add expense** button under "Balances unavailable".
+- **F-087 is partially improved.** Expense meta moved to the fixed muted token (**4.83/6.99**,
+  passing), but chat timestamps still **2.43** light / **4.16** dark, the expense Delete link
+  **2.54** light, the balance headline still `emerald-600` at **3.77**, and the avatar palette is
+  untouched — **7 of 8 entries still fail** (amber 2.15 … violet 4.23; only indigo passes).
+- **F-101's pattern spread**: the new Friends page's **"Remove"** un-friends on a single tap with
+  no confirmation (executed during cleanup), alongside the unchanged 89.9×16 "Revoke this link"
+  (revocation executed — no confirm step appeared).
+- **F-108 gained desktop evidence**: at 1280 the photo detail is the stretched phone layout — a
+  1,162 px Download button and ~190-character comment lines.
+
+### Regression pass, round 23 (ux lane)
+
+| ID | Re-verified how | Result |
+|---|---|---|
+| F-083 | fresh loads at three viewports: cover/`<main>` **230.4/367.6** (1280×720), **288/490** (1280×900), **219.4/490.6** (390×844) — the fix's exact recorded numbers | holds |
+| F-084 | `document.activeElement` after opening the delete-experience dialog → **Cancel**; Escape closes it; the conflict dialog (second `data-modal-initial-focus` site) also opens on Cancel | holds |
+| F-085 | sub-44 census at 390: tab pills, back chevrons, itinerary "+", member-filter chips all ≥44 (absent from the census); comment Edit/Delete grew 16→32.5 | holds at its sites; the class recurring on post-fix surfaces is **F-227**, filed new |
+| F-090 | trippy active pill `filter: none` / `animationName: trippy-drift`; balance dot `rgb(16,185,129)` + `aria-label` intact; emulated reduce-motion drops `getAnimations()` 5→0 | holds — and the animation was observed running in an active tab this time, closing round 6's "not observed: the motion itself" caveat |
