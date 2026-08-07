@@ -81,6 +81,13 @@
         >
           {{ submitting() ? 'Creating account…' : 'Create account' }}
         </button>
+
+        <p class="text-xs text-gray-500 dark:text-gray-400">
+          By creating an account you agree to the
+          <a routerLink="/terms" class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline">Terms of Service</a>
+          and
+          <a routerLink="/privacy" class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline">Privacy Policy</a>.
+        </p>
       </form>
 
       <p class="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">

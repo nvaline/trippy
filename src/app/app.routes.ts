@@ -129,6 +129,19 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./friends/friends.component').then((m) => m.FriendsComponent),
   },
+  // Deliberately unguarded: the legal pages must be readable before signup
+  // (the signup form links to them) and by third parties that require a
+  // hosted policy (docs/auth-roadmap.md D2).
+  {
+    path: 'privacy',
+    title: 'Privacy · trippy',
+    loadComponent: () => import('./legal/privacy.component').then((m) => m.PrivacyComponent),
+  },
+  {
+    path: 'terms',
+    title: 'Terms · trippy',
+    loadComponent: () => import('./legal/terms.component').then((m) => m.TermsComponent),
+  },
   // Anything unmatched — a typo, a stale link, a host rewrite miss — used to
   // render an empty router-outlet: a blank page with no way out. Redirecting to
   // '' sends signed-in users on to the dashboard via guestGuard and everyone
