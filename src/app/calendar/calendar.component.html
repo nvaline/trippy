@@ -36,10 +36,23 @@
                     <p class="font-semibold text-gray-900 dark:text-gray-100 truncate">{{ exp.name }}</p>
                     <p class="text-sm text-gray-500 dark:text-gray-400 truncate">@if (exp.location) { {{ exp.location }} &middot; } {{ exp.dateRange }}</p>
                   </div>
-                  <div class="flex -space-x-2 shrink-0">
+                  <!-- Same as the dashboard and the experience header: -space-x-1
+                       so the overlap stops covering the second initial, and a +N
+                       chip rather than silently dropping members (F-096). -->
+                  <div class="flex -space-x-1 shrink-0">
                     @for (m of exp.members.slice(0, 3); track m.id) {
-                      <div class="h-6 w-6 rounded-full text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900 {{ m.color }}">
+                      <div
+                        class="h-6 w-6 rounded-full text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900 {{ m.color }}"
+                        [title]="m.displayName"
+                      >
                         {{ m.initials }}
+                      </div>
+                    }
+                    @if (exp.members.length > 3) {
+                      <div
+                        class="h-6 w-6 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900"
+                      >
+                        +{{ exp.members.length - 3 }}
                       </div>
                     }
                   </div>

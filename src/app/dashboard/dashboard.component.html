@@ -301,12 +301,24 @@
               <h2 class="font-bold text-indigo-600 dark:text-indigo-400 truncate">{{ exp.name }}</h2>
               <p class="text-sm text-gray-500 dark:text-gray-400 mb-3 truncate">@if (exp.location) { {{ exp.location }} &middot; } {{ exp.dateRange }}</p>
 
-              <div class="flex -space-x-2">
+              <!-- -space-x-1, not -2: the overlap sat on top of the second initial, so a
+                   two-letter avatar read as one letter (F-096). A +N chip carries the
+                   rest, as the experience header has always done — dropping members
+                   silently made a 9-person trip look like a 4-person one. -->
+              <div class="flex -space-x-1">
                 @for (m of exp.members.slice(0, 4); track m.id) {
                   <div
                     class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900 {{ m.color }}"
+                    [title]="m.displayName"
                   >
                     {{ m.initials }}
+                  </div>
+                }
+                @if (exp.members.length > 4) {
+                  <div
+                    class="h-7 w-7 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[11px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900"
+                  >
+                    +{{ exp.members.length - 4 }}
                   </div>
                 }
               </div>

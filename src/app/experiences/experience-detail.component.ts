@@ -431,8 +431,31 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   // back is never gated on overflow, though: if the header arrived here
   // already collapsed (state persists across tab switches) a user should
   // still be able to scroll up to bring it back.
+  /**
+   * Live query rather than a stored boolean: the setting can change mid-session,
+   * and a `MediaQueryList` needs no listener — and therefore no teardown — to
+   * report a current answer from `.matches`.
+   */
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
   private applyShrinkDelta(delta: number, scrollEl: HTMLElement): boolean {
     const shrink = this.headerShrink();
+
+    // The scroll-jack is the largest motion effect in the app and it is driven
+    // by JavaScript, so no media query in the stylesheet can reach it (F-109).
+    // Under reduced motion the header still collapses — the space it frees is
+    // functional, and F-083 was `<main>` left 64px tall — but it does so in one
+    // step, and the scroll is never intercepted: returning false here means no
+    // preventDefault, so the content scrolls natively instead of the finger
+    // dragging the header through intermediate sizes.
+    if (this.reducedMotion.matches) {
+      if (delta > 0 && shrink < 1 && scrollEl.scrollHeight > scrollEl.clientHeight) {
+        this.headerShrink.set(1);
+      } else if (delta < 0 && scrollEl.scrollTop <= 0 && shrink > 0) {
+        this.headerShrink.set(0);
+      }
+      return false;
+    }
 
     if (delta > 0 && shrink < 1 && scrollEl.scrollHeight > scrollEl.clientHeight) {
       this.headerShrink.set(Math.min(1, shrink + delta / HEADER_SHRINK_DISTANCE));

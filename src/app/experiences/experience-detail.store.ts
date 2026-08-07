@@ -210,6 +210,7 @@ export class ExperienceDetailStore {
 
   closeInviteModal(): void {
     this.invitingOpen.set(false);
+    this.confirmingRevoke.set(false);
   }
 
   async copyInviteLink(): Promise<void> {
@@ -223,6 +224,16 @@ export class ExperienceDetailStore {
 
   readonly revokingInvite = signal(false);
 
+  /**
+   * Two-step, like every other destructive action in the app (F-101).
+   *
+   * Revoking is irreversible and it breaks a link that may already be in
+   * someone's inbox — yet it was a single unconfirmed tap on an 85x16px target,
+   * while deleting an *idea* has a confirm step. Cleared whenever the modal
+   * closes so a stray "Confirm" is never waiting on next open.
+   */
+  readonly confirmingRevoke = signal(false);
+
   /** Invalidates the current link so a leaked one stops working. A new link is minted on next open. */
   async revokeInviteLink(): Promise<void> {
     if (!this.experience || this.revokingInvite()) {
@@ -230,6 +241,7 @@ export class ExperienceDetailStore {
     }
 
     this.revokingInvite.set(true);
+    this.confirmingRevoke.set(false);
     this.inviteError.set(null);
     try {
       await this.experienceService.revokeInviteLinks(this.experience.id);

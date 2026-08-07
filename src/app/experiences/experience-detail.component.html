@@ -19,7 +19,12 @@
       [style.height.px]="coverHeightPx()"
     >
       <img [src]="experience.coverPhotoUrl" [alt]="experience.name" class="w-full h-full object-cover" />
-      <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent"></div>
+      <!-- The scrim reaches further up and stays darker through the middle
+           than `via-black/10` did: a 2-3 line name at `bottom-4` climbs
+           straight out of the old gradient and lands white-on-near-white
+           over a bright cover (F-092). The name is also clamped, so a very
+           long one cannot outrun any scrim. -->
+      <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
 
       <a
         routerLink="/dashboard"
@@ -61,7 +66,7 @@
       }
 
       <div class="absolute bottom-4 left-4 right-4 text-white">
-        <h1 class="text-2xl font-bold drop-shadow-sm">{{ experience.name }}</h1>
+        <h1 class="text-2xl font-bold drop-shadow-md line-clamp-2">{{ experience.name }}</h1>
         <!-- Location is optional in the form, so the separator is too — an
              experience created without one rendered a leading "· Sep 11 – 12"
              (F-232). -->
@@ -83,7 +88,7 @@
       [style.padding-bottom.px]="memberRowPaddingPx()"
       [class.pointer-events-none]="chromeOpacity() === 0"
     >
-      <div class="flex -space-x-2">
+      <div class="flex -space-x-1">
         @for (m of experience.members.slice(0, 6); track m.id) {
           <div
             class="h-8 w-8 rounded-full text-white text-xs font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900 {{ m.color }}"
@@ -558,13 +563,35 @@
                 {{ store.inviteCopied() ? 'Copied!' : 'Copy' }}
               </button>
             </div>
-            <button
-              (click)="store.revokeInviteLink()"
-              [disabled]="store.revokingInvite()"
-              class="inline-flex items-center min-h-11 px-1 -ml-1 mb-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60"
-            >
-              {{ store.revokingInvite() ? 'Revoking…' : 'Revoke this link' }}
-            </button>
+            <!-- Two-step: revoking is irreversible and may break a link already
+                 sitting in someone's inbox, and it was the one destructive
+                 action in the app without a confirm (F-101). -->
+            @if (store.confirmingRevoke()) {
+              <div class="flex items-center gap-3 mb-1">
+                <button
+                  (click)="store.revokeInviteLink()"
+                  [disabled]="store.revokingInvite()"
+                  class="inline-flex items-center min-h-11 px-1 -ml-1 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60"
+                >
+                  {{ store.revokingInvite() ? 'Revoking…' : 'Yes, revoke it' }}
+                </button>
+                <button
+                  (click)="store.confirmingRevoke.set(false)"
+                  [disabled]="store.revokingInvite()"
+                  class="inline-flex items-center min-h-11 px-1 text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-60"
+                >
+                  Keep it
+                </button>
+                <span class="text-xs text-gray-500 dark:text-gray-400">Anyone holding it loses access.</span>
+              </div>
+            } @else {
+              <button
+                (click)="store.confirmingRevoke.set(true)"
+                class="inline-flex items-center min-h-11 px-1 -ml-1 mb-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300"
+              >
+                Revoke this link
+              </button>
+            }
           } @else {
             <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">
               The previous link was revoked. Close and reopen this to create a new one.

@@ -115,6 +115,19 @@
       </p>
     }
 
+    <!-- The caption, in full, under the photo it belongs to (F-091).
+         The column may be up to 500 characters and the only place it appeared
+         was the header line above, `truncate`d to roughly 44 — so all but the
+         first few words of every long caption were unreachable in the entire
+         app. The header keeps its one-line version as a title; this is where
+         the text actually lives. Hidden while editing, since the edit field
+         directly above is showing the same words. -->
+    @if (photo.caption && !editingCaption()) {
+      <p class="shrink-0 bg-white dark:bg-gray-900 px-4 pt-3 text-sm text-gray-700 dark:text-gray-300 whitespace-pre-line break-words">
+        {{ photo.caption }}
+      </p>
+    }
+
     <div class="shrink-0 bg-white dark:bg-gray-900 px-4 pt-3">
       <div class="flex items-center gap-1.5 flex-wrap">
         @for (tally of reactions(); track tally.emoji) {
