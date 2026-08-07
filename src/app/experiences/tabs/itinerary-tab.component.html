@@ -117,13 +117,18 @@
             @for (entry of day.items; track entry.item.id) {
               <button
                 (click)="openItem(entry.item)"
-                class="absolute rounded-md px-1.5 py-1 text-white overflow-hidden text-left hover:brightness-110 hover:z-10 transition-[filter] {{ entry.item.owner.color }}"
+                class="absolute rounded-md px-1.5 py-1 text-white overflow-hidden text-left hover:brightness-110 hover:z-10 transition-[filter] {{ eventColor(entry.item) }}"
                 [style.top.px]="eventTop(entry.item)"
                 [style.height.px]="eventHeight(entry.item)"
                 [style.left]="entry.left"
                 [style.width]="entry.width"
               >
-                <p class="text-[10px] font-semibold leading-tight truncate flex items-center gap-1">
+                <!-- 12 px title, 11 px time, both full white on the owner's
+                     -700 hue. Was 10 px / 9 px at 80 % white on -500, which
+                     composited to ~3.2:1 on the app's densest surface at phone
+                     arm's length (F-231). The time hides on short blocks
+                     rather than the type shrinking to make it fit. -->
+                <p class="text-xs font-semibold leading-tight truncate flex items-center gap-1">
                   @if (entry.item.private) {
                     <svg class="h-2.5 w-2.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
@@ -131,9 +136,11 @@
                   }
                   <span class="truncate">{{ entry.item.title }}</span>
                 </p>
-                <p class="text-[9px] leading-tight text-white/80 truncate">
-                  {{ time(entry.item.startTime) }} &ndash; {{ time(entry.item.endTime) }}
-                </p>
+                @if (showsTime(entry.item)) {
+                  <p class="text-[11px] leading-tight truncate">
+                    {{ time(entry.item.startTime) }} &ndash; {{ time(entry.item.endTime) }}
+                  </p>
+                }
               </button>
             }
           </div>

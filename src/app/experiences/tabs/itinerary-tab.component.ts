@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ItineraryItem, formatDayHeader, formatTime, timeToMinutes } from '../../dashboard/experience';
+import { ItineraryItem, blockColorForId, formatDayHeader, formatTime, timeToMinutes } from '../../dashboard/experience';
 import { ExperienceContext } from '../experience-context';
 import { ItineraryStore } from '../itinerary.store';
 import { isMemberVisible, parseHiddenMemberIds, toggleMemberHidden } from './member-filter';
@@ -162,6 +162,27 @@ export class ItineraryTabComponent {
   eventHeight(item: ItineraryItem): number {
     const durationMinutes = timeToMinutes(item.endTime) - timeToMinutes(item.startTime);
     return Math.max(this.MIN_EVENT_HEIGHT, (durationMinutes / 60) * this.ROW_HEIGHT);
+  }
+
+  /**
+   * The block background: the owner's hue at -700, not the -500 the avatars
+   * use. White text fails AA on all eight -500 shades (F-231).
+   */
+  eventColor(item: ItineraryItem): string {
+    return blockColorForId(item.owner.id);
+  }
+
+  /**
+   * Whether a block is tall enough to carry its time line as well as its title.
+   *
+   * At 12 px/leading-tight the title needs 15 px, the time line 14 px, and the
+   * block's own padding 8 — so below 40 px something has to give, and the time
+   * is the part the grid position already tells you. Before F-231 both lines
+   * were always rendered, which is why they had been shrunk to 10 px and 9 px
+   * to fit a 24 px minimum block.
+   */
+  showsTime(item: ItineraryItem): boolean {
+    return this.eventHeight(item) >= 40;
   }
 
   openItem(item: ItineraryItem) {

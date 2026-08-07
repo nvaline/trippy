@@ -2913,7 +2913,7 @@ and five consecutive Tab stops land on page chrome behind the overlay.
 | F-228 | M3 | MEDIUM | ux | **No surface inside an experience ever shows a member's name.** `ExperienceMember` is `{id, initials, color}` — the SELECT fetches `display_name` and the very next `.map` discards it — so the balance list renders `.initials` in its *name* slot ("DE −$30.00"), expense meta reads "paid by DE", attendees read "DE (you) · host", and chat/comments show an unlabelled circle. Observed with two live accounts that both render **"DE"**: identical members, distinguishable only by circle color — the one signal F-087's 7-of-8 palette contrast failures degrade. Fix is one field carried through the map plus four existing text slots | `src/app/dashboard/experience.ts:1-5`, `experience.service.ts:87`, `expenses-tab.component.html:35` | fixed | 2026-08-07 |
 | F-229 | L1 | LOW | ux | While expenses **load**, the balance card claims "Everyone's settled up" with a per-member "settled" list — observed under a blocked fetch: the card sits above the `@if (expenses.loading())` guard and derives from members (present) + expenses (`[]`). F-218's fix added the `loadFailed` branch to the card but not a `loading` one, so the sentence it was filed to suppress still shows during every fetch — a flash on fast connections, a standing claim on slow ones | `src/app/experiences/tabs/expenses-tab.component.html:10-60` vs `:115` | fixed | 2026-08-07 |
 | F-230 | L2 | LOW | ux | Three signed-out screens, three brand treatments: welcome renders the bare pin + lowercase indigo "trippy" wordmark; login renders a **dark rounded-square image** with "Trippy" capitalized and a baked-in tagline (pixels — cannot theme, and sits as a navy card on the white light-mode page); signup/reset use a small left-aligned pin with no wordmark. Two logos and two capitalizations between "Get Started" and the form it leads to | `welcome.component.html:3-8`, `login.component.html` (logo block), `signup.component.html` | open | 2026-08-07 |
-| F-231 | L3 | LOW | ux | Itinerary event blocks are the smallest type in the app on its densest surface: titles **10 px/600** white on indigo-500 (4.47:1 — a ratio that only passes for large text, which 10 px is not) and times **9 px** at `rgba(255,255,255,0.8)`, compositing to **≈3.2:1**. Measured on rendered blocks at 390 | `itinerary-tab.component.html` (event block title/time) | open | 2026-08-07 |
+| F-231 | L3 | LOW | ux | Itinerary event blocks are the smallest type in the app on its densest surface: titles **10 px/600** white on indigo-500 (4.47:1 — a ratio that only passes for large text, which 10 px is not) and times **9 px** at `rgba(255,255,255,0.8)`, compositing to **≈3.2:1**. Measured on rendered blocks at 390 | `itinerary-tab.component.html` (event block title/time) | fixed | 2026-08-07 |
 | F-232 | L4 | LOW | ux | An experience created without a location renders an orphaned leading separator in the hero subtitle — **"· Sep 11 – 12"** — because the `location · dateRange` join is not conditional on location, which the form treats as optional. Observed on a scratch experience | `experience-detail.component.html` (hero subtitle) | fixed | 2026-08-07 |
 
 Material re-shapes recorded on existing rows (status unchanged, canonical rows untouched):
@@ -3070,3 +3070,43 @@ stale fixture in `chat-composer.spec.ts`) and a production build are green.
 **Not done, deliberately:** chat and comment *messages* still show a colored circle with no name
 beside the bubble. The report called that "a separate design decision" and it is — a name label per
 bubble changes the conversation layout, unlike every slot above, which already had a place for text.
+
+---
+
+## F-231 fixed — and the finding understated itself (2026-08-07, on `main`)
+
+The itinerary's event blocks rendered 10 px titles and 9 px times at 80 % white, on the app's
+densest surface. Fixed as sketched — 12 px title, 11 px time, full white, and the time line hidden
+below 40 px of block height instead of the type shrinking to fit a 24 px minimum block.
+
+**But the contrast half of the finding was worse than measured, and that is the part worth
+recording.** The report measured white on `indigo-500` at 4.47:1 and called it marginal. The block
+background is not indigo — it is *the owner's* color, drawn from the same eight-hue palette the
+avatars use, and computing all eight against white gives:
+
+```
+indigo 4.47   violet 4.23   rose 3.67   orange 2.80
+sky    2.77   emerald 2.54  teal 2.49   amber  2.15
+```
+
+**Every one fails AA**, and indigo — the case that got measured — is the *best* of them. A block
+owned by the wrong member was carrying white text at 2.15:1. Raising the type size alone would have
+left that untouched and let the row close looking handled.
+
+So text-bearing surfaces now use a parallel `-700` palette (`blockColorForId`), same hue per member,
+where all eight pass: amber is the new worst at 5.02. Avatars are unchanged and still use `-500` —
+they carry two initials, not prose, and their contrast is **F-087**, which stays open and is not
+narrowed by this.
+
+**Kept as a literal parallel array, deliberately.** `color.replace('-500', '-700')` would produce
+class names that appear nowhere in the source, and Tailwind's JIT only emits what it can find — the
+styles would have silently not applied. Verified the other way too: all eight `bg-*-700` classes are
+present in the built `styles-*.css`.
+
+**Verified.** `npm run test:ci` is **332** (up from 327). `src/app/dashboard/member-colors.spec.ts`
+computes the ratios from Tailwind's hex values rather than restating the numbers above, so a
+re-tuned hue redoes the arithmetic instead of inheriting a stale comment. It also pins the two
+palettes to the same length and hue order, since nothing else keeps literal arrays in step, and
+asserts the *avatar* shades still all fail — if one ever passes, this fix's rationale needs
+re-reading. Regression-checked by swapping one block entry back to `-500`: four specs failed,
+naming `bg-amber-500 2.15:1`. Lint, typecheck and a production build are green.
