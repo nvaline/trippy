@@ -57,26 +57,26 @@ is worse than the original, because it was believed closed.
 
 | ID | Ref | Sev | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|
-| F-001 | C1 | CRITICAL | Refresh or deep-link of any experience/photo page shows "Experience not found" | `src/app/experiences/experiences-loaded.resolver.ts` | fixed | 2026-08-02 |
+| F-001 | C1 | CRITICAL | Refresh or deep-link of any experience/photo page shows "Experience not found" | `src/app/experiences/experiences-loaded.resolver.ts` | fixed | 2026-08-07 |
 | F-002 | H1 | HIGH | `itinerary_item_attendees` UPDATE policy pins only `status`, leaving the row rewritable | `supabase/schema.sql` (attendee update policy) | fixed | 2026-08-02 |
-| F-003 | H2 | HIGH | `experienceDays()` mixes local parsing with UTC serialization — grid off by one day east of UTC | `src/app/dashboard/experience.ts:103` | fixed | 2026-08-02 |
+| F-003 | H2 | HIGH | `experienceDays()` mixes local parsing with UTC serialization — grid off by one day east of UTC | `src/app/dashboard/experience.ts:103` | fixed | 2026-08-07 |
 | F-004 | H3 | HIGH | Invite links never expire and cannot be revoked | `supabase/schema.sql` (`experience_invites`) | fixed | 2026-08-02 |
 | F-005 | M1 | MEDIUM | `friendships` UPDATE policy has the same column-pinning gap as F-002 | `supabase/schema.sql` (friendships policies) | fixed | 2026-08-02 |
-| F-006 | M2 | MEDIUM | `isUpcoming`/`isCompleted` compare a local date against UTC "today" | `src/app/dashboard/experience.ts:141` | fixed | 2026-08-02 |
-| F-007 | M3 | MEDIUM | Any event starting at 23:00 or later fails to save with a generic error | `src/app/dashboard/experience.ts:178` | fixed | 2026-08-02 |
-| F-008 | M4 | MEDIUM | Chat subscribes to realtime after the initial fetch — a message in the gap is lost | `src/app/experiences/experience-chat.store.ts` | fixed | 2026-08-02 |
+| F-006 | M2 | MEDIUM | `isUpcoming`/`isCompleted` compare a local date against UTC "today" | `src/app/dashboard/experience.ts:141` | fixed | 2026-08-07 |
+| F-007 | M3 | MEDIUM | Any event starting at 23:00 or later fails to save with a generic error | `src/app/dashboard/experience.ts:178` | fixed | 2026-08-07 |
+| F-008 | M4 | MEDIUM | Chat subscribes to realtime after the initial fetch — a message in the gap is lost | `src/app/experiences/experience-chat.store.ts` | fixed | 2026-08-07 |
 | F-009 | M5 | MEDIUM | Photo signed URLs expire after an hour and are never refreshed | `src/app/experiences/timeline-photo.store.ts:23` | fixed | 2026-08-02 |
 | F-010 | M6 | MEDIUM | Leaflet JS and CSS ship in the initial bundle for one route | `angular.json`, `src/app/map/` | fixed | 2026-08-03 |
 | F-011 | M7 | MEDIUM | Angular 20.2.4 carries published XSS and DoS advisories | `package.json` | fixed | 2026-08-02 |
 | F-012 | M8 | MEDIUM | `expense_splits` has no INSERT policy, so MVP item 3 can't be built as designed | `supabase/schema.sql` | accepted | 2026-08-02 |
 | F-013 | M9 | MEDIUM | `experiences` UPDATE policy has no `WITH CHECK` — `created_by` reassignable | `supabase/schema.sql` | fixed | 2026-08-02 |
 | F-014 | M10 | MEDIUM | `ExperienceDetailStore` is 1,143 lines owning six concerns and all its data access | `src/app/experiences/` | fixed | 2026-08-03 |
-| F-015 | M11 | MEDIUM | Failures in six store operations are swallowed, leaving stale UI with no error | `src/app/experiences/*.store.ts` | fixed | 2026-08-03 |
+| F-015 | M11 | MEDIUM | Failures in six store operations are swallowed, leaving stale UI with no error | `src/app/experiences/*.store.ts` | fixed | 2026-08-07 |
 | F-016 | M12 | MEDIUM | Zero tests, no lint, no CI | `package.json`, `.github/workflows/` | fixed | 2026-08-03 |
 | F-017 | M13 | MEDIUM | `schema.sql` is a single mutable file with no migration history or drift detection | `supabase/` | fixed | 2026-08-03 |
-| F-018 | L1 | LOW | Modals have no dialog semantics, focus management, or Esc-to-close | `src/app/shared/modal.directive.ts` | fixed | 2026-08-03 |
-| F-019 | L2 | LOW | Six text inputs are named only by their placeholder | various templates | fixed | 2026-08-02 |
-| F-020 | L3 | LOW | No length limit on any user-entered text, client or database | `supabase/migrations/20260802213417_*` | fixed | 2026-08-02 |
+| F-018 | L1 | LOW | Modals have no dialog semantics, focus management, or Esc-to-close | `src/app/shared/modal.directive.ts` | fixed | 2026-08-07 |
+| F-019 | L2 | LOW | Six text inputs are named only by their placeholder | various templates | fixed | 2026-08-07 |
+| F-020 | L3 | LOW | No length limit on any user-entered text, client or database | `supabase/migrations/20260802213417_*` | fixed | 2026-08-07 |
 | F-021 | L4 | LOW | `is_experience_member`/`is_experience_admin` are definer without `set search_path` | `supabase/schema.sql` | fixed | 2026-08-02 |
 | F-022 | L5 | LOW | No wildcard route and no route titles | `src/app/app.routes.ts:112` | fixed | 2026-08-03 |
 | F-023 | L6 | LOW | Timeline images have no lazy-loading, intrinsic dimensions, or `NgOptimizedImage` | `src/app/experiences/tabs/timeline-tab.component.html:12` | fixed | 2026-08-02 |
@@ -99,19 +99,19 @@ monitoring half carried forward and is tracked as `F-045`.
 
 | ID | Ref | Sev | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|
-| F-030 | H1 | HIGH | Chat opens on the oldest message and never scrolls to new ones | `src/app/experiences/tabs/chat-tab.component.ts` | fixed | 2026-08-03 |
+| F-030 | H1 | HIGH | Chat opens on the oldest message and never scrolls to new ones | `src/app/experiences/tabs/chat-tab.component.ts` | fixed | 2026-08-07 |
 | F-031 | M1 | MEDIUM | Deleting an experience orphans every photo file — unreadable and undeletable | `src/app/experiences/experience-detail.store.ts` | fixed | 2026-08-02 |
 | F-032 | M2 | MEDIUM | Invite expiry enforced by a column default, not RLS — a member can mint a long-lived token | `supabase/migrations/20260802233405_*` | fixed | 2026-08-02 |
-| F-033 | M3 | MEDIUM | Dashboard, Calendar and Map render "you have nothing" when the fetch failed | `src/app/shared/experience-load-state.component.ts` | fixed | 2026-08-02 |
-| F-034 | M4 | MEDIUM | Four inputs bind to length-constrained columns with no `maxlength` | various templates | fixed | 2026-08-03 |
+| F-033 | M3 | MEDIUM | Dashboard, Calendar and Map render "you have nothing" when the fetch failed | `src/app/shared/experience-load-state.component.ts` | fixed | 2026-08-07 |
+| F-034 | M4 | MEDIUM | Four inputs bind to length-constrained columns with no `maxlength` | various templates | fixed | 2026-08-07 |
 | F-035 | M5 | MEDIUM | `schema.sql` has already drifted from the migrations it claims to mirror | `scripts/check-schema-sync.mjs` | fixed | 2026-08-03 |
 | F-036 | M6 | MEDIUM | The magic-link redirect target is built from an unvalidated query parameter | `src/app/auth/return-url.ts` | fixed | 2026-08-02 |
-| F-037 | L1 | LOW | Two icon-only buttons still have no accessible name | various templates | fixed | 2026-08-02 |
-| F-038 | L2 | LOW | An end time that isn't after the start is silently replaced instead of rejected | `src/app/experiences/tabs/` | fixed | 2026-08-02 |
-| F-039 | L3 | LOW | The photo detail page swallows two load failures | `src/app/experiences/photo-detail.component.ts` | fixed | 2026-08-03 |
+| F-037 | L1 | LOW | Two icon-only buttons still have no accessible name | various templates | fixed | 2026-08-07 |
+| F-038 | L2 | LOW | An end time that isn't after the start is silently replaced instead of rejected | `src/app/experiences/tabs/` | fixed | 2026-08-07 |
+| F-039 | L3 | LOW | The photo detail page swallows two load failures | `src/app/experiences/photo-detail.component.ts` | fixed | 2026-08-07 |
 | F-040 | L4 | LOW | The timeline renders a blank page while photos load | `src/app/experiences/tabs/timeline-tab.component.html` | fixed | 2026-08-02 |
-| F-041 | L5 | LOW | The itinerary member filter permanently hides anyone who joins later | `src/app/experiences/tabs/member-filter.ts` | fixed | 2026-08-02 |
-| F-042 | L6 | LOW | The invite modal always claims seven days, including for a reused token | `src/app/experiences/experience-detail.component.html` | fixed | 2026-08-02 |
+| F-041 | L5 | LOW | The itinerary member filter permanently hides anyone who joins later | `src/app/experiences/tabs/member-filter.ts` | fixed | 2026-08-07 |
+| F-042 | L6 | LOW | The invite modal always claims seven days, including for a reused token | `src/app/experiences/experience-detail.component.html` | fixed | 2026-08-07 |
 | F-043 | L7 | LOW | Zoneless is blocked by three plain fields | `src/app/app.config.ts:15` | open | 2026-08-03 |
 | F-044 | L8 | LOW | No host, no SPA rewrite rule, no CSP; error monitoring is a `console.error`. **Closed 2026-08-04 by the Netlify launch**: `itrippy.net` is live, `public/_redirects` carries the SPA fallback and `public/_headers` the CSP — all three verified on the live origin by the round-15 production lane. The fourth clause (console-only monitoring) is **not** fixed and is split out as **F-180**, rather than left dangling under a title that is now mostly false | `src/app/core/app-error-handler.ts`; `netlify.toml`, `public/_headers`, `public/_redirects` | fixed | 2026-08-04 |
 | F-045 | I1 | INFO | What is still designed-but-unbuilt | `supabase/schema.sql` | obsolete | 2026-08-03 |
@@ -135,12 +135,12 @@ re-verified against current source.
 |---|---|---|---|---|---|---|
 | F-048 | H1 | HIGH | `expenses` has a direct INSERT policy, so any member can bypass `create_expense` and plant a splitless expense nobody else can delete | `supabase/schema.sql` (`expenses` insert policy) | fixed | 2026-08-02 |
 | F-049 | M1 | MEDIUM | `experience_members` is `FOR ALL` with no `WITH CHECK` — pins no column, and self-demotion is a one-way door | `supabase/schema.sql` (`experience_members` management policy) | fixed | 2026-08-02 |
-| F-050 | M2 | MEDIUM | `error.message \|\|` short-circuits `describeWriteError`, so raw Postgres text (`numeric field overflow`) reaches the user | `src/app/experiences/expenses.store.ts:184` | fixed | 2026-08-03 |
-| F-051 | M3 | MEDIUM | The adjacent-photo query reports failure on the *comments* signal, and races `loadComments`'s reset | `src/app/experiences/photo-detail.component.ts:161` | fixed | 2026-08-03 |
-| F-052 | L1 | LOW | A failed friend search renders as "No users found."; the component's `searchError` branch is unreachable | `src/app/friends/friends.service.ts:117` | fixed | 2026-08-02 |
-| F-053 | L2 | LOW | The chat channel is `unsubscribe()`d but never `removeChannel`d, so `teardown()` never runs | `src/app/experiences/experience-chat.store.ts:45` | fixed | 2026-08-03 |
-| F-054 | L3 | LOW | `notifications` UPDATE policy is named "mark read" but pins only `recipient_id` — with USING and no WITH CHECK, a recipient could rewrite their own notification's `body` or move it to another experience. **Fixed 2026-08-05** alongside F-143, with the column-grant pattern rather than a wider policy: RLS decides who, `grant update (read_at)` decides what, since WITH CHECK sees only the new row and cannot tell which columns moved | `supabase/migrations/20260805210334_notifications_readable_and_honest.sql`; `audit/probes/suites/notifications-e2e.mjs` (body/recipient rewrites refused) | fixed | 2026-08-05 |
-| F-055 | L4 | LOW | Rendered balances drop non-member participants, so the displayed list need not sum to zero | `src/app/experiences/expenses.store.ts:132` | fixed | 2026-08-02 |
+| F-050 | M2 | MEDIUM | `error.message \|\|` short-circuits `describeWriteError`, so raw Postgres text (`numeric field overflow`) reaches the user | `src/app/experiences/expenses.store.ts:184` | fixed | 2026-08-07 |
+| F-051 | M3 | MEDIUM | The adjacent-photo query reports failure on the *comments* signal, and races `loadComments`'s reset | `src/app/experiences/photo-detail.component.ts:161` | fixed | 2026-08-07 |
+| F-052 | L1 | LOW | A failed friend search renders as "No users found."; the component's `searchError` branch is unreachable | `src/app/friends/friends.service.ts:117` | fixed | 2026-08-07 |
+| F-053 | L2 | LOW | The chat channel is `unsubscribe()`d but never `removeChannel`d, so `teardown()` never runs | `src/app/experiences/experience-chat.store.ts:45` | fixed | 2026-08-07 |
+| F-054 | L3 | LOW | `notifications` UPDATE policy is named "mark read" but pins only `recipient_id` — with USING and no WITH CHECK, a recipient could rewrite their own notification's `body` or move it to another experience. **Fixed 2026-08-05** alongside F-143, with the column-grant pattern rather than a wider policy: RLS decides who, `grant update (read_at)` decides what, since WITH CHECK sees only the new row and cannot tell which columns moved | `supabase/migrations/20260805210334_notifications_readable_and_honest.sql`; `audit/probes/suites/notifications-e2e.mjs` (body/recipient rewrites refused) | fixed | 2026-08-07 |
+| F-055 | L4 | LOW | Rendered balances drop non-member participants, so the displayed list need not sum to zero | `src/app/experiences/expenses.store.ts:132` | fixed | 2026-08-07 |
 | F-056 | I3 | INFO | `media.taken_at` is never written, so the "chronological" timeline is ordered by upload time | `src/app/experiences/timeline-photo.store.ts:143` | open | 2026-08-03 |
 
 Notes on round 3:
@@ -256,13 +256,13 @@ failed, 2 skipped** across three suites — the baseline plus two new ones writt
 | F-058 | M2 | MEDIUM | `npm run db:push -- --dry-run` still pushes for real; the wrapper ignores the `npm_config_dry_run` env var npm sets when it swallows the flag | `scripts/db-push.mjs:35-39` | fixed | 2026-08-03 |
 | F-059 | M3 | MEDIUM | `db:check-sync` compares no grants, and column grants are now the only thing pinning six columns on `media` and `comments` | `scripts/check-schema-sync.mjs:33-39` | fixed | 2026-08-03 |
 | F-060 | L1 | LOW | Archived comment text is erasable by nobody, pruned by nothing, and its `profiles` FK makes account deletion permanently unblockable | `supabase/schema.sql` (`deleted_comments`) | fixed | 2026-08-03 |
-| F-061 | L2 | LOW | The three new photo-detail write paths bypass `describeWriteError` | `src/app/experiences/photo-detail.component.ts:279,322,358` | fixed | 2026-08-03 |
-| F-062 | L3 | LOW | Entering an inline caption/comment edit (or a delete confirm) destroys the focused button and moves focus nowhere | `src/app/experiences/photo-detail.component.html:36,179,218,234` | fixed | 2026-08-03 |
-| F-063 | L4 | LOW | A failed photo or signed-URL fetch renders "Photo not found — it may have been deleted" | `src/app/experiences/photo-detail.component.ts:152-164` | fixed | 2026-08-03 |
+| F-061 | L2 | LOW | The three new photo-detail write paths bypass `describeWriteError` | `src/app/experiences/photo-detail.component.ts:279,322,358` | fixed | 2026-08-07 |
+| F-062 | L3 | LOW | Entering an inline caption/comment edit (or a delete confirm) destroys the focused button and moves focus nowhere | `src/app/experiences/photo-detail.component.html:36,179,218,234` | fixed | 2026-08-07 |
+| F-063 | L4 | LOW | A failed photo or signed-URL fetch renders "Photo not found — it may have been deleted" | `src/app/experiences/photo-detail.component.ts:152-164` | fixed | 2026-08-07 |
 | F-064 | L5 | LOW | The new comment/media UPDATE policies and `delete_comment` drop the membership check their INSERT counterparts carry | `supabase/schema.sql` (comments/media UPDATE policies, `delete_comment`) | fixed | 2026-08-03 |
-| F-065 | I1 | INFO | A whitespace-only comment body is accepted by the database; the non-empty rule is client-side only | `supabase/schema.sql` (`comments` constraints) | open | 2026-08-03 |
-| F-066 | I2 | INFO | Photo comments have no realtime channel, so an edit or a tombstone is invisible to anyone with the page already open | `src/app/experiences/photo-detail.component.ts:213-236` | open | 2026-08-03 |
-| F-067 | I3 | INFO | `media.caption` is selected by the timeline store and rendered nowhere but the photo's own page | `src/app/experiences/timeline-photo.store.ts:68,105` | open | 2026-08-03 |
+| F-065 | I1 | INFO | A whitespace-only comment body is accepted by the database; the non-empty rule is client-side only | `supabase/schema.sql` (`comments` constraints) | open | 2026-08-07 |
+| F-066 | I2 | INFO | Photo comments have no realtime channel, so an edit or a tombstone is invisible to anyone with the page already open | `src/app/experiences/photo-detail.component.ts:213-236` | open | 2026-08-07 |
+| F-067 | I3 | INFO | `media.caption` is selected by the timeline store and rendered nowhere but the photo's own page | `src/app/experiences/timeline-photo.store.ts:68,105` | open | 2026-08-07 |
 
 Notes on round 4:
 
@@ -488,7 +488,7 @@ breakpoints behave as they would at those window sizes.
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
 | F-083 | H1 | HIGH | ux | At 1280×720 the experience shell leaves `<main>` **64 px** tall under a 548 px cover; cover height is measured once and never recomputed on resize | `src/app/experiences/experience-detail.component.html:15,18`, `experience-detail.component.ts:96-99,142-151` | fixed | 2026-08-03 |
-| F-084 | H2 | HIGH | ux | The delete-experience dialog opens with focus on **"Permanently delete"** — Enter destroys the trip; contradicts F-062's deliberate focus-Cancel choice | `src/app/shared/modal.directive.ts:64-65`, `experience-detail.component.html:414-445` | fixed | 2026-08-03 |
+| F-084 | H2 | HIGH | ux | The delete-experience dialog opens with focus on **"Permanently delete"** — Enter destroys the trip; contradicts F-062's deliberate focus-Cancel choice | `src/app/shared/modal.directive.ts:64-65`, `experience-detail.component.html:414-445` | fixed | 2026-08-07 |
 | F-085 | H3 | HIGH | ux | Systematic touch-target failure: tab bar 63×**28**, itinerary "+" **20×20**, ideas delete **16×16**, split checkboxes **13×13**, back chevrons 20×20 | tab bar `experience-detail.component.html:94-164`; +9 sites | fixed | 2026-08-03 |
 | F-086 | M1 | MEDIUM | ux | Every experience renders an unrelated `picsum.photos` stock photo as its cover — `cover_photo_url` is never written by anything | `src/app/dashboard/experience.service.ts:80` | open | 2026-08-03 |
 | F-087 | M2 | MEDIUM | ux | Measured contrast failures on content: balance headline 3.77, muted token 2.31–2.54 (light) / 3.56–4.16 (dark), **7 of 8** member avatar colors 2.15–4.23 | `experience.ts:7-16`, the `text-gray-400 dark:text-gray-500` token, `expenses-tab.component.html` | open | 2026-08-03 |
@@ -1134,11 +1134,11 @@ writes. Headline: **MVP items 1 and 2 are partially shipped** — "Photo/video u
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
 | F-140 | H1 | HIGH | feature | Video upload (MVP item 2) is impossible at three layers — the media bucket's mime list refuses `video/mp4` (probed), the client filters to `image/*`, the timeline queries photos only — while `media.media_type` was designed for it | `supabase/schema.sql` (media bucket `allowed_mime_types` vs `media` type check), `src/app/experiences/timeline-photo.store.ts:82,139` | open | 2026-08-03 |
-| F-141 | H2 | HIGH | feature | Reactions (MVP item 2) have a table, policies and zero client code — and no DELETE policy, so even as designed a reaction is irrevocable (probed: insert allowed, delete impossible). Decomposed from F-027; policy half handed to `trippy-auditor`. **Two further gaps found on fixing**: `emoji` was unbounded text (the text-limits migration skipped it, since nothing wrote to the table) and the table had no index | `supabase/schema.sql` (`reactions` policies) | fixed | 2026-08-05 |
-| F-142 | M1 | MEDIUM | feature | An experience can never be edited (MVP 1's "CRUD" has no U): no UPDATE path, no UI, and the frozen `start_date..end_date` bricks the itinerary day grid for a rescheduled trip; the only correction path destroys all content. The schema comment already designs the fix (whitelisting definer RPC). **Built 2026-08-05 exactly as that comment prescribed** — `update_experience`, creator-only, still no UPDATE policy. **Scope narrowed the same day**: the name is *not* editable (location and dates only), so the RPC writes three columns and the name joins `created_by`/`cover_photo_url` as unreachable through it — see the `ACCEPTED.md` entry, and note the consequence it explicitly does not accept (a misspelled name is permanent); it also clears the cached lat/lng when the location text changes, since those are a geocode of the old string. `ExperienceContext.experience` was a snapshot captured at construction and is now a getter, without which the edit persisted correctly while the open page kept rendering the old name and dates | `supabase/migrations/20260805181153_update_experience.sql`; `supabase/schema.sql` (`update_experience`); `src/app/experiences/experience-context.ts`; `audit/probes/suites/experience-edit.mjs` (14/14) | fixed | 2026-08-05 |
-| F-143 | M2 | MEDIUM | feature | **Fixed 2026-08-05.** Notifications were half-built with live data: the deletion trigger writes rows (real rows found in dev this run), nothing reads them, and no DELETE policy means they could never be dismissed — an experience deletion is silent for every member. Decomposed from F-045; unblocks F-054's probe | `supabase/migrations/20260805210334_notifications_readable_and_honest.sql`; `supabase/schema.sql` (`notify_attendees_of_itinerary_item_deletion`, notifications policies); `src/app/core/notifications.service.ts`; `audit/probes/suites/notifications-e2e.mjs` (15/15) | fixed | 2026-08-05 |
+| F-141 | H2 | HIGH | feature | Reactions (MVP item 2) have a table, policies and zero client code — and no DELETE policy, so even as designed a reaction is irrevocable (probed: insert allowed, delete impossible). Decomposed from F-027; policy half handed to `trippy-auditor`. **Two further gaps found on fixing**: `emoji` was unbounded text (the text-limits migration skipped it, since nothing wrote to the table) and the table had no index | `supabase/schema.sql` (`reactions` policies) | fixed | 2026-08-07 |
+| F-142 | M1 | MEDIUM | feature | An experience can never be edited (MVP 1's "CRUD" has no U): no UPDATE path, no UI, and the frozen `start_date..end_date` bricks the itinerary day grid for a rescheduled trip; the only correction path destroys all content. The schema comment already designs the fix (whitelisting definer RPC). **Built 2026-08-05 exactly as that comment prescribed** — `update_experience`, creator-only, still no UPDATE policy. **Scope narrowed the same day**: the name is *not* editable (location and dates only), so the RPC writes three columns and the name joins `created_by`/`cover_photo_url` as unreachable through it — see the `ACCEPTED.md` entry, and note the consequence it explicitly does not accept (a misspelled name is permanent); it also clears the cached lat/lng when the location text changes, since those are a geocode of the old string. `ExperienceContext.experience` was a snapshot captured at construction and is now a getter, without which the edit persisted correctly while the open page kept rendering the old name and dates | `supabase/migrations/20260805181153_update_experience.sql`; `supabase/schema.sql` (`update_experience`); `src/app/experiences/experience-context.ts`; `audit/probes/suites/experience-edit.mjs` (14/14) | fixed | 2026-08-07 |
+| F-143 | M2 | MEDIUM | feature | **Fixed 2026-08-05.** Notifications were half-built with live data: the deletion trigger writes rows (real rows found in dev this run), nothing reads them, and no DELETE policy means they could never be dismissed — an experience deletion is silent for every member. Decomposed from F-045; unblocks F-054's probe | `supabase/migrations/20260805210334_notifications_readable_and_honest.sql`; `supabase/schema.sql` (`notify_attendees_of_itinerary_item_deletion`, notifications policies); `src/app/core/notifications.service.ts`; `audit/probes/suites/notifications-e2e.mjs` (15/15) | fixed | 2026-08-07 |
 | F-144 | M3 | MEDIUM | feature | The roster is a one-way door for everyone: no self-leave policy exists at all, member removal has a live policy and no UI (the F-064 vector), and the `admin` role is unreachable, leaving two policies dead code. Decomposed from F-029/F-047 | `supabase/schema.sql` (`experience_members` policies), `src/app/experiences/experience-detail.component.html` (member row) | open | 2026-08-03 |
-| F-145 | M4 | MEDIUM | feature | Itinerary items can't be edited; the delete-and-recreate workaround drops every attendee and pending invite (cascade) and writes two permanent chat messages per typo fix — worse collateral than the *decided* expense case in `ACCEPTED.md`. Decomposed from F-029/F-047. **Fixed 2026-08-05** with column grants rather than an RPC (the opposite choice from F-142 next door, because the rule here is "the creator, and only these four columns" rather than anything procedural): `title`/`item_date`/`start_time`/`end_time` are granted, and `is_private`/`experience_id`/`created_by`/`source_idea_id` are unwritable at the privilege layer — each attacked individually in the probe, since RLS WITH CHECK sees only the new row and cannot tell which columns moved. An after-update trigger rewrites the item's existing system chat message **in place**, so the transcript stays truthful without the second message that was the original complaint | `supabase/migrations/20260805182001_edit_itinerary_items.sql`; `supabase/schema.sql` ("creator can edit their itinerary item", `sync_chat_with_itinerary_item`); `audit/probes/suites/itinerary-edit.mjs` (14/14) | fixed | 2026-08-05 |
+| F-145 | M4 | MEDIUM | feature | Itinerary items can't be edited; the delete-and-recreate workaround drops every attendee and pending invite (cascade) and writes two permanent chat messages per typo fix — worse collateral than the *decided* expense case in `ACCEPTED.md`. Decomposed from F-029/F-047. **Fixed 2026-08-05** with column grants rather than an RPC (the opposite choice from F-142 next door, because the rule here is "the creator, and only these four columns" rather than anything procedural): `title`/`item_date`/`start_time`/`end_time` are granted, and `is_private`/`experience_id`/`created_by`/`source_idea_id` are unwritable at the privilege layer — each attacked individually in the probe, since RLS WITH CHECK sees only the new row and cannot tell which columns moved. An after-update trigger rewrites the item's existing system chat message **in place**, so the transcript stays truthful without the second message that was the original complaint | `supabase/migrations/20260805182001_edit_itinerary_items.sql`; `supabase/schema.sql` ("creator can edit their itinerary item", `sync_chat_with_itinerary_item`); `audit/probes/suites/itinerary-edit.mjs` (14/14) | fixed | 2026-08-07 |
 | F-146 | L1 | LOW | feature | Chat messages can be neither edited nor deleted — the only permanent-by-accident content in the app, an unexplained asymmetry with comments' edit/soft-delete (round 7's uncleanable `[collab]` messages are the proof by consequence) | `supabase/schema.sql` (`chat_messages` policies) | open | 2026-08-03 |
 | F-147 | L2 | LOW | feature | `image/heic` is accepted end-to-end (client filter and bucket both admit it) and renders as a broken `<img>` in Chrome/Edge/Firefox — the upload appears to succeed and most viewers get a dead thumbnail | `supabase/schema.sql` (media bucket mime list), `src/app/experiences/tabs/timeline-tab.component.html:24` | open | 2026-08-03 |
 | F-148 | I1 | INFO | feature | Dead designed columns with no write path anywhere: `expenses.category` (probed — RLS refuses, RPC takes no parameter), `expenses.receipt_url`, `experiences.description` — each a feature waiting on a decision | `supabase/schema.sql` (those columns, `create_expense` signature) | open | 2026-08-03 |
@@ -2218,7 +2218,7 @@ dev publishable key is committed, which is why the entire **anon** surface could
 | F-187 | H2 | HIGH | security | Any user can conscript any other user into an experience they own and attach an unpayable debt. `"admins can add members"` pins `role` but not **who**, `is_experience_admin` is true for the owner of any self-created experience, and there is no acceptance step and no self-leave policy — so the victim cannot leave, cannot delete the expense (`paid_by`-keyed) and cannot settle it (`mark_split_paid` is payer-only). `create_expense`'s "every participant must be a member" guard is satisfied by the membership the attacker just fabricated. The security consequence of F-144's one-way door: the door is one-way *inward* as well | `supabase/schema.sql` (`"admins can add members"`, `create_expense`, absent self-leave policy) | fixed | 2026-08-05 |
 | F-188 | H3 | HIGH | security | Stored HTML injection: `bindTooltip(experience.name)` reaches Leaflet's `node.innerHTML = content` (`leaflet-src.js:10034`) with an unsanitized 120-char user-typed string, on `/map`, rendered to every member of a shared experience. The codebase is otherwise clean — zero application hits for `innerHTML`/`bypassSecurityTrust`/`eval`. Script execution is blocked by the live CSP (no `unsafe-inline` in `script-src`, verified), but `style-src 'unsafe-inline'` permits a full-viewport overlay and navigation is not a CSP-governed sink, so an `<a href>` phishing surface renders inside a trusted origin — and `ng serve` on `localhost:4200` has **no CSP at all** | `src/app/map/map.component.ts:132-134`, `node_modules/leaflet/dist/leaflet-src.js:10027-10034`, `public/_headers` (CSP) | fixed | 2026-08-05 |
 | F-189 | M1 | MEDIUM | security | A signed media URL outlives the membership that minted it by up to **12 hours**. `SIGNED_URL_TTL_SECONDS` was raised from 1 h to 12 h for F-165's cache-stability reasons; `clearOnUserChange` drops the local copy on an account switch but cannot revoke a URL and does not fire on removal from an experience. So membership removal — the app's only revocation control — is not effective for half a day on the data most worth revoking. No code change closes it; the TTL is the only lever, and 12 was chosen for UX without the security meaning being recorded | `src/app/experiences/signed-url-cache.ts:13,55-60` | open | 2026-08-04 |
-| F-190 | M2 | MEDIUM | security | Removal from an experience is undone by the invite link the removed member already holds. `join_experience_by_token` gates on token validity alone — no record that anyone was ever removed, and no check against one — so a removed member re-inserts themselves by revisiting the URL, for as long as the token lives (≤7 days, and `getOrCreateInviteLink` keeps handing the same one out). Revoking the link works but revokes it for everyone, so the owner's choice is "keep them out" or "keep the share link working", not both. Restores everything F-064 took away. **Fixed 2026-08-06** (migration `20260806052032`, dev-verified): removals are recorded in `experience_member_removals` (RLS on, zero policies — definer-only, the `deleted_comments` pattern), written by the new `remove_experience_member()` definer RPC that replaced the raw `"admins can remove non-owners"` DELETE policy (which no client code called), checked by `join_experience_by_token` (refuses with a distinct error while the same token keeps working for everyone else), and cleared by `accept_experience_invite` — a directed, member-vouched invite is the deliberate re-admit path, which means any member (not only an admin) can re-admit a removed friend; the ban targets the self-service token path. Removals predating the migration left no record and are not retroactively blocked. Measured by `audit/probes/suites/member-removal-e2e.mjs` (17/17, three accounts): the removed member's own still-valid token is refused, a bystander's copy keeps working, the record survives a client-side delete attempt, and a second removal cycle re-blocks after re-admission | `supabase/schema.sql` (`join_experience_by_token`, `remove_experience_member`, `experience_member_removals`) | fixed | 2026-08-06 |
+| F-190 | M2 | MEDIUM | security | Removal from an experience is undone by the invite link the removed member already holds. `join_experience_by_token` gates on token validity alone — no record that anyone was ever removed, and no check against one — so a removed member re-inserts themselves by revisiting the URL, for as long as the token lives (≤7 days, and `getOrCreateInviteLink` keeps handing the same one out). Revoking the link works but revokes it for everyone, so the owner's choice is "keep them out" or "keep the share link working", not both. Restores everything F-064 took away. **Fixed 2026-08-06** (migration `20260806052032`, dev-verified): removals are recorded in `experience_member_removals` (RLS on, zero policies — definer-only, the `deleted_comments` pattern), written by the new `remove_experience_member()` definer RPC that replaced the raw `"admins can remove non-owners"` DELETE policy (which no client code called), checked by `join_experience_by_token` (refuses with a distinct error while the same token keeps working for everyone else), and cleared by `accept_experience_invite` — a directed, member-vouched invite is the deliberate re-admit path, which means any member (not only an admin) can re-admit a removed friend; the ban targets the self-service token path. Removals predating the migration left no record and are not retroactively blocked. Measured by `audit/probes/suites/member-removal-e2e.mjs` (17/17, three accounts): the removed member's own still-valid token is refused, a bystander's copy keeps working, the record survives a client-side delete attempt, and a second removal cycle re-blocks after re-admission | `supabase/schema.sql` (`join_experience_by_token`, `remove_experience_member`, `experience_member_removals`) | fixed | 2026-08-07 |
 | F-191 | M3 | MEDIUM | security | CI hands a repo-write token to every dependency install script, on a branch nothing protects, that Netlify deploys. Neither workflow declares `permissions:`, and `actions/checkout@v4` defaults to `persist-credentials: true`, writing the `GITHUB_TOKEN` into `.git/config`; `npm ci` then runs four install scripts (`@parcel/watcher`, `esbuild`, `lmdb`, `msgpackr-extract`) in the same job. With `main` unprotectable (F-175) and Netlify building `main` on push without consulting Actions, a single compromised transitive **dev** dependency reaches production users with no human in the path — and `npm audit --omit=dev`, the repo's only supply-chain signal, does not look at dev dependencies at all | `.github/workflows/ci.yml`, `.github/workflows/uptime.yml`, `netlify.toml` | open | 2026-08-04 |
 | F-192 | L1 | LOW | security | `"avatar images are publicly readable"` is the **only** policy in the schema with no `to <role>` clause, so it defaults to `public` and admits `anon`. Objects are stored at `<user_id>/avatar`, so an unauthenticated listing returns one entry per user with an avatar, plus timestamps and sizes — a user-id and headcount oracle. **Probed on both projects: HTTP 200, not 403**; empty only because nobody has uploaded an avatar yet. The bucket's `public: true` flag is what serves the images, and that route bypasses RLS, so narrowing the policy to `authenticated` costs nothing | `supabase/schema.sql` (`"avatar images are publicly readable"`) | open | 2026-08-04 |
 | F-193 | L2 | LOW | security | Five DELETE policies still key on authorship alone — `ideas`, `itinerary_items`, `expenses`, `idea_votes`, `itinerary_item_attendees` — where F-064's migration fixed four objects and stated the principle it did not then apply: *"relying on the shape of someone else's query planner is not a security boundary."* Filed as a **hazard, not a bug**: there is no exploit path today, because each table's SELECT policy requires membership and a filtered DELETE reads the row. Any future widening of a SELECT policy (public experiences, a guest role, a shareable recap) silently re-opens all five at once, with nothing in the diff to show it | `supabase/schema.sql` (the five DELETE policies), `supabase/migrations/20260803234212_require_membership_for_content_writes.sql` | open | 2026-08-04 |
@@ -2691,3 +2691,154 @@ not yet visible — but the triggers are live, which means rows will start accum
 users from now, and will be waiting when the bundle ships. That is the right order (schema ahead of
 client) and worth knowing: the first production deploy will surface a backlog rather than an empty
 list.
+
+
+## Round 22 — core lane — `2026-08-07-audit.md`
+
+First run of `trippy-auditor` since **round 4** (`0d2b56e`, 2026-08-03) and the first since the
+security dimension was split out of this lane on 2026-08-04 — 150 commits, 115 `src/` files and 15
+migrations later. **Full**, at `87f63d0`. Report: `audit/reports/core/2026-08-07-audit.md`. Security
+rows are not in this lane's regression pass; `trippy-security-auditor` owns them.
+
+Toolchain entirely green: `lint`, `typecheck`, **299 specs** (`test:ci`), `db:check-sync`,
+`audit:check-ledger`, `npm audit --omit=dev` (0 vulnerabilities). Probes, all against **dev**:
+`audit:probe` **38 passed / 0 failed / 3 skipped of 41**, `audit:probe:edit` 14/14,
+`audit:probe:itinerary-edit` 14/14, `audit:probe:client-reports` 10/10,
+`audit:e2e:edit-permissions` 15/15, `audit:e2e:notifications` 15/15, `audit:e2e:member-removal`
+17/17, and a **new two-account money suite**
+`audit/probes/archive/core/2026-08-07-money-invariants.mjs` — **21 passed, 2 failed of 23**, the two
+failures being F-217.
+
+The three baseline skips are missing seed data, not policy drift, and are not filed: measured this
+run, the probe user is a member of exactly one experience with **one member and zero expenses**.
+That fixture is also *why* this round had to write a two-account suite — the baseline runs as a
+single user, and a single user is always the payer, so **not one money invariant with two sides had
+ever been executed**. Three of them (`mark_split_paid` restricted to `paid_by`, settled shares
+leaving both sides, balances summing to zero across two people) are now measured rather than argued.
+
+**Bounds on this run, stated rather than worked around.** `.env.audit` on this machine holds only
+`SUPABASE_AUDIT_*` and `DEV_USER_{1,2,3}_*` (→ `dev4`/`dev5`/`dev6@trippy.local`), so
+`db:check-live` and `db:backup` cannot run: **no live schema was compared to `schema.sql`**. There
+is no browser, so nothing was driven through the UI — every finding below that depends on rendering
+or focus is `PLAUSIBLE` and says so. No production traffic of any kind was made.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-217 | M1 | MEDIUM | auditor | `create_expense` compares `round(sum(shares))` against `round(p_amount)` and then rounds each share **individually** on insert — sum-then-round is not round-then-sum, so a share set carrying sub-cent precision is admitted and stored as splits that do not add up to the expense. Measured on dev: `[3.334, 6.664]` against 10.00 accepted, stored `[3.33, 6.66]` = **999¢ vs 1000¢**; and `[5.004, 4.994]` (raw total 9.998, not 10.00 at all) likewise accepted. Bound is ±(0.005 × participants + 0.005). This is the one invariant the function exists for — `schema.sql` says so, and `ACCEPTED.md`'s `expense_splits` entry rests the whole no-INSERT-policy decision on it. Unreachable from the shipped UI, which sends `amountCents / 100` (always 2dp), which is exactly the hazard: the guarantee comes from the caller, not the function, so the next one (receipt import, an edit RPC, a native client doing float arithmetic) inherits inconsistent money rows with no error. Balances stay sound — `netBalances` reads splits only, never `expenses.amount` | `supabase/schema.sql` (`create_expense`); `audit/probes/archive/core/2026-08-07-money-invariants.mjs` | open | 2026-08-07 |
+| F-218 | M2 | MEDIUM | auditor | The expense **balance card is outside** the loading/`loadFailed` guard that correctly wraps the list below it, so a failed fetch renders **"Everyone's settled up"** directly above "Couldn't load the expenses" — `expenses()` is `[]`, `netBalances([])` is empty, `myBalanceCents()` is 0, and the card's `@else` branch is unconditional. On a *refresh* failure the array keeps its previous contents, so the card shows a stale balance with nothing marking it stale. The lane's reference bug (a failed fetch rendered as a fact) landing on the one surface where the fact is about money | `src/app/experiences/tabs/expenses-tab.component.html:7-53` vs `:109-115`; `src/app/experiences/expenses.store.ts:149-152` | open | 2026-08-07 |
+| F-219 | M4 | MEDIUM | auditor | The dashboard renders a failed notifications **or** invitations fetch as "you have none". `NotificationsService` builds `loadFailed` with the comment *"Lets the UI tell 'nothing to show' apart from 'couldn't ask' — the F-033 class"* and **no template reads it**; the whole section sits behind `@if (notifications().length > 0)`, so a failed load removes it — taking `notificationError()`, which renders *inside* the section, with it. `MemberInvitesService.loadMyInvites` has no failure signal at all (`if (error \|\| !data) return;`). The two things this screen exists to tell you — an experience you were in was deleted, and someone invited you into a trip — both fail closed and silent | `src/app/core/notifications.service.ts:45-47,71-74`; `src/app/dashboard/dashboard.component.html:121`; `src/app/experiences/member-invites.service.ts:52-72` | open | 2026-08-07 |
+| F-220 | M3 | MEDIUM | auditor | Deleting an expense destroys **settled** splits with a confirm dialog that says nothing — measured: an expense with one `is_paid` split deleted by its payer, split gone with it, confirm affordance reads only "Confirm delete"/"Cancel". **This is `ACCEPTED.md`'s delete-and-re-add entry asking to be reported**: its Scope line says *"if delete-and-re-add ever silently discards `is_paid` on a split someone had settled, that is a real finding."* The asymmetry compounds it — `payer can delete their expense` keys on `paid_by`, so the only person who can erase the record that a debt was settled is the person who was owed, and the debtor has no copy, no history and no notification | `src/app/experiences/expenses.store.ts:312-327`; `src/app/experiences/tabs/expenses-tab.component.html:172-200`; `audit/ACCEPTED.md` (delete-and-re-add entry) | open | 2026-08-07 |
+| F-221 | M5 | MEDIUM | auditor | Five buttons inside the itinerary item **`appModal` dialog** remove themselves when clicked ("Edit event", "Delete event", both Cancels, the invite toggle) and nothing moves focus — `experience-detail.component.ts` contains no `afterNextRender`/`.focus()` at all, while `photo-detail.component.ts:85` does exactly this for its own inline edits. Focus falls to `<body>`, and because `ModalDirective` binds both behaviours to the host (`host: { '(keydown)': 'onKeydown($event)' }`), **Escape stops closing the dialog and Tab walks the page behind the overlay** — the trap defeated by a caller rather than by the directive. Filed new rather than as an F-062 regression (whose four sites were re-verified and hold), the same treatment F-063 got against F-039: the itinerary edit shipped 2026-08-05, after that fix, and did not inherit its convention | `src/app/experiences/experience-detail.component.html:183-196,210,270,325,379,392-403`; `src/app/shared/modal.directive.ts:30-35` | open | 2026-08-07 |
+| F-222 | M6 | MEDIUM | auditor | Every photo in the timeline grid is an `<a>` whose only child is `<img alt="">`, with no `aria-label` — so MVP item 2's shared timeline is up to 50 indistinguishable "link" announcements with no way to choose one. A static scan of all 21 templates for controls with neither text nor an accessible name returns **exactly this one site**, which is also the positive finding: every `<button>` in the app passes. `media.caption` is already selected by the store and carried on `TimelinePhoto` (F-067), so the name is sitting unused in the component | `src/app/experiences/tabs/timeline-tab.component.html:8-13` | open | 2026-08-07 |
+| F-223 | L1 | LOW | auditor | `createItineraryItem` correctly re-fetches rather than trusting the insert's `RETURNING` (the trigger-ordering workaround), then uses the result as `if (item) { … }` with **no `else`** — and `fetchItineraryItem` returns `null` on any error. A transient failure on that second request leaves the item created in the database, absent from the list and `itineraryError` untouched, while `notify_chat_of_new_itinerary_item` has already posted the announcement — so the event appears in Chat and not on the calendar, and the user re-creates it | `src/app/experiences/itinerary.store.ts:799-808`, `:141-153` | open | 2026-08-07 |
+| F-224 | L2 | LOW | auditor | `loadPendingFriendInvites` swallows its failure with the comment *"The list is auxiliary"* — it is not: `pendingFriendInvites` is one of the two exclusion sets `invitableFriends()` consumes, and that module's own doc names the consequence. On a failed fetch already-invited friends reappear in the picker and every click fails permanently against `unique (experience_id, invitee_id)` with "Couldn't send the invitation. Try again." | `src/app/experiences/experience-detail.store.ts:150-159`, `:116-121`; `src/app/experiences/invitable-friends.ts` | open | 2026-08-07 |
+| F-225 | I1 | INFO | auditor | Removing a member **strands their outstanding debt**. The data half is correct and measured so: the unsettled split survives, balances still sum to zero with the departed member in them (`A=2000¢ B=−2000¢`), `create_expense` refuses them as a new participant, and re-admission restores exactly the debt they left with. What is stranded is settlement — the removed debtor cannot see the expense (membership-gated SELECT), the payer cannot build a request link (`payment_handles_for` requires a *currently* shared experience, the F-064 rule correctly applied), `mark_split_paid` stays payer-only, and `balanceParticipants` keeps the departed member in the rendered list while `resolveAuthor` has no roster entry, so the row reads a grey **"?"** owing $20. INFO because removal has **no client UI** (`grep -rn "remove_experience_member" src/app` → `database.types.ts` only); **it becomes MEDIUM the day a Remove member button ships**, and that UI needs a decision about open balances | `supabase/schema.sql` (`remove_experience_member`, `payment_handles_for`, the expenses SELECT policies); `src/app/experiences/expense-math.ts:154-161`; `src/app/experiences/experience-context.ts:74-82` | open | 2026-08-07 |
+
+### Money invariant table, round 22
+
+The lane's mandatory artifact, in full in the report. Summary: **18 invariants, 17 hold, 1 broken.**
+Fourteen were tested by execution against a live two-member experience; the remainder-distribution
+one is read-and-reasoned (`remainder = total − base·N ∈ [0, N−1]`, so the one-cent loop can never
+exhaust the participant list) plus the specs inside the 299 that pass, and the three client-side
+ones (integer-cents discipline, `Number()` at the `numeric(10,2)` boundary, preview-equals-submit)
+are grep-and-read across `src/app`. The broken one is **F-217**.
+
+Newly measured this round, never previously executed: `mark_split_paid` refused for the **debtor**
+(`No unsettled share to mark paid`, `is_paid` re-read `false`); `mark_split_paid` touching only
+`is_paid`/`paid_at` (full row snapshot before and after); a settled share leaving **both** sides of
+the ledger; balances summing to zero across two real users; and the entire removal → re-admission
+money lifecycle.
+
+Two guards confirmed at the wrong layer but not filed, because the outcome is a refusal either way
+and neither is reachable from the UI: a negative share is stopped by
+`expense_splits_share_amount_check`, and a duplicated participant by `23505` on
+`unique (expense_id, user_id)` — both raw Postgres errors the client renders through
+`describeWriteError` as a generic "Couldn't add that expense".
+
+### Regression pass, round 22 (core lane)
+
+Full run: every `fixed` row in this lane's dimensions re-verified against current source.
+**Nothing regressed.** `last verified` refreshed to 2026-08-07 for the rows below.
+
+| ID | Re-verified how | Result |
+|---|---|---|
+| F-001 | read the resolver — still `inject(ExperienceService).ready`, now over the reassignable getter | holds |
+| F-003 / F-006 / F-007 | read `experience.ts:101-124,139-146,176-178`; `grep` for `toISOString`/`getTime()` across `src/app` → 5 hits, all legitimate. **Zero call sites bypass `toLocalIsoDate`/`todayLocalIsoDate`** | holds |
+| F-008 | read `experience-chat.store.ts:43-53` — subscribe still precedes fetch, merge still by id | holds |
+| F-015 | read all six store operations; failure signals present in expenses, timeline, ideas, itinerary, chat | holds (the new gaps are different sites — F-219, F-223) |
+| F-018 / F-084 | read `modal.directive.ts` in full — dialog semantics, heading-derived label, Escape, Tab wrap both ends, `isConnected`-guarded restore, `[data-modal-initial-focus]` at 3 sites | holds as written; **F-221 is a caller defeating it** |
+| F-019 / F-037 | static scan of all 21 templates for controls with no text and no accessible name → **1 site**, a link not a button (F-222) | holds for the sites they named |
+| F-020 / F-034 | **17 `maxlength`↔constraint pairs cross-checked, 17 agree**, including the two new inputs (itinerary edit title 120, experience edit location 200). No new unbounded input | holds |
+| F-030 | read `chat-tab.component.ts:56-71` | holds |
+| F-033 | read `experience-load-state.component.html` — loading / failed+retry / content, three branches | holds |
+| F-038 | read all three creation paths including the **new** F-145 edit form (`experience-detail.component.ts:219`) — all reject `end <= start` before the write | holds, including at the new site |
+| F-039 / F-051 / F-063 | read `photo-detail.component.ts:101,143,145,209-212,225,253,285` — three separate signals, per-navigation reset, PGRST116 distinguished | holds |
+| F-041 | read `member-filter.ts` — still stores *hidden* ids | holds |
+| F-042 | read the invite modal — renders a real `inviteExpiresAt` | holds |
+| F-050 | read `expenses.store.ts:254-263` — the `P0001` gate intact | holds |
+| F-052 | read `friends.service.ts:127` — `throw error` | holds |
+| F-053 | read `experience-chat.store.ts:55-62` — `removeChannel` | holds |
+| F-055 | read `expenses.store.ts:185-190` **and executed** — a genuinely departed member stays in the rendered list and the projection still sums to zero | holds — now proven against a real removed member, impossible when filed |
+| F-061 | read all four photo-detail write paths | holds |
+| F-062 | read all four sites (`afterNextRender` + injector at `:85`) | holds; F-221 is the same class at five new sites in a different component |
+| F-141 | executed — 5 reaction probes in the baseline, all six palette emoji round-tripping byte-identically | holds |
+| F-142 / F-145 | executed — `audit:probe:edit` 14/14, `audit:probe:itinerary-edit` 14/14, `audit:e2e:edit-permissions` 15/15 | holds |
+| F-143 / F-054 | executed — `audit:e2e:notifications` 15/15 including the cascade guard | holds at the database; **F-219 is the client half nobody had checked** |
+| F-180 | executed — `audit:probe:client-reports` 10/10; read the purge trigger and the `least(greatest(coalesce(p_hours,24),1),168)` clamp | holds |
+| F-190 | executed — `audit:e2e:member-removal` 17/17, plus this lane's own removal → re-admission cycle | holds |
+
+Round-4 rows still `open` and re-verified as such: **F-065** (a whitespace-only comment body is
+still accepted by the database; the non-empty rule remains client-side only), **F-066**, **F-067**.
+
+Notes on round 22:
+
+- **F-217 is the one to fix**, and it is a rewrite of three lines into one CTE: round each share
+  once, up front, and use the *same* rounded set for both the comparison and the insert. It has been
+  latent since `create_expense` was written and went unfound for nineteen rounds for a reason worth
+  keeping: **the probe user has one experience with one member in it**, so no probe could ever
+  construct a multi-share expense. The finding is not that the rounding is subtle; it is that the
+  fixture made the whole class untestable.
+- **The money core itself is untouched since round 4.** `expense-math.ts`, `expenses.store.ts`,
+  `create_expense` and `mark_split_paid` are byte-comparable. Everything around them moved —
+  in-app member invites, `remove_experience_member`, experience and itinerary editing, reactions,
+  thumbnails, pagination, `notifications`, `client_reports` — and exactly one defect came out of
+  that churn (F-221). The other five are older than the churn.
+- **Membership's new semantics leave the money intact**, which is the round's main reassurance and
+  was measured rather than assumed: removal does not touch splits, balances still sum to zero with a
+  departed debtor in them, `create_expense` refuses a removed participant, and re-admission through
+  a friend invite restores exactly the prior debt. F-225 records what removal *does* break, which is
+  the settlement path, not the ledger.
+- **Four of the six MEDIUMs are one sentence**: a failure is rendered as a fact. F-218 says
+  "Everyone's settled up", F-219 says nothing at all past a `loadFailed` signal built for this
+  purpose and read by no template, F-223 says nothing after a successful create, F-224 expresses the
+  failure as a button that can never work. The convention exists (F-033, F-063, `experience-load-state`)
+  and each of these is a site it did not reach.
+- **Stated positively rather than filed:** integer-cents discipline is intact — the only `* 100`,
+  `/ 100`, `.toFixed(2)` and `parseFloat` hits outside `expense-math.ts` are the two documented
+  conversion boundaries and one CSS aspect-ratio parse; both `numeric(10,2)` reads go through
+  `Number()`; the split preview and the submitted value are literally one `computed`; the remainder
+  loops in `splitEvenly` and `sharesFromPercentages` are provably total-preserving; every date call
+  site uses the local-calendar helpers; every icon-only *button* in the app has an accessible name;
+  every fixed-overlay panel (8 of 8) carries `appModal`; the trigger-ordering workaround is applied
+  at both sites that need it (`addExperience`, `createItineraryItem`); and the four
+  both-or-neither write pairs added since round 4 (`accept_experience_invite`,
+  `remove_experience_member`, invite + membership, item + attendees) are each a single transaction
+  or report their partial failure.
+- **Handoffs recorded in the report:** security (`mark_split_paid`/`expenses` DELETE key on
+  `paid_by` with no membership check; and F-220's deliberate-abuse reading), collab
+  (`sendMessage` renders nothing locally, so a channel in `CHANNEL_ERROR` shows a successful post as
+  nothing with `chatError` null), docs (**`.claude/agents/trippy-code-auditor.md` has an
+  uncommitted working-tree edit prefixing the opening `---` with two spaces, which breaks the YAML
+  frontmatter delimiter** — not made by this lane), ux (F-218 is a different branch of F-100's
+  unguarded card), feature (member removal is fully built at the database with 17 passing probes and
+  has no UI at all).
+- **Dev writes disclosed (operating rule 2).** One scratch experience `[audit-r22] money
+  invariants`, deleted at the end of the run — cascading 2 expenses, 4 splits, 1 invite token, both
+  membership rows and the `experience_member_removals` record, verified by re-reading. One
+  friendship between `dev4` and `dev5`, created through the real two-step path and deleted. One
+  `experience_member_invites` row, consumed by acceptance. Six refused `create_expense` calls wrote
+  nothing. **Swept afterwards:** the experience delete fired
+  `notify_members_of_experience_deletion`, writing one notification to `dev5` — removed, and all
+  three dev accounts verified back to zero `[audit-r22]` notifications, zero friendships and zero
+  member invites. Not cleanable: the baseline suite's usual one `deleted_comments` archive row.
+  **No production traffic of any kind.**
