@@ -55,40 +55,67 @@ const ROOT = 'src/app';
  * listed, because "the framework probably handles it" is what was assumed about
  * the template-driven ones.
  */
+const AUTH = 'src/app/auth/auth-form-rejection.spec.ts';
+const PHOTO = 'src/app/experiences/photo-detail-form-rejection.spec.ts';
+const IDEAS = 'src/app/experiences/tabs/ideas-form-rejection.spec.ts';
+const PROFILE = 'src/app/profile/profile-form-rejection.spec.ts';
+
 const FORMS = [
-  { file: 'auth/login.component.html', what: 'sign in', covered: null },
-  { file: 'auth/signup.component.html', what: 'create an account', covered: null },
-  { file: 'auth/forgot-password.component.html', what: 'request a reset link', covered: null },
-  { file: 'auth/reset-password.component.html', what: 'set a new password', covered: null },
-  { file: 'experiences/new-experience.component.html', what: 'create an experience', covered: null },
-  { file: 'experiences/experience-detail.component.html', what: 'edit an experience', covered: null },
-  { file: 'experiences/photo-detail.component.html', what: 'edit a caption', covered: null },
-  { file: 'experiences/photo-detail.component.html', what: 'edit a comment', covered: null },
-  { file: 'experiences/photo-detail.component.html', what: 'add a comment', covered: null },
+  { file: 'auth/login.component.html', what: 'sign in', covered: AUTH },
+  { file: 'auth/signup.component.html', what: 'create an account', covered: AUTH },
+  { file: 'auth/forgot-password.component.html', what: 'request a reset link', covered: AUTH },
+  { file: 'auth/reset-password.component.html', what: 'set a new password', covered: AUTH },
+  {
+    file: 'experiences/new-experience.component.html',
+    what: 'create an experience',
+    covered: 'src/app/experiences/new-experience-rejection.spec.ts',
+  },
+  {
+    file: 'experiences/experience-detail.component.html',
+    what: 'edit an experience',
+    covered: 'src/app/experiences/experience-edit-form-rejection.spec.ts',
+  },
+  { file: 'experiences/photo-detail.component.html', what: 'edit a caption', covered: PHOTO },
+  { file: 'experiences/photo-detail.component.html', what: 'edit a comment', covered: PHOTO },
+  { file: 'experiences/photo-detail.component.html', what: 'add a comment', covered: PHOTO },
   {
     file: 'experiences/tabs/itinerary-tab.component.html',
     what: 'add an itinerary event',
     covered: 'src/app/experiences/tabs/itinerary-add-form.spec.ts',
   },
-  { file: 'experiences/tabs/ideas-tab.component.html', what: 'schedule an idea', covered: null },
-  { file: 'experiences/tabs/ideas-tab.component.html', what: 'suggest an idea', covered: null },
-  { file: 'experiences/tabs/expenses-tab.component.html', what: 'add an expense', covered: null },
+  { file: 'experiences/tabs/ideas-tab.component.html', what: 'schedule an idea', covered: IDEAS },
+  { file: 'experiences/tabs/ideas-tab.component.html', what: 'suggest an idea', covered: IDEAS },
+  {
+    file: 'experiences/tabs/expenses-tab.component.html',
+    what: 'add an expense',
+    covered: 'src/app/experiences/tabs/expenses-add-form.spec.ts',
+  },
   {
     file: 'experiences/tabs/chat-tab.component.html',
     what: 'send a chat message',
     covered: 'src/app/experiences/tabs/chat-composer.spec.ts',
   },
-  { file: 'profile/profile.component.html', what: 'save the profile', covered: null },
-  { file: 'profile/profile.component.html', what: 'change the password', covered: null },
-  { file: 'friends/friends.component.html', what: 'search for a friend', covered: null },
+  { file: 'profile/profile.component.html', what: 'save the profile', covered: PROFILE },
+  { file: 'profile/profile.component.html', what: 'change the password', covered: PROFILE },
+  {
+    file: 'friends/friends.component.html',
+    what: 'search for a friend',
+    covered: 'src/app/friends/friends-search-rejection.spec.ts',
+  },
 ];
 
 /**
  * How many forms may have an unexercised rejection path. **This number may only
  * go down.** Raising it to land a new form is the failure this ratchet exists
  * to make visible in review.
+ *
+ * It reached **0** on 2026-08-07, one day after it was set at 15. That makes the
+ * ratchet strict from here: a new form arrives uncovered, and the only way to
+ * land it is to write the spec. Every entry above answers the same three
+ * questions — does the input survive, does the message name the problem, is the
+ * message reachable — so the nearest existing file is a usable template.
  */
-const UNCOVERED_BUDGET = 15;
+const UNCOVERED_BUDGET = 0;
 
 /** Handlers that clear a form regardless of whether the submit was accepted. */
 const SELF_CLEARING = /\b(resetForm|reset)\s*\(/;

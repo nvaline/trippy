@@ -3518,3 +3518,69 @@ the class?**
 has been read as coverage for defects that never reach the database. Also corrected two stale claims
 found while editing it: `security-fixes.mjs` "has never been run" (it has, since 2026-08-05) and
 `reports/security/` "starts empty" (two reports).
+
+---
+
+## The form-rejection pass — F-239's budget taken to zero (2026-08-07)
+
+Written at the user's instruction to work down the `UNCOVERED_BUDGET` in
+`scripts/form-contract.test.mjs` — the count of forms with **no spec exercising their rejection
+path**. It went **15 → 0** the day after it was set. The ratchet is now strict: a new form arrives
+uncovered and the only way to land it is to write the spec.
+
+**Seven new spec files, 60 specs, covering the 15 remaining forms of the 17 in the registry:**
+
+| spec | forms |
+|---|---|
+| `src/app/auth/auth-form-rejection.spec.ts` | sign in, sign up, forgot password, set new password |
+| `src/app/experiences/tabs/expenses-add-form.spec.ts` | add an expense |
+| `src/app/experiences/tabs/ideas-form-rejection.spec.ts` | schedule an idea, suggest an idea |
+| `src/app/experiences/photo-detail-form-rejection.spec.ts` | edit caption, edit comment, add comment |
+| `src/app/experiences/new-experience-rejection.spec.ts` | create an experience |
+| `src/app/experiences/experience-edit-form-rejection.spec.ts` | edit an experience |
+| `src/app/profile/profile-form-rejection.spec.ts` | save profile, change password |
+| `src/app/friends/friends-search-rejection.spec.ts` | search for a friend |
+
+Each answers the three obligations from `AUDITOR-CONVENTIONS.md`: the input survives, the message
+names the problem, the message is reachable. `test:ci` **414 specs**, up from 354.
+
+### The headline is that no second F-239 was found
+
+Every other form already refuses correctly, and the reasons are worth recording because they are
+the patterns to copy rather than luck:
+
+- **All six reactive forms call `markAllAsTouched()` before returning.** Without it every message in
+  those templates is gated behind `.touched` and a user who presses the button on arrival sees
+  nothing — F-239's experience from a different cause. It is present in all six.
+- **The add-expense form holds its fields in signals, not `[(ngModel)]` on plain properties**, so
+  there is no bound model for a reset to null, and each of its five rejection paths sets a specific
+  message. It is the counter-example to F-239 in the same repo, on the form where losing the entry
+  would cost the most.
+- **The photo page's three forms answer an empty field differently on purpose** — an empty caption
+  *is* a valid save (it clears the caption), while an empty comment or comment-edit is refused.
+  That reads as inconsistency until you see it stated; it is now stated in the spec.
+- **Friend search refuses by disabling the button and explaining, rather than after the fact**,
+  which is right for a query whose validity is knowable as you type — and it must never render
+  "No users found." for input it declined to send, which would answer a question the user never
+  got to ask. Both halves are pinned.
+
+### Two things learned, both about the harness rather than the app
+
+- **`NgModel` wires its value accessor on a microtask.** Inputs rendered by a fresh `@if`/`@for`
+  branch are not connected at the end of the same change detection, so `input` events dispatched
+  against them are silently dropped and every bound value reads as empty. It cost a debugging
+  detour on the expense split shares, where it looked exactly like a broken sum check. `await
+  fixture.whenStable()` after the branch renders. Same root cause as the `08:00` seeding note in
+  `itinerary-add-form.spec.ts`.
+- **A hand-written `Router` stub breaks any template with a `routerLink`** — `createUrlTree` is not
+  on it, and change detection throws before the first assertion. Use `provideRouter([])` and
+  `spyOn(TestBed.inject(Router), 'navigateByUrl')`.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-240 | — | LOW | ux | Validation messages are **rendered but not announced**: of the app's ~15 error paragraphs only the two added by F-239's fix carry `role="alert"`, so a screen-reader user submits an invalid form, focus stays on the button, and nothing is spoken — the message is on screen and unreachable. Third of the three obligations in `AUDITOR-CONVENTIONS.md` ("the rejection path is a surface"), and the only one the F-239 fix left unmet elsewhere. Found by writing the rejection specs rather than by an audit lane. **Not a blanket sweep**: `role="alert"` is right for a message that appears *on submit*, and wrong for one that tracks typing — the friends search hint ("Enter a valid, complete email address.") re-renders per keystroke and would interrupt continuously, so it needs `aria-live="polite"` or nothing. Fix per site, not by grep | `login/signup/forgot-password/reset-password.component.html`, `new-experience.component.html:26,52`, `expenses-tab.component.html:364,370,373`, `profile.component.html:69,117,170,184,193`, `experience-detail.component.html:632`, `friends.component.html:41` (the exception) | open | 2026-08-07 |
+
+The specs record this rather than assert it away: `expenses-add-form.spec.ts` reads rose-coloured
+paragraphs and says in its header that the selector should tighten to `[role="alert"]` when F-240
+closes. That is deliberate — a spec that asserted the current behaviour as correct would have to be
+edited to fix the bug, which is how a guard becomes an obstacle.
