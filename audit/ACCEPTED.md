@@ -369,3 +369,57 @@ consequence; what it may not report is "the edit screen forgot the name field."
 reason (a trip that moves city, a wedding that changes venue). The answer then is a rename the
 members can *see* — a system chat message, the way `sync_chat_with_itinerary_item` handles an
 itinerary edit — not a quietly re-added parameter.
+
+---
+
+## GoTrue accepts any loopback redirect, regardless of Site URL or allow-list
+
+**What:** `redirect_to=http://127.0.0.1:<any port><any path>` — the whole of `127.0.0.0/8` and `::1`
+in any spelling, on any scheme — is accepted by GoTrue on **both** projects, no matter what the Site
+URL and Redirect URLs are set to. F-134. Re-measured 2026-08-07 (unchanged since 2026-08-04;
+production still `https://itrippy.net`, GoTrue still v2.195.0).
+
+**Why:** it is deliberate upstream behaviour with no switch to turn off. `IsRedirectURLValid` in
+`supabase/auth` (`internal/utilities/request.go`) short-circuits before the allow-list is ever
+consulted:
+
+```go
+} else if ip := net.ParseIP(refurl.Hostname()); ip != nil {
+    return ip.IsLoopback()
+}
+```
+
+The neighbouring comment gives the reason — *"The port check is skipped for loopback addresses,
+since per RFC 8252 Section 7.3 native apps must be allowed to use variable port numbers"* — and the
+behaviour is unconditional: there is no configuration field gating it, in our version or in current
+master. So the 2026-08-04 report's fix #1 ("ask Supabase whether it can be disabled per project")
+has its answer in the source: no such setting exists. A feature request is still fair; expect
+"working as intended".
+
+Two further facts, both verified rather than reasoned:
+
+- **PKCE does not fix it, and must not be mistaken for a fix.** `getFlowFromChallenge()` selects the
+  flow purely from whether the *caller* sent `code_challenge`, and the attacker calls
+  `POST /auth/v1/recover` directly. Omitting the challenge yields an implicit-flow link with tokens
+  in the fragment, whatever our own client is configured to do. Setting `flowType: 'pkce'` would
+  change only trippy's own links.
+- **The tokens arrive in the URL fragment**, confirmed live: a recovery `verify` against a loopback
+  candidate returns `Location: http://127.0.0.1:8080/x#error=...`, so a success carries
+  `#access_token=…` the same way. Fragments are never sent to the server, so a listener that merely
+  logs request paths captures nothing — the attacker needs a loopback service that serves an HTML
+  page whose JavaScript reads `location.hash`. That requires code execution on the victim's own
+  machine, or an unprivileged local account on a machine they share (loopback is shared across user
+  accounts on one host), which is the sharpest realistic scenario.
+
+**Scope:** this accepts the *platform behaviour*, which is not ours to change — **not** its
+consequences, and not any of our own choices around it. An auditor may still report: a widening of
+the boundary (rules 1, 2 and 4 in `CLAUDE.md` are ours to keep tight); anything that makes a
+crafted-`redirect_to` reset easier to land, such as a recovery email template that does not tell the
+recipient to ignore an unrequested reset; a token lifetime longer than it needs to be; or a
+`safeReturnUrl` regression, which is a separate defence on a separate path. Filing "GoTrue accepts
+loopback" again is what this entry forecloses, and only that.
+
+**Revisit when:** Supabase ships a per-project switch or a "require PKCE" option; or GoTrue's
+behaviour changes (re-measure with `audit/probes/archive/auth/2026-08-04-redirect-boundary.mjs` —
+read-only, an invalid token consumes nothing and sends no mail); or trippy ships a native app, at
+which point the exemption stops being purely a liability and starts being the thing it exists for.

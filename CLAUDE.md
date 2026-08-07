@@ -438,7 +438,7 @@ provider — encouraging, not closing; F-168 should stay open until a couple mor
    are correctly rejected. **This is F-134, re-graded HIGH on 2026-08-04** now that production has
    real users and a working sender: the publishable key is in the shipped bundle, so anyone can
    `POST /auth/v1/recover` for a known address with a loopback `redirect_to`. Nothing in this repo
-   can change it.
+   can change it — **accepted 2026-08-07**, see below and `audit/ACCEPTED.md`.
 4. **`localhost` by name** is admitted at any port *only* when the Site URL's host is `localhost`,
    and only on the Site URL's scheme.
 
@@ -449,6 +449,37 @@ dev/production difference is rule 4, not drift. There has been exactly **one** d
 (round 8 → round 9 on dev), not one per round — an earlier note here claiming "three
 measurements, three shapes" was wrong, and that belief is part of why the setting went
 unmonitored. Re-measure it, but expect stability and treat a change as an event worth filing.
+
+**Rules 3 and 4 are one branch of upstream source, read 2026-08-07 rather than inferred.**
+`IsRedirectURLValid` (`supabase/auth`, `internal/utilities/request.go`) checks the Site URL origin
+first — skipping the *port* comparison when the host is localhost, which is rule 4 exactly — then
+short-circuits on any IP-literal host:
+
+```go
+} else if ip := net.ParseIP(refurl.Hostname()); ip != nil {
+    return ip.IsLoopback()
+}
+```
+
+That `return` is before the allow-list loop, so loopback is admitted and every *other* bare IP is
+refused without the allow-list ever being consulted. The adjacent comment gives the intent (RFC 8252
+§7.3: native apps need variable loopback ports) and **no configuration field gates it**, in
+v2.195.0 or in current master. Three consequences worth not rediscovering:
+
+- Asking Supabase to disable it per project — the 2026-08-04 fix sketch's first step — has its
+  answer already: there is no such setting. A feature request is fair; expect "working as intended".
+- **`flowType: 'pkce'` is not a fix**, and must not be mistaken for one. `getFlowFromChallenge()`
+  picks the flow from whether the *caller* sent `code_challenge`; an attacker POSTing
+  `/auth/v1/recover` omits it and gets an implicit-flow link regardless of how our client is
+  configured. (We are on the auth-js default, `implicit`.)
+- Tokens ride the **fragment** — `Location: http://127.0.0.1:8080/x#error=…`, confirmed live — and
+  fragments never reach a server. So exploitation needs a loopback service serving JavaScript that
+  reads `location.hash`, i.e. code execution on the victim's machine or a local account on a machine
+  they share; a port that merely logs requests captures nothing.
+
+Re-measure with `node audit/probes/archive/auth/2026-08-04-redirect-boundary.mjs` (read-only —
+an invalid token consumes nothing and sends no mail). Last run 2026-08-07: unchanged on both
+projects, GoTrue still v2.195.0.
 
 `localhost` *by name* is admitted only when the Site URL's host is `localhost` (dev qualifies;
 production rejects even `http://localhost:3000`, its own former default) — which is why the two
