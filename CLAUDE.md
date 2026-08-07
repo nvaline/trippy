@@ -31,23 +31,10 @@ migration; no storage bucket was ever created for it.
 
 ## Stack
 
-- **Framework:** Angular 20, standalone components, esbuild/Vite-based `@angular/build:application` builder (`ng serve` / `ng build`)
-- **Styling:** Tailwind CSS (v3), auto-detected by the Angular CLI build via `tailwind.config.js`
+Angular 20 + Tailwind on Supabase; `package.json` and `angular.json` carry the versions and the
+build targets. The one thing they can't tell you is why:
+
 - **Backend:** Supabase (Postgres, auth, storage, realtime) — chosen over a custom ASP.NET Core API to avoid standing up auth/storage/realtime infra solo before any product work exists. A thin custom service (Edge Functions or a small sidecar) can be layered in later for AI features (receipt OCR, embeddings/search).
-- **Entry point:** `src/main.ts`
-- **Config:** `angular.json`
-
-## Directory layout
-
-- `src/app/` — application source (components, routes)
-- `src/index.html`, `src/main.ts`, `src/styles.css` — app shell, bootstrap, global styles
-- `public/` — static assets copied as-is into the build output (favicon, etc.)
-- `supabase/migrations/` — the deployed schema, and the source of truth (see Database migrations)
-- `supabase/schema.sql` — annotated reference for that same schema; `supabase/seed.sql` — dev seed
-- `scripts/` — db-push wrapper, schema-sync checker, seed guard, RLS probe harness
-- `audit/` — the findings ledger, accepted tradeoffs, auditor conventions, per-lane reports and
-  probes. `audit/README.md` maps which file answers which question
-- `angular.json` — build/serve/test targets
 
 ## Common commands
 
@@ -125,13 +112,13 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
   `https://itrippy.net/**`, boundary re-measured (see the auth configuration section), signups
   turned back on the same day.
 - **Hosting** — **decided 2026-08-04: Netlify**, live at `https://itrippy.net` the same day. See
-  the "Hosting (Netlify)" section for what shipped and what the decision was actually weighed on.
+  the **`deploy`** skill for what shipped and what the decision was actually weighed on.
   This was the most blocking open decision in the project; closing it unblocked the F-118 rollout
   (done, same day), the SPA-rewrite/CSP half of F-044 (shipped in `public/`), and the
   universal-link prerequisites `docs/mobile-evaluation.md` needs. From that cluster: uptime
   monitoring (F-171) shipped 2026-08-04/05, client error reporting (F-180) shipped 2026-08-07 —
   still open is F-168's deliverability outcome. **2026-08-05: automatic
-  deploys are paused** — free-tier credits exhausted; see the Hosting section before expecting a
+  deploys are paused** — free-tier credits exhausted; see the tripwires below before expecting a
   push to `main` to reach production.
 
 ## Verified working
@@ -190,216 +177,44 @@ when hosting shipped — so **production holds real user data from the first sig
 "zero users, so low stakes" judgement in older findings (F-139's INFO severity, for one) dates
 from before that flip and should be re-read accordingly.
 
-## Hosting (Netlify)
+## Deploy and database tripwires
 
-Decided and shipped 2026-08-04: Netlify, live at **`https://itrippy.net`** (`www` 301s to the
-apex), site name `itrippy`, deploying `main` from GitHub on push. Chosen over Cloudflare Pages
-and Vercel for one dominant reason: **it needed no nameserver migration** — `itrippy.net` stays
-on Squarespace DNS, where Resend's DKIM/SPF records live, and moving that zone mid-F-168 (spam
-deliverability tuning) was the risk that ruled Cloudflare out. Vercel fell to its free tier's
-non-commercial clause. Bandwidth was a non-factor: photos and API traffic go browser↔Supabase
-directly; the host serves only the ~140 kB app shell.
+The full runbooks moved to skills on 2026-08-07 so they load when they are needed instead of in
+every session: **`deploy`** (`.claude/skills/deploy/`) covers Netlify, `netlify.toml`,
+`public/_headers`/`_redirects`, DNS, `check:deploy`/`verify:deploy`, branch deploys and monitoring;
+**`db-migrations`** covers `supabase/migrations`, the `db:*` scripts and the type/schema sync;
+**`db-backup`** covers `db:backup` and the restore rehearsal. Read the matching skill before doing
+any of that work.
 
-**Update 2026-08-05 — automatic deploys are paused, so pushes to `main` currently reach GitHub
-but not production.** Netlify's free plan meters ~15 credits per production deploy against
-300/month (~20 deploys), and the auto-deploy-on-push default consumed all of August's allowance in
-the first four days — a cost dimension the 2026-08-04 decision never weighed (Cloudflare Pages and
-Vercel don't charge per deploy; worth re-weighing only if this recurs after the cadence changes).
-Two dashboard switches were then set deliberately: **builds are Stopped** and **auto-publishing was
-Locked**, pinning the live site to `main@304ecf4` — which means production is *behind* `main`
-(`3a8562c` and `07880ca` were skipped, "account credit usage exceeded").
+These rules stay here because the cost of not knowing them is paid before anyone thinks to open a
+runbook:
 
-**The CLI path was tried on 2026-08-05 and it does not work either — confirmed, not assumed.**
-`npx netlify deploy --prod --dir dist/trippy/browser`, authenticated and correctly linked to
-`itrippy`, answers **`JSONHTTPError: Forbidden`**. Production still serves `main-PNUMAR2U.js` while
-the verified local build is `main-JTA3RCIJ.js`. So the sentence below is now measured: **until the
-billing cycle resets or the team upgrades, no production deploy path works at all** — the pause is
-team-wide and the CLI is not an escape hatch from it.
-
-**Watch the order of operations if you try the CLI.** It asks "unlock deployments for production
-context?" *before* discovering it cannot deploy, so answering yes flips the switch and the deploy
-then fails — protection off, nothing gained. That happened on 2026-08-05 and was put back the same
-day; published deploy `6a7339eae2563300083c8e35` (`304ecf4`) is **LOCKED** again, verified by
-reading the deploy list rather than trusting the call:
-
-```
-npx netlify api lockDeploy   --data '{"deploy_id":"6a7339eae2563300083c8e35"}'
-npx netlify api listSiteDeploys --data '{"site_id":"2a0e7031-4e97-4b9b-9709-1d2086c2797b"}'
-```
-
-So **both** protections are on: builds Stopped *and* the published deploy locked. Either alone
-would hold today; together they mean re-enabling builds later cannot silently resume
-auto-publish-on-push, which is what consumed August's credits in four days.
-
-All of this is dashboard state, recorded here only — which is precisely why it drifted within a day
-of being written down, and why the two commands above exist as the way to check rather than
-remember.
-
-Also observed 2026-08-04/05: routine bot probes against the live domain — `POST /xmlrpc.php`,
-`GET /wp-admin/install.php` from rotating IPs with WordPress-scanner user agents — all 404ing
-harmlessly. A static bundle has no server code to exploit; these are background noise, not
-incidents. The boundaries that matter remain Supabase RLS and the CSP in `public/_headers`.
-
-Everything the host does is config-as-code in the repo:
-
-- **`netlify.toml`** — build command, publish dir (`dist/trippy/browser`), and the one thing the
-  UI cannot express: deploy previews and branch deploys build `--configuration development`, so
-  preview URLs talk to the **dev** Supabase project, never production. Node version comes from
-  `.nvmrc`.
-- **`public/_headers`** — CSP (inline theme script allowed by sha256 hash; regeneration
-  instructions in the file), nosniff, frame denial, referrer/permissions policies, HSTS
-  (`max-age` only — deliberately no `includeSubDomains`), and the
-  `/.well-known/apple-app-site-association` content-type rule for future universal links. The
-  Angular build copies `public/` into the output verbatim, so these deploy with every build.
-- **`public/_redirects`** — the SPA fallback. Never add `!` to it; a forced rewrite would serve
-  HTML in place of the AASA file.
-
-DNS at Squarespace: apex A → Netlify's load balancer, `www` CNAME → `itrippy.netlify.app`,
-Resend records untouched. All of it verified live 2026-08-04: CSP byte-identical on the real
-domain, deep routes 200, cert valid, our HSTS winning on the custom domain (Netlify's stricter
-variant applies only on `*.netlify.app`). Two lessons from the setup worth keeping: a typo'd
-CNAME **still resolves** because `*.netlify.app` wildcard-resolves — resolution proves nothing,
-`dig` the authoritative servers (`nsc1-4.squarespacedns.com`) instead; and headers can only be
-verified on a deployed URL, never locally.
-
-One production-only trap, found live 2026-08-04: Angular's critical-CSS inliner (Beasties, prod
-builds only) rewrites the stylesheet link to `media="print" onload="this.media='all'"` — an
-inline event handler the CSP rightly blocks, leaving the full stylesheet stuck on `media="print"`
-and the app unstyled. `inlineCritical` is therefore **off** in `angular.json`'s production
-optimization block; don't re-enable it while the CSP stands. The dev configuration skips the
-inliner, which is why no local check caught it — verify CSP interactions against the *production*
-build's `index.html`, not dev's.
-
-**Netlify's splat only matches at the end of a pattern.** `/*.js` matches *nothing* — the splat
-consumes the rest of the path, so any suffix after it can never match. A rule written that way
-deploys without complaint and silently does nothing, which is how F-181's first fix reached
-production looking correct and changing no behaviour. Asset rules must use trailing-splat
-prefixes (`/main-*`, `/chunk-*`, `/polyfills-*`, `/styles-*` — the four hashed prefixes the
-production build emits). Same lesson as the inliner above, one layer out: **a config file that
-parses is not a config file that works.**
-
-**A local `npm run build` is not byte-identical to Netlify's**, and the difference is load-bearing
-for exactly the manual deploy path above. The CSP allows `index.html`'s inline theme script by
-sha256, and a hash is over bytes: git checks the file out CRLF on Windows, so a build here produced
-a script the CSP rejects, while Netlify's Linux build (LF) matched. CI and auto-deploys were never
-affected — `netlify deploy --prod` from this machine would have been (F-216). `.gitattributes` now
-pins `eol=lf` on `src/index.html`, `public/_headers` and `public/_redirects`; `check:deploy` is what
-caught it. **Run `npm run verify:deploy` before any manual deploy**, and treat a line-ending
-difference as a real disagreement rather than local noise.
-
-Both of those are now checked, so neither has to be remembered:
-
-```
-npm run check:deploy       # against an existing dist/; also runs in CI after build
-npm run verify:deploy      # build, then check
-```
-
-`scripts/check-deploy-config.mjs` compares the **built output** against the config that will serve
-it: every inline `<script>` has a matching `sha256-` in `script-src`, the built HTML contains no
-inline event handlers at all, every hashed filename prefix the build emits has a `_redirects` rule
-(and no rule uses the dead `/*.ext` shape), the SPA fallback is present and unforced, and every
-external origin in the source is allowed by some CSP fetch directive. Each check was verified by
-reintroducing the real defect and watching it fail.
-
-It reads only repo files, so it proves the build and the config agree — **not** that Netlify
-honours them. That still needs a deployed URL, which is the standing lesson from all three of the
-launch-day defects.
-
-**Branch deploys are on, and they are the way to test any of this.** Push a branch and it builds
-at `https://<branch>--itrippy.netlify.app`, on the *dev* Supabase project per `netlify.toml`.
-Two gotchas that cost time on 2026-08-04: deleting the branch tears the deploy down (don't delete
-until you've finished measuring), and enabling branch deploys does not retroactively build
-branches pushed before — push again. Note preview builds use the development configuration, so
-their filenames are **unhashed** (`main.js`, not `main-ABC12345.js`); a check that greps for
-hashed names silently measures nothing there.
-
-What this section does *not* cover: the Netlify dashboard state (build image, deploy
-notifications, member list) lives in no file here — same class of unrecorded config as the
-Supabase dashboard, same drift risk.
-
-Monitoring (F-171), as of 2026-08-04, cadence re-measured 2026-08-05:
-`.github/workflows/uptime.yml` checks that the apex serves `<app-root>`, the CSP header is present,
-production Supabase auth is healthy (catches the free-tier week-of-inactivity pause), and a deep
-route survives the SPA fallback. Alerting is GitHub's failed-workflow email to the repo owner.
-
-**It is scheduled every 15 minutes and does not run every 15 minutes.** Measured over its first
-16.4 hours: **9 runs where the cron implies 66** — 14% — with gaps of 45 to 158 minutes, median
-138. GitHub deprioritises scheduled workflows on free accounts. So the honest promise is *an
-outage is noticed in about two hours*, not fifteen minutes, and the worst observed blind window
-was over two and a half hours. Tightening the cron would not help; the schedule is already four
-times what gets delivered. This file said "probes every 15 minutes" until it was measured — the
-kind of claim that reads as a fact and is really a request.
-
-The other standing limit: **scheduled workflows die silently after 60 days without repo activity**.
-Both together are why the real 5-minute checks below exist.
-
-**UptimeRobot (5-minute checks) — `scripts/setup-uptimerobot.mjs`.** Defined as code, not clicked,
-because dashboard-only configuration is the drift this file complains about everywhere else:
-
-```
-npm run monitors:setup:dry   # print the monitors, call nothing, no key needed
-npm run monitors:setup       # create whatever is missing, then read back and verify
-```
-
-Three URLs at the free plan's 300s floor: the apex, a deep route through the SPA fallback, and
-production Supabase auth (with the `apikey` request header — that endpoint answers 401 without it).
-The page checks are **keyword** monitors asserting `<app-root>`, not plain HTTP checks: the failure
-worth catching is a 200 serving the wrong thing, which is exactly what F-181's superseded chunks and
-a broken SPA fallback both look like. It refuses to run if no alert contact is Active — a monitor
-that watches in silence is indistinguishable from never having set one up.
-
-**Idempotent by URL, not by name.** The apex had been monitored by hand as `itrippy.net`, and name
-matching would have created a second monitor on the same URL rather than noticing. It is gone now
-(deleted 2026-08-05 and replaced by the keyword version), so **all three monitors are the ones this
-script defines** and the account holds nothing that only exists in the dashboard — which was the
-point. The URL matching stays: it is what makes a hand-made monitor visible to the script instead
-of silently duplicated, and what lets this file remain the record of what is watched.
-
-Needs `UPTIMEROBOT_API_KEY` in `.env.audit` (the account's **main** key).
-
-Three things learned setting it up, all of which would otherwise be rediscovered the hard way:
-
-- **The legacy v2 API is unusable here.** It reports the account's own email contact as
-  `status: 1` — "paused" in every client library's enum — while v3 and the dashboard say Active,
-  and *every* v2 `newMonitor` call fails with "You are not allowed to use some settings with your
-  current plan", including a bare HTTP monitor with no optional settings. Bisected: not the keyword
-  type, the custom headers, or the alert-contact syntax. The script is v3-only for both reads and
-  writes.
-- **v3's create schema is not published** (no OpenAPI document is served). The shape in the script
-  was derived by driving the endpoint and reading its validation errors — required fields are
-  `friendlyName`, `url`, `type`, `interval`, `timeout`, plus `keywordCaseType` whenever
-  `keywordType` is set, and `assignedAlertContacts` as `[{alertContactId, threshold, recurrence}]`.
-- **10 requests/minute on the free plan**, and this script spends two or three per run. Re-running
-  while iterating trips it; the script says so and exits without changing anything rather than
-  showing a stack trace. Wait a minute rather than retrying in a loop — each retry spends a request
-  and keeps the limit tripped.
-
-**The GitHub workflow stays.** UptimeRobot's "custom headers" are custom *request* headers — it
-cannot assert that a *response* carries one, so **the CSP check has no equivalent there** and lives
-only in `uptime.yml`. The workflow is also the free fallback if the UptimeRobot account ever
-lapses. The two overlap on purpose; only the CSP check is unique to one of them.
-
-The Supabase step needs the publishable key — `/auth/v1/health` answers **401** without an `apikey`
-header, on both projects, so the original keyless version failed every run from the moment it
-shipped until `9b9ff56` fixed it on 2026-08-05 at 03:14 UTC. Every run since has passed. Anyone
-reading a red run from before that time is looking at the workflow being wrong, not production.
-
-Both alert channels confirmed 2026-08-04: GitHub failed-workflow email and Netlify deploy-failure
-email (dashboard toggles both — recorded here only, drift unwatched).
-
-**Client-side error monitoring shipped 2026-08-07 (F-180, closing the F-044 remainder).** Browser
-errors and CSP violations now leave the device: `AppErrorHandler` and a `securitypolicyviolation`
-listener report through `src/app/core/error-reporter.ts` (deduped, 10-per-session cap, pathname
-only — never query or fragment) into the write-only `client_reports` table, which purges itself
-at 30 days. The read path is `recent_client_report_count()`, a definer RPC callable by anon — the
-one deliberate exception to the no-anon-EXECUTE rule, returning a bare integer so `uptime.yml`
-can alert (threshold 25/24h) with only the publishable key. Probe suite:
-`npm run audit:probe:client-reports` (10/10 on dev, 2026-08-07). The migration is on **both**
-projects; the client half reaches production with the first deploy after the freeze lifts, so
-until then production's count is honestly zero — nothing reports yet, which is the pre-F-180
-state, not a healthy signal. CSP violations are captured by the in-page listener rather than a
-`report-uri` (Supabase can't accept header-less report POSTs); the one blind spot is a CSP so
-broken the app's own JS never runs — that case still needs the uptime workflow's header check.
+- **Automatic deploys are paused (2026-08-05) and no production deploy path works** — free-tier
+  credits exhausted; builds are Stopped *and* the published deploy is Locked, pinning production to
+  `main@304ecf4`. The CLI path answers `Forbidden`, and it asks to unlock deployments *before*
+  discovering it cannot deploy. A push to `main` reaches GitHub, not production.
+- **Never add `!` to `public/_redirects`.** A forced rewrite would serve HTML in place of the
+  `/.well-known/apple-app-site-association` file.
+- **Never re-enable `inlineCritical` in `angular.json`** while the CSP stands — Beasties rewrites
+  the stylesheet link to an inline `onload` handler the CSP blocks, and the live site renders
+  unstyled. Production builds only, so no local check catches it.
+- **Netlify's splat only matches at the end of a pattern.** `/*.js` matches nothing. Asset rules
+  must be trailing-splat prefixes (`/main-*`, `/chunk-*`, `/polyfills-*`, `/styles-*`).
+- **Run `npm run verify:deploy` before any manual deploy** — a config file that parses is not a
+  config file that works, and a CRLF checkout silently breaks the CSP's inline-script hash.
+- **The Supabase project link is global state** (`supabase/.temp/project-ref`); `db:push` applies to
+  whatever was linked last. Apply to dev, verify, then switch and apply to production. **Confirm
+  with the user before pushing to production.**
+- **Never dry-run by forwarding the flag** (`npm run db:push -- --dry-run`). npm swallows it and the
+  migration pushes for real; that once hit production. Use `npm run db:push:dry`, and trust it only
+  if you see both the `DRY RUN` banner and `"dryRun": true`.
+- **A migration that changes a table also changes the TypeScript** — run `npm run db:gen-types` in
+  the same commit, and keep `supabase/schema.sql` in sync in that commit too (`npm run db:check-sync`
+  enforces the latter; CI runs it).
+- **`.env.audit` must stay LF-terminated.** A CRLF line is invisible to `scripts/check-live-schema.mjs`,
+  which then reports a credential that is plainly present as missing.
+- **A restore cannot narrow a privilege**, so it silently un-hardens the database (F-215). Any real
+  restore must re-apply `schema.sql`'s grant/revoke atoms and verify them.
 
 ## Supabase auth configuration (dashboard-only)
 
@@ -526,207 +341,6 @@ bare wildcard, and never a wildcard in the host. A too-broad entry is what would
 `safeReturnUrl` (`src/app/auth/return-url.ts`) the only thing standing between a crafted
 `/login?returnUrl=…` link and a leaked auth token.
 
-## Database migrations
-
-The Supabase CLI is a devDependency. Schema/RLS changes go through versioned migrations in
-`supabase/migrations/`, **not** by pasting SQL into the dashboard:
-
-```
-npm run db:new -- <name>   # create supabase/migrations/<timestamp>_<name>.sql
-npm run db:which           # which project is currently linked
-npm run db:status          # local vs remote migration history
-npm run db:push            # apply pending migrations to the linked project
-npm run db:push:dry        # preview what db:push would apply, without applying it
-npm run db:seed            # seed dev with test data (refuses anything that isn't dev)
-npm run db:seed:dry        # preview the seed
-npm run db:link:dev        # switch the link to dev
-npm run db:link:prod       # switch the link to production
-npm run db:gen-types       # regenerate database.types.ts — after any table change
-npm run db:check-live      # does the LINKED project's real schema match schema.sql? (F-178)
-```
-
-**The link is global state** in `supabase/.temp/project-ref` — there is no per-command target. So
-`db:push` applies to whatever was linked last, which is the one genuinely dangerous thing about this
-setup. `db:status` and `db:push` print the linked ref first for that reason. Apply to dev, verify,
-then switch and apply to production.
-
-Confirm with the user before pushing to production. `npm run db:push:dry` shows what would be
-applied without applying it — a real dry run prints a `DRY RUN: migrations will *not* be pushed`
-banner and `"dryRun": true`. If you don't see both, it wasn't one.
-
-**Never dry-run by forwarding the flag** (`npm run db:push -- --dry-run`). In PowerShell the `--`
-separator doesn't survive, and because `--dry-run` is also a valid *npm* flag, npm silently swallows
-it instead of erroring — which once pushed a production migration for real (2026-08-03) in the
-belief it was a preview. The wrapper now detects the swallowed flag via `npm_config_dry_run` and
-**refuses with exit 1** instead of pushing, but treat that as a tripwire, not a workflow. The same
-trap does not affect `db:new -- <name>`, whose argument is positional rather than a flag npm
-recognises. `db:push` itself is a wrapper (`scripts/db-push.mjs`) that forwards flags explicitly, so
-invoking it directly — `node scripts/db-push.mjs --dry-run` — works from any shell.
-
-`db:seed` and `db:seed:dry` route through the same wrapper for the same reason, behind
-`scripts/seed-guard.mjs`, which refuses to seed anything that isn't dev.
-
-**After editing `seed.sql`, `db:seed` silently does nothing.** The CLI hashes each seed file into
-the remote's `supabase_migrations.seed_files` and executes only files it has never recorded; an
-edited file gets a "hash update" and its SQL never runs, while the command still says "Finished".
-To re-seed after an edit, first run `delete from supabase_migrations.seed_files;` in the **dev**
-project's SQL editor, then `npm run db:seed` — and trust it only if the output contains
-"Seeding data from supabase/seed.sql...". Full instructions live at the top of `seed.sql`.
-
-Docker is **not** installed here. `db:new`, `db:push`, `db:status` and `migration repair` all connect
-straight to the remote and work fine. `db pull`, `db diff` and `db dump` need a shadow database and
-will fail — don't reach for them.
-
-`supabase/schema.sql` is no longer the source of truth. It's the annotated reference: one readable
-file with the reasoning behind every table and policy, which migrations don't preserve. Keep it in
-sync **in the same commit as the migration** — the migrations are what's real.
-
-That sync is enforced, not remembered:
-
-```
-npm run db:check-sync      # also runs in CI
-```
-
-It compares the objects each side declares — policies, functions, named constraints, extensions,
-tables, **indexes**, and grant/revoke atoms (per privilege, object and role) — and fails naming exactly what's
-missing from which side. It does **not** compare either file against the live database; only the
-probes do that, and they test *behaviour*, not shape. Constraints in `schema.sql` must be
-**named** (`constraint foo_length check (...)`) or the check can't see them. This exists because the
-hand-sync promise lasted exactly one migration before the file went stale.
-
-**That caveat is not theoretical, and it cost real time on 2026-08-04.** Both databases were carrying
-an object no migration declared — dev a `media.thumb_path` column, production a `default auth.uid()`
-on `itinerary_item_attendees.invited_by` — with `db:check-sync`, `tsc`, `db:status` and CI all green
-throughout. The dev one surfaced only because a new migration adding the same column failed with
-`42701`; the production one only because that prompted a manual `gen types` diff of the two projects.
-Both are reconciled (F-176, F-177), and the check that would have caught them now exists:
-
-```
-npm run db:check-live     # compares the LINKED project's real schema to schema.sql
-```
-
-It reads `information_schema.columns`, `pg_policies` and `pg_indexes` from the linked project and
-diffs them against what `schema.sql` declares — columns (type, nullability, default), policy names,
-index names. Since `db:check-sync` already proves `schema.sql` and the migrations agree, matching the
-live database against `schema.sql` gives live-vs-migrations transitively, without replaying SQL.
-
-Three things to know before relying on it:
-
-- **It checks whatever is linked**, and prints the ref first for the same reason `db:push` does. To
-  cover both projects you run it twice, either side of a link switch.
-- **It needs a database password**, in `.env.audit` as `SUPABASE_DB_PASSWORD_DEV` /
-  `SUPABASE_DB_PASSWORD_PROD` (Project Settings → Database → Database password). The pooler URL
-  `supabase link` writes carries only the user and host; the CLI keeps the password in the OS
-  credential store, which this script deliberately does not read.
-- **It cannot run in CI**, for that reason — so F-178 is *reduced, not closed*. Getting it into CI
-  means database credentials in repo secrets, a decision nobody has made. `npm run test:scripts`
-  (its unit tests) does run in CI; the live check does not.
-
-Scope is columns, policies and indexes. Constraints, functions, grants and extensions are not
-compared — each normalises badly (Postgres rewrites check expressions and reformats function bodies)
-and a noisy check gets ignored, which is worse than no check. Both projects were verified clean by it
-on 2026-08-04: **124 columns, 53 policies, 14 indexes**, identical on each.
-
-Why this matters: before migrations existed, changes were hand-applied with no record. A block of
-policy fixes was handed over as SQL, believed applied, and silently wasn't — leaving the client
-calling an RPC that didn't exist. Nothing could have detected that. Don't go back to that workflow.
-
-**A migration that changes a table also changes the TypeScript.** Regenerate in the same commit:
-
-```
-npm run db:gen-types       # rewrites src/app/core/database.types.ts from the linked project
-```
-
-`src/app/core/database.types.ts` is generated — never hand-edit it — and the Supabase client is
-typed with it (`SupabaseClient<Database>`), so a renamed or dropped column becomes a **build
-failure** instead of a runtime one. Before this existed, every `.from().select()` returned
-effectively `any` and each store asserted its own hand-copied row shape through `as unknown as`,
-which meant `npm run typecheck` stayed green while the app broke (F-152). Verified by simulation: a
-renamed column produces 8 type errors.
-
-Two consequences worth knowing:
-
-- **`schema.sql` and `database.types.ts` are guarded by different things.** `db:check-sync` compares
-  the reference against the migrations; `tsc` compares the *client code* against the generated
-  types. Neither checks the other, and neither reads the live database — only the probes do.
-- **Columns constrained by `check (x in (…))` rather than a Postgres enum arrive as `string`.** The
-  narrowing lives in `src/app/core/db-enums.ts` and `theme-preference.ts`, one function per column,
-  each falling back to the column's default. Add a value to a check constraint and that is the file
-  to update.
-
-If you ever do need the user to run SQL directly (something migrations can't express, or a one-off
-inspection query):
-
-- Give the SQL as a plain markdown code block in the chat response — never via the Bash tool (e.g. `cat <<'EOF' ... EOF`), since the tool-call wrapper can get copy-pasted along with the actual command and produce a confusing syntax error.
-- Present the complete statement in its own fenced block, not interleaved with explanation or split across multiple partial snippets, and only ask the user to run it after that block.
-- Every time you ask the user to run a migration — including a repeat ask later in the same conversation — reprint the full SQL again. Never say "run the SQL above" or "the command I gave earlier."
-
-## Backups and restore (F-169)
-
-Two commands, built and first exercised 2026-08-05:
-
-```
-npm run db:backup             # verified pg_dump of production + storage-file mirror
-npm run db:backup -- --db-only   # skip the storage mirror, explicitly
-npm run db:restore:rehearse   # prove the newest dump restores, end to end, into dev
-```
-
-`db:backup` dumps production's `public`, `auth` and `storage` schemas (custom format, privileges
-kept — schema.sql declares explicit grant/revoke atoms and a restore must not resurrect a table
-more exposed than the one that was lost), verifies the archive with `pg_restore --list`, writes a
-row-count manifest alongside it, mirrors the `avatars` and `media` buckets incrementally, and
-prunes old dumps (everything ≤14 days, newest per ISO week to 8 weeks, newest 3 unconditionally).
-The mirror **never deletes local files**: a remote wipe is the disaster this exists for, and it
-must not propagate into the last copy. **Supabase's own database backups exclude storage files on
-every plan** — the mirror is not an optimization, it is the only copy of the photos.
-
-Both scripts are **link-independent and hard-targeted**: backup connects to production by
-constant, the rehearsal restores into dev by constant, and no flag can retarget either. The two
-projects live on different poolers (dev `aws-0-ca-central-1`, production `aws-1-us-west-2`, both
-Postgres 17.6 via the session pooler on 5432 — pg_dump cannot use the transaction pooler on 6543).
-Needs the PostgreSQL 17 client tools (installed 2026-08-05, command-line tools only; `PG_BIN`
-overrides the location) and, beyond the existing `.env.audit` keys, `SUPABASE_SERVICE_ROLE_PROD`
-for the mirror. Everything lands in `~\trippy-backups\`, which holds real user emails, bcrypt
-hashes and photos — **treat that folder like production itself**, and it is the thing to copy
-offsite, encrypted, when an offsite destination is chosen (still open).
-
-The rehearsal dumps dev first, restores the production dump into dev, verifies **every table's
-row count** against the manifest, then restores dev from its own dump and verifies the round-trip
-— two full restores per run, dev ends byte-identical (`db:check-live` green afterwards). Restore
-order is load-bearing and documented in `scripts/db-restore-rehearse.mjs`; the real-restore
-procedure for a dead production project is the same sequence into a fresh project. Three lessons
-the first rehearsal (2026-08-05) actually caught, which is the point of rehearsing:
-
-- **A combined `-t users -t identities` data-only restore loses every identity row** — pg_restore
-  emits tables in TOC order, identities landed before users, and the FK discarded them silently
-  (exit 0, "1 error ignored"). One invocation per table, in FK order. Row counts were the arbiter,
-  not the exit code.
-- `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin` statements in the dump fail as non-superuser
-  (11 ignored errors per restore). The *failures* are harmless — the target already has those
-  defaults — but do not read that as "privileges are fine after a restore". Those very defaults are
-  what re-grants ALL on every re-created object; see the next bullet.
-- **pg_dump with `--schema` filters never dumps publications**, so a restore silently detaches
-  every table from `supabase_realtime` and realtime stops. The rehearsal snapshots and re-adds
-  membership; a real restore must do the same (the script's `restorePublication` is the reference).
-- **A restore cannot narrow a privilege, so it silently un-hardens the database** (F-215, found
-  2026-08-05 and the reason the security probes finally ran). `--clean` re-CREATEs every object,
-  Supabase's default privileges grant ALL on it to `anon`/`authenticated`, and pg_dump's ACL output
-  is **purely additive** — verified in the dumps: not one `REVOKE` for any public table. So a
-  revoke the migrations made can come back. Measured, not assumed, and **not uniform**: `profiles`
-  regained SELECT and `comments` regained UPDATE, while `media`'s revoked UPDATE survived — no
-  mechanism examined explains that mix, so treat the blast radius of any given restore as unknown
-  and *verify* rather than reason about it. On dev this re-exposed the payment handles (undoing
-  F-186) and gave `anon` EXECUTE on eight definer functions (F-057), while the rehearsal printed
-  PASSED — row counts were the only thing verified, and **counts cannot see a permission**. The
-  rehearsal now re-applies `schema.sql`'s grant/revoke atoms after each restore and *verifies* them
-  (`applyDeclaredGrants` / `verifyPrivileges`); **a real restore must run that step too**, or it
-  rebuilds production with its hardening removed. Contrast the publication defect above: that one
-  fails closed and visibly, this one fails open and silently.
-
-Still open after 2026-08-05: no offsite copy, no automation (runs when run — by decision, after
-meaningful data or schema changes), and restores log every user out (sessions are deliberately not
-restored). F-169 is reduced, not closed.
-
 ## Auditing
 
 Ten read-only audit agents in `.claude/agents/`, each owning one lane. Invoke the one that matches
@@ -737,18 +351,8 @@ All run on Opus except **`trippy-security-auditor`, which is pinned to Fable 5**
 its frontmatter) — deliberate, because that lane is the deepest and most adversarial of the ten.
 Don't "fix" that line to match the others.
 
-| agent | owns |
-|---|---|
-| `trippy-security-auditor` | **all security** — RLS, definer functions, storage, tokens, client trust boundary, headers/CSP, secrets, egress, supply chain, future vulnerability classes |
-| `trippy-auditor` | correctness, money & data integrity |
-| `trippy-code-auditor` | Angular practice, architecture, database craft, test quality |
-| `trippy-feature-auditor` | built vs designed vs promised; product gaps |
-| `trippy-production-auditor` | hosting, monitoring, backups, release, legal surface |
-| `trippy-ux-auditor` | visual design, layout, copy, mobile ergonomics (drives a browser) |
-| `trippy-collab-auditor` | two-client races, realtime, permissions in practice |
-| `trippy-scale-auditor` | cost, quotas, growth curves, performance at volume |
-| `trippy-auth-auditor` | password sign-in/signup/reset, sessions, tokens, redirect config |
-| `trippy-docs-auditor` | whether this file and the other prose match executable truth |
+Each agent's lane is its `description:` frontmatter in `.claude/agents/` — the session is handed
+that roster automatically, so it is not restated here.
 
 Four files support them — `audit/README.md` is the entry point and maps the rest:
 
@@ -789,14 +393,14 @@ of believing it was a day in which F-185, F-186 and F-187 were closed on a readi
 green toolchain, and the suite written to settle them sat unrun. Running it took one command and it
 failed 5 of 15 — not because those fixes were wrong (they were correct, and are now measured) but
 because the morning's restore rehearsal had silently stripped the privileges they depend on
-(**F-215**; see "Backups and restore"). Before recording that a tool cannot run, try running it.
+(**F-215**; see the **`db-backup`** skill). Before recording that a tool cannot run, try running it.
 
 **Probed 2026-08-06 (F-190 fix): baseline 38 passed / 3 skipped, `security-fixes.mjs` 15/15,
 `member-removal-e2e.mjs` 17/17.** The three baseline skips are missing *seed data*, not policy
 drift: the probe user currently sees zero `experience_invites` and zero foreign comments on dev
 (measured directly), so `invite-expiry-update-ineffective` and the two comment probes have nothing
 to attempt. Plausibly fallout from the 2026-08-05 restore rehearsals. Re-seeding requires the dev
-SQL editor (`delete from supabase_migrations.seed_files`, see Database migrations) and so is
+SQL editor (`delete from supabase_migrations.seed_files`, see the **`db-migrations`** skill) and so is
 pending; until then "38/41 with 3 data skips" is the honest baseline number.
 
 **Eight dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user

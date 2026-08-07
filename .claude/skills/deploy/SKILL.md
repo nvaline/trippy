@@ -1,0 +1,220 @@
+---
+name: deploy
+description: Deploying trippy to production and monitoring it — Netlify hosting and the paused-deploy state, netlify.toml, public/_headers (CSP) and public/_redirects, DNS at Squarespace, the check:deploy/verify:deploy guards, branch deploys, and the uptime/UptimeRobot monitoring. Use when deploying, changing headers or CSP, debugging a live-site difference, or working on monitoring and alerting.
+---
+
+# Hosting, deploys and monitoring (Netlify)
+
+Safety-critical rules from this runbook are ALSO kept resident in CLAUDE.md ("Deploy and database
+tripwires"); this file is the full detail.
+
+
+Decided and shipped 2026-08-04: Netlify, live at **`https://itrippy.net`** (`www` 301s to the
+apex), site name `itrippy`, deploying `main` from GitHub on push. Chosen over Cloudflare Pages
+and Vercel for one dominant reason: **it needed no nameserver migration** — `itrippy.net` stays
+on Squarespace DNS, where Resend's DKIM/SPF records live, and moving that zone mid-F-168 (spam
+deliverability tuning) was the risk that ruled Cloudflare out. Vercel fell to its free tier's
+non-commercial clause. Bandwidth was a non-factor: photos and API traffic go browser↔Supabase
+directly; the host serves only the ~140 kB app shell.
+
+**Update 2026-08-05 — automatic deploys are paused, so pushes to `main` currently reach GitHub
+but not production.** Netlify's free plan meters ~15 credits per production deploy against
+300/month (~20 deploys), and the auto-deploy-on-push default consumed all of August's allowance in
+the first four days — a cost dimension the 2026-08-04 decision never weighed (Cloudflare Pages and
+Vercel don't charge per deploy; worth re-weighing only if this recurs after the cadence changes).
+Two dashboard switches were then set deliberately: **builds are Stopped** and **auto-publishing was
+Locked**, pinning the live site to `main@304ecf4` — which means production is *behind* `main`
+(`3a8562c` and `07880ca` were skipped, "account credit usage exceeded").
+
+**The CLI path was tried on 2026-08-05 and it does not work either — confirmed, not assumed.**
+`npx netlify deploy --prod --dir dist/trippy/browser`, authenticated and correctly linked to
+`itrippy`, answers **`JSONHTTPError: Forbidden`**. Production still serves `main-PNUMAR2U.js` while
+the verified local build is `main-JTA3RCIJ.js`. So the sentence below is now measured: **until the
+billing cycle resets or the team upgrades, no production deploy path works at all** — the pause is
+team-wide and the CLI is not an escape hatch from it.
+
+**Watch the order of operations if you try the CLI.** It asks "unlock deployments for production
+context?" *before* discovering it cannot deploy, so answering yes flips the switch and the deploy
+then fails — protection off, nothing gained. That happened on 2026-08-05 and was put back the same
+day; published deploy `6a7339eae2563300083c8e35` (`304ecf4`) is **LOCKED** again, verified by
+reading the deploy list rather than trusting the call:
+
+```
+npx netlify api lockDeploy   --data '{"deploy_id":"6a7339eae2563300083c8e35"}'
+npx netlify api listSiteDeploys --data '{"site_id":"2a0e7031-4e97-4b9b-9709-1d2086c2797b"}'
+```
+
+So **both** protections are on: builds Stopped *and* the published deploy locked. Either alone
+would hold today; together they mean re-enabling builds later cannot silently resume
+auto-publish-on-push, which is what consumed August's credits in four days.
+
+All of this is dashboard state, recorded here only — which is precisely why it drifted within a day
+of being written down, and why the two commands above exist as the way to check rather than
+remember.
+
+Also observed 2026-08-04/05: routine bot probes against the live domain — `POST /xmlrpc.php`,
+`GET /wp-admin/install.php` from rotating IPs with WordPress-scanner user agents — all 404ing
+harmlessly. A static bundle has no server code to exploit; these are background noise, not
+incidents. The boundaries that matter remain Supabase RLS and the CSP in `public/_headers`.
+
+Everything the host does is config-as-code in the repo:
+
+- **`netlify.toml`** — build command, publish dir (`dist/trippy/browser`), and the one thing the
+  UI cannot express: deploy previews and branch deploys build `--configuration development`, so
+  preview URLs talk to the **dev** Supabase project, never production. Node version comes from
+  `.nvmrc`.
+- **`public/_headers`** — CSP (inline theme script allowed by sha256 hash; regeneration
+  instructions in the file), nosniff, frame denial, referrer/permissions policies, HSTS
+  (`max-age` only — deliberately no `includeSubDomains`), and the
+  `/.well-known/apple-app-site-association` content-type rule for future universal links. The
+  Angular build copies `public/` into the output verbatim, so these deploy with every build.
+- **`public/_redirects`** — the SPA fallback. Never add `!` to it; a forced rewrite would serve
+  HTML in place of the AASA file.
+
+DNS at Squarespace: apex A → Netlify's load balancer, `www` CNAME → `itrippy.netlify.app`,
+Resend records untouched. All of it verified live 2026-08-04: CSP byte-identical on the real
+domain, deep routes 200, cert valid, our HSTS winning on the custom domain (Netlify's stricter
+variant applies only on `*.netlify.app`). Two lessons from the setup worth keeping: a typo'd
+CNAME **still resolves** because `*.netlify.app` wildcard-resolves — resolution proves nothing,
+`dig` the authoritative servers (`nsc1-4.squarespacedns.com`) instead; and headers can only be
+verified on a deployed URL, never locally.
+
+One production-only trap, found live 2026-08-04: Angular's critical-CSS inliner (Beasties, prod
+builds only) rewrites the stylesheet link to `media="print" onload="this.media='all'"` — an
+inline event handler the CSP rightly blocks, leaving the full stylesheet stuck on `media="print"`
+and the app unstyled. `inlineCritical` is therefore **off** in `angular.json`'s production
+optimization block; don't re-enable it while the CSP stands. The dev configuration skips the
+inliner, which is why no local check caught it — verify CSP interactions against the *production*
+build's `index.html`, not dev's.
+
+**Netlify's splat only matches at the end of a pattern.** `/*.js` matches *nothing* — the splat
+consumes the rest of the path, so any suffix after it can never match. A rule written that way
+deploys without complaint and silently does nothing, which is how F-181's first fix reached
+production looking correct and changing no behaviour. Asset rules must use trailing-splat
+prefixes (`/main-*`, `/chunk-*`, `/polyfills-*`, `/styles-*` — the four hashed prefixes the
+production build emits). Same lesson as the inliner above, one layer out: **a config file that
+parses is not a config file that works.**
+
+**A local `npm run build` is not byte-identical to Netlify's**, and the difference is load-bearing
+for exactly the manual deploy path above. The CSP allows `index.html`'s inline theme script by
+sha256, and a hash is over bytes: git checks the file out CRLF on Windows, so a build here produced
+a script the CSP rejects, while Netlify's Linux build (LF) matched. CI and auto-deploys were never
+affected — `netlify deploy --prod` from this machine would have been (F-216). `.gitattributes` now
+pins `eol=lf` on `src/index.html`, `public/_headers` and `public/_redirects`; `check:deploy` is what
+caught it. **Run `npm run verify:deploy` before any manual deploy**, and treat a line-ending
+difference as a real disagreement rather than local noise.
+
+Both of those are now checked, so neither has to be remembered:
+
+```
+npm run check:deploy       # against an existing dist/; also runs in CI after build
+npm run verify:deploy      # build, then check
+```
+
+`scripts/check-deploy-config.mjs` compares the **built output** against the config that will serve
+it: every inline `<script>` has a matching `sha256-` in `script-src`, the built HTML contains no
+inline event handlers at all, every hashed filename prefix the build emits has a `_redirects` rule
+(and no rule uses the dead `/*.ext` shape), the SPA fallback is present and unforced, and every
+external origin in the source is allowed by some CSP fetch directive. Each check was verified by
+reintroducing the real defect and watching it fail.
+
+It reads only repo files, so it proves the build and the config agree — **not** that Netlify
+honours them. That still needs a deployed URL, which is the standing lesson from all three of the
+launch-day defects.
+
+**Branch deploys are on, and they are the way to test any of this.** Push a branch and it builds
+at `https://<branch>--itrippy.netlify.app`, on the *dev* Supabase project per `netlify.toml`.
+Two gotchas that cost time on 2026-08-04: deleting the branch tears the deploy down (don't delete
+until you've finished measuring), and enabling branch deploys does not retroactively build
+branches pushed before — push again. Note preview builds use the development configuration, so
+their filenames are **unhashed** (`main.js`, not `main-ABC12345.js`); a check that greps for
+hashed names silently measures nothing there.
+
+What this section does *not* cover: the Netlify dashboard state (build image, deploy
+notifications, member list) lives in no file here — same class of unrecorded config as the
+Supabase dashboard, same drift risk.
+
+Monitoring (F-171), as of 2026-08-04, cadence re-measured 2026-08-05:
+`.github/workflows/uptime.yml` checks that the apex serves `<app-root>`, the CSP header is present,
+production Supabase auth is healthy (catches the free-tier week-of-inactivity pause), and a deep
+route survives the SPA fallback. Alerting is GitHub's failed-workflow email to the repo owner.
+
+**It is scheduled every 15 minutes and does not run every 15 minutes.** Measured over its first
+16.4 hours: **9 runs where the cron implies 66** — 14% — with gaps of 45 to 158 minutes, median
+138. GitHub deprioritises scheduled workflows on free accounts. So the honest promise is *an
+outage is noticed in about two hours*, not fifteen minutes, and the worst observed blind window
+was over two and a half hours. Tightening the cron would not help; the schedule is already four
+times what gets delivered. This file said "probes every 15 minutes" until it was measured — the
+kind of claim that reads as a fact and is really a request.
+
+The other standing limit: **scheduled workflows die silently after 60 days without repo activity**.
+Both together are why the real 5-minute checks below exist.
+
+**UptimeRobot (5-minute checks) — `scripts/setup-uptimerobot.mjs`.** Defined as code, not clicked,
+because dashboard-only configuration is the drift this file complains about everywhere else:
+
+```
+npm run monitors:setup:dry   # print the monitors, call nothing, no key needed
+npm run monitors:setup       # create whatever is missing, then read back and verify
+```
+
+Three URLs at the free plan's 300s floor: the apex, a deep route through the SPA fallback, and
+production Supabase auth (with the `apikey` request header — that endpoint answers 401 without it).
+The page checks are **keyword** monitors asserting `<app-root>`, not plain HTTP checks: the failure
+worth catching is a 200 serving the wrong thing, which is exactly what F-181's superseded chunks and
+a broken SPA fallback both look like. It refuses to run if no alert contact is Active — a monitor
+that watches in silence is indistinguishable from never having set one up.
+
+**Idempotent by URL, not by name.** The apex had been monitored by hand as `itrippy.net`, and name
+matching would have created a second monitor on the same URL rather than noticing. It is gone now
+(deleted 2026-08-05 and replaced by the keyword version), so **all three monitors are the ones this
+script defines** and the account holds nothing that only exists in the dashboard — which was the
+point. The URL matching stays: it is what makes a hand-made monitor visible to the script instead
+of silently duplicated, and what lets this file remain the record of what is watched.
+
+Needs `UPTIMEROBOT_API_KEY` in `.env.audit` (the account's **main** key).
+
+Three things learned setting it up, all of which would otherwise be rediscovered the hard way:
+
+- **The legacy v2 API is unusable here.** It reports the account's own email contact as
+  `status: 1` — "paused" in every client library's enum — while v3 and the dashboard say Active,
+  and *every* v2 `newMonitor` call fails with "You are not allowed to use some settings with your
+  current plan", including a bare HTTP monitor with no optional settings. Bisected: not the keyword
+  type, the custom headers, or the alert-contact syntax. The script is v3-only for both reads and
+  writes.
+- **v3's create schema is not published** (no OpenAPI document is served). The shape in the script
+  was derived by driving the endpoint and reading its validation errors — required fields are
+  `friendlyName`, `url`, `type`, `interval`, `timeout`, plus `keywordCaseType` whenever
+  `keywordType` is set, and `assignedAlertContacts` as `[{alertContactId, threshold, recurrence}]`.
+- **10 requests/minute on the free plan**, and this script spends two or three per run. Re-running
+  while iterating trips it; the script says so and exits without changing anything rather than
+  showing a stack trace. Wait a minute rather than retrying in a loop — each retry spends a request
+  and keeps the limit tripped.
+
+**The GitHub workflow stays.** UptimeRobot's "custom headers" are custom *request* headers — it
+cannot assert that a *response* carries one, so **the CSP check has no equivalent there** and lives
+only in `uptime.yml`. The workflow is also the free fallback if the UptimeRobot account ever
+lapses. The two overlap on purpose; only the CSP check is unique to one of them.
+
+The Supabase step needs the publishable key — `/auth/v1/health` answers **401** without an `apikey`
+header, on both projects, so the original keyless version failed every run from the moment it
+shipped until `9b9ff56` fixed it on 2026-08-05 at 03:14 UTC. Every run since has passed. Anyone
+reading a red run from before that time is looking at the workflow being wrong, not production.
+
+Both alert channels confirmed 2026-08-04: GitHub failed-workflow email and Netlify deploy-failure
+email (dashboard toggles both — recorded here only, drift unwatched).
+
+**Client-side error monitoring shipped 2026-08-07 (F-180, closing the F-044 remainder).** Browser
+errors and CSP violations now leave the device: `AppErrorHandler` and a `securitypolicyviolation`
+listener report through `src/app/core/error-reporter.ts` (deduped, 10-per-session cap, pathname
+only — never query or fragment) into the write-only `client_reports` table, which purges itself
+at 30 days. The read path is `recent_client_report_count()`, a definer RPC callable by anon — the
+one deliberate exception to the no-anon-EXECUTE rule, returning a bare integer so `uptime.yml`
+can alert (threshold 25/24h) with only the publishable key. Probe suite:
+`npm run audit:probe:client-reports` (10/10 on dev, 2026-08-07). The migration is on **both**
+projects; the client half reaches production with the first deploy after the freeze lifts, so
+until then production's count is honestly zero — nothing reports yet, which is the pre-F-180
+state, not a healthy signal. CSP violations are captured by the in-page listener rather than a
+`report-uri` (Supabase can't accept header-less report POSTs); the one blind spot is a CSP so
+broken the app's own JS never runs — that case still needs the uptime workflow's header check.
+
