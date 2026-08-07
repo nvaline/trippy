@@ -3402,11 +3402,76 @@ baseline 38/41 (the 3 seed skips), `security-fixes` 15/15, `e2e:member-removal` 
 - **Reproducing F-234 wrote 129 rows** into dev `client_reports` (61 + 61 accepted by the unfixed
   table, plus 7 legitimate), on top of round 24's 26. No client role can delete them — that being
   the finding. They age out of the *purge* in 30 days.
-- **The one-hour window now holds 131 rows, over the new ceiling**, so `client_reports` inserts are
-  refused on dev until it rolls. That is the ceiling working, and it is why
-  `audit:probe:ceiling` currently reports **5/8** and `audit:probe:client-reports` **8/10**: the
-  three `allow` probes in the new suite and the two insert probes in the old one are blocked by a
-  genuinely saturated window, not by a defect. Both go green once the hour passes or the queued
-  dev SQL-editor cleanup runs (`delete from client_reports where message like '[ceiling probe]%'`
-  alongside the `[sec20 probe]` sweep). **Re-run `audit:probe:ceiling` and expect 8/8 before
-  treating this as settled.**
+- **The one-hour window held 131 rows, over the new ceiling**, so `client_reports` inserts were
+  refused on dev until it rolled. That was the ceiling working, and it is why
+  `audit:probe:ceiling` reported **5/8** and `audit:probe:client-reports` **8/10** at commit time:
+  the three `allow` probes in the new suite and the two insert probes in the old one were blocked by
+  a genuinely saturated window, not by a defect.
+
+  **Settled 2026-08-07, by re-running rather than by reasoning.** Once the window drained, both
+  suites are green — `audit:probe:ceiling` **8/8** and `audit:probe:client-reports` **10/10** — with
+  the refusal still measured against a live window (`count unchanged at 7 across a refused 61-row
+  insert`, the 24-hour count answering 142). The prediction and the measurement agree, which is the
+  only reason this line may now be read as closed. The 129 undeletable rows remain until the 30-day
+  purge or the queued dev SQL-editor cleanup (`delete from client_reports where message like
+  '[ceiling probe]%'` alongside the `[sec20 probe]` sweep); nothing depends on it.
+
+---
+
+## F-239 — user-reported, fixed the same day (2026-08-07, on `main`)
+
+Not an audit round and not a lane's find: the **user hit this in the running app** and reported it.
+Filed here because the ledger is the memory, and a finding that arrives by that route counts the
+same as one an auditor filed — it is also the first row in this file that no probe, spec or review
+would have produced, since three audit lanes had walked past the line that caused it.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-239 | — | MEDIUM | ux | The itinerary **add-event form submitted with `addItem(); itemForm.resetForm()`**, so the reset ran on the rejection paths too. An entry with no title was refused by an early `return` that set **no message at all** — and the reset then emptied the title, both times and the private checkbox, leaving an open modal, a blank form and no statement of what was wrong; the user's read was that the app had silently eaten the event. The one message that did exist ("End time must be after the start time") survived the reset while the two time inputs it describes did **not**, so the app's only validation copy pointed at fields it had just blanked. Third instance of a pattern this repo has already been bitten by, and the second to reach a user: `chat-composer.spec.ts` documents the identical `sendMessage(); messageForm.resetForm()`, and the ideas→itinerary form carried it under a comment reading "See ItineraryTabComponent.addItem". Fixed by deleting the reset (closing the modal is what clears the form), reporting each missing field where it sits, and validating title and times together so one submit names everything wrong | `src/app/experiences/tabs/itinerary-tab.component.html:169` and `.ts` (`addItem`); `src/app/experiences/tabs/ideas-tab.component.html:84,157` and `.ts` (`confirmAddIdeaToItinerary`); `src/app/experiences/tabs/itinerary-add-form.spec.ts` | fixed | 2026-08-07 |
+
+### Why three lanes missed it
+
+Worth recording, because the miss is more instructive than the bug. The failure lives in the
+**interaction** between a template expression and an early `return` in a method — neither is wrong
+alone. Reading `addItem()` shows a guard clause doing exactly what a guard clause should; reading
+the template shows a submit handler that resets a form after submitting it, which is the ordinary
+idiom. Round 23 walked the UX of every screen and filed twenty-eight findings without opening this
+modal in a state that would fail. A probe cannot see it at all: nothing reaches the database.
+
+What would have caught it is the spec that now exists — and the reason it did not exist is that
+`chat-composer.spec.ts`, written for this exact pattern, was scoped to the composer rather than to
+the pattern.
+
+### The fix, and one judgement inside it
+
+Three `resetForm()` call sites remained in the app; all three are now gone.
+
+- **Itinerary add-event** — the reported one. New `titleError` signal renders *"Give the event a
+  title."* under the input, wired with `aria-invalid`/`aria-describedby` and `role="alert"`, styled
+  like `new-experience`'s existing validation copy. Title and times are both evaluated before either
+  returns, so a submit reports everything wrong at once instead of revealing it a field at a time.
+- **Ideas → itinerary** — the same defect under a comment pointing at the same method. Same fix; a
+  missing day now says *"Pick a day for this idea."* rather than bailing silently.
+- **Add-idea composer** — the reset was redundant (`addIdea()` clears its own field) and contributed
+  only the `null` the disabled binding has to guard against. Removed; no behaviour change.
+
+**The judgement:** a cleared *start* time used to become `08:00` silently, and now reports *"Set a
+start time."* That is a deliberate extension past the report, on the reasoning already written into
+the adjacent end-time check — the store's fallback is right for an **absent** value and wrong for a
+**mis-set** one, and guessing where an event goes on the day is the same trade in the other
+direction. Flagged to the user as reversible if the default is wanted back.
+
+### Verified
+
+`npm run lint`, `npm run typecheck`, `npm run test:ci` (**354 specs**, up from 344) and the
+production build. The ten new specs are in `itinerary-add-form.spec.ts` and are **rendering** tests
+for two reasons: a class-only test of `addItem()` passes against the broken code, because nothing
+about the class was wrong; and what the user loses here is the typed values, which only the DOM
+holds. They assert the times survive a rejected submit, that both messages appear together, that the
+title input points at its own message, and that a complete entry still creates the event and closes
+the modal.
+
+One incidental discovery, recorded because it will bite the next spec: **ngModel writes a field's
+initial value on a microtask**, so a seeded `08:00` is not in the DOM at the end of the click's own
+change detection. The reopen assertion has to `await fixture.whenStable()`; it failed on exactly
+that and on nothing else.

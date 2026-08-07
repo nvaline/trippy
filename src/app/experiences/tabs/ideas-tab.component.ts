@@ -61,18 +61,30 @@ export class IdeasTabComponent {
   }
 
   cancelAddIdeaToItinerary() {
+    this.timeError.set(null);
     this.addingIdeaId.set(null);
   }
 
+  /**
+   * See ItineraryTabComponent.addItem — this form had the same two faults, for
+   * the same reason: it submitted with `…; ideaItinForm.resetForm()`, so a
+   * rejected entry was wiped rather than explained. The store's end-time
+   * fallback is for an absent value, not a mis-set one, and a missing day or
+   * start time is incomplete rather than something to guess at.
+   */
   confirmAddIdeaToItinerary(idea: Idea) {
     const date = this.ideaItemDate;
     if (!date) {
+      this.timeError.set('Pick a day for this idea.');
       return;
     }
 
-    // See ItineraryTabComponent.addItem — the store's fallback is for an absent
-    // end time, not a mis-set one.
-    const startTime = this.ideaItemStartTime || '08:00';
+    const startTime = this.ideaItemStartTime ?? '';
+    if (!startTime) {
+      this.timeError.set('Set a start time.');
+      return;
+    }
+
     if (this.ideaItemEndTime && timeToMinutes(this.ideaItemEndTime) <= timeToMinutes(startTime)) {
       this.timeError.set('End time must be after the start time.');
       return;

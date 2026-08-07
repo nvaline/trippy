@@ -166,22 +166,33 @@
       <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Add event</h3>
       <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">{{ dayHeader(date) }}</p>
 
-      <form #itemForm="ngForm" (ngSubmit)="addItem(); itemForm.resetForm()" class="space-y-3">
-        <input
-          [(ngModel)]="newItemTitle"
-          name="title"
-          type="text"
-          placeholder="Title"
-          aria-label="Event title"
-          maxlength="120"
-          class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-        />
+      <!-- No resetForm() on submit: it ran even when addItem() rejected the
+           entry, so an incomplete event emptied every field and said nothing.
+           The modal closing is what clears this form (see addItem). -->
+      <form (ngSubmit)="addItem()" class="space-y-3">
+        <div>
+          <input
+            [(ngModel)]="newItemTitle"
+            name="title"
+            type="text"
+            placeholder="Title"
+            aria-label="Event title"
+            maxlength="120"
+            [attr.aria-invalid]="titleError() ? 'true' : null"
+            [attr.aria-describedby]="titleError() ? 'add-event-title-error' : null"
+            class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+          @if (titleError(); as message) {
+            <p id="add-event-title-error" role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ message }}</p>
+          }
+        </div>
         <div class="flex items-center gap-3">
           <input
             [(ngModel)]="newItemStartTime"
             name="startTime"
             type="time"
             aria-label="Start time"
+            [attr.aria-describedby]="timeError() ? 'add-event-time-error' : null"
             class="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
           <span class="text-xs text-gray-400 dark:text-gray-500">to</span>
@@ -190,11 +201,12 @@
             name="endTime"
             type="time"
             aria-label="End time"
+            [attr.aria-describedby]="timeError() ? 'add-event-time-error' : null"
             class="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
         @if (timeError(); as message) {
-          <p class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
+          <p id="add-event-time-error" role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
         }
         <label class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
           <input

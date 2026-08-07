@@ -30,6 +30,7 @@ export class ItineraryTabComponent {
   protected readonly context = inject(ExperienceContext);
 
   protected readonly addingForDate = signal<string | null>(null);
+  protected readonly titleError = signal<string | null>(null);
   protected readonly timeError = signal<string | null>(null);
   protected newItemTitle: string | null = '';
   protected newItemStartTime: string | null = '08:00';
@@ -207,11 +208,13 @@ export class ItineraryTabComponent {
     this.newItemEndTime = '09:00';
     this.newItemPrivate = false;
     this.selectedInviteeIds.set(new Set());
+    this.titleError.set(null);
     this.timeError.set(null);
     this.addingForDate.set(date);
   }
 
   cancelAddItem() {
+    this.titleError.set(null);
     this.timeError.set(null);
     this.addingForDate.set(null);
   }
@@ -232,23 +235,49 @@ export class ItineraryTabComponent {
     });
   }
 
+  /**
+   * Validates the add-event form and creates the item if it holds.
+   *
+   * Every rejection path has to leave the form as the user left it and say what
+   * is missing. It did neither: the template submitted with
+   * `addItem(); itemForm.resetForm()`, so the reset ran even when this method
+   * bailed — an empty title wiped all four fields, kept the modal open and
+   * explained nothing, and the one message that did exist described time inputs
+   * the same reset had just blanked. Same shape as the chat composer's bug, in a
+   * second form (see `chat-composer.spec.ts`); the reset is gone from the
+   * template, and closing the modal is now the only thing that clears the form.
+   *
+   * Both fields are checked before either returns, so one submit reports
+   * everything that is wrong rather than revealing it a field at a time.
+   */
   addItem() {
     const date = this.addingForDate();
-    const title = (this.newItemTitle ?? '').trim();
-    if (!date || !title) {
+    if (!date) {
       return;
     }
+
+    const title = (this.newItemTitle ?? '').trim();
+    this.titleError.set(title ? null : 'Give the event a title.');
 
     // The store falls back to a default end time when one isn't usable, which is
     // right for an absent value and wrong for a mis-set one: 14:00-13:00 would
-    // silently become 14:00-15:00. Say so instead of quietly changing it.
-    const startTime = this.newItemStartTime || '08:00';
-    if (this.newItemEndTime && timeToMinutes(this.newItemEndTime) <= timeToMinutes(startTime)) {
+    // silently become 14:00-15:00. Say so instead of quietly changing it. A
+    // blank *start* time is the same trade in the other direction — it used to
+    // become 08:00 with no mention, which is a guess at where the event goes, so
+    // it is now incomplete rather than defaulted.
+    const startTime = this.newItemStartTime ?? '';
+    if (!startTime) {
+      this.timeError.set('Set a start time.');
+    } else if (this.newItemEndTime && timeToMinutes(this.newItemEndTime) <= timeToMinutes(startTime)) {
       this.timeError.set('End time must be after the start time.');
+    } else {
+      this.timeError.set(null);
+    }
+
+    if (this.titleError() || this.timeError()) {
       return;
     }
 
-    this.timeError.set(null);
     const inviteeIds = this.newItemPrivate ? [] : Array.from(this.selectedInviteeIds());
     this.itinerary.addItem(date, startTime, this.newItemEndTime, title, this.newItemPrivate, inviteeIds);
     this.addingForDate.set(null);
