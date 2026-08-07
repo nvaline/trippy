@@ -26,7 +26,7 @@
   }
 
   <label
-    class="block w-full text-center bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors cursor-pointer"
+    class="block w-full text-center bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors cursor-pointer"
     [class.opacity-60]="photos.uploadingPhotos()"
   >
     {{ photos.uploadLabel() }}
@@ -56,7 +56,7 @@
     </div>
     <p class="text-gray-500 dark:text-gray-400 mb-4">No photos yet</p>
     <label
-      class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors cursor-pointer"
+      class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors cursor-pointer"
       [class.opacity-60]="photos.uploadingPhotos()"
     >
       {{ photos.uploadLabel() }}

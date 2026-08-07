@@ -271,7 +271,7 @@
                 <button
                   (click)="saveItemEdit(item)"
                   [disabled]="itinerary.savingItem()"
-                  class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+                  class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
                 >
                   {{ itinerary.savingItem() ? 'Saving…' : 'Save event' }}
                 </button>
@@ -388,7 +388,7 @@
               @if (itinerary.confirmingDelete()) {
                 <button
                   (click)="itinerary.deleteSelectedItem()"
-                  class="flex-1 bg-rose-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-700 transition-colors"
+                  class="flex-1 bg-rose-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-rose-700 transition-colors"
                 >
                   Confirm delete
                 </button>
@@ -401,13 +401,13 @@
               } @else if (itinerary.editingItemId() !== item.id) {
                 <button
                   (click)="startItemEdit(item)"
-                  class="flex-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                  class="flex-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-semibold rounded-lg px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
                 >
                   Edit event
                 </button>
                 <button
                   (click)="itinerary.confirmingDelete.set(true)"
-                  class="flex-1 bg-white dark:bg-gray-900 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                  class="flex-1 bg-white dark:bg-gray-900 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-sm font-semibold rounded-lg px-4 py-3 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                 >
                   Delete event
                 </button>
@@ -416,28 +416,28 @@
               <button
                 (click)="itinerary.respondToInvite(item, pendingAttendee.id, true)"
                 [disabled]="itinerary.isResponding(pendingAttendee.id)"
-                class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+                class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
               >
                 Accept invite
               </button>
               <button
                 (click)="itinerary.respondToInvite(item, pendingAttendee.id, false)"
                 [disabled]="itinerary.isResponding(pendingAttendee.id)"
-                class="flex-1 bg-white dark:bg-gray-900 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-60"
+                class="flex-1 bg-white dark:bg-gray-900 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-sm font-semibold rounded-lg px-4 py-3 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-60"
               >
                 Decline
               </button>
             } @else if (itinerary.hasJoined(item)) {
               <button
                 (click)="itinerary.leaveSelectedItem()"
-                class="flex-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                class="flex-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-semibold rounded-lg px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
               >
                 Leave event
               </button>
             } @else {
               <button
                 (click)="itinerary.joinSelectedItem()"
-                class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors"
+                class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
               >
                 Join event
               </button>
@@ -651,7 +651,7 @@
               <button
                 type="submit"
                 [disabled]="store.savingExperience()"
-                class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+                class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
               >
                 {{ store.savingExperience() ? 'Saving…' : 'Save changes' }}
               </button>
@@ -690,7 +690,7 @@
             <button
               (click)="store.deleteExperience()"
               [disabled]="store.deletingExperience()"
-              class="w-full bg-rose-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-700 transition-colors disabled:opacity-60"
+              class="w-full bg-rose-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-rose-700 transition-colors disabled:opacity-60"
             >
               {{ store.deletingExperience() ? 'Deleting…' : 'Permanently delete' }}
             </button>
@@ -730,7 +730,7 @@
             <div class="flex flex-col gap-2">
               <button
                 (click)="itinerary.resolvePendingConflictByRemovingConflicts()"
-                class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors"
+                class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
               >
                 Remove conflicting event{{ pending.conflicts.length > 1 ? 's' : '' }} &amp;
                 {{ conflictActionLabel(pending.kind) }}

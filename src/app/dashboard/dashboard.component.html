@@ -23,7 +23,7 @@
       <div class="flex items-center gap-3 shrink-0">
         <button
           (click)="createExperience()"
-          class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors"
+          class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
         >
           + New Experience
         </button>
@@ -95,7 +95,7 @@
             <button
               type="button"
               (click)="retryInvites()"
-              class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors shrink-0"
+              class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors shrink-0"
             >
               Try again
             </button>
@@ -119,14 +119,14 @@
                 <button
                   (click)="acceptInvite(invite.inviteId)"
                   [disabled]="respondingInviteIds().has(invite.inviteId)"
-                  class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+                  class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
                 >
                   Accept
                 </button>
                 <button
                   (click)="declineInvite(invite.inviteId)"
                   [disabled]="respondingInviteIds().has(invite.inviteId)"
-                  class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-60"
+                  class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-semibold rounded-lg px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-60"
                 >
                   Decline
                 </button>
@@ -171,7 +171,7 @@
             <button
               type="button"
               (click)="retryNotifications()"
-              class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors shrink-0"
+              class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors shrink-0"
             >
               Try again
             </button>

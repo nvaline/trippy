@@ -149,7 +149,7 @@
         <button
           (click)="downloadPhoto()"
           [disabled]="downloadLoading()"
-          class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+          class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
         >
           {{ downloadLoading() ? 'Preparing…' : 'Download' }}
         </button>
@@ -159,7 +159,7 @@
             <button
               (click)="deletePhoto()"
               [disabled]="deletingPhoto()"
-              class="flex-1 bg-rose-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-700 transition-colors disabled:opacity-60"
+              class="flex-1 bg-rose-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-rose-700 transition-colors disabled:opacity-60"
             >
               {{ deletingPhoto() ? 'Deleting…' : 'Confirm delete' }}
             </button>
@@ -174,7 +174,7 @@
           } @else {
             <button
               (click)="confirmPhotoDelete()"
-              class="shrink-0 bg-white dark:bg-gray-900 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-sm font-semibold rounded-lg px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+              class="shrink-0 bg-white dark:bg-gray-900 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-sm font-semibold rounded-lg px-4 py-3 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
             >
               Delete
             </button>

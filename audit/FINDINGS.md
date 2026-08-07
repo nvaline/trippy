@@ -3015,7 +3015,7 @@ regression-tested in CI, where the ux lane's browser cannot go.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-233 | — | LOW | ux | The app's **shared primary button** (`rounded-lg px-4 py-2`, used at **36 template sites**) measures **36 px tall** — under the 44 px floor this lane measures against, though clear of WCAG 2.2 AA's 24 px (2.5.8). Found by the F-227 enforcement spec on its first run, on controls round 23's census did not list: `+ New Experience` 153.1×36.0, `Accept` 79.6×36.0, `Decline` 84.3×38.0. Deliberately **not** swept into the F-227 fix: raising it is an app-wide density change affecting every screen, which is a design decision rather than a defect repair, and doing it silently inside a bug-fix commit is how a visual identity drifts. Exempted **by name with this row attached** in `dashboard-tap-targets.spec.ts`, and a further spec fails if an exemption stops matching anything, so the list cannot rot into a lowered bar | `src/app/dashboard/dashboard-tap-targets.spec.ts` (`PRIMARY_BUTTON_EXEMPTIONS`); the `rounded-lg px-4 py-2` pattern across 36 templates | open | 2026-08-07 |
+| F-233 | — | LOW | ux | The app's **shared primary button** (`rounded-lg px-4 py-2`, used at **36 template sites**) measures **36 px tall** — under the 44 px floor this lane measures against, though clear of WCAG 2.2 AA's 24 px (2.5.8). Found by the F-227 enforcement spec on its first run, on controls round 23's census did not list: `+ New Experience` 153.1×36.0, `Accept` 79.6×36.0, `Decline` 84.3×38.0. Deliberately **not** swept into the F-227 fix: raising it is an app-wide density change affecting every screen, which is a design decision rather than a defect repair, and doing it silently inside a bug-fix commit is how a visual identity drifts. Exempted **by name with this row attached** in `dashboard-tap-targets.spec.ts`, and a further spec fails if an exemption stops matching anything, so the list cannot rot into a lowered bar | `src/app/dashboard/dashboard-tap-targets.spec.ts` (`PRIMARY_BUTTON_EXEMPTIONS`); the `rounded-lg px-4 py-2` pattern across 36 templates | fixed | 2026-08-07 |
 
 Notes:
 
@@ -3147,3 +3147,35 @@ One implementation note worth keeping: specs that render more than once must
 `TestBed.resetTestingModule()` first — three failed on that before the reset was added, which is
 the same trap `dashboard-invitations.spec.ts` documents from the other direction. Lint, typecheck
 and a production build are green.
+
+---
+
+## F-233 fixed — the floor has no exemptions now (2026-08-07, on `main`)
+
+Filed hours earlier in the tap-target batch, when the new measuring spec caught the app's shared
+primary button at 36 px on its first run. It was exempted **by name with this row attached** rather
+than swept, because raising it changes the density of every screen and that is a design decision
+rather than a defect repair. The user's call, made the same day: raise it.
+
+All **36 sites** move from `rounded-lg px-4 py-2` (36 px) or `py-2.5` (40 px) to `py-3` — exactly
+44 px, since `text-sm` is a 20 px line box and `py-3` adds 24. Uniform `py-3` rather than
+`min-h-11`, which was the batch's idiom for icon controls, because five of the 36 are **anchors**
+styled as buttons (`block w-full text-center …`): a `<button>` centres its content inside a
+min-height, an `<a>` does not, and those five would have grown a block of dead space under the
+label instead of a taller target.
+
+**The exemption list is gone, not trimmed** — along with the spec that existed to fail when an
+exemption stopped matching anything, which now has no subject. `MIN_TAP_TARGET_PX` applies to every
+button the dashboard renders with nothing carved out, which is the state that makes the constant
+mean something. That was the point of writing the exemption with a finding attached rather than a
+comment: it was designed to be deleted.
+
+**Verified.** `npm run test:ci` is **337** — 338 minus the exemption-hygiene spec. The floor spec
+passes with no exclusions, having failed on `"+ New Experience" 153.1×36.0, "Accept" 79.6×36.0,
+"Decline" 84.3×38.0` when it was first written. Lint, typecheck and a production build are green;
+initial bundle 557.72 kB / 139.63 kB transfer.
+
+**Scope, stated plainly:** this closes the `rounded-lg px-4 py-2` family. Other button shapes in
+the app (pill controls, icon buttons outside the dashboard) are unmeasured — the floor is enforced
+by spec on one screen and by care everywhere else, unchanged from F-227's note. What is different
+is that the app no longer has a *documented* sub-44 control.
