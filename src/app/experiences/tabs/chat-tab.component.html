@@ -1,5 +1,7 @@
 <div class="flex flex-col h-full min-h-0">
-  <div #messageList class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+  <!-- No `space-y`: the gap is now per-row, tight inside a run and open
+       between them (F-102). -->
+  <div #messageList class="flex-1 min-h-0 overflow-y-auto pr-1">
     @if (chat.hasOlder()) {
       <div class="flex justify-center pb-1">
         <button
@@ -12,28 +14,53 @@
         </button>
       </div>
     }
-    @for (message of chat.messages(); track message.id) {
+    @for (row of rows(); track row.key) {
+      @if (row.kind === 'day') {
+        <!-- The thread had no date anywhere: forty messages spanning a week
+             read as one undifferentiated run (F-102). -->
+        <div class="flex justify-center py-1">
+          <span class="text-[11px] font-semibold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800/60 rounded-full px-3 py-1">
+            {{ row.label }}
+          </span>
+        </div>
+      } @else {
+      @let message = row.message;
       @if (message.author; as author) {
-        <div class="flex" [class]="isMe(author) ? 'justify-end' : 'justify-start'">
+        <!-- Grouped: consecutive messages from one person within five minutes
+             drop the repeated avatar and all but the last timestamp. The
+             avatar's place is held by a spacer so bubbles stay on one edge.
+             The timestamp sits *outside* the row the avatar aligns against —
+             with both in the same column, `items-end` bottom-aligned the avatar
+             with the timestamp, so it read as belonging to the next message. -->
+        <div
+          class="flex flex-col"
+          [class]="isMe(author) ? 'items-end' : 'items-start'"
+          [class.mt-3]="row.startsGroup"
+          [class.mt-0.5]="!row.startsGroup"
+        >
           <div class="flex items-end gap-2 max-w-[75%]" [class]="isMe(author) ? 'flex-row-reverse' : ''">
-            <div
-              class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ author.color }}"
-              [title]="author.displayName"
-            >
-              {{ author.initials }}
-            </div>
-            <div>
+            @if (row.startsGroup) {
               <div
-                class="rounded-2xl px-3 py-2 text-sm"
-                [class]="isMe(author) ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-sm'"
+                class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ author.color }}"
+                [title]="author.displayName"
               >
-                {{ message.text }}
+                {{ author.initials }}
               </div>
-              <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-1" [class]="isMe(author) ? 'text-right' : ''">
-                {{ message.createdAt | date: 'shortTime' }}
-              </p>
+            } @else {
+              <div class="h-7 w-7 shrink-0" aria-hidden="true"></div>
+            }
+            <div
+              class="rounded-2xl px-3 py-2 text-sm"
+              [class]="isMe(author) ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-sm'"
+            >
+              {{ message.text }}
             </div>
           </div>
+          @if (row.endsGroup) {
+            <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-1" [class]="isMe(author) ? 'mr-9' : 'ml-9'">
+              {{ message.createdAt | date: 'shortTime' }}
+            </p>
+          }
         </div>
       } @else {
         <div class="flex justify-center">
@@ -51,6 +78,7 @@
             </p>
           }
         </div>
+      }
       }
     }
   </div>

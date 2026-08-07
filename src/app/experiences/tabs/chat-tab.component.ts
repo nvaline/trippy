@@ -5,6 +5,7 @@ import {
   Injector,
   afterNextRender,
   effect,
+  computed,
   inject,
   signal,
   viewChild,
@@ -13,6 +14,7 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
+import { chatRows } from './chat-grouping';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
 import { ItineraryStore } from '../itinerary.store';
@@ -39,6 +41,13 @@ export class ChatTabComponent {
   protected readonly draft = signal('');
 
   protected readonly removedEventInfo = signal<{ deletedBy: ExperienceMember | null; deletedAt: Date } | null>(null);
+
+  /**
+   * The message list as rendered: day separators, and per-message flags for
+   * where a run of messages starts and ends (F-102). See `chat-grouping.ts` —
+   * the arithmetic lives there so it can be tested without a fixture.
+   */
+  protected readonly rows = computed(() => chatRows(this.chat.messages()));
 
   private readonly messageList = viewChild<ElementRef<HTMLDivElement>>('messageList');
   private readonly injector = inject(Injector);
