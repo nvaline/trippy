@@ -3,12 +3,16 @@
     <p class="text-xs text-rose-600 dark:text-rose-400 text-center">{{ message }}</p>
   }
 
-  <!-- Where the current user stands, then everyone else. The loadFailed guard
-       comes first: a zero balance and a failed fetch are indistinguishable to
-       myBalanceCents(), and "Everyone's settled up" is the exact sentence a
-       user would act on by not paying (F-218). -->
+  <!-- Where the current user stands, then everyone else. The loading and
+       loadFailed guards come first, in that order: myBalanceCents() reads 0
+       both while the fetch is in flight and after it failed, and
+       "Everyone's settled up" is the exact sentence a user would act on by
+       not paying (F-229 loading, F-218 failed). It matches the list below,
+       which has always guarded both. -->
   <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-6">
-    @if (expenses.loadFailed()) {
+    @if (expenses.loading()) {
+      <p class="text-lg font-semibold text-gray-400 dark:text-gray-500 text-center mb-1">Loading balances…</p>
+    } @else if (expenses.loadFailed()) {
       <p class="text-lg font-semibold text-gray-400 dark:text-gray-500 text-center mb-1">Balances unavailable</p>
     } @else if (expenses.myBalanceCents() > 0) {
       <p class="text-lg font-semibold text-emerald-600 dark:text-emerald-400 text-center mb-1">
@@ -22,7 +26,7 @@
       <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 text-center mb-1">Everyone's settled up</p>
     }
 
-    @if (!expenses.loadFailed() && expenses.balances().length > 1) {
+    @if (!expenses.loading() && !expenses.loadFailed() && expenses.balances().length > 1) {
       <ul class="mt-4 space-y-2">
         @for (balance of expenses.balances(); track balance.member.id) {
           <li class="flex items-center gap-2.5">
@@ -114,9 +118,19 @@
   @if (expenses.loading()) {
     <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-4">Loading expenses…</p>
   } @else if (expenses.loadFailed()) {
-    <p class="text-sm text-gray-400 dark:text-gray-500 text-center py-8">
-      Couldn't load the expenses. Check your connection and reload the page.
-    </p>
+    <!-- Retry rather than "reload the page": the dashboard's equivalent failure
+         has always offered one, and asking the user to reload the browser is
+         the divergence F-106 is about. -->
+    <div class="flex flex-col items-center text-center py-8">
+      <p class="text-sm text-gray-400 dark:text-gray-500 mb-3">Couldn't load the expenses. Check your connection.</p>
+      <button
+        type="button"
+        (click)="expenses.load()"
+        class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors"
+      >
+        Try again
+      </button>
+    </div>
   } @else {
     @for (expense of expenses.expenses(); track expense.id) {
       <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 shadow-sm px-4 py-3">

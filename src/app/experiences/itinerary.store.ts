@@ -804,6 +804,12 @@ export class ItineraryStore {
     const item = await this.fetchItineraryItem(inserted.id);
     if (item) {
       this.itinerary.update((items) => [...items, item]);
+    } else {
+      // The event exists — the insert succeeded and the chat trigger has
+      // already announced it. Only the read back failed, so saying nothing
+      // would show the event in Chat and not on the calendar, and the user
+      // would create it a second time (F-223).
+      this.itineraryError.set("Event created, but the itinerary couldn't be refreshed — reload to see it.");
     }
     return item;
   }

@@ -454,6 +454,17 @@
           <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Invite people</h3>
           <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">Invite a friend directly, or share a link.</p>
 
+          <!-- The picker hides friends who already have a pending invite. When
+               that list couldn't be read it hides nobody, so an already-invited
+               friend reappears and inviting them fails on the unique constraint
+               — visible here rather than expressed as a button that can't work
+               (F-224). -->
+          @if (store.pendingInvitesLoadFailed()) {
+            <p class="text-xs text-amber-700 dark:text-amber-500 mb-3">
+              Couldn't check who's already been invited — someone listed here may have a pending invite.
+            </p>
+          }
+
           @if (store.invitableFriends().length > 0) {
             <div class="space-y-2 mb-3">
               @for (friend of store.invitableFriends(); track friend.id) {

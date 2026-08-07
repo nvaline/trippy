@@ -44,9 +44,20 @@ export class MemberInvitesService {
   private readonly _myInvites = signal<MyExperienceInvite[]>([]);
   readonly myInvites = this._myInvites.asReadonly();
 
+  private readonly _loadFailed = signal(false);
+  /**
+   * Lets the dashboard tell "nobody has invited you" apart from "couldn't ask"
+   * — the F-033 class, and F-219 specifically. A silently empty list here is a
+   * missed invitation, which is a user who never joins.
+   */
+  readonly loadFailed = this._loadFailed.asReadonly();
+
   constructor() {
     void this.loadMyInvites();
-    clearOnUserChange(() => void this.loadMyInvites());
+    clearOnUserChange(() => {
+      this._loadFailed.set(false);
+      void this.loadMyInvites();
+    });
   }
 
   async loadMyInvites(): Promise<void> {
@@ -57,9 +68,11 @@ export class MemberInvitesService {
 
     const { data, error } = await this.supabase.client.rpc('list_my_experience_invites');
     if (error || !data) {
+      this._loadFailed.set(true);
       return;
     }
 
+    this._loadFailed.set(false);
     this._myInvites.set(
       (data as MyInviteRow[]).map((row) => ({
         inviteId: row.invite_id,

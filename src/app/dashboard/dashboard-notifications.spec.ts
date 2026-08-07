@@ -54,12 +54,23 @@ describe('DashboardComponent — notifications', () => {
         },
         { provide: AuthService, useValue: { profile: signal({ display_name: 'Me', avatar_url: null }) } },
         { provide: FriendsService, useValue: { incomingRequests: signal([]) } },
-        { provide: MemberInvitesService, useValue: { myInvites: signal([]), accept: () => Promise.resolve(), decline: () => Promise.resolve() } },
+        {
+          provide: MemberInvitesService,
+          useValue: {
+            myInvites: signal([]),
+            loadFailed: signal(false),
+            loadMyInvites: () => Promise.resolve(),
+            accept: () => Promise.resolve(),
+            decline: () => Promise.resolve(),
+          },
+        },
         {
           provide: NotificationsService,
           useValue: {
             notifications: notifications.asReadonly(),
             unreadCount: signal(initial.filter((n) => n.readAt === null).length),
+            loadFailed: signal(false),
+            load: () => Promise.resolve(),
             markRead,
             markAllRead,
             dismiss,

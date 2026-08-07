@@ -109,6 +109,8 @@ export class ExperienceDetailStore {
   // member" are enforced by the insert policy — the filtering here just keeps
   // the picker honest about who is left to invite.
   readonly pendingFriendInvites = signal<PendingMemberInvite[]>([]);
+  /** True when the pending list couldn't be read, so the picker is knowingly incomplete (F-224). */
+  readonly pendingInvitesLoadFailed = signal(false);
   readonly friendInviteError = signal<string | null>(null);
   readonly sendingFriendInviteIds = signal<ReadonlySet<string>>(new Set());
   readonly revokingFriendInviteIds = signal<ReadonlySet<string>>(new Set());
@@ -151,10 +153,16 @@ export class ExperienceDetailStore {
     if (!this.experience) {
       return;
     }
+    this.pendingInvitesLoadFailed.set(false);
     try {
       this.pendingFriendInvites.set(await this.memberInvitesService.pendingForExperience(this.experience.id));
     } catch {
-      // The list is auxiliary; sending still works and reports its own errors.
+      // Not auxiliary, which an earlier comment here claimed: this list is one
+      // of the two exclusion sets invitableFriends() consumes, so losing it
+      // puts already-invited friends back in the picker, where every click
+      // fails on the unique constraint and reads as "couldn't send" for an
+      // invite that was in fact already sent (F-224). Say so instead.
+      this.pendingInvitesLoadFailed.set(true);
     }
   }
 

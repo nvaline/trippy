@@ -83,9 +83,25 @@
       }
     </div>
 
-    @if (myInvites().length > 0) {
+    @if (myInvites().length > 0 || invitesLoadFailed()) {
       <section class="mb-8">
         <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">Invitations</h2>
+        @if (invitesLoadFailed()) {
+          <div
+            class="flex flex-wrap items-center gap-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm px-4 py-3"
+          >
+            <p class="flex-1 min-w-0 text-sm text-gray-500 dark:text-gray-400">
+              Couldn't check your invitations. Check your connection.
+            </p>
+            <button
+              type="button"
+              (click)="retryInvites()"
+              class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors shrink-0"
+            >
+              Try again
+            </button>
+          </div>
+        }
         <div class="space-y-3">
           @for (invite of myInvites(); track invite.inviteId) {
             <div class="flex flex-wrap items-center gap-3 bg-white dark:bg-gray-900 rounded-2xl border border-indigo-100 dark:border-indigo-950 shadow-sm px-4 py-3">
@@ -118,7 +134,7 @@
       </section>
     }
 
-    @if (notifications().length > 0) {
+    @if (notifications().length > 0 || notificationsLoadFailed()) {
       <section class="mb-8">
         <div class="flex items-center justify-between gap-3 mb-3">
           <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
@@ -138,6 +154,23 @@
             </button>
           }
         </div>
+
+        @if (notificationsLoadFailed()) {
+          <div
+            class="flex flex-wrap items-center gap-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm px-4 py-3 mb-2"
+          >
+            <p class="flex-1 min-w-0 text-sm text-gray-500 dark:text-gray-400">
+              Couldn't load your notifications. Check your connection.
+            </p>
+            <button
+              type="button"
+              (click)="retryNotifications()"
+              class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2 hover:bg-indigo-700 transition-colors shrink-0"
+            >
+              Try again
+            </button>
+          </div>
+        }
 
         <div class="space-y-2">
           @for (notification of notifications(); track notification.id) {

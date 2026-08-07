@@ -16,13 +16,17 @@ import { ExperienceContext } from '../experience-context';
 describe('ExpensesTabComponent — balance card under load failure', () => {
   let fixture: ComponentFixture<ExpensesTabComponent>;
   let loadFailed: ReturnType<typeof signal<boolean>>;
+  let loading: ReturnType<typeof signal<boolean>>;
   let myBalanceCents: ReturnType<typeof signal<number>>;
   let balances: ReturnType<typeof signal<unknown[]>>;
+  let load: jasmine.Spy;
 
   const member = { id: 'u2', initials: 'AB', color: 'bg-indigo-500' };
 
-  async function setup(options: { loadFailed: boolean; balanceCents?: number }): Promise<void> {
+  async function setup(options: { loadFailed: boolean; loading?: boolean; balanceCents?: number }): Promise<void> {
     loadFailed = signal(options.loadFailed);
+    loading = signal(options.loading ?? false);
+    load = jasmine.createSpy('load').and.resolveTo(undefined);
     myBalanceCents = signal(options.balanceCents ?? 0);
     balances = signal(
       options.balanceCents
@@ -40,8 +44,9 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
           provide: ExpensesStore,
           useValue: {
             expenses: signal([]),
-            loading: signal(false),
+            loading: loading.asReadonly(),
             loadFailed: loadFailed.asReadonly(),
+            load,
             error: signal(null),
             saving: signal(false),
             handles: signal({}),
@@ -105,5 +110,44 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
     fixture.detectChanges();
     expect(text()).toContain("You're owed");
     expect(text()).not.toContain('Balances unavailable');
+  });
+
+  // F-229: myBalanceCents() reads 0 while the fetch is in flight too, so the
+  // card claimed everyone was settled up above a list saying "Loading expenses…".
+  it('never claims settled up while the fetch is still in flight', async () => {
+    await setup({ loadFailed: false, loading: true });
+    expect(text()).toContain('Loading balances…');
+    expect(text()).not.toContain("Everyone's settled up");
+  });
+
+  it('hides the per-member list while loading rather than showing everyone as settled', async () => {
+    await setup({ loadFailed: false, loading: true, balanceCents: 2500 });
+    expect(text()).toContain('Loading balances…');
+    expect(text()).not.toContain('settled');
+    expect(text()).not.toContain('AB');
+  });
+
+  it('shows the balance once loading finishes', async () => {
+    await setup({ loadFailed: false, loading: true, balanceCents: 2500 });
+    loading.set(false);
+    fixture.detectChanges();
+    expect(text()).toContain("You're owed");
+    expect(text()).not.toContain('Loading balances…');
+  });
+
+  // The F-106 fold: the dashboard's equivalent failure has always offered a
+  // retry, while this one told the user to reload the browser themselves.
+  it('offers a retry on failure rather than asking for a page reload', async () => {
+    await setup({ loadFailed: true });
+    expect(text()).not.toContain('reload the page');
+
+    const retry = Array.from(fixture.nativeElement.querySelectorAll('button')).find(
+      (b) => (b as HTMLButtonElement).textContent?.trim() === 'Try again',
+    ) as HTMLButtonElement | undefined;
+    expect(retry).toBeDefined();
+
+    retry!.click();
+    await fixture.whenStable();
+    expect(load).toHaveBeenCalled();
   });
 });

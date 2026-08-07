@@ -54,7 +54,13 @@ describe('DashboardComponent — invitations', () => {
         { provide: FriendsService, useValue: { incomingRequests: signal([]) } },
         {
           provide: MemberInvitesService,
-          useValue: { myInvites: invites.asReadonly(), accept, decline },
+          useValue: {
+            myInvites: invites.asReadonly(),
+            loadFailed: signal(false),
+            loadMyInvites: () => Promise.resolve(),
+            accept,
+            decline,
+          },
         },
         // Not exercised here, but the component injects it (F-143), and
         // without a stub the real service is constructed and reaches for
@@ -64,6 +70,8 @@ describe('DashboardComponent — invitations', () => {
           useValue: {
             notifications: signal([]),
             unreadCount: signal(0),
+            loadFailed: signal(false),
+            load: () => Promise.resolve(),
             markRead: () => Promise.resolve(),
             markAllRead: () => Promise.resolve(),
             dismiss: () => Promise.resolve(true),

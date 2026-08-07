@@ -47,6 +47,14 @@ export class DashboardComponent {
   protected readonly notifications = this.notificationsService.notifications;
   protected readonly unreadCount = this.notificationsService.unreadCount;
   protected readonly notificationError = signal<string | null>(null);
+  // The service has always built this signal for exactly this purpose and no
+  // template read it, so a failed fetch removed the whole section and looked
+  // like "you have no notifications" (F-219).
+  protected readonly notificationsLoadFailed = this.notificationsService.loadFailed;
+
+  retryNotifications(): void {
+    void this.notificationsService.load();
+  }
 
   markNotificationRead(id: string): void {
     void this.notificationsService.markRead(id);
@@ -72,6 +80,13 @@ export class DashboardComponent {
   protected readonly myInvites = this.memberInvitesService.myInvites;
   protected readonly respondingInviteIds = signal<ReadonlySet<string>>(new Set());
   protected readonly inviteError = signal<string | null>(null);
+  // Same as notifications above: an invitation nobody sees is an invitation
+  // nobody accepts (F-219).
+  protected readonly invitesLoadFailed = this.memberInvitesService.loadFailed;
+
+  retryInvites(): void {
+    void this.memberInvitesService.loadMyInvites();
+  }
 
   async acceptInvite(inviteId: string): Promise<void> {
     if (!this.beginResponding(inviteId)) {
