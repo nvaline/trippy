@@ -10,16 +10,24 @@
     </div>
   </div>
 
+  <!-- Two destinations, two links. These were buttons calling byte-identical
+       methods that both navigated to /login, so the primary CTA dropped a
+       brand-new visitor onto "Welcome back — enter your details" (F-094).
+       Links rather than buttons because navigation is all they do: middle-click
+       and open-in-new-tab work, and there is no handler left to drift. -->
   <div class="max-w-sm mx-auto w-full pb-10">
-    <button
-      (click)="getStarted()"
-      class="w-full bg-indigo-600 text-white text-lg font-semibold rounded-xl p-4 mb-3"
+    <a
+      routerLink="/signup"
+      class="block w-full text-center bg-indigo-600 text-white text-lg font-semibold rounded-xl p-4 mb-3 hover:bg-indigo-700 transition-colors"
     >
-      Get Started
-    </button>
-    <button (click)="signIn()" class="w-full text-indigo-600 dark:text-indigo-400 text-base p-3">
+      Create account
+    </a>
+    <a
+      routerLink="/login"
+      class="block w-full text-center text-indigo-600 dark:text-indigo-400 text-base p-3 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors"
+    >
       I already have an account
-    </button>
+    </a>
 
     <p class="text-center text-xs text-gray-400 dark:text-gray-500 mt-4">
       <a routerLink="/privacy" class="hover:text-gray-600 dark:hover:text-gray-300">Privacy</a>

@@ -498,7 +498,7 @@ breakpoints behave as they would at those window sizes.
 | F-091 | M6 | MEDIUM | ux | A caption may be 500 chars and is rendered as ~44 truncated, with no expand and no other surface that shows it | `src/app/experiences/photo-detail.component.html:31,57` | open | 2026-08-07 |
 | F-092 | M7 | MEDIUM | ux | A wrapped (2–3 line) experience name climbs out of the hero's gradient scrim — white on near-white on a light cover | `src/app/experiences/experience-detail.component.html:22,50-53` | open | 2026-08-07 |
 | F-093 | M8 | MEDIUM | ux | On Chat the member row and **Invite** arrive collapsed and only re-expand at `scrollTop <= 0` — 3 244 px of scrolling on the seed fixture | `experience-detail.component.ts:205-233` | open | 2026-08-07 |
-| F-094 | M9 | MEDIUM | ux | The welcome screen and the delete dialog both advertise **documents** (cut 2026-08-02, table dropped); welcome's two CTAs call byte-identical methods | `welcome.component.html:15,20-31`, `welcome.component.ts:12-18`, `experience-detail.component.html:422-425` | open | 2026-08-07 |
+| F-094 | M9 | MEDIUM | ux | The welcome screen and the delete dialog both advertise **documents** (cut 2026-08-02, table dropped); welcome's two CTAs call byte-identical methods | `welcome.component.html:15,20-31`, `welcome.component.ts:12-18`, `experience-detail.component.html:422-425` | fixed | 2026-08-07 |
 | F-095 | L1 | LOW | ux | Three empty dashed "Coming soon" placeholder circles ship on the dashboard; the tooltip explaining them is hover-only | `src/app/dashboard/dashboard.component.html:70-77` | open | 2026-08-07 |
 | F-096 | L2 | LOW | ux | `-space-x-2` clips member initials to one letter; the dashboard drops members past the 4th with no `+N` chip while the detail row has one | `dashboard.component.html:127-133`, `experience-detail.component.html:65-77`, `calendar.component.html:41` | open | 2026-08-07 |
 | F-097 | L3 | LOW | ux | `<h1>` at five sizes (`text-5xl`…`text-sm`); photo detail's title is 14 px, smaller than its body text; two competing section-heading systems; calendar styles an experience name unlike its siblings | every page component; `photo-detail.component.html:31`, `calendar.component.html:36` | open | 2026-08-07 |
@@ -3179,3 +3179,37 @@ initial bundle 557.72 kB / 139.63 kB transfer.
 the app (pill controls, icon buttons outside the dashboard) are unmeasured — the floor is enforced
 by spec on one screen and by care everywhere else, unchanged from F-227's note. What is different
 is that the app no longer has a *documented* sub-44 control.
+
+---
+
+## F-094 fixed — the welcome screen's two calls to action lead to two places (2026-08-07, on `main`)
+
+Filed in round 6 as two defects sharing a row. The documents half was fixed in `bc37038` when the
+phantom feature was cut from the welcome copy; round 23 found the other half **worse than when
+filed**: `getStarted()` and `signIn()` were methods with identical bodies that both navigated to
+`/login`, and once `/signup` shipped that meant the primary call to action dropped every new
+visitor onto *"Welcome back — enter your details."*
+
+Raised by the user from the app rather than from the ledger — "the main get started button takes
+you to the same place that 'I already have an account' does" — which is the same defect arrived at
+by using the product.
+
+**Get Started → Create account → `/signup`.** The second CTA keeps `/login`. Both are now
+`routerLink`s rather than buttons with click handlers: navigation is the whole behaviour, so
+middle-click and open-in-new-tab work, and there is no handler left to drift out of agreement.
+`WelcomeComponent` is empty as a result — its `Router` injection is gone, and the destinations sit
+side by side in the template where a reviewer sees them together, which is the property whose
+absence let two identical methods survive since round 6.
+
+**Verified in the running app**, not only by spec: `Create account` lands on `/signup`
+("Create your account", name/email/password), and `I already have an account` lands on `/login`
+("Sign in"). The copy chain reads consistently — the CTA, the page title and its submit button all
+say some form of *create account* — and the round-23 brand-mark fix (F-230) was visible on both
+destinations while checking.
+
+**Verified by spec**, `src/app/welcome/welcome.spec.ts` (6, suite now **343**): the two CTAs point
+at `/signup` and `/login` respectively; **the two destinations differ**, asserted on its own so a
+future edit that makes them agree again fails by name rather than by a label check; the primary
+action's label mentions an account; the legal links stay reachable from the signed-out screen
+(F-172's surface); and the component still holds no navigation logic. Lint, typecheck and a
+production build are green.
