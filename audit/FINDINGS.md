@@ -2910,7 +2910,7 @@ and five consecutive Tab stops land on page chrome behind the overlay.
 |---|---|---|---|---|---|---|---|
 | F-226 | M1 | MEDIUM | ux | The dashboard **invitation card truncates the experience name to ~13 characters at 390 px** — "[audit-ux] Lis..." rendered for a 30-char name, measured with a real invite. The name `<p>` is `truncate` inside `flex-1 min-w-0` sharing a row with the `shrink-0` Accept/Decline group, so the name shrinks to a stub before the buttons ever wrap. The card is the entire in-app invite experience and the name is the one fact it exists to convey, at the moment the user must choose Accept or Decline | `src/app/dashboard/dashboard.component.html:91-95` | fixed | 2026-08-07 |
 | F-227 | M2 | MEDIUM | ux | Every surface shipped after the F-085 tap-target fix reintroduced sub-44 px targets, measured at 390: reaction buttons **40×30** (all six), per-friend "Invite" in the invite modal **37.2×20**, notification dismiss X **24×24** beside "Mark read" 75×**24**, "Mark all read" 76×**16**, comment Edit/Delete 21/35×**32.5**. The F-085 sites themselves all still measure ≥44 — the fix held as a batch of sites and failed as a convention (the F-221-vs-F-062 shape). Filed new rather than as an F-085 regression for that reason | `photo-detail.component.html` (reactions), invite-modal friend picker, `dashboard.component.html:133-138,172-188` | fixed | 2026-08-07 |
-| F-228 | M3 | MEDIUM | ux | **No surface inside an experience ever shows a member's name.** `ExperienceMember` is `{id, initials, color}` — the SELECT fetches `display_name` and the very next `.map` discards it — so the balance list renders `.initials` in its *name* slot ("DE −$30.00"), expense meta reads "paid by DE", attendees read "DE (you) · host", and chat/comments show an unlabelled circle. Observed with two live accounts that both render **"DE"**: identical members, distinguishable only by circle color — the one signal F-087's 7-of-8 palette contrast failures degrade. Fix is one field carried through the map plus four existing text slots | `src/app/dashboard/experience.ts:1-5`, `experience.service.ts:87`, `expenses-tab.component.html:35` | open | 2026-08-07 |
+| F-228 | M3 | MEDIUM | ux | **No surface inside an experience ever shows a member's name.** `ExperienceMember` is `{id, initials, color}` — the SELECT fetches `display_name` and the very next `.map` discards it — so the balance list renders `.initials` in its *name* slot ("DE −$30.00"), expense meta reads "paid by DE", attendees read "DE (you) · host", and chat/comments show an unlabelled circle. Observed with two live accounts that both render **"DE"**: identical members, distinguishable only by circle color — the one signal F-087's 7-of-8 palette contrast failures degrade. Fix is one field carried through the map plus four existing text slots | `src/app/dashboard/experience.ts:1-5`, `experience.service.ts:87`, `expenses-tab.component.html:35` | fixed | 2026-08-07 |
 | F-229 | L1 | LOW | ux | While expenses **load**, the balance card claims "Everyone's settled up" with a per-member "settled" list — observed under a blocked fetch: the card sits above the `@if (expenses.loading())` guard and derives from members (present) + expenses (`[]`). F-218's fix added the `loadFailed` branch to the card but not a `loading` one, so the sentence it was filed to suppress still shows during every fetch — a flash on fast connections, a standing claim on slow ones | `src/app/experiences/tabs/expenses-tab.component.html:10-60` vs `:115` | fixed | 2026-08-07 |
 | F-230 | L2 | LOW | ux | Three signed-out screens, three brand treatments: welcome renders the bare pin + lowercase indigo "trippy" wordmark; login renders a **dark rounded-square image** with "Trippy" capitalized and a baked-in tagline (pixels — cannot theme, and sits as a navy card on the white light-mode page); signup/reset use a small left-aligned pin with no wordmark. Two logos and two capitalizations between "Get Started" and the form it leads to | `welcome.component.html:3-8`, `login.component.html` (logo block), `signup.component.html` | open | 2026-08-07 |
 | F-231 | L3 | LOW | ux | Itinerary event blocks are the smallest type in the app on its densest surface: titles **10 px/600** white on indigo-500 (4.47:1 — a ratio that only passes for large text, which 10 px is not) and times **9 px** at `rgba(255,255,255,0.8)`, compositing to **≈3.2:1**. Measured on rendered blocks at 390 | `itinerary-tab.component.html` (event block title/time) | open | 2026-08-07 |
@@ -3027,3 +3027,46 @@ Notes:
   every other surface only by the care taken in this commit. That is a better position than
   yesterday and not a solved problem; the honest summary is that F-227's class is now *testable*,
   and tested on one screen of eight.
+
+---
+
+## F-228 fixed — people have names again (2026-08-07, on `main`)
+
+`ExperienceMember` was `{ id, initials, color }`. The members SELECT fetched `display_name` and
+dropped it in the very next `.map`, so every surface inside an experience rendered humans as
+two-letter codes — including the balance card, where "DE −$30.00" is a claim about money owed by a
+person whose name the client had in hand and threw away. Two members called "Dev 4" and "Dev 5"
+were both "DE", separable only by avatar color, which is the signal F-087's contrast failures
+degrade.
+
+The type now carries `displayName`, and it is rendered wherever a name slot already existed: the
+balance list and its "paid by" line, expense split rows, the expense-form participant list, the
+itinerary attendee list ("Who's going"), the member filter chips, "Suggested by" on ideas,
+"only visible to" on private items, and the "deleted by" line in chat. Avatar circles keep their
+initials as the visual and gained a `title`, so the name is reachable without changing any layout.
+Three construction sites got the field: the service's real mapping, and the two `'?'` fallbacks in
+`ExperienceContext`/`photo-detail` (which now say `You` and `Unknown user`).
+
+**The part that needed a decision, not just a field.** `handle_new_user` defaults `display_name` to
+the **raw email** (F-124, still open, measured at 2 of 5 profiles on dev). Rendering names where
+only initials had appeared would have converted that latent defect into members reading each
+other's email addresses — so `presentableName()` reduces a display name that is *entirely* an
+address to its local part (`ada@example.com` → `ada`), and initials are derived from that same
+presentable form. A name that merely contains an `@` ("Ada @ Work") is left alone: the goal is not
+printing an address, not reformatting names.
+
+That **narrows F-124 and does not close it** — its row stays open. The fix for F-124 is collecting
+a real name at signup, and the local part of an address is still not a name anyone chose to show.
+What this does mean is that the surface area of F-124 stopped growing at the moment F-228 would
+otherwise have multiplied it.
+
+**Verified.** `npm run test:ci` is **327** (up from 320): 7 new — 6 in
+`src/app/dashboard/presentable-name.spec.ts` pinning the helper's narrow rule (bare address,
+plus-addressing, subdomains, the `@`-containing name, empty input, and the initials composition),
+and 1 asserting the balance list renders the name. The rendering spec was run against the unfixed
+template and **failed**. `lint`, `typecheck` (app *and* spec projects — the type change surfaced one
+stale fixture in `chat-composer.spec.ts`) and a production build are green.
+
+**Not done, deliberately:** chat and comment *messages* still show a colored circle with no name
+beside the bubble. The report called that "a separate design decision" and it is — a name label per
+bubble changes the conversation layout, unlike every slot above, which already had a place for text.

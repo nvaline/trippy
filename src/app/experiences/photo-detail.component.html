@@ -203,7 +203,10 @@
             <p class="text-xs text-gray-400 dark:text-gray-500 italic">Comment deleted</p>
           } @else {
             <div class="flex items-start gap-2.5">
-              <div class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ comment.author.color }}">
+              <div
+                class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ comment.author.color }}"
+                [title]="comment.author.displayName"
+              >
                 {{ comment.author.initials }}
               </div>
               <div class="min-w-0 flex-1">

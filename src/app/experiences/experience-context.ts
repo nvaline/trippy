@@ -65,6 +65,7 @@ export class ExperienceContext {
     return (
       this.experience?.members.find((m) => m.id === userId) ?? {
         id: userId ?? '',
+        displayName: 'You',
         initials: '?',
         color: 'bg-gray-400',
       }
@@ -75,6 +76,7 @@ export class ExperienceContext {
     return (
       this.experience?.members.find((m) => m.id === authorId) ?? {
         id: authorId,
+        displayName: 'Unknown user',
         initials: '?',
         color: 'bg-gray-400',
       }

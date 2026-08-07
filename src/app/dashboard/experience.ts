@@ -1,5 +1,14 @@
 export interface ExperienceMember {
   id: string;
+  /**
+   * The name to render wherever a person appears. Carried because the type
+   * used to hold initials and color only: `display_name` was fetched by the
+   * members SELECT and dropped in the very next `.map`, so every surface
+   * inside an experience rendered humans as two-letter codes — two members
+   * called "Dev 4" and "Dev 5" were both "DE", distinguishable only by avatar
+   * color, including on the balance card (F-228).
+   */
+  displayName: string;
   initials: string;
   color: string;
 }
@@ -31,6 +40,32 @@ export function colorForId(id: string): string {
  */
 export function initialsForName(displayName: string): string {
   return displayName.trim().slice(0, 2).toUpperCase() || '?';
+}
+
+/**
+ * The presentable form of a `display_name`, for the surfaces that render it.
+ *
+ * `handle_new_user` defaults `display_name` to the raw email, so a share of
+ * profiles are addresses (F-124 — measured at 2 of 5 on dev). Showing names
+ * where only initials appeared before (F-228) would have turned that latent
+ * defect into other members reading each other's email addresses, so an
+ * email-shaped name renders as its local part: `ada@example.com` → `ada`.
+ *
+ * This narrows F-124's blast radius; it does not close it. The fix for F-124
+ * is collecting a real name, which happens at signup, not here — and the
+ * local part of an address is still not a name someone chose to show.
+ */
+export function presentableName(displayName: string): string {
+  const trimmed = displayName.trim();
+  if (!trimmed) {
+    return 'Unknown user';
+  }
+
+  // Only when it looks like a whole address and nothing else. A display name
+  // that merely contains an @ ("@ada", "Ada @ Work") is left alone: the point
+  // is to avoid printing an address, not to reformat names.
+  const match = /^([^\s@]+)@[^\s@]+\.[^\s@]+$/.exec(trimmed);
+  return match ? match[1] : trimmed;
 }
 
 export interface Experience {

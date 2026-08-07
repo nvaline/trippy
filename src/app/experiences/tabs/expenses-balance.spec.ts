@@ -21,7 +21,7 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
   let balances: ReturnType<typeof signal<unknown[]>>;
   let load: jasmine.Spy;
 
-  const member = { id: 'u2', initials: 'AB', color: 'bg-indigo-500' };
+  const member = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500' };
 
   async function setup(options: { loadFailed: boolean; loading?: boolean; balanceCents?: number }): Promise<void> {
     loadFailed = signal(options.loadFailed);
@@ -31,7 +31,7 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
     balances = signal(
       options.balanceCents
         ? [
-            { member: { id: 'me', initials: 'ME', color: 'bg-rose-500' }, cents: options.balanceCents },
+            { member: { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500' }, cents: options.balanceCents },
             { member, cents: -options.balanceCents },
           ]
         : [],
@@ -124,7 +124,15 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
     await setup({ loadFailed: false, loading: true, balanceCents: 2500 });
     expect(text()).toContain('Loading balances…');
     expect(text()).not.toContain('settled');
-    expect(text()).not.toContain('AB');
+    expect(text()).not.toContain('Ada Lovelace');
+  });
+
+  // F-228: the per-member balance row rendered `.initials` in the slot where a
+  // name belongs, so two members called "Dev 4" and "Dev 5" both read "DE" —
+  // on the surface that says who owes money.
+  it('names the other member in the balance list rather than initialling them', async () => {
+    await setup({ loadFailed: false, balanceCents: 2500 });
+    expect(text()).toContain('Ada Lovelace');
   });
 
   it('shows the balance once loading finishes', async () => {

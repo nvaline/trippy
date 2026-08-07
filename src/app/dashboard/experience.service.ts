@@ -2,7 +2,15 @@ import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { clearOnUserChange } from '../core/user-scoped';
 import { SignedUrlCache } from '../experiences/signed-url-cache';
-import { Experience, ExperienceMember, colorForId, formatDateRange, initialsForName, sortByStartDate } from './experience';
+import {
+  Experience,
+  ExperienceMember,
+  colorForId,
+  formatDateRange,
+  initialsForName,
+  presentableName,
+  sortByStartDate,
+} from './experience';
 
 /** Supabase Storage caps how many objects one remove() call may name. */
 const MEDIA_DELETE_CHUNK = 100;
@@ -84,7 +92,13 @@ function toExperience(row: ExperienceRow): Experience {
   const members: ExperienceMember[] = row.experience_members
     .map((m) => m.profiles)
     .filter((p): p is { id: string; display_name: string; avatar_url: string | null } => !!p)
-    .map((p) => ({ id: p.id, initials: initialsForName(p.display_name), color: colorForId(p.id) }));
+    .map((p) => {
+      // Presentable first, then initials from it, so a member whose
+      // display_name is an address reads as "ada"/"AD" rather than
+      // "ada@example.com"/"AD" (F-228, narrowing F-124).
+      const displayName = presentableName(p.display_name);
+      return { id: p.id, displayName, initials: initialsForName(displayName), color: colorForId(p.id) };
+    });
 
   const startDate = row.start_date ?? '';
   const endDate = row.end_date ?? startDate;

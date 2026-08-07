@@ -36,7 +36,7 @@
               {{ balance.member.initials }}
             </span>
             <span class="text-sm text-gray-700 dark:text-gray-300 flex-1 min-w-0 truncate">
-              {{ isMe(balance.member) ? 'You' : balance.member.initials }}
+              {{ isMe(balance.member) ? 'You' : balance.member.displayName }}
             </span>
             @if (balance.cents > 0) {
               <span class="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
@@ -138,7 +138,7 @@
           <div class="flex-1 min-w-0">
             <p class="text-sm font-medium text-gray-900 dark:text-gray-100 break-words">{{ expense.description }}</p>
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-              {{ dayHeader(expense.date) }} &middot; paid by {{ iPaid(expense) ? 'you' : expense.paidBy.initials }}
+              {{ dayHeader(expense.date) }} &middot; paid by {{ iPaid(expense) ? 'you' : expense.paidBy.displayName }}
               &middot; {{ splitMethodLabel(expense.splitMethod) }}
             </p>
           </div>
@@ -156,7 +156,7 @@
                 {{ split.member.initials }}
               </span>
               <span class="text-xs text-gray-600 dark:text-gray-400 flex-1 min-w-0 truncate">
-                {{ isMe(split.member) ? 'You' : split.member.initials }}
+                {{ isMe(split.member) ? 'You' : split.member.displayName }}
                 @if (split.isPaid) {
                   <span class="text-emerald-600 dark:text-emerald-400">&middot; settled</span>
                 }
@@ -334,7 +334,7 @@
                   >
                     {{ member.initials }}
                   </span>
-                  <span class="truncate">{{ isMe(member) ? 'You' : member.initials }}</span>
+                  <span class="truncate">{{ isMe(member) ? 'You' : member.displayName }}</span>
                 </label>
 
                 @if (isParticipant(member.id) && splitMethod() !== 'even') {

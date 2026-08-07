@@ -63,7 +63,7 @@
       type="button"
       (click)="toggleMemberFilter(m.id)"
       [attr.aria-pressed]="isMemberVisible(m.id)"
-      [title]="(isMemberVisible(m.id) ? 'Hide' : 'Show') + ' ' + m.initials + '\'s events'"
+      [title]="(isMemberVisible(m.id) ? 'Hide' : 'Show') + ' ' + m.displayName + '\'s events'"
       class="flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 transition-opacity py-3 -my-3 px-2 -mx-2"
       [class.opacity-35]="!isMemberVisible(m.id)"
     >
@@ -216,7 +216,7 @@
                   <span class="h-4 w-4 rounded-full text-white text-[9px] font-semibold flex items-center justify-center {{ m.color }}">
                     {{ m.initials }}
                   </span>
-                  {{ m.initials }}
+                  {{ m.displayName }}
                 </button>
               }
             </div>

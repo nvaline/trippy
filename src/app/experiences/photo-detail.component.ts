@@ -268,6 +268,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     return (
       this.experience()?.members.find((m) => m.id === authorId) ?? {
         id: authorId,
+        displayName: 'Unknown user',
         initials: '?',
         color: 'bg-gray-400',
       }

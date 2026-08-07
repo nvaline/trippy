@@ -26,7 +26,7 @@ describe('chat composer', () => {
   let sendResult: boolean;
   let sentBodies: string[];
 
-  const author = { id: 'me', initials: 'ME', color: 'bg-indigo-500' };
+  const author = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500' };
 
   function message(id: string, text: string): ChatMessage {
     return {

@@ -18,6 +18,7 @@
           <div class="flex items-end gap-2 max-w-[75%]" [class]="isMe(author) ? 'flex-row-reverse' : ''">
             <div
               class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ author.color }}"
+              [title]="author.displayName"
             >
               {{ author.initials }}
             </div>
@@ -116,7 +117,7 @@
       <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
         This itinerary event was deleted
         @if (info.deletedBy; as deletedBy) {
-          by {{ deletedBy.initials }}
+          by {{ deletedBy.displayName }}
         }
         on {{ info.deletedAt | date: 'MMM d, y, h:mm a' }}.
       </p>
