@@ -2912,7 +2912,7 @@ and five consecutive Tab stops land on page chrome behind the overlay.
 | F-227 | M2 | MEDIUM | ux | Every surface shipped after the F-085 tap-target fix reintroduced sub-44 px targets, measured at 390: reaction buttons **40×30** (all six), per-friend "Invite" in the invite modal **37.2×20**, notification dismiss X **24×24** beside "Mark read" 75×**24**, "Mark all read" 76×**16**, comment Edit/Delete 21/35×**32.5**. The F-085 sites themselves all still measure ≥44 — the fix held as a batch of sites and failed as a convention (the F-221-vs-F-062 shape). Filed new rather than as an F-085 regression for that reason | `photo-detail.component.html` (reactions), invite-modal friend picker, `dashboard.component.html:133-138,172-188` | fixed | 2026-08-07 |
 | F-228 | M3 | MEDIUM | ux | **No surface inside an experience ever shows a member's name.** `ExperienceMember` is `{id, initials, color}` — the SELECT fetches `display_name` and the very next `.map` discards it — so the balance list renders `.initials` in its *name* slot ("DE −$30.00"), expense meta reads "paid by DE", attendees read "DE (you) · host", and chat/comments show an unlabelled circle. Observed with two live accounts that both render **"DE"**: identical members, distinguishable only by circle color — the one signal F-087's 7-of-8 palette contrast failures degrade. Fix is one field carried through the map plus four existing text slots | `src/app/dashboard/experience.ts:1-5`, `experience.service.ts:87`, `expenses-tab.component.html:35` | fixed | 2026-08-07 |
 | F-229 | L1 | LOW | ux | While expenses **load**, the balance card claims "Everyone's settled up" with a per-member "settled" list — observed under a blocked fetch: the card sits above the `@if (expenses.loading())` guard and derives from members (present) + expenses (`[]`). F-218's fix added the `loadFailed` branch to the card but not a `loading` one, so the sentence it was filed to suppress still shows during every fetch — a flash on fast connections, a standing claim on slow ones | `src/app/experiences/tabs/expenses-tab.component.html:10-60` vs `:115` | fixed | 2026-08-07 |
-| F-230 | L2 | LOW | ux | Three signed-out screens, three brand treatments: welcome renders the bare pin + lowercase indigo "trippy" wordmark; login renders a **dark rounded-square image** with "Trippy" capitalized and a baked-in tagline (pixels — cannot theme, and sits as a navy card on the white light-mode page); signup/reset use a small left-aligned pin with no wordmark. Two logos and two capitalizations between "Get Started" and the form it leads to | `welcome.component.html:3-8`, `login.component.html` (logo block), `signup.component.html` | open | 2026-08-07 |
+| F-230 | L2 | LOW | ux | Three signed-out screens, three brand treatments: welcome renders the bare pin + lowercase indigo "trippy" wordmark; login renders a **dark rounded-square image** with "Trippy" capitalized and a baked-in tagline (pixels — cannot theme, and sits as a navy card on the white light-mode page); signup/reset use a small left-aligned pin with no wordmark. Two logos and two capitalizations between "Get Started" and the form it leads to | `welcome.component.html:3-8`, `login.component.html` (logo block), `signup.component.html` | fixed | 2026-08-07 |
 | F-231 | L3 | LOW | ux | Itinerary event blocks are the smallest type in the app on its densest surface: titles **10 px/600** white on indigo-500 (4.47:1 — a ratio that only passes for large text, which 10 px is not) and times **9 px** at `rgba(255,255,255,0.8)`, compositing to **≈3.2:1**. Measured on rendered blocks at 390 | `itinerary-tab.component.html` (event block title/time) | fixed | 2026-08-07 |
 | F-232 | L4 | LOW | ux | An experience created without a location renders an orphaned leading separator in the hero subtitle — **"· Sep 11 – 12"** — because the `location · dateRange` join is not conditional on location, which the form treats as optional. Observed on a scratch experience | `experience-detail.component.html` (hero subtitle) | fixed | 2026-08-07 |
 
@@ -3110,3 +3110,40 @@ palettes to the same length and hue order, since nothing else keeps literal arra
 asserts the *avatar* shades still all fail — if one ever passes, this fix's rationale needs
 re-reading. Regression-checked by swapping one block entry back to `-500`: four specs failed,
 naming `bg-amber-500 2.15:1`. Lint, typecheck and a production build are green.
+
+---
+
+## F-230 fixed — one brand, at three sizes (2026-08-07, on `main`)
+
+Five signed-out screens carried three brands: welcome a 128 px pin above a 5xl lowercase wordmark;
+login a 176 px composite **image** with "Trippy" capitalised and a tagline baked into the pixels;
+signup, forgot-password and reset-password a bare 56 px pin with no wordmark at all. The in-app
+header was a fourth scale. Walking from "Get Started" into the form it leads to changed the logo,
+the capitalisation and the type treatment on consecutive screens.
+
+`src/app/shared/brand-mark.component.ts` is now the only place any of that is decided — the pin
+plus the lowercase indigo wordmark as **live text**, at `sm` (in-app header) / `md` (auth forms) /
+`lg` (welcome hero), inline or stacked. All six call sites use it. Shared rather than repeated for
+the reason `ExperienceLoadStateComponent` is: this defect *is* repetition, and the seventh screen
+should get the brand right by default instead of by remembering.
+
+Two things follow from the wordmark being text rather than pixels, both of which the composite got
+wrong: it themes (that image rendered as a dark navy card on a white page in light mode, and
+dark-on-dark in dark mode — it had no correct scheme), and it scales without a second asset.
+
+**`trippy_logo_full.png` is deleted**, not merely unreferenced. It was 1.3 MB and its only consumer
+was the login screen; the assets glob is `src/assets/**`, so an unreferenced file keeps shipping —
+confirmed by checking `dist/` before and after. That is a first-impression screen shedding 1.3 MB.
+The remaining `trippy_logo_icon.png` is **1.45 MB** for a mark rendered at 40–128 px, which is worth
+a finding of its own and belongs to the scale lane; not filed here because this lane's rows are
+about appearance, and handing it over is the convention.
+
+**Verified.** `npm run test:ci` is **338** (up from 332). `brand-mark.spec.ts` pins the properties
+that made the drift visible rather than class strings that would just restate the template: the
+wordmark is live text and lowercase at every size, the source is the pin and never `logo_full`, the
+`alt` is empty (the wordmark beside it is already the name, so a filled alt announces the brand
+twice), mark and wordmark scale together, and stacked/inline resolve to the right flex direction.
+One implementation note worth keeping: specs that render more than once must
+`TestBed.resetTestingModule()` first — three failed on that before the reset was added, which is
+the same trap `dashboard-invitations.spec.ts` documents from the other direction. Lint, typecheck
+and a production build are green.

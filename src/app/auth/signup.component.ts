@@ -5,11 +5,12 @@ import { AuthService } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
 import { safeReturnUrl } from './return-url';
 import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
+import { BrandMarkComponent } from '../shared/brand-mark.component';
 
 @Component({
   selector: 'app-signup',
   templateUrl: './signup.component.html',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, BrandMarkComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SignupComponent {

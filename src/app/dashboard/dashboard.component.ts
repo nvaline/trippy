@@ -6,6 +6,7 @@ import { AuthService } from '../core/auth.service';
 import { NotificationsService } from '../core/notifications.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
+import { BrandMarkComponent } from '../shared/brand-mark.component';
 import { ExperienceLoadStateComponent } from '../shared/experience-load-state.component';
 import { filterExperiences, initialsForName } from './experience';
 import { ExperienceService } from './experience.service';
@@ -13,7 +14,7 @@ import { ExperienceService } from './experience.service';
 @Component({
   selector: 'app-dashboard',
   templateUrl: './dashboard.component.html',
-  imports: [RouterLink, FormsModule, ExperienceLoadStateComponent, DatePipe],
+  imports: [RouterLink, FormsModule, ExperienceLoadStateComponent, BrandMarkComponent, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardComponent {

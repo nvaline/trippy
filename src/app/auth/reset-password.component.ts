@@ -5,6 +5,7 @@ import { AuthService } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
 import { authErrorFromUrl } from './auth-error-fragment';
 import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
+import { BrandMarkComponent } from '../shared/brand-mark.component';
 
 /**
  * Where the recovery link lands, and the only place a password may be set
@@ -31,7 +32,7 @@ import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 @Component({
   selector: 'app-reset-password',
   templateUrl: './reset-password.component.html',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, BrandMarkComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ResetPasswordComponent {
