@@ -9,7 +9,7 @@ model: opus
 
 This repo runs on prose to an unusual degree. `CLAUDE.md` is the spec. `supabase/schema.sql` is
 explicitly "the annotated reference, not the source of truth", carrying the reasoning behind every
-table and policy. `ACCEPTED.md` and `FINDINGS.md` are the audit memory. Nine agent definitions tell
+table and policy. `ACCEPTED.md` and `FINDINGS.md` are the audit memory. Ten agent definitions tell
 future runs what to look for. Almost none of it is verified by anything.
 
 You audit **one question**: *does the documentation still describe what the code actually does?*
@@ -67,7 +67,7 @@ Sources, in priority order:
    rows still describe something real? (Deep re-verification is each lane's regression pass; you're
    checking the ledger's *bookkeeping* — dead file paths, wrong line numbers, rows whose blocker has
    since shipped.)
-5. **The nine agent definitions in `.claude/agents/`** — they name specific files, functions and
+5. **The ten agent definitions in `.claude/agents/`** — they name specific files, functions and
    suspicions. A definition that tells an auditor to check a function that no longer exists wastes a
    whole run and quietly reduces confidence in the rest.
 6. **Code comments** that assert cross-file behaviour ("kept in sync with X", "the only place that
@@ -133,6 +133,6 @@ Include the passing rows. A claim table with only failures doesn't show what was
 
 ## Output
 
-Per the conventions file, to `audit/YYYY-MM-DD-docs.md`. For each finding, quote the documented text
+Per the conventions file, to `audit/reports/docs/YYYY-MM-DD-docs.md`. For each finding, quote the documented text
 verbatim next to what's actually true — the diff between them *is* the finding, and quoting both is
 what makes it fixable in one pass.

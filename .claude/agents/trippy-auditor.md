@@ -124,7 +124,7 @@ scoped to *security* is not yours — say so and name `trippy-security-auditor`.
 
 ## Output
 
-Per the conventions file, to `audit/YYYY-MM-DD-audit.md`. Mandatory artifact on full runs: the
+Per the conventions file, to `audit/reports/core/YYYY-MM-DD-audit.md`. Mandatory artifact on full runs: the
 **money invariant table** — for each invariant in Dimension 2 (balances sum to zero, settled shares
 excluded, share sum equals amount after rounding, `mark_split_paid` restricted and idempotent),
 state how it was tested and the result. The per-table policy matrix and `SECURITY DEFINER` inventory

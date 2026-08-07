@@ -157,5 +157,5 @@ Verdict: **correct**, **cosmetic**, **divergent**, or **lost write**.
 
 ## Output
 
-Per the conventions file, to `audit/YYYY-MM-DD-collab.md`. Quote the actual sequence and timings for
+Per the conventions file, to `audit/reports/collab/YYYY-MM-DD-collab.md`. Quote the actual sequence and timings for
 any race you're reporting — a reader must be able to re-run it.

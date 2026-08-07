@@ -31,7 +31,7 @@ jobs:
       # stale. This compares the objects each side declares.
       - run: npm run db:check-sync
 
-      # audit/FINDINGS.md is hand-maintained across nine lanes, and status is
+      # audit/FINDINGS.md is hand-maintained across ten lanes, and status is
       # written in more places than it is defined. It has already drifted twice
       # — a table once listed fourteen fixed findings as still open. Same
       # argument as db:check-sync above, applied to the ledger.

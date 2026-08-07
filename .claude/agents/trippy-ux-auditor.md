@@ -180,7 +180,7 @@ could not construct), the row says so — an honest gap beats a blank.
 
 ## Output
 
-Per the conventions file, to `audit/YYYY-MM-DD-ux.md`. Reference screenshots by what they show and
+Per the conventions file, to `audit/reports/ux/YYYY-MM-DD-ux.md`. Reference screenshots by what they show and
 quote measured values (px, contrast ratios, `scrollWidth`) — precision is what separates a design
 finding from an opinion. Group findings by screen where that reads better than by severity, but keep
 the severity label on each.

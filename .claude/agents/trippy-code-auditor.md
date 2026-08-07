@@ -168,4 +168,4 @@ Derive the counts; don't estimate them.
 
 ## Output
 
-Per the conventions file, to `audit/YYYY-MM-DD-code.md`.
+Per the conventions file, to `audit/reports/code/YYYY-MM-DD-code.md`.

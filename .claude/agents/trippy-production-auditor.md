@@ -147,4 +147,4 @@ Ordered by what must happen first. Distinguish **must-have-before-any-real-user*
 
 ## Output
 
-Per the conventions file, to `audit/YYYY-MM-DD-production.md`.
+Per the conventions file, to `audit/reports/production/YYYY-MM-DD-production.md`.

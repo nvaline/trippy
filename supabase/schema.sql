@@ -1195,8 +1195,10 @@ create policy "uploader can delete their media" on media for delete to authentic
 -- answer only *whose rows*.
 --
 -- NOTE: db:check-sync compares these grant/revoke lines as per-role atoms
--- (F-059), so drift between here and the migration fails CI. It still does not
--- compare either file against the live database — only the probes do that.
+-- (F-059), so drift between here and the migration fails CI. It compares two
+-- files, never a file to a database; db:check-live does that against the
+-- linked project (F-198 — this comment said "only the probes do that" until
+-- 2026-08-07, which stopped being true when db:check-live shipped).
 revoke update on table public.media from anon, authenticated;
 grant update (caption) on table public.media to authenticated;
 

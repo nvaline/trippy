@@ -126,9 +126,17 @@ launch-day defects.
 at `https://<branch>--itrippy.netlify.app`, on the *dev* Supabase project per `netlify.toml`.
 Two gotchas that cost time on 2026-08-04: deleting the branch tears the deploy down (don't delete
 until you've finished measuring), and enabling branch deploys does not retroactively build
-branches pushed before — push again. Note preview builds use the development configuration, so
-their filenames are **unhashed** (`main.js`, not `main-ABC12345.js`); a check that greps for
-hashed names silently measures nothing there.
+branches pushed before — push again.
+
+**Preview builds hash *some* filenames, and the difference decides what you can test there.**
+Measured 2026-08-07 (`ng build --configuration development`): `main.js`, `polyfills.js` and
+`styles.css` come out **unhashed**, but the lazy chunks are **hashed** — `chunk-23EEEFGB.js`,
+`chunk-2RRVD33L.js`, … — because the development configuration overrides `optimization` and
+`sourceMap` but not `outputHashing`. So the `/main-*`, `/polyfills-*` and `/styles-*` asset rules
+cannot be exercised on a branch preview, while **`/chunk-*` can** — and `/chunk-*` is the rule all
+19 lazy routes depend on, i.e. the one launch-day defect class you *can* check before production.
+This paragraph said "their filenames are unhashed" flatly until 2026-08-07 (**F-203**), which sent
+you to skip the only pre-production check available.
 
 What this section does *not* cover: the Netlify dashboard state (build image, deploy
 notifications, member list) lives in no file here — same class of unrecorded config as the

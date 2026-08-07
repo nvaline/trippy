@@ -127,7 +127,7 @@ which limit gets there first?**
 
 ## Output
 
-Per the conventions file, to `audit/YYYY-MM-DD-scale.md`. Every performance claim carries a measured
+Per the conventions file, to `audit/reports/scale/YYYY-MM-DD-scale.md`. Every performance claim carries a measured
 number and the row count it was measured at. State your assumptions (average photo size, messages
 per trip, members per experience) explicitly and up front, so a reader can disagree with the model
 rather than the conclusion.

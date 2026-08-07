@@ -56,7 +56,7 @@ The suites, and what each is the memory of:
 
 | suite | covers |
 |---|---|
-| `baseline.mjs` | the RLS invariants every round has relied on — 36 probes |
+| `baseline.mjs` | the RLS invariants every round has relied on — **41 probes** (was written as 36 until 2026-08-07, F-208; five were added at the reactions fix) |
 | `auth.mjs` | the password sign-in surface |
 | `password-change.mjs`, `reset-enumeration.mjs` | the flows their names describe |
 | `security-fixes.mjs` | F-185 / F-186 / F-187, each paired with the permission it must not have broken |

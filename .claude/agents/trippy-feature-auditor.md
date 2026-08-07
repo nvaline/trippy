@@ -137,6 +137,6 @@ clearly so it never reads as a defect).
 
 ## Output
 
-Per the conventions file, to `audit/YYYY-MM-DD-features.md`. Order findings by consequence, and put
+Per the conventions file, to `audit/reports/feature/YYYY-MM-DD-feature.md`. Order findings by consequence, and put
 the enhancement list in its own clearly-labelled `INFO` section so nobody mistakes a suggestion for
 a defect.

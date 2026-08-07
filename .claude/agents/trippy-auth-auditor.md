@@ -173,6 +173,6 @@ and why (inbox access being the usual reason).
 
 ## Output
 
-Per the conventions file, to `audit/YYYY-MM-DD-auth.md`. Be explicit about the boundary between what
+Per the conventions file, to `audit/reports/auth/YYYY-MM-DD-auth.md`. Be explicit about the boundary between what
 you executed and what you reasoned about — this lane has more unexecutable surface than any other,
 and hiding that would make the report untrustworthy.

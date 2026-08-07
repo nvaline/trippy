@@ -44,9 +44,19 @@ npm run build            # production build to dist/trippy
 npm run watch            # dev build in watch mode
 npm test                 # ng test (Karma/Jasmine) — WATCH MODE; hangs in automation
 npm run test:ci          # ng test headless, single run — use this one in a script or agent
+npm run test:scripts     # node --test over scripts/*.test.mjs — the guards Karma can't reach
 npm run lint             # ng lint
 npm run typecheck        # tsc --noEmit; catches what the build tolerates
+npm run check:deploy     # netlify.toml + _headers/_redirects parse and agree with angular.json
+npm run verify:deploy    # check:deploy against a real build — run before ANY manual deploy
 ```
+
+`test:scripts`, `check:deploy` and `verify:deploy` were missing from this list until 2026-08-07
+(F-212). Two of the three are CI steps, and `check:deploy` is the single command that would have
+caught two of the three launch-day defects — a list that omits the check nobody remembers is the
+list failing at its one job. The full `db:*`, `audit:*` and `monitors:*` families live in the
+**`db-migrations`**, **`db-backup`**, **`deploy`** skills and the Auditing section below;
+`package.json` is the complete list.
 
 ## Dependencies
 
@@ -89,10 +99,13 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
     app, and `public/_headers` already carries the `/.well-known/apple-app-site-association`
     content-type rule universal links need (inert until an app exists). Email confirmation/reset
     links land on the live domain, which is the deep-link entry point a future app will claim.
-  - **Several open findings are mobile-blocking**, and are on the backlog for web reasons anyway:
-    F-147 (HEIC — a certainty on iOS, where phones shoot HEIC by default), F-140 (video promised,
-    absent), F-151 (zero indexes; worse on mobile networks), F-127 (session storage hygiene —
-    `localStorage` in a WebView is neither secure nor durable).
+  - **Two open findings are mobile-blocking**, and are on the backlog for web reasons anyway:
+    F-147 (HEIC — a certainty on iOS, where phones shoot HEIC by default) and F-140 (video
+    promised, absent; scoped 2026-08-07 and deferred, and note the migration must land before the
+    deploy). This list said four until 2026-08-07: **F-151 and F-127 are fixed** (indexes
+    2026-08-04 — `grep -c '^create index' supabase/schema.sql` returns 19, applied to both
+    projects; session-storage hygiene 2026-08-03), and leaving them here made the two real items
+    read as part of a backlog nobody had touched (F-202).
   - **Push notifications and offline** are the two large additions mobile actually requires. The
     `notifications` table is now read, dismissible and written by two triggers (F-143, 2026-08-05),
     so the in-app half exists; what mobile adds is *delivery* — push, when the app is closed —
@@ -115,34 +128,45 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
   the **`deploy`** skill for what shipped and what the decision was actually weighed on.
   This was the most blocking open decision in the project; closing it unblocked the F-118 rollout
   (done, same day), the SPA-rewrite/CSP half of F-044 (shipped in `public/`), and the
-  universal-link prerequisites `docs/mobile-evaluation.md` needs. From that cluster: uptime
-  monitoring (F-171) shipped 2026-08-04/05, client error reporting (F-180) shipped 2026-08-07 —
-  still open is F-168's deliverability outcome. **2026-08-05: automatic
+  universal-link prerequisites `docs/mobile-evaluation.md` needs. From that cluster: client error
+  reporting (**F-180**) shipped 2026-08-07 and is closed; **F-171 (uptime) is still open** —
+  `.github/workflows/uptime.yml` runs a 15-minute cron, which is why this line used to read
+  "shipped", but the row stays open because that workflow would have stayed green right through the
+  unstyled-CSS outage it was written to catch. Also open: F-168's deliverability outcome. Cite the
+  ledger's status, not the existence of a file (F-209). **2026-08-05: automatic
   deploys are paused** — free-tier credits exhausted; see the tripwires below before expecting a
   push to `main` to reach production.
 
 ## Verified working
 
-**Verified 2026-08-04** (at `9a4a711`, on `main`): `npm run lint`, `npm run typecheck`, **209
-specs** via `npm run test:ci`, the production build (551.88 kB raw / 138.49 kB transfer initial —
-unchanged by the photo pipeline work, which lands in the lazy experiences chunk),
-`npm run db:check-sync`, `npm run audit:check-ledger` (178 findings, one canonical row each), and
-`npm audit --omit=dev` (0 vulnerabilities) all pass. RLS probes **36/36 baseline, zero skips**,
-against dev — re-run this pass because the `media_thumbnails` migration changed a storage policy.
+**Verified 2026-08-07** (at `973dece`, on `main`), every number below measured on that run:
+`npm run lint`, `npm run typecheck`, **418 specs** via `npm run test:ci`, **35 script tests** via
+`npm run test:scripts`, the production build (**558.30 kB raw / 139.66 kB transfer** initial),
+`npm run db:check-sync`, and `npm run audit:check-ledger` (**241 findings**, one canonical row
+each). The repo holds **37 migrations** and **19 indexes**.
 
-**21 migrations, all 21 applied to both projects** — and this time that claim was checked the
-expensive way. `db:status` reports 21/21 on each, *and* a full type-level diff of the two **live**
-schemas (`supabase gen types --linked` against each) returns nothing. Those are different claims,
-which is the day's main lesson: both projects sat at matching migration history this morning while
-their schemas differed in two places, in opposite directions. Dev carried a `media.thumb_path`
-column no migration declared (F-176); production carried a `default auth.uid()` on
-`itinerary_item_attendees.invited_by` that no migration declared (F-177). Both were hand-applied,
-both are now reconciled — and **nothing in CI could have found either** (F-178, open). A green
-`db:check-sync` compares two files; it has never compared either one to a database.
+**What was not run on 2026-08-07, and why it matters more than the list above.** No probe suite, no
+`db:check-live`, no `db:backup`, no `npm audit`: this machine's `.env.audit` holds only the
+`SUPABASE_AUDIT_*` pair — no DB passwords, no service-role key — and the day's work was client-side
+(forms, accessibility, specs), which touches nothing a probe measures. **So nothing here says a word
+about the database.** The last probe run was 2026-08-07 during the F-234 work: baseline 38/41 (three
+seed-data skips), `security-fixes` 15/15, `client-reports` 10/10, `client-reports-ceiling` 8/8,
+`member-removal-e2e` 17/17, `expense-shares-e2e` 10/10.
 
-Not re-run this pass: the auth/password-change/reset-enumeration probe suites
-(`audit/probes/suites/`), last green 2026-08-04 during the F-130…F-136 work — the
-password-change suite has one permanent skip until the dev audit user gets a ≥8-char password.
+**Migration parity is NOT verified as of 2026-08-07.** The last measurement (2026-08-05) reported
+25/25 identical on both projects; **12 migrations have landed since**, and at least two are
+deliberately dev-only — the F-234 ceiling and the F-192 avatar-listing narrowing, both staged for
+the Sunday production push. Treat production as **behind dev by design** until that pass runs and
+this line is rewritten. That is F-170's structural half in its live form.
+
+The 2026-08-04 lesson this section was written around still stands and is the reason parity is
+claimed carefully: both projects once sat at matching migration *history* while their *schemas*
+differed in two places, in opposite directions — dev carried a `media.thumb_path` column no
+migration declared (F-176), production a `default auth.uid()` on
+`itinerary_item_attendees.invited_by` that none declared (F-177). Both hand-applied, both
+reconciled, and **nothing in CI could have found either** (F-178, open). A green `db:check-sync`
+compares two files. `npm run db:check-live` is the one that compares a file to a database, and it
+cannot run from this machine.
 
 What this section still cannot tell you: the toolchain being green says nothing about the
 **dashboard** configuration, which lives in no file here — and round 9 showed it says nothing about
@@ -156,10 +180,19 @@ Also unverified here: the two projects run **different PostgREST versions** (dev
 14.5, observed 2026-08-04). Supabase manages that, nothing in this repo pins it, and it means dev can
 behave differently from production for reasons no file here records — the F-134 pattern again.
 
+Also unverified: **the live site is not HEAD and has not been since 2026-08-05.** Deploys are
+paused and the published deploy is Locked, pinning production to `main@304ecf4`; `itrippy.net`
+serves `main-PNUMAR2U.js` / `styles-UCDLSUMH.css`, which a build at HEAD does not produce. When this
+was first noticed it was filed as possible deploy lag (F-213) — two days of identical hashes have
+since settled that it is the freeze, not lag. Every fix committed since 304ecf4, including all of
+2026-08-07, is on `main` and **not in front of users**.
+
 Date this section whenever it's re-verified, and say what you *didn't* check. An undated "it works"
 claim can't decay visibly: this one previously described only the scaffold's Welcome screen and
 survived unchanged through 18 components and 17 routes. The spec count sat at 78 for three merges
-that added twenty.
+that added twenty — and then at **209 for 30 commits** while the real number reached 226 and now
+418, which is what F-199 was filed for. The numbers above are cheap to re-measure and worthless
+once stale; if you cannot re-run them, delete them rather than leaving them to be believed.
 
 ## Supabase projects
 

@@ -70,10 +70,16 @@ npm run db:check-sync      # also runs in CI
 
 It compares the objects each side declares — policies, functions, named constraints, extensions,
 tables, **indexes**, and grant/revoke atoms (per privilege, object and role) — and fails naming exactly what's
-missing from which side. It does **not** compare either file against the live database; only the
-probes do that, and they test *behaviour*, not shape. Constraints in `schema.sql` must be
+missing from which side. It compares **two files**, never a file to a database: for that, run
+`npm run db:check-live` (below), which reads `information_schema.columns`, `pg_policies` and
+`pg_indexes` from the *linked* project. Constraints in `schema.sql` must be
 **named** (`constraint foo_length check (...)`) or the check can't see them. This exists because the
 hand-sync promise lasted exactly one migration before the file went stale.
+
+> This paragraph read "only the probes do that" until 2026-08-07 (**F-198**) — true when written,
+> falsified by the fix documented twelve lines below it, and left standing in the direction that
+> discourages using the fix. If you change what a check covers, the sentence describing its limits
+> is part of the change.
 
 **That caveat is not theoretical, and it cost real time on 2026-08-04.** Both databases were carrying
 an object no migration declared — dev a `media.thumb_path` column, production a `default auth.uid()`

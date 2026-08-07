@@ -1,7 +1,14 @@
 # Accepted tradeoffs
 
-Deliberate decisions. `trippy-auditor` reads this before every run and does **not** report anything
-listed here.
+Deliberate decisions. **All ten audit lanes** read this before every run — `AUDITOR-CONVENTIONS.md`
+rule 5 binds every one of them — and none reports anything listed here. (This line addressed itself
+to `trippy-auditor` alone until 2026-08-07, F-211, which read as though the other nine were free to
+re-report.)
+
+**An entry whose `Revisit when` has fired is not an acceptance any more.** Record the outcome in the
+entry itself, on the day it fires. Three entries below fired their triggers and said nothing for
+days — the reasoning stayed in a round's notes, so the next lane had to re-derive it from a file that
+still described the world before the trigger.
 
 Each entry records what was decided, why, and the condition that should make us revisit it. If an
 entry's "revisit when" condition has come true, the auditor *may* raise it — but it must say the item
@@ -46,6 +53,20 @@ already on the table; if they ever become sensitive, this policy needs splitting
 this one:** MVP item 4 (payment deep-links) is the next feature likely to make those handles
 load-bearing.
 
+> **FIRED, and this tradeoff was REVERSED for the payment columns — 2026-08-05.** Both revisit
+> conditions came true (deep-links shipped 2026-08-03, public signups 2026-08-04), the result was
+> reported at HIGH as **F-186**, and the fix went in on both projects by migration
+> `20260805052014`: a **column-level grant**, not a policy change. `revoke select on profiles`, then
+> `grant select (id, display_name, avatar_url)`; the handles come back only through
+> `payment_handles_for()`. `schema.sql:590-605` explains all of it.
+>
+> So read the paragraphs above as history. What is still accepted is the *policy* being `using
+> (true)` for the three display columns. What is **not** accepted, and must not be restored, is a
+> table-wide `grant select on profiles` — that re-opens F-186 verbatim, and because the protection
+> is a **grant**, it is invisible to anyone who checks the policy and concludes the table is open
+> anyway. This entry read as an unqualified acceptance until 2026-08-07 (**F-200**), which made it
+> the one file a contributor would consult before doing exactly that.
+
 ---
 
 ## `search_users` requires an exact email match
@@ -78,8 +99,16 @@ whole server tier yet.
 
 **Revisit when:** the app gets a server tier for any other reason (move the call behind it), traffic
 grows past hobby scale, or `index.html` gains a stricter referrer policy — which would silently
-remove the only identification we send. **Watch this one:** adding a CSP is an open item (audit I3),
-and doing so is exactly the change that would trip this without anyone noticing.
+remove the only identification we send. **Watch this one:** adding a CSP is exactly the change that
+would trip this without anyone noticing.
+
+> **FIRED 2026-08-04, benign — and this entry did not say so until 2026-08-07 (F-211).** The CSP is
+> no longer "an open item (audit I3)": it shipped with hosting, in `public/_headers`. It permits
+> Nominatim explicitly — `connect-src` carries `https://nominatim.openstreetmap.org` and `img-src`
+> the OSM tile host — so geocoding and the map still work, verified on the live origin. The
+> acceptance is unchanged; what changed is that the hazard it warned about is now a thing that
+> *exists and was handled*, rather than a thing to watch for. **If you edit `public/_headers`, those
+> two directives are load-bearing** — this is the entry that says why.
 
 ---
 
@@ -205,8 +234,20 @@ belonging to a third party. It does not accept trippy handling funds, credential
 payment API — these are `<a href>` navigations and nothing more. Adding a provider is fine; adding a
 *field* to the note is a new decision.
 
-**Watch this one:** when a host is chosen, a CSP must still permit these outbound navigations, and
+**Watch this one:** a CSP must still permit these outbound navigations, and
 `form-action`/`navigate-to` directives are the ones that would silently break them.
+
+> **FIRED 2026-08-04, benign — recorded here 2026-08-07 (F-211).** A host was chosen (Netlify) and
+> the CSP shipped in `public/_headers`. Read before writing this note, because the obvious guess is
+> wrong: **`form-action 'self'` *is* declared.** It does not touch these links, because
+> `form-action` governs *form submissions* and every payment link is an `<a href>` top-level
+> navigation. `navigate-to` — the directive that *would* have caught them — is declared nowhere, and
+> was dropped from the spec and never shipped in browsers, so it is not a lever anyone can pull by
+> accident.
+>
+> So the deep-links work, and they are safer than the original warning assumed. The live risk is
+> narrower than "a CSP": it is specifically **turning any payment link into a form submission**, at
+> which point `form-action 'self'` blocks it and no build fails.
 
 **Revisit when:** a payment API integration is ever considered (`CLAUDE.md` Open decisions records
 why it wasn't), or if `display_name` ever ends up in a note.
@@ -318,6 +359,20 @@ every run, so this entry can be re-examined against a number. Latest (2026-08-03
 **Revisit when:** F-126 is fixed, which removes the main objection to a shorter expiry; or when real
 users exist, since the window matters in proportion to what is behind it; or if a stolen-session
 incident ever happens, at which point 15 minutes is cheap.
+
+> **The "real users" trigger FIRED on 2026-08-04**, when production reopened for signups — so the
+> clause above reading "the app currently has zero production users to protect" is **false**, and has
+> been since that day (**F-201**). It is left in place rather than deleted because it is the *stated
+> reason* for the decision and striking it silently would leave a decision with no visible basis.
+>
+> **The acceptance still stands**, on the two reasons that survive: no client change can close the
+> window, and F-126's re-read-on-every-refresh makes a 15-minute expiry four times as wasteful as it
+> already is. What is gone is the third reason, which was the one that made it cheap. Re-decide this
+> when F-126 lands — at that point the objection is only latency, and 15 minutes is worth costing.
+>
+> The general form of this mistake is on the board too: `CLAUDE.md` warns that "every 'zero users, so
+> low stakes' judgement … should be re-read" after 2026-08-04, and this entry is the one that warning
+> is about.
 
 ---
 
