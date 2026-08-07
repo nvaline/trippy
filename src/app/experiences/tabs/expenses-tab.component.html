@@ -3,9 +3,14 @@
     <p class="text-xs text-rose-600 dark:text-rose-400 text-center">{{ message }}</p>
   }
 
-  <!-- Where the current user stands, then everyone else. -->
+  <!-- Where the current user stands, then everyone else. The loadFailed guard
+       comes first: a zero balance and a failed fetch are indistinguishable to
+       myBalanceCents(), and "Everyone's settled up" is the exact sentence a
+       user would act on by not paying (F-218). -->
   <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-6">
-    @if (expenses.myBalanceCents() > 0) {
+    @if (expenses.loadFailed()) {
+      <p class="text-lg font-semibold text-gray-400 dark:text-gray-500 text-center mb-1">Balances unavailable</p>
+    } @else if (expenses.myBalanceCents() > 0) {
       <p class="text-lg font-semibold text-emerald-600 dark:text-emerald-400 text-center mb-1">
         You're owed {{ formatCents(expenses.myBalanceCents()) }}
       </p>
@@ -17,7 +22,7 @@
       <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 text-center mb-1">Everyone's settled up</p>
     }
 
-    @if (expenses.balances().length > 1) {
+    @if (!expenses.loadFailed() && expenses.balances().length > 1) {
       <ul class="mt-4 space-y-2">
         @for (balance of expenses.balances(); track balance.member.id) {
           <li class="flex items-center gap-2.5">
