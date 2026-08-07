@@ -509,7 +509,7 @@ breakpoints behave as they would at those window sizes.
 | F-102 | L8 | LOW | ux | Chat has no date separators and no same-author grouping (41 identical rows); `items-end` pairs the avatar with the timestamp, reading as the next message's | `chat-tab.component.html:5-22` | open | 2026-08-07 |
 | F-103 | L9 | LOW | ux | The dashboard search is `hidden sm:block` — F-024's fix is absent on phones, the device that needs it | `dashboard.component.html:23` | open | 2026-08-07 |
 | F-104 | L10 | LOW | ux | Loading is one line of text, not a skeleton; the dashboard reflows **844 → 1714 px**, and the create tile is hidden during the load | `experience-load-state.component.html:1-2` | open | 2026-08-07 |
-| F-105 | L11 | LOW | ux | Welcome/login/join are `max-w-sm` with no `sm:`/`lg:` variant; the welcome primary button alone has no `hover:`/`transition` and a different radius | `welcome.component.html`, `login.component.html`, `join.component.html` | open | 2026-08-07 |
+| F-105 | L11 | LOW | ux | Welcome/login/join are `max-w-sm` with no `sm:`/`lg:` variant; the welcome primary button alone has no `hover:`/`transition` and a different radius | `welcome.component.html`, `login.component.html`, `join.component.html` | fixed | 2026-08-07 |
 | F-106 | L12 | LOW | ux | Four dead-end states, four treatments; the invalid-invite screen has no chrome at all and the magic-link "sent" state is one grey line with no resend | `join.component.html:1-12`, `experience-load-state.component.html:3-20`, `experience-detail.component.html:1-13`, `login.component.html:11-14` | open | 2026-08-07 |
 | F-107 | I1 | INFO | ux | "Calendar" renders a grouped list, not a calendar; "Map" silently shows only completed trips | `calendar.component.html`, `map.component.html:15` | open | 2026-08-07 |
 | F-108 | I2 | INFO | ux | Photo detail gives the photo 31 % of a phone viewport, shows no uploader or date, and makes **Download** the primary action beside Delete | `photo-detail.component.html` (image block, action row) | open | 2026-08-07 |
@@ -3213,3 +3213,46 @@ future edit that makes them agree again fails by name rather than by a label che
 action's label mentions an account; the legal links stay reachable from the signed-out screen
 (F-172's surface); and the component still holds no navigation logic. Lint, typecheck and a
 production build are green.
+
+---
+
+## F-105 fixed — the welcome screen, polished (2026-08-07, on `main`)
+
+Follow-on to F-094, at the user's request to polish the screen rather than only correct its links.
+F-105's three clauses, and what each became:
+
+- **`max-w-sm` at every width.** The shell is now `max-w-sm sm:max-w-2xl`, and the three feature
+  items are a `sm:grid-cols-3` row — icon beside text on a phone, icon above centred text above the
+  breakpoint. At 1280 the screen was a 384 px ribbon with the page empty around it; measured after,
+  the content fills a 672 px column with the features spread across it. The **buttons deliberately
+  keep phone width** inside the wider shell: a 672 px-wide "Create account" is not a better button.
+- **No `hover:`/`transition` on the primary button.** Both calls to action now have hover states and
+  transitions, as do the legal links. The secondary was a bare text button with no affordance at
+  all; it now has a tinted hover.
+- **A different radius.** Kept at `rounded-xl`, **deliberately, and this is the one clause not
+  followed.** That control is 60 px tall; `rounded-lg`'s 8 px corners read as a mistake at that
+  scale rather than as consistency with the 44 px button family. Recorded here rather than left for
+  the next round to re-report.
+
+**The emoji went too**, which round 23 listed under F-094's evidence rather than as its own row.
+📸 💸 🗓️ were three different art styles at three different weights, each chosen by the OS, none
+themeable. They are now the app's own 24×24 stroke icons in tinted discs, reusing the **dashboard's
+shortcut treatment** (indigo/emerald/amber) so the signed-out screen and the signed-in one share a
+visual language. The list is component data rather than three hand-written blocks, so the three
+cannot drift apart structurally.
+
+One editorial change made from looking at the rendered result: "Plan itineraries and ideas
+**together**" lost its last word. It was the only label that wrapped to two lines in the 3-up row,
+and it repeated the tagline's own "— together." directly above it.
+
+**Verified in the browser, both schemes and both widths**, after the user signed out — the screen
+sits behind `guestGuard`, and a warm session had been redirecting `/` to `/dashboard`. Two notes
+for the next person driving this: the earlier welcome screenshots in this session were captured in
+the window *before* the session resolved, not from a signed-out state; and `matchMedia('(min-width:
+640px)')` answered `true` from the extension's context while the page rendered at a 375 px viewport,
+so it is not a trustworthy width probe — `window.innerWidth` and a computed `grid-template-columns`
+agreed with each other and with the pixels.
+
+**9 specs** in `src/app/welcome/welcome.spec.ts` (suite **345**), including one that fails if any
+`\p{Extended_Pictographic}` character returns to the screen. Lint, typecheck and a production build
+are green; initial bundle 558.02 kB / 139.64 kB.

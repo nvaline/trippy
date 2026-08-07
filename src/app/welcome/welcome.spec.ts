@@ -66,8 +66,36 @@ describe('WelcomeComponent', () => {
   });
 
   it('holds no navigation logic of its own', () => {
-    // The component is deliberately empty: destinations live in the template
-    // where a reviewer sees them side by side.
+    // Destinations live in the template where a reviewer sees them side by
+    // side; the class carries data only.
     expect(Object.getOwnPropertyNames(WelcomeComponent.prototype)).toEqual(['constructor']);
+  });
+
+  it('states the three MVP promises with drawn icons, not emoji', () => {
+    // Emoji rendered in three different art styles at three different weights,
+    // each chosen by the OS, none themeable (F-105).
+    const items = Array.from(fixture.nativeElement.querySelectorAll('li')) as HTMLLIElement[];
+    expect(items.length).toBe(3);
+
+    for (const item of items) {
+      expect(item.querySelector('svg')).withContext(item.textContent!.trim()).not.toBeNull();
+    }
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Shared photo & video timeline');
+    expect(text).toContain('Split expenses and settle up');
+    expect(text).toContain('Plan itineraries and ideas');
+    expect(/\p{Extended_Pictographic}/u.test(text))
+      .withContext('an emoji is back on the welcome screen')
+      .toBeFalse();
+  });
+
+  it('widens past the phone breakpoint instead of staying a 384 px ribbon', () => {
+    // F-105: max-w-sm at every width left a 1280 px screen mostly empty.
+    // The shell is the first element constrained to phone width; it must also
+    // carry a wider variant above sm.
+    const shell = fixture.nativeElement.querySelector('.max-w-sm') as HTMLDivElement;
+    expect(shell).not.toBeNull();
+    expect(shell.className).toContain('sm:max-w-2xl');
   });
 });
