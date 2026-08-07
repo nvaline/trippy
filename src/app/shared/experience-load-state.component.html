@@ -1,5 +1,32 @@
 @if (loading()) {
-  <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-16">Loading your experiences…</p>
+  <!-- A skeleton grid, not one centred line (F-104). The line occupied ~90px
+       and the loaded dashboard is ~1700, so arrival shoved the whole page down
+       by a screen and a half — measured at 844 -> 1714px. These cards reserve
+       roughly the right space, in roughly the right shape, so content lands
+       where the eye already is.
+
+       `aria-hidden` with a visually-hidden live line beside it: eight identical
+       skeleton cards are noise to a screen reader, and "Loading your
+       experiences" is the whole message. Deliberately not a live region — see
+       load-state-announcement.spec.ts for why announcing the *start* of a load
+       needs a busy/complete pair rather than a second polite region. -->
+  <p class="sr-only">Loading your experiences…</p>
+  <div aria-hidden="true" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+    @for (card of [1, 2, 3, 4, 5, 6, 7, 8]; track card) {
+      <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 overflow-hidden">
+        <div class="aspect-[4/3] bg-gray-100 dark:bg-gray-800 animate-pulse"></div>
+        <div class="p-4 space-y-2">
+          <div class="h-4 w-2/3 rounded bg-gray-100 dark:bg-gray-800 animate-pulse"></div>
+          <div class="h-3 w-1/2 rounded bg-gray-100 dark:bg-gray-800 animate-pulse"></div>
+          <div class="flex -space-x-1 pt-1">
+            @for (dot of [1, 2, 3]; track dot) {
+              <div class="h-7 w-7 rounded-full bg-gray-100 dark:bg-gray-800 ring-2 ring-white dark:ring-gray-900 animate-pulse"></div>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  </div>
 } @else if (loadFailed()) {
   <!-- `role="status"`, not `role="alert"` (F-241). This is the one message in
        the app that answers **no user action**: the fetch failed on its own

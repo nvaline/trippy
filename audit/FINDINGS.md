@@ -491,29 +491,29 @@ breakpoints behave as they would at those window sizes.
 | F-084 | H2 | HIGH | ux | The delete-experience dialog opens with focus on **"Permanently delete"** — Enter destroys the trip; contradicts F-062's deliberate focus-Cancel choice | `src/app/shared/modal.directive.ts:64-65`, `experience-detail.component.html:414-445` | fixed | 2026-08-07 |
 | F-085 | H3 | HIGH | ux | Systematic touch-target failure: tab bar 63×**28**, itinerary "+" **20×20**, ideas delete **16×16**, split checkboxes **13×13**, back chevrons 20×20 | tab bar `experience-detail.component.html:94-164`; +9 sites | fixed | 2026-08-07 |
 | F-086 | M1 | MEDIUM | ux | Every experience renders an unrelated `picsum.photos` stock photo as its cover — `cover_photo_url` is never written by anything | `src/app/dashboard/experience.service.ts:80` | open | 2026-08-07 |
-| F-087 | M2 | MEDIUM | ux | Measured contrast failures on content: balance headline 3.77, muted token 2.31–2.54 (light) / 3.56–4.16 (dark), **7 of 8** member avatar colors 2.15–4.23 | `experience.ts:7-16`, the `text-gray-400 dark:text-gray-500` token, `expenses-tab.component.html` | open | 2026-08-07 |
-| F-088 | M3 | MEDIUM | ux | The zero-experience dashboard — a new user's first screen — has no empty state: four dashed outlines and no sentence of copy | `src/app/dashboard/dashboard.component.html:88-140` | open | 2026-08-07 |
-| F-089 | M4 | MEDIUM | ux | Dark/trippy cold load flashes white (`html`/`body` have no background) and `color-scheme` is never set, so native date/checkbox chrome stays light | `src/index.html:11-26`, `src/styles.css` | open | 2026-08-07 |
+| F-087 | M2 | MEDIUM | ux | Measured contrast failures on content: balance headline 3.77, muted token 2.31–2.54 (light) / 3.56–4.16 (dark), **7 of 8** member avatar colors 2.15–4.23 | `experience.ts:7-16`, the `text-gray-400 dark:text-gray-500` token, `expenses-tab.component.html` | fixed | 2026-08-07 |
+| F-088 | M3 | MEDIUM | ux | The zero-experience dashboard — a new user's first screen — has no empty state: four dashed outlines and no sentence of copy | `src/app/dashboard/dashboard.component.html:88-140` | fixed | 2026-08-07 |
+| F-089 | M4 | MEDIUM | ux | Dark/trippy cold load flashes white (`html`/`body` have no background) and `color-scheme` is never set, so native date/checkbox chrome stays light | `src/index.html:11-26`, `src/styles.css` | fixed | 2026-08-07 |
 | F-090 | M5 | MEDIUM | ux | trippy's `hue-rotate` on `.bg-indigo-600` rotates the expenses balance dot (a semantic color its own contract calls off-limits) and makes Download redder than Delete | `src/styles.css` (trippy layer) vs `experience-detail.component.html` (tab-bar dot) | fixed | 2026-08-07 |
-| F-091 | M6 | MEDIUM | ux | A caption may be 500 chars and is rendered as ~44 truncated, with no expand and no other surface that shows it | `src/app/experiences/photo-detail.component.html:31,57` | open | 2026-08-07 |
-| F-092 | M7 | MEDIUM | ux | A wrapped (2–3 line) experience name climbs out of the hero's gradient scrim — white on near-white on a light cover | `src/app/experiences/experience-detail.component.html:22,50-53` | open | 2026-08-07 |
+| F-091 | M6 | MEDIUM | ux | A caption may be 500 chars and is rendered as ~44 truncated, with no expand and no other surface that shows it | `src/app/experiences/photo-detail.component.html:31,57` | fixed | 2026-08-07 |
+| F-092 | M7 | MEDIUM | ux | A wrapped (2–3 line) experience name climbs out of the hero's gradient scrim — white on near-white on a light cover | `src/app/experiences/experience-detail.component.html:22,50-53` | fixed | 2026-08-07 |
 | F-093 | M8 | MEDIUM | ux | On Chat the member row and **Invite** arrive collapsed and only re-expand at `scrollTop <= 0` — 3 244 px of scrolling on the seed fixture | `experience-detail.component.ts:205-233` | open | 2026-08-07 |
 | F-094 | M9 | MEDIUM | ux | The welcome screen and the delete dialog both advertise **documents** (cut 2026-08-02, table dropped); welcome's two CTAs call byte-identical methods | `welcome.component.html:15,20-31`, `welcome.component.ts:12-18`, `experience-detail.component.html:422-425` | fixed | 2026-08-07 |
-| F-095 | L1 | LOW | ux | Three empty dashed "Coming soon" placeholder circles ship on the dashboard; the tooltip explaining them is hover-only | `src/app/dashboard/dashboard.component.html:70-77` | open | 2026-08-07 |
-| F-096 | L2 | LOW | ux | `-space-x-2` clips member initials to one letter; the dashboard drops members past the 4th with no `+N` chip while the detail row has one | `dashboard.component.html:127-133`, `experience-detail.component.html:65-77`, `calendar.component.html:41` | open | 2026-08-07 |
+| F-095 | L1 | LOW | ux | Three empty dashed "Coming soon" placeholder circles ship on the dashboard; the tooltip explaining them is hover-only | `src/app/dashboard/dashboard.component.html:70-77` | fixed | 2026-08-07 |
+| F-096 | L2 | LOW | ux | `-space-x-2` clips member initials to one letter; the dashboard drops members past the 4th with no `+N` chip while the detail row has one | `dashboard.component.html:127-133`, `experience-detail.component.html:65-77`, `calendar.component.html:41` | fixed | 2026-08-07 |
 | F-097 | L3 | LOW | ux | `<h1>` at five sizes (`text-5xl`…`text-sm`); photo detail's title is 14 px, smaller than its body text; two competing section-heading systems; calendar styles an experience name unlike its siblings | every page component; `photo-detail.component.html:31`, `calendar.component.html:36` | open | 2026-08-07 |
-| F-098 | L4 | LOW | ux | Title Case vs sentence case unenforced; "Required." beside "Give your experience a name."; "No users found."; one `'Sending...'` against 20 `…` | `new-experience.component.html:26,52`, `login.component.html:42`, friends search copy, various | open | 2026-08-07 |
-| F-099 | L5 | LOW | ux | The profile avatar's change-photo affordance is `opacity-0 group-hover:opacity-100` — invisible on the primary device | `src/app/profile/profile.component.html:26-28` | open | 2026-08-07 |
-| F-100 | L6 | LOW | ux | The Settle up card claims "Everyone's settled up" with **zero** expenses, above a line saying there are none | `src/app/experiences/tabs/expenses-tab.component.html` (settle-up card) | open | 2026-08-07 |
-| F-101 | L7 | LOW | ux | "Revoke this link" is irreversible, 85×16 px, and has no confirmation — every other destructive action in the app does | `experience-detail.component.html:393-399` | open | 2026-08-07 |
-| F-102 | L8 | LOW | ux | Chat has no date separators and no same-author grouping (41 identical rows); `items-end` pairs the avatar with the timestamp, reading as the next message's | `chat-tab.component.html:5-22` | open | 2026-08-07 |
-| F-103 | L9 | LOW | ux | The dashboard search is `hidden sm:block` — F-024's fix is absent on phones, the device that needs it | `dashboard.component.html:23` | open | 2026-08-07 |
-| F-104 | L10 | LOW | ux | Loading is one line of text, not a skeleton; the dashboard reflows **844 → 1714 px**, and the create tile is hidden during the load | `experience-load-state.component.html:1-2` | open | 2026-08-07 |
+| F-098 | L4 | LOW | ux | Title Case vs sentence case unenforced; "Required." beside "Give your experience a name."; "No users found."; one `'Sending...'` against 20 `…` | `new-experience.component.html:26,52`, `login.component.html:42`, friends search copy, various | fixed | 2026-08-07 |
+| F-099 | L5 | LOW | ux | The profile avatar's change-photo affordance is `opacity-0 group-hover:opacity-100` — invisible on the primary device | `src/app/profile/profile.component.html:26-28` | fixed | 2026-08-07 |
+| F-100 | L6 | LOW | ux | The Settle up card claims "Everyone's settled up" with **zero** expenses, above a line saying there are none | `src/app/experiences/tabs/expenses-tab.component.html` (settle-up card) | fixed | 2026-08-07 |
+| F-101 | L7 | LOW | ux | "Revoke this link" is irreversible, 85×16 px, and has no confirmation — every other destructive action in the app does | `experience-detail.component.html:393-399` | fixed | 2026-08-07 |
+| F-102 | L8 | LOW | ux | Chat has no date separators and no same-author grouping (41 identical rows); `items-end` pairs the avatar with the timestamp, reading as the next message's | `chat-tab.component.html:5-22` | fixed | 2026-08-07 |
+| F-103 | L9 | LOW | ux | The dashboard search is `hidden sm:block` — F-024's fix is absent on phones, the device that needs it | `dashboard.component.html:23` | fixed | 2026-08-07 |
+| F-104 | L10 | LOW | ux | Loading is one line of text, not a skeleton; the dashboard reflows **844 → 1714 px**, and the create tile is hidden during the load | `experience-load-state.component.html:1-2` | fixed | 2026-08-07 |
 | F-105 | L11 | LOW | ux | Welcome/login/join are `max-w-sm` with no `sm:`/`lg:` variant; the welcome primary button alone has no `hover:`/`transition` and a different radius | `welcome.component.html`, `login.component.html`, `join.component.html` | fixed | 2026-08-07 |
 | F-106 | L12 | LOW | ux | Four dead-end states, four treatments; the invalid-invite screen has no chrome at all and the magic-link "sent" state is one grey line with no resend | `join.component.html:1-12`, `experience-load-state.component.html:3-20`, `experience-detail.component.html:1-13`, `login.component.html:11-14` | open | 2026-08-07 |
 | F-107 | I1 | INFO | ux | "Calendar" renders a grouped list, not a calendar; "Map" silently shows only completed trips | `calendar.component.html`, `map.component.html:15` | open | 2026-08-07 |
 | F-108 | I2 | INFO | ux | Photo detail gives the photo 31 % of a phone viewport, shows no uploader or date, and makes **Download** the primary action beside Delete | `photo-detail.component.html` (image block, action row) | open | 2026-08-07 |
-| F-109 | I3 | INFO | ux | The JS scroll-jacked header is the app's largest motion effect and no media query can reach it — `prefers-reduced-motion` is unhandled there | `experience-detail.component.ts:219-241` | open | 2026-08-07 |
+| F-109 | I3 | INFO | ux | The JS scroll-jacked header is the app's largest motion effect and no media query can reach it — `prefers-reduced-motion` is unhandled there | `experience-detail.component.ts:219-241` | fixed | 2026-08-07 |
 | F-110 | I4 | INFO | ux | The Timeline is a flat photo grid with no day grouping, dates or captions, despite being the "chronological timeline" | `timeline-tab.component.html:6` | open | 2026-08-07 |
 
 ### Fixes applied after round 6 (2026-08-03, branch `ux-round6-highs`)
@@ -3791,3 +3791,89 @@ stays a live acceptance.
 `npm run audit:check-ledger` (241 findings), `npm run db:check-sync`, `npm run lint`,
 `npm run typecheck`, `npm run test:scripts`, `npm run test:ci` (418) and the production build. The
 `schema.sql` edit is a comment only; `db:check-sync` confirms it did not move an object.
+
+---
+
+## The UX pass — 15 of 22 closed, 7 left with reasons (2026-08-07, on `main`)
+
+Open ux findings: **22 → 7**. The seven are listed at the bottom with what each actually needs,
+because none of them is a fix I can make without a decision that is not mine.
+
+### F-087 corrected the F-231 fix rather than extending it
+
+The largest one, and the interesting one. F-231 introduced a *second*, darker palette for "surfaces
+that put text on the color rather than a two-letter initial" — and that distinction does not survive
+contact with WCAG. **A two-letter initial is text**, and at 9–11px it is the smallest text in the
+app. Computed from Tailwind 3.4's values, white on the `-500` avatar shades failed AA on all eight
+hues: indigo 4.47, violet 4.23, rose 3.67, orange 2.80, sky 2.77, emerald 2.54, teal 2.49, amber
+**2.15**. `-600` does not rescue it — amber reaches only 3.19. So the two palettes are now one at
+`-700`, worst case amber 5.02, and `blockColorForId` is an alias.
+
+`member-colors.spec.ts` used to **assert that avatars fail AA** and treat that as the justification
+for the second palette. It now measures the single palette against 4.5:1 and keeps the rejected
+shades in the table with their arithmetic, because "-700 is heavy, try -600" is the obvious next
+thought and it is wrong.
+
+The other two halves of F-087 were arithmetic too. The muted token needed only its two shades
+**swapped**: `text-gray-400 dark:text-gray-500` measures 2.54 light / 4.16 dark, and
+`text-gray-500 dark:text-gray-400` measures 4.83 / 7.93 — 55 occurrences. The balance headline went
+emerald-600 (3.77) to emerald-700 (5.48); rose-600 at 4.70 already passed and is untouched.
+
+### The rest, in one line each
+
+- **F-088** — a new account's first screen was one dashed rectangle. Now an empty state that says
+  what an experience *is*. Only for a genuinely empty account; a search matching nothing keeps the
+  grid, because those trips exist.
+- **F-089** — `html`/`body` carried no background, so a dark cold load painted white until the bundle
+  bootstrapped. Also sets `color-scheme`, which is what makes *native* chrome dark: the itinerary's
+  two `type="time"` inputs opened blinding white panels in a dark app.
+- **F-091** — a 500-character caption rendered only as a `truncate`d header line of ~44. It now
+  renders in full under the photo, which is where a caption belongs.
+- **F-092** — the hero scrim holds `black/40` through the middle instead of `black/10`, and the name
+  is clamped to two lines so it cannot outrun any scrim.
+- **F-095** — three dashed "Coming soon" circles explained only by a `title` tooltip, which does not
+  exist on touch. Removed.
+- **F-096** — `-space-x-2` put the next avatar on top of the second initial, so every two-letter
+  avatar read as one letter. Now `-space-x-1`, plus the `+N` chip the dashboard and calendar lacked.
+- **F-098** — four `...` against ~20 `…`; Title Case headings against sentence-case actions;
+  "Required." beside "Give your experience a name." on the same form.
+- **F-099 / F-103** — two hover-or-desktop-only affordances made available on the primary device.
+- **F-100** — "Everyone's settled up" sat above "No expenses yet", each denying the other.
+- **F-101** — revoking an invite link was a single unconfirmed tap, while deleting an *idea* has a
+  confirm step.
+- **F-102** — see the dedicated section above; day separators and author grouping, with the boundary
+  arithmetic in a tested pure function.
+- **F-104** — a one-line loading state against a ~1700px loaded dashboard, so arrival shoved the page
+  down by a screen and a half (measured 844 → 1714). Now a skeleton grid that reserves the space.
+- **F-109** — the scroll-jack is JavaScript, so no media query in the stylesheet can reach it. Under
+  `prefers-reduced-motion` the header still collapses (the space is functional — F-083 was `<main>`
+  left 64px tall) but in one step, with the scroll no longer intercepted.
+
+### Not fixed, and why — these need a decision, not a patch
+
+Four are **product scope**, not defects. Fixing them means deciding what the feature is:
+
+- **F-086** — every experience shows an unrelated `picsum.photos` stock photo because
+  `cover_photo_url` is never written by anything. The fix is either *build cover photos* (a feature:
+  upload, crop, storage policy) or *stop pretending* (a generated gradient from the name). Note
+  **F-238** is open against the same column — an unpinned member-written URL bound straight into
+  `[src]` — so whichever way this goes, it closes that too.
+- **F-107** — "Calendar" renders a grouped list, not a calendar, and "Map" silently shows only
+  completed trips. Both are either a rename or a rewrite; neither is a bug fix.
+- **F-108** — photo detail gives the photo 31% of a phone viewport, shows no uploader or date, and
+  makes **Download** the primary action beside Delete. A layout redesign of the app's most
+  photo-centric screen.
+- **F-110** — the Timeline is a flat grid with no day grouping, dates or captions, despite MVP item 2
+  calling it a "chronological timeline". The nearest thing to a real feature gap in this list.
+
+Three are **design-system work**, larger than a fix and worth doing as one deliberate pass:
+
+- **F-093** — the Chat header's collapse behaviour (3,244px of scrolling on the seed fixture before
+  the member row returns). Entangled with the F-109 scroll-jack that was just touched; changing both
+  in one session would make neither reviewable.
+- **F-097** — `<h1>` at five sizes, two competing section-heading systems, photo detail's title
+  smaller than its body text. This is defining a type scale and applying it to every page, not
+  editing a class.
+- **F-106** — four dead-end states with four treatments. The right fix is one shared component, the
+  way `experience-load-state` already does loading/failure — and picking its shape is the same
+  decision as F-097's.

@@ -28,7 +28,7 @@
           (click)="createExperience()"
           class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
         >
-          + New Experience
+          + New experience
         </button>
         <a routerLink="/profile" title="Your profile" class="h-9 w-9 rounded-full shrink-0 hover:opacity-90 transition-opacity">
           @if (myAvatarUrl(); as url) {
@@ -240,7 +240,7 @@
       </section>
     }
 
-    <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-6">Your Experiences</h1>
+    <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-6">Your experiences</h1>
 
     <app-experience-load-state>
       @if (hasExperiences() && experiences().length === 0) {
@@ -333,7 +333,7 @@
           <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
           </svg>
-          <span class="text-sm font-medium">New Experience</span>
+          <span class="text-sm font-medium">New experience</span>
         </button>
       </div>
 

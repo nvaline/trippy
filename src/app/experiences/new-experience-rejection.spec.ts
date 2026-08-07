@@ -73,7 +73,9 @@ describe('new experience — what happens when the entry is refused', () => {
     await submit();
 
     expect(created).toEqual([]);
-    expect(messages()).toEqual(['Give your experience a name.', 'Required.']);
+    // Both in the app's voice since F-098 — "Required." beside "Give your
+    // experience a name." was two registers on one form.
+    expect(messages()).toEqual(['Give your experience a name.', 'Pick a start date.']);
   });
 
   it('keeps everything typed when only one field is wrong', async () => {
