@@ -77,3 +77,21 @@ jobs:
         run: |
           code=$(curl -s --retry 2 --retry-delay 5 -o /dev/null -w "%{http_code}" https://itrippy.net/dashboard)
           [ "$code" = "200" ] || { echo "::error::deep route returned $code — SPA fallback broken"; exit 1; }
+
+      # F-180's alert half. The app reports browser errors and CSP violations
+      # into the write-only client_reports table; this reads the 24h count via
+      # a definer RPC that returns a bare integer to anon — the one deliberate
+      # anon-EXECUTE exception, granted for exactly this step. Threshold 25:
+      # each client caps itself at 10 reports per session, so a lone bad
+      # session cannot page anyone, while a shipped defect hitting real users
+      # (launch day's unstyled hour, F-181's stale-chunk failures) clears it
+      # quickly. Same key as the health check above — publishable by design.
+      - name: client error reports are quiet
+        run: |
+          count=$(curl -sf --retry 2 --retry-delay 5 \
+            -X POST "https://mbbgexgpxcljjukjkgav.supabase.co/rest/v1/rpc/recent_client_report_count" \
+            -H "apikey: sb_publishable_8fMvSPx1myYVRW7nF7M5Sw_x_--TAWO" \
+            -H "Content-Type: application/json" -d '{"p_hours": 24}') \
+            || { echo "::error::recent_client_report_count RPC unreachable"; exit 1; }
+          echo "client reports in the last 24h: $count"
+          [ "$count" -le 25 ] || { echo "::error::$count client error reports in 24h — something is failing in users' browsers"; exit 1; }

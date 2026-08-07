@@ -37,7 +37,8 @@
     "db:seed:dry": "node scripts/seed-guard.mjs && node scripts/db-push.mjs --include-seed --dry-run",
     "db:link:dev": "supabase link --project-ref iyajwrexifaeqqnkepvy",
     "db:link:prod": "supabase link --project-ref mbbgexgpxcljjukjkgav",
-    "lint": "ng lint"
+    "lint": "ng lint",
+    "audit:probe:client-reports": "node scripts/audit-probe.mjs --file audit/probes/suites/client-reports.mjs"
   },
   "dependencies": {
     "@angular/common": "^20.3.27",

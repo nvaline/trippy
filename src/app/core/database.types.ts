@@ -77,6 +77,47 @@ export type Database = {
           },
         ]
       }
+      client_reports: {
+        Row: {
+          created_at: string
+          detail: string | null
+          id: string
+          kind: string
+          message: string
+          page: string | null
+          user_agent: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          detail?: string | null
+          id?: string
+          kind: string
+          message: string
+          page?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          detail?: string | null
+          id?: string
+          kind?: string
+          message?: string
+          page?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_reports_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       comments: {
         Row: {
           author_id: string
@@ -965,6 +1006,10 @@ export type Database = {
           paypal_handle: string
           venmo_handle: string
         }[]
+      }
+      recent_client_report_count: {
+        Args: { p_hours?: number }
+        Returns: number
       }
       remove_experience_member: {
         Args: { p_experience_id: string; p_user_id: string }

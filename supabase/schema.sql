@@ -1720,6 +1720,93 @@ revoke execute on function public.search_users(text) from public, anon;
 grant execute on function public.search_users(text) to authenticated;
 
 -- ============================================================
+-- client_reports: browser errors and CSP violations, reported by the
+-- app itself (F-180). Write-only from the client's perspective: INSERT
+-- for anon and authenticated (login-page errors have no session), no
+-- select/update/delete policy AND no privilege — the double spelling is
+-- F-215's lesson, since a restore re-grants ALL on re-created objects
+-- and only a declared revoke gets re-applied. Reads happen in the SQL
+-- editor and through recent_client_report_count(), which the uptime
+-- workflow calls with the publishable key to alert on a spike.
+--
+-- Abuse surface: anyone holding the publishable key can insert junk.
+-- Length checks cap each row, the purge trigger caps the window at 30
+-- days, and the table feeds an alert threshold rather than anything
+-- user-visible — the F-173 exposure class, accepted the same way.
+-- ============================================================
+create table client_reports (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null,
+  message text not null,
+  detail text,
+  page text,
+  user_agent text,
+  -- Attribution when a session exists; the insert policy stops a caller
+  -- claiming to be someone else. The cascade keeps account deletion
+  -- honest: a user's error trail goes with their profile.
+  user_id uuid default auth.uid(),
+  created_at timestamptz not null default now(),
+  constraint client_reports_user_id_fkey
+    foreign key (user_id) references public.profiles (id) on delete cascade,
+  constraint client_reports_kind_check check (kind in ('error', 'csp')),
+  constraint client_reports_message_length check (char_length(message) <= 500),
+  constraint client_reports_detail_length check (detail is null or char_length(detail) <= 4000),
+  constraint client_reports_page_length check (page is null or char_length(page) <= 300),
+  constraint client_reports_user_agent_length check (user_agent is null or char_length(user_agent) <= 300)
+);
+
+alter table client_reports enable row level security;
+
+-- For the purge and the count window; without it both are sequential
+-- scans on a table whose whole point is being written during incidents.
+create index client_reports_created_at_idx
+  on public.client_reports (created_at);
+
+create policy "anyone can file a client report"
+  on client_reports for insert to anon, authenticated
+  with check (user_id is null or user_id = auth.uid());
+
+revoke select, update, delete on table public.client_reports from anon, authenticated;
+
+-- Statement-level, fired on every insert: the table purges itself, so a
+-- quiet week costs nothing and pg_cron isn't needed.
+create function public.purge_old_client_reports()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  delete from client_reports where created_at < now() - interval '30 days';
+  return null;
+end;
+$$;
+
+revoke execute on function public.purge_old_client_reports() from public, anon, authenticated;
+
+create trigger client_reports_purge
+  after insert on public.client_reports
+  for each statement execute function public.purge_old_client_reports();
+
+-- Definer + anon EXECUTE is a deliberate, narrow exception to the F-057
+-- rule: it returns a bare integer count of rows anon itself could have
+-- inserted, nothing more, and it is what lets the uptime workflow alert
+-- with no credential beyond the publishable key. Hours clamped to
+-- [1, 168] so no caller shapes an arbitrary scan.
+create function public.recent_client_report_count(p_hours integer default 24)
+returns integer
+language sql
+stable
+security definer set search_path = public
+as $$
+  select count(*)::integer
+  from client_reports
+  where created_at > now() - make_interval(hours => least(greatest(coalesce(p_hours, 24), 1), 168));
+$$;
+
+revoke execute on function public.recent_client_report_count(integer) from public;
+grant execute on function public.recent_client_report_count(integer) to anon, authenticated;
+
+-- ============================================================
 -- storage: avatars bucket. Files are stored at "<user_id>/avatar"
 -- (no extension - contentType is set on upload) so re-uploading
 -- always overwrites in place instead of accumulating orphaned files.

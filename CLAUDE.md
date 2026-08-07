@@ -128,8 +128,9 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
   the "Hosting (Netlify)" section for what shipped and what the decision was actually weighed on.
   This was the most blocking open decision in the project; closing it unblocked the F-118 rollout
   (done, same day), the SPA-rewrite/CSP half of F-044 (shipped in `public/`), and the
-  universal-link prerequisites `docs/mobile-evaluation.md` needs. Still open from that cluster:
-  F-044's monitoring half (F-171) and F-168's deliverability outcome. **2026-08-05: automatic
+  universal-link prerequisites `docs/mobile-evaluation.md` needs. From that cluster: uptime
+  monitoring (F-171) shipped 2026-08-04/05, client error reporting (F-180) shipped 2026-08-07 —
+  still open is F-168's deliverability outcome. **2026-08-05: automatic
   deploys are paused** — free-tier credits exhausted; see the Hosting section before expecting a
   push to `main` to reach production.
 
@@ -384,9 +385,21 @@ shipped until `9b9ff56` fixed it on 2026-08-05 at 03:14 UTC. Every run since has
 reading a red run from before that time is looking at the workflow being wrong, not production.
 
 Both alert channels confirmed 2026-08-04: GitHub failed-workflow email and Netlify deploy-failure
-email (dashboard toggles both — recorded here only, drift unwatched). Still open: client-side error
-monitoring — the F-044 remainder, since `app-error-handler.ts` still only `console.error`s into
-the void.
+email (dashboard toggles both — recorded here only, drift unwatched).
+
+**Client-side error monitoring shipped 2026-08-07 (F-180, closing the F-044 remainder).** Browser
+errors and CSP violations now leave the device: `AppErrorHandler` and a `securitypolicyviolation`
+listener report through `src/app/core/error-reporter.ts` (deduped, 10-per-session cap, pathname
+only — never query or fragment) into the write-only `client_reports` table, which purges itself
+at 30 days. The read path is `recent_client_report_count()`, a definer RPC callable by anon — the
+one deliberate exception to the no-anon-EXECUTE rule, returning a bare integer so `uptime.yml`
+can alert (threshold 25/24h) with only the publishable key. Probe suite:
+`npm run audit:probe:client-reports` (10/10 on dev, 2026-08-07). The migration is on **both**
+projects; the client half reaches production with the first deploy after the freeze lifts, so
+until then production's count is honestly zero — nothing reports yet, which is the pre-F-180
+state, not a healthy signal. CSP violations are captured by the in-page listener rather than a
+`report-uri` (Supabase can't accept header-less report POSTs); the one blind spot is a CSP so
+broken the app's own JS never runs — that case still needs the uptime workflow's header check.
 
 ## Supabase auth configuration (dashboard-only)
 
