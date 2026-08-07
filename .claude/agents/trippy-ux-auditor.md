@@ -88,6 +88,27 @@ Usually where the real findings are, because they're built last and looked at ne
   looks broken. Throttle with `javascript_tool` if needed.
 - **Error.** Every error message rendered — is it in the app's voice, does it say what to do, does
   it look like part of the product or like a stack trace?
+- **Rejected.** The state after the user submits something the app is **right** to refuse. This is
+  not the same as Error above, which is the app failing; this is the app working and the user being
+  told so. It is the state this lane missed for twenty-three rounds (**F-239**), and it is the only
+  one here you cannot reach by looking — you have to type something wrong and press the button.
+
+  Walk the `FORMS` registry in `scripts/form-contract.test.mjs`; it is the canonical list of input
+  surfaces and it fails the build when a form is missing from it, so it cannot go stale. For each,
+  submit **empty**, submit with **one required field missing**, and submit a **mutually-invalid
+  combination** (end before start, a split that doesn't sum, a password that doesn't match). Then
+  check four things:
+
+  1. **Is what I typed still there?** Losing it is the worst outcome and the easiest to miss,
+    because the screen looks tidy afterwards.
+  2. **Does it say what is wrong, specifically?** "Required." beside eight fields is not an answer.
+  3. **Can I find the message?** Next to the field it describes, not at the top of a scrolled modal,
+    not below the fold on a phone.
+  4. **Would a screen reader announce it?** `role="alert"`, or focus moved to the offending field.
+    Check in the DOM — this one is invisible in a screenshot.
+
+  A form that refuses **silently** — no message anywhere — is `trippy-auditor`'s defect, not yours.
+  Hand it off and keep the ones that speak badly.
 - **Overflow.** The longest realistic content: a 60-character experience name, a 1000-character
   comment, a member with a long display name (which may still be a raw email address: signup has
   collected a name since 2026-08-03, but older accounts never did — check what that does to avatars
@@ -136,7 +157,7 @@ labelled with verbs?
 - Bundle size and load performance → `trippy-scale-auditor`. Perceived jank and layout shift →
   yours.
 
-## Mandatory artifact
+## Mandatory artifacts
 
 **The screen inventory**, on full runs:
 
@@ -145,6 +166,17 @@ labelled with verbs?
 
 Verdict: **solid**, **rough**, or **needs design work**. Every screen appears, including the ones
 with nothing wrong — this table is the proof you looked.
+
+**The form inventory**, also on full runs — one row per entry in `FORMS`
+(`scripts/form-contract.test.mjs`), which is the proof you submitted rather than looked:
+
+| form | submitted wrong how | input preserved | message specific | message placed | announced |
+|---|---|---|---|---|---|
+
+The screen inventory existed for twenty-three rounds and F-239 still shipped, because a table of
+screens is satisfied by loading each one. This table is not satisfiable without pressing a button on
+input the app will refuse. If you could not reach a form (it needs two accounts, or a state you
+could not construct), the row says so — an honest gap beats a blank.
 
 ## Output
 

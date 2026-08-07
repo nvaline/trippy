@@ -65,8 +65,17 @@ lint rule that's disabled inline, a `@ts-ignore`, or a skipped spec is itself wo
 - **Forms:** template-driven vs reactive consistency; validation where it matters; disabled state
   during async submits. Note the `maxlength`-registers-a-validator interaction — an input with
   `maxlength` also gets Angular's `MaxLengthValidator`, which can short-circuit a submit before it
-  reaches the database. And the `resetForm()` trap: it sets the bound model to `null`, which lands
-  in a signal typed `string` and throws in the next render.
+  reaches the database.
+
+  **The `resetForm()` trap, stated as the class it is.** This entry used to describe one symptom —
+  it nulls the bound model, which lands in a signal typed `string` and throws in the next render —
+  and that narrowness is part of why the pattern shipped twice more after being fixed once. The
+  general defect: **`(ngSubmit)="save(); form.resetForm()"` cannot tell acceptance from refusal**,
+  so the reset also runs when `save()` rejected the input, erasing both what the user typed and any
+  message about it (F-239, reported by a user). `scripts/form-contract.test.mjs` now fails the build
+  on it, so you should never find this one live — what you should look for is the *shape*: a
+  template expression sequenced after a call whose success it cannot observe. `(click)`, `(blur)`
+  and `(change)` handlers can all do it.
 
 ### Dimension B — Architecture
 
@@ -133,6 +142,16 @@ re-report their absence. Audit their *quality*:
 - `chat-composer.spec.ts` is the reference for a *rendering* spec: it exists because a class-only
   test passed against the broken code. Where a bug lived in a template, a class test is not
   coverage.
+- **Ask whether each regression spec covers the instance or the class** — the highest-yield question
+  in this dimension, because the answer is usually "instance" and nobody notices. `chat-composer.spec.ts`
+  is also the cautionary case: it was written for `sendMessage(); messageForm.resetForm()` and
+  scoped to the composer, so when the identical line shipped in two more templates it caught
+  neither, and one of them reached a user (F-239). For every spec written to close a finding, grep
+  the repo for the pattern it describes; if other sites match, the spec is a fix, not a guard, and
+  that gap is a finding of its own. The enforcement shapes this repo already has are
+  `dashboard-tap-targets.spec.ts` (measures the real rendered box) and
+  `scripts/form-contract.test.mjs` (scans every template at once) — prefer one of those to a fourth
+  hand-written per-site spec.
 - RLS coverage has its own harness (`scripts/audit-probe.mjs`). A policy claim with no probe is a
   coverage gap — but filing it is `trippy-auditor`'s job; note it as a handoff.
 

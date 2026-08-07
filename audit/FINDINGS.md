@@ -3475,3 +3475,46 @@ One incidental discovery, recorded because it will bite the next spec: **ngModel
 initial value on a microtask**, so a seeded `08:00` is not in the DOM at the end of the click's own
 change detection. The reopen assertion has to `await fixture.whenStable()`; it failed on exactly
 that and on nothing else.
+
+### What was changed so the next one is caught, not reported (2026-08-07)
+
+At the user's instruction — *"I would rather you be more proactive than assuming and reactive."*
+The fix above closes three sites; this closes the class.
+
+**`scripts/form-contract.test.mjs`** (new, in CI via `npm run test:scripts`, 6 tests). Scans every
+template in `src/app` and fails on: a self-clearing submit handler anywhere; a `<form>` missing from
+its `FORMS` registry; a registry entry matching no form; and a rise in `UNCOVERED_BUDGET`, the count
+of forms whose *rejection* path no spec exercises (**15 of 17** today — the number may only go
+down). Verified the way a guard has to be: the F-239 markup was reinstated and the test failed,
+naming `itinerary-tab.component.html:172`, then passed again on restore. The registry is now the
+canonical inventory of input surfaces, and the UX lane's new artifact walks it.
+
+**`audit/AUDITOR-CONVENTIONS.md`** — two new shared sections. *"The rejection path is a surface"*:
+every lane's method covered the app working and the app failing, and neither is the case where the
+**user** is wrong and the app is right to refuse; it names the three obligations of a refusal
+(preserve, name, be perceivable) and the bare-`return` signature to grep for. *"Scope a fix to the
+pattern, not the instance"*: the deeper lesson, since three artifacts each described this bug and
+all three were scoped to the one place it had been seen. Rejected input is also added to the
+lane-border list — a refusal that says **nothing** is a defect (`trippy-auditor`), one that speaks
+badly is quality (`trippy-ux-auditor`) — because F-239 belonged to nobody.
+
+**`.claude/agents/trippy-ux-auditor.md`** — Pass 3 gains a sixth state, **Rejected**, with the
+four checks and an explicit note that it is the only state you cannot reach by looking. New
+mandatory artifact: the **form inventory**, which unlike the screen inventory cannot be satisfied by
+loading a page.
+
+**`.claude/agents/trippy-auditor.md`** — names the blind spot its own method creates: probes prove
+things about writes that *arrive*, so a defect upstream of PostgREST is invisible to every probe the
+lane owns, and "41/41 baseline" has never covered it. Adds *refusal that says nothing* as the
+client-side twin of the error-swallowing bug it already hunts.
+
+**`.claude/agents/trippy-code-auditor.md`** — its `resetForm()` note already existed and described
+only the symptom the chat composer produced, which is itself the instance-scoping failure; rewritten
+as the class, with the shape to look for now that the build blocks this spelling. Dimension D gains
+the question that would have caught the spread: **does this regression spec cover the instance or
+the class?**
+
+**`audit/README.md`** — a new *"guards that are not probes"* table, because "the probes are green"
+has been read as coverage for defects that never reach the database. Also corrected two stale claims
+found while editing it: `security-fixes.mjs` "has never been run" (it has, since 2026-08-05) and
+`reports/security/` "starts empty" (two reports).

@@ -42,6 +42,11 @@ Accessibility is split on purpose: **`trippy-auditor` owns a11y defects** (unusa
 missing labels, keyboard traps), **`trippy-ux-auditor` owns a11y quality** (contrast, focus
 visibility, target sizes). When in doubt, the one that makes the app *unusable* is the defect.
 
+**Rejected input** splits the same way, and did not until F-239 showed nobody owned it: a refusal
+that says **nothing at all**, or that destroys what the user entered, is a defect — `trippy-auditor`.
+A refusal that speaks but speaks badly — wrong voice, vague, misplaced, unannounced — is quality,
+`trippy-ux-auditor`. Both lanes must provoke one; see "the rejection path is a surface" below.
+
 ## The one fact that shapes everything
 
 **There is no backend.** The Angular client holds a Supabase publishable key and talks directly to
@@ -52,6 +57,57 @@ query the policies allow, from a devtools console, against any table.
 **A rule enforced only in TypeScript is not enforced.** This is not only the security auditor's
 problem: it changes what "the feature works" means (feature), what a UI affordance actually
 guarantees (UX), and what a doc comment is claiming (docs).
+
+## The second fact: the rejection path is a surface
+
+Every lane's method points at what the app does when the user is **right** — and at what it does
+when the *app* fails, which is what "error state" has meant here. Neither covers the third case: the
+user does something the app is correct to refuse. That path has its own UI, its own copy and its own
+bugs, and until 2026-08-07 no lane's method walked it.
+
+**F-239 is the reference.** The itinerary add-event form submitted with
+`addItem(); itemForm.resetForm()`. The reset ran on the rejection paths too, so an entry the app was
+right to refuse came back as an empty form with no message. It was the third instance of that exact
+pattern, the second to reach a user, and it was **reported by the user** after three lanes and
+twenty-four rounds. It is the first row in the ledger that arrived that way.
+
+Why it survived, because the shape recurs: the defect lives in the **interaction** between a
+template expression and an early `return` in a method. Neither is wrong alone — a guard clause is
+doing what guard clauses do, and resetting a form after submitting it is the ordinary idiom. It is
+invisible to every probe in the project, because nothing reaches the database. And the UX lane had
+walked all twenty-eight screens the day before without submitting a form in a state it would refuse.
+
+So, for every lane, whenever you exercise an input surface:
+
+1. **Submit it wrong at least once.** Empty, one required field missing, and a
+   mutually-invalid combination (an end before a start, a share that doesn't sum). "It probably
+   validates" is the assumption that produced this rule.
+2. **A refusal owes three things**, and each is separately checkable: it **preserves** what the user
+   entered, it **names** what is wrong specifically enough to act on, and it is **perceivable** —
+   announced (`role="alert"`), near the field, not below the fold.
+3. **The signature to grep for** is a bare `return` in a submit/save handler that sets no error
+   state on the way out. `grep -n "if (!.*) {$" -A 2` across stores and components finds most of
+   them; the question for each is what the user sees when that line runs.
+
+`scripts/form-contract.test.mjs` (in CI via `npm run test:scripts`) now enforces the mechanical half
+— no self-clearing submit handler, every form registered, and a ratchet on how many forms have no
+spec exercising their refusal. Its `FORMS` registry is **the canonical list of input surfaces**; the
+UX lane's form inventory walks it, and a form missing from it fails the build.
+
+## Scope a fix to the pattern, not the instance
+
+The other half of the F-239 lesson, and it applies to every lane's fix sketches and to the ledger.
+
+Three artifacts existed that each described this exact bug, and all three were scoped to the one
+place it had been seen: `chat-composer.spec.ts` tested *the composer* rather than the pattern; the
+code lane's agent file described the `resetForm()` trap by the single symptom the composer happened
+to produce (a `null` reaching a signal typed `string`); and the ledger row closed the composer. The
+same line of markup then shipped in two more templates, one of them under a comment pointing back at
+the first.
+
+So when you write a fix sketch or close a row: say whether the defect is an **instance** or a
+**class**, and if it is a class, name the grep that finds the rest of it. A regression artifact that
+covers only the reported site is a fix, not a guard — and it will be believed to be a guard.
 
 ## Operating rules
 
@@ -112,6 +168,7 @@ Don't infer what these say. Run what's relevant to your lane and quote real outp
 npm run lint
 npm run typecheck
 npm run test:ci
+npm run test:scripts   # node --test over scripts/*.test.mjs — the non-probe guards; see audit/README.md
 npm run build          # production config; real bundle sizes vs angular.json budgets. Delete dist/ after.
 npm run db:check-sync
 npm audit --omit=dev

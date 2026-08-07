@@ -28,9 +28,9 @@ probes/archive/<lane>/   one-shot evidence for a finding, never re-run
 ```
 
 `reports/core/` holds rounds 1–4, which predate the nine-lane split (2026-08-03) and were produced by
-a single combined agent. `reports/security/` starts empty: the security lane was split out of
-`trippy-auditor` on 2026-08-04, so its history lives in `reports/core/` and `reports/` rounds filed
-under that name — the ledger rows moved lanes, the old reports did not.
+a single combined agent. The security lane was split out of `trippy-auditor` on 2026-08-04, so
+`reports/security/` starts at that date and everything security-related before it lives in
+`reports/core/` — the ledger rows moved lanes, the old reports did not.
 
 ## The two rules that matter
 
@@ -62,8 +62,29 @@ The suites, and what each is the memory of:
 | `security-fixes.mjs` | F-185 / F-186 / F-187, each paired with the permission it must not have broken |
 
 `security-fixes.mjs` exists because those three were closed on a reading of the SQL and a green
-toolchain — `.env.audit` was absent, so nothing was executed. Running it is what converts them from
-argued to proven, and it has never been run.
+toolchain — `.env.audit` was believed absent, so nothing was executed. **It has been run since**
+(2026-08-05, and 15/15 in every round after), which is what converted them from argued to proven —
+and the first run failed 5 of 15, not because the fixes were wrong but because that morning's
+restore rehearsal had stripped the privileges they depend on (F-215). Before recording that a tool
+cannot run, try running it.
+
+## Guards that are not probes
+
+A probe proves something about the **database**. A whole class of defect never reaches it: the write
+is refused, mangled or never issued by code running in the browser. Those are guarded in the test
+suites instead, and they belong in this list because "the probes are green" has been read as
+coverage for them.
+
+| guard | run by | enforces |
+|---|---|---|
+| `scripts/form-contract.test.mjs` | `npm run test:scripts` | no self-clearing submit handler; every form registered; a ratchet on forms whose *rejection* path no spec exercises (F-239) |
+| `src/app/dashboard/dashboard-tap-targets.spec.ts` | `npm run test:ci` | the 44 px floor, measured with `getBoundingClientRect` against the real stylesheet (F-227/F-233) |
+| `scripts/check-ledger.mjs` | `npm run audit:check-ledger` | this directory's own consistency |
+
+Both of the first two exist because a finding was fixed at the sites where it was noticed and then
+came back somewhere else. When you close a class of defect, prefer adding a case to one of these
+over a fourth per-site spec — and see "scope a fix to the pattern, not the instance" in
+`AUDITOR-CONVENTIONS.md`.
 
 The split between `suites/` and `archive/` is a commitment rather than a filing preference: a suite
 is something that should still pass in six months and blocks if it doesn't. Most probes are archive

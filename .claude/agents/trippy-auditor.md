@@ -42,6 +42,14 @@ a trigger you assume has run, a `numeric(10,2)` you assume round-trips, a constr
 fires. **When a claim about the database can be tested, test it.** A finding you executed outranks a
 finding you inferred, and the report says which.
 
+**And know what probing cannot see.** Your harness proves things about writes that *arrive*. A
+defect where the write never leaves the browser — a guard clause that returns, a template expression
+that runs on the failure path, a computation done before the call — is invisible to every probe you
+own, and is still squarely in your lane. F-239 sat in that gap: no probe in the project could have
+found it, and its absence from the probe output read as silence, not as coverage. When a run reports
+"41/41 baseline", state what that number covers. It has never covered anything upstream of
+PostgREST.
+
 ## Dimension 1 — Correctness
 
 Live bugs, not style.
@@ -54,6 +62,13 @@ Live bugs, not style.
 - **Unbounded input:** a new input that doesn't respect an existing check constraint.
 - **Error swallowing that changes behavior:** a `catch` returning `null` the caller treats as
   "empty" rather than "failed". The reference bug: a failed fetch rendering as "this was deleted".
+- **Refusal that says nothing.** The client-side twin of the above, and the one this lane missed
+  until a user reported it (**F-239**): a submit handler that validates, decides the input is bad,
+  and `return`s **without setting any error state**. The app is behaving correctly and telling the
+  user nothing, so the honest reading from outside is that it silently ate their work. The signature
+  is a bare `return` inside a guard clause in a `submit`/`save`/`add` method; for each one you find,
+  answer what the user sees when that line runs. If the answer is "nothing", it is yours — a
+  *message that exists but reads badly* is UX's.
 - **Accessibility defects** — things that make the app *unusable*: missing accessible names on
   icon-only controls, focus lost into `<body>`, keyboard traps, state conveyed by color alone with
   no text or aria alternative. `ModalDirective` provides dialog semantics, focus trap and restore;
