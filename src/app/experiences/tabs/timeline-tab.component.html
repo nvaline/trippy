@@ -1,5 +1,5 @@
 @if (photos.photoError()) {
-  <p class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ photos.photoError() }}</p>
+  <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ photos.photoError() }}</p>
 }
 
 @if (photos.photos().length > 0) {

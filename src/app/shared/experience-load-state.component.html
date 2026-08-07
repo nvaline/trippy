@@ -1,7 +1,14 @@
 @if (loading()) {
   <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-16">Loading your experiences…</p>
 } @else if (loadFailed()) {
-  <div class="flex flex-col items-center justify-center text-center py-16">
+  <!-- `role="status"`, not `role="alert"` (F-241). This is the one message in
+       the app that answers **no user action**: the fetch failed on its own
+       while the screen was rendering, so there is nothing to interrupt and
+       nothing urgent to say — the user is not mid-task, they are waiting.
+       Every other banner in the app is assertive because its signal is set by
+       a save, a delete or a retry the user asked for. Announcing the whole
+       block, not just the headline, so "Try again" is heard too. -->
+  <div role="status" class="flex flex-col items-center justify-center text-center py-16">
     <div class="h-14 w-14 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-500 dark:text-rose-400 flex items-center justify-center mb-4">
       <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M5.07 19h13.86a2 2 0 001.73-3l-6.93-12a2 2 0 00-3.46 0l-6.93 12a2 2 0 001.73 3z" />

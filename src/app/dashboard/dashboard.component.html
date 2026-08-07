@@ -135,7 +135,7 @@
           }
         </div>
         @if (inviteError(); as error) {
-          <p class="text-xs text-rose-600 dark:text-rose-400 mt-2">{{ error }}</p>
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-2">{{ error }}</p>
         }
       </section>
     }
@@ -233,7 +233,7 @@
         </div>
 
         @if (notificationError()) {
-          <p class="text-xs text-rose-600 dark:text-rose-400 mt-2">{{ notificationError() }}</p>
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-2">{{ notificationError() }}</p>
         }
       </section>
     }

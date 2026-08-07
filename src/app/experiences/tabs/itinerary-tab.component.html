@@ -17,7 +17,7 @@
 }
 
 @if (itinerary.itineraryError()) {
-  <p class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ itinerary.itineraryError() }}</p>
+  <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ itinerary.itineraryError() }}</p>
 }
 
 @if (itinerary.itineraryLoading()) {

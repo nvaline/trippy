@@ -3647,4 +3647,63 @@ copy gone — the duplicate, pinned.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-241 | — | LOW | ux | **Load-failure banners are unannounced**, the neighbouring class F-240 deliberately left alone. Roughly nine paragraphs — "Couldn't load the itinerary", "Couldn't load your experiences", the timeline, ideas, chat and friends equivalents — appear when a fetch fails *after* the screen has rendered, and carry no live region, so a screen-reader user is looking at a page that quietly failed. Distinguished from F-240 by trigger, and it changes the right answer: these answer **no user action**, so `role="alert"` is too aggressive and `role="status"` (polite) is the correct treatment. Split out rather than swept in, because a sweep would have applied the wrong role to all nine and F-240's whole lesson is that the trigger decides the role | `experience-load-state.component.html`, `dashboard.component.html:138,236`, `itinerary-tab.component.html:20`, `timeline-tab.component.html:2`, `ideas-tab.component.html:3,6`, `chat-tab.component.html:59`, `friends.component.html:15` | open | 2026-08-07 |
+| F-241 | — | LOW | ux | **Load-failure banners are unannounced**, the neighbouring class F-240 deliberately left alone. Roughly nine paragraphs — "Couldn't load the itinerary", "Couldn't load your experiences", the timeline, ideas, chat and friends equivalents — appear when a fetch fails *after* the screen has rendered, and carry no live region, so a screen-reader user is looking at a page that quietly failed. Distinguished from F-240 by trigger, and it changes the right answer: these answer **no user action**, so `role="alert"` is too aggressive and `role="status"` (polite) is the correct treatment. Split out rather than swept in, because a sweep would have applied the wrong role to all nine and F-240's whole lesson is that the trigger decides the role | `experience-load-state.component.html`, `dashboard.component.html:138,236`, `itinerary-tab.component.html:20`, `timeline-tab.component.html:2`, `ideas-tab.component.html:3,6`, `chat-tab.component.html:59`, `friends.component.html:15`; `src/app/shared/load-state-announcement.spec.ts` | fixed | 2026-08-07 |
+
+---
+
+## F-241 fixed — and its own premise was wrong (2026-08-07, on `main`)
+
+Nine sites annotated: **eight `role="alert"`, one `role="status"`.** The row above predicted nine
+`role="status"`. That prediction was written from the *paragraph text* — "Couldn't load the
+itinerary", "Couldn't load ideas" — and it does not survive reading the stores that set those
+signals.
+
+### What the signals actually carry
+
+The banners are bound to a store's single error signal, and those signals are set overwhelmingly by
+**writes**, not loads:
+
+| signal | load-failure messages | action-failure messages |
+|---|---|---|
+| `itineraryError` | 1 | **7** — join, update, delete, save, accept invite, create, partial-invite |
+| `photoError` | 0 | 4 — "load more" (a button the user pressed) and two upload paths |
+| `ideasError` | 1 | 2 — vote, add |
+| `chatError` | 1 | 1 — send |
+| `deleteIdeaError`, `inviteError`, `notificationError`, `actionError` | 0 | all |
+
+So eight of the nine answer a user action almost all of the time, and `role="alert"` is right for
+them by F-240's own rule. Being assertive about the one load-failure message that shares each signal
+is a small over-reach; splitting one signal into two per store to fix it would be a real refactor for
+a marginal gain, and it is not worth it. Recorded rather than silently accepted.
+
+**One site is a genuine pure load failure** — `experience-load-state.component.html`, the shared
+wrapper behind the dashboard, calendar and map. Nothing the user did caused it, so there is no task
+to interrupt: `role="status"`, on the whole block rather than the headline, so "Try again" is heard
+along with the failure.
+
+### One site in the row was not an error at all
+
+`expenses-tab.component.html:25` renders **"You owe $40.00"** — rose-coloured because you owe money,
+not because anything failed. It was swept into the F-240/F-241 candidate list by a `text-rose-600`
+grep. Annotating it would have announced the user's balance every time it changed. It is untouched,
+and this is the second time in two days a colour-based search has produced a false candidate; the
+first was the `errorText()` helper in `expenses-add-form.spec.ts`, now reading `[role="alert"]`.
+
+### Guarded
+
+`src/app/shared/load-state-announcement.spec.ts` (4 specs). The `role="status"` is now the **only**
+one in the codebase, which makes it exactly the odd-one-out a later tidy-up "corrects" to match its
+neighbours — so the spec says in its header what question to ask if it ever fails: did the *trigger*
+change? A user-initiated failure path here would genuinely make `alert` right, and then the spec
+should be rewritten rather than deleted.
+
+Also deliberately left: the **"Loading…"** lines. A polite region around one announces a load that
+may already have succeeded by the time the announcement lands; doing it properly needs a
+busy/complete pair rather than a second live region. The spec pins the current behaviour so the
+choice is visible rather than forgotten.
+
+### Verified
+
+`test:ci` **418** (up from 414), `lint`, `typecheck`, the production build and `audit:check-ledger`
+green. Every message paragraph in the app now carries a role, is deliberately excluded with the
+reason written next to it, or is not a message.

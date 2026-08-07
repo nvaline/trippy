@@ -1,9 +1,9 @@
 <div class="space-y-3">
   @if (ideas.ideasError()) {
-    <p class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ ideas.ideasError() }}</p>
+    <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ ideas.ideasError() }}</p>
   }
   @if (ideas.deleteIdeaError()) {
-    <p class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ ideas.deleteIdeaError() }}</p>
+    <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ ideas.deleteIdeaError() }}</p>
   }
 
   @if (ideas.ideasLoading()) {
