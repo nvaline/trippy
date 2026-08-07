@@ -1789,6 +1789,63 @@ create trigger client_reports_purge
   after insert on public.client_reports
   for each statement execute function public.purge_old_client_reports();
 
+-- The ceiling is what makes the anon INSERT policy above safe to hold (F-234).
+-- Without it a caller with only the publishable key POSTed array bodies at a
+-- measured ~304 KB/s of durable rows into the shared Postgres volume, and no
+-- client role could delete one of them. The length checks and the 30-day purge
+-- bound the size and age of *a* row; nothing bounded the count.
+--
+-- AFTER ... FOR EACH STATEMENT is the design decision, not an implementation
+-- detail. A BEFORE ROW trigger is defeated by the very vector this fixes: its
+-- queries cannot see rows inserted earlier in the same command, so every row
+-- of one long array reads the same pre-statement count and passes. An AFTER
+-- STATEMENT trigger counts after the command lands, and raising there rolls
+-- the whole statement back. It is also one scan per request rather than per row.
+--
+-- 60/hour is ~58x the volume the uptime alert threshold (25/24 h) implies, and
+-- caps steady state at 43,200 rows — bounded, which is the property that was
+-- missing.
+create function public.enforce_client_report_ceiling()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_ceiling constant integer := 60;
+  v_recent integer;
+begin
+  -- Stopped one past the ceiling, so the scan cost is capped by the limit
+  -- rather than by how much an attacker has already written.
+  select count(*) into v_recent
+  from (
+    select 1
+    from client_reports
+    where created_at > now() - interval '1 hour'
+    limit v_ceiling + 1
+  ) capped;
+
+  if v_recent > v_ceiling then
+    raise exception 'client report rate limit reached'
+      using errcode = 'check_violation';
+  end if;
+
+  return null;
+end;
+$$;
+
+revoke execute on function public.enforce_client_report_ceiling() from public, anon, authenticated;
+
+-- Named to sort before client_reports_purge: statement triggers fire in name
+-- order, and the ceiling should judge the window before the purge touches it.
+create trigger client_reports_ceiling
+  after insert on public.client_reports
+  for each statement execute function public.enforce_client_report_ceiling();
+
+-- The purge only fires on insert, so a table nobody can clear stays full after
+-- an attack stops. service_role is held by no client and is the operator's way
+-- to empty it; anon/authenticated stay revoked above.
+grant delete on table public.client_reports to service_role;
+
 -- Definer + anon EXECUTE is a deliberate, narrow exception to the F-057
 -- rule: it returns a bare integer count of rows anon itself could have
 -- inserted, nothing more, and it is what lets the uptime workflow alert
@@ -1819,8 +1876,14 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('avatars', 'avatars', true, 5242880, array['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 on conflict (id) do nothing;
 
-create policy "avatar images are publicly readable"
-  on storage.objects for select
+-- `to authenticated`, not the PUBLIC default this had until 2026-08-07. Objects
+-- live at `<user_id>/avatar`, so an unauthenticated `list` returned one folder
+-- per user with an avatar, each named with a real auth.users UUID — a headcount
+-- and user-id oracle (F-192). Costs nothing: the bucket is `public: true`, and
+-- that route serves the images without consulting RLS, so every <img> keeps
+-- working and only enumeration through the storage API stops.
+create policy "avatar images are readable by authenticated users"
+  on storage.objects for select to authenticated
   using (bucket_id = 'avatars');
 
 create policy "users can upload their own avatar"

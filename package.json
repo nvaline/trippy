@@ -39,7 +39,8 @@
     "db:link:dev": "supabase link --project-ref iyajwrexifaeqqnkepvy",
     "db:link:prod": "supabase link --project-ref mbbgexgpxcljjukjkgav",
     "lint": "ng lint",
-    "audit:probe:client-reports": "node scripts/audit-probe.mjs --file audit/probes/suites/client-reports.mjs"
+    "audit:probe:client-reports": "node scripts/audit-probe.mjs --file audit/probes/suites/client-reports.mjs",
+    "audit:probe:ceiling": "node scripts/audit-probe.mjs --file audit/probes/suites/client-reports-ceiling.mjs"
   },
   "dependencies": {
     "@angular/common": "^20.3.27",

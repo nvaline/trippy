@@ -3342,3 +3342,71 @@ promoted into `audit/probes/suites/`: a suite is a commitment to keep something 
 this probe asserts is the absence of a bug whose absence depends on PostgREST emitting `RETURNING`
 — and **dev runs PostgREST 14.15 while production runs 14.5**. Promote it the day the five policies
 gain `is_experience_member()`; until then it is archive evidence for a hazard, not a guarantee.
+
+---
+
+## F-234 and F-192 — fixes written and dev-verified, **staged for production** (2026-08-07)
+
+Both rows stay **`open` on purpose.** The migrations are applied to dev and measured there;
+production still runs the vulnerable definitions, and F-234 is a live HIGH. A ledger that reads
+`fixed` while the exposed system is untouched is the failure `CLAUDE.md` warns about in its own
+words — green never meant the system is sound. These close when the production push lands, which
+the user deferred to the Sunday pass (2026-08-09) so it can follow a pre-flight backup rather than
+repeat F-190's skipped one.
+
+**Migrations, applied to dev only:**
+
+- `20260807150323_client_reports_insert_ceiling` — a global ceiling of 60 inserts per rolling hour,
+  plus `grant delete on client_reports to service_role` so the table can be emptied at all.
+- `20260807150325_avatars_listing_authenticated_only` — the avatars SELECT policy narrowed from its
+  PUBLIC default to `to authenticated`.
+
+### The design decision, which a probe caught rather than a review
+
+The obvious shape is a **BEFORE ROW** trigger, and it does not work: a query inside one cannot see
+rows inserted earlier in the same command, so every row of a 10,000-row array reads the same
+pre-statement count and passes. It would have looked exactly like a rate limit while leaving
+**the measured vector** — one request, one array — completely open.
+
+The trigger is therefore `AFTER INSERT ... FOR EACH STATEMENT`: it counts once the command has
+landed, so the count includes the rows just written, and raising there rolls the whole statement
+back. It is also cheaper than the per-row form, one index-only scan per request instead of per row,
+and the scan is `LIMIT`-capped so its cost is bounded by the ceiling rather than by how much an
+attacker has already written.
+
+Why 60/hour: the uptime workflow alerts at 25 reports / 24 h, so this is ~58x the volume the
+feature is expected to produce, and the client already caps itself at 10 per session. It cuts
+attacker throughput from the measured ~304 KB/s to ~300 KB/hour (~3,600x) and bounds steady state
+to 43,200 rows against the 30-day purge — bounded, which is the property that was missing.
+
+### Verified by attempting the attack, in both directions
+
+`audit/probes/suites/client-reports-ceiling.mjs` (`npm run audit:probe:ceiling`, 8 probes) was
+written **before** the migration and run against the unfixed database first: it failed exactly on
+`f234-oversized-array-refused-whole` and `f234-refused-array-left-nothing-behind` — a 61-row array
+**accepted**, reproducing the finding. After the migration both refuse, and the read-back reports
+`count unchanged at 131 across a refused 61-row insert`, which is the assertion separating "denied"
+from "denied, but applied anyway".
+
+F-192 re-verified with the round-24 probe: with a real avatar uploaded, the anonymous listing now
+returns `[]` where it had returned one folder per user named with that user's `auth.users` UUID —
+and the public object URL still answers **HTTP 200**, confirming the "costs nothing" claim, since
+that route serves images without consulting RLS.
+
+Everything else green on dev: `db:check-sync`, `db:gen-types` (**zero diff** — no table changed),
+baseline 38/41 (the 3 seed skips), `security-fixes` 15/15, `e2e:member-removal` 17/17,
+`e2e:expense-shares` 10/10, `lint`, `typecheck`, `test:ci` 345, `test:scripts` 29.
+
+### Two consequences on dev, disclosed
+
+- **Reproducing F-234 wrote 129 rows** into dev `client_reports` (61 + 61 accepted by the unfixed
+  table, plus 7 legitimate), on top of round 24's 26. No client role can delete them — that being
+  the finding. They age out of the *purge* in 30 days.
+- **The one-hour window now holds 131 rows, over the new ceiling**, so `client_reports` inserts are
+  refused on dev until it rolls. That is the ceiling working, and it is why
+  `audit:probe:ceiling` currently reports **5/8** and `audit:probe:client-reports` **8/10**: the
+  three `allow` probes in the new suite and the two insert probes in the old one are blocked by a
+  genuinely saturated window, not by a defect. Both go green once the hour passes or the queued
+  dev SQL-editor cleanup runs (`delete from client_reports where message like '[ceiling probe]%'`
+  alongside the `[sec20 probe]` sweep). **Re-run `audit:probe:ceiling` and expect 8/8 before
+  treating this as settled.**
