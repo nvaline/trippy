@@ -3,16 +3,38 @@
 }
 
 @if (photos.photos().length > 0) {
-  <div class="grid grid-cols-3 gap-2 mb-4">
-    @for (photo of photos.photos(); track photo.id) {
-      <a
-        [routerLink]="['/experiences', experienceId, 'photos', photo.id]"
-        class="aspect-square rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 block"
+  <!-- Grouped by day (F-110). MVP item 2 promises a "chronological timeline"
+       and this was a flat grid with no date on it anywhere — chronological only
+       in the sense that the rows happened to be sorted.
+
+       The day heading is sticky so the date stays legible while scrolling a
+       long trip, which is the whole reason to group. `top-0` works because the
+       tab's scroll container is the experience shell's `#scrollArea`.
+
+       Captions are deliberately *not* drawn on the tiles: at three across on a
+       390px phone a tile is ~110px, which fits about a dozen characters, and
+       captions found their real home under the photo itself in F-091. They do
+       carry the tile's accessible name — see photoLinkLabel. -->
+  @for (day of days(); track day.date) {
+    <div class="mb-4">
+      <h3
+        class="sticky top-0 z-10 -mx-1 px-1 py-1.5 bg-gray-50/95 dark:bg-gray-950/95 backdrop-blur-sm text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400"
       >
-        <img [src]="photo.thumbUrl" alt="" loading="lazy" decoding="async" width="400" height="400" class="w-full h-full object-cover" />
-      </a>
-    }
-  </div>
+        {{ day.label }}
+      </h3>
+      <div class="grid grid-cols-3 gap-2 mt-1.5">
+        @for (photo of day.photos; track photo.id) {
+          <a
+            [routerLink]="['/experiences', experienceId, 'photos', photo.id]"
+            [attr.aria-label]="photoLabel(photo)"
+            class="aspect-square rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 block"
+          >
+            <img [src]="photo.thumbUrl" alt="" loading="lazy" decoding="async" width="400" height="400" class="w-full h-full object-cover" />
+          </a>
+        }
+      </div>
+    </div>
+  }
 
   @if (photos.hasMore()) {
     <button

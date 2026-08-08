@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ExperienceContext } from '../experience-context';
 import { TimelinePhotoStore } from '../timeline-photo.store';
+import { groupPhotosByDay, photoLinkLabel } from './timeline-grouping';
 
 @Component({
   selector: 'app-timeline-tab',
@@ -17,6 +18,11 @@ export class TimelineTabComponent {
     this.photos.refresh();
   }
   protected readonly experienceId = inject(ExperienceContext).experience?.id ?? '';
+
+  /** The grid, grouped into days (F-110). See `timeline-grouping.ts`. */
+  protected readonly days = computed(() => groupPhotosByDay(this.photos.photos()));
+
+  protected readonly photoLabel = photoLinkLabel;
 
   onFilesSelected(event: Event): void {
     const input = event.target as HTMLInputElement;

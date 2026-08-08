@@ -203,6 +203,25 @@ export function formatDayHeader(date: string): string {
   });
 }
 
+/** "Today", "Yesterday", or "Mon, Aug 3" — the same shape the itinerary uses. */
+export function dayLabel(isoDate: string, today = todayLocalIsoDate()): string {
+  if (isoDate === today) {
+    return 'Today';
+  }
+
+  const yesterday = new Date(today + 'T00:00:00');
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (isoDate === toLocalIsoDate(yesterday)) {
+    return 'Yesterday';
+  }
+
+  return new Date(isoDate + 'T00:00:00').toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 export function formatMonthYear(date: string): string {
   return new Date(date + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 }

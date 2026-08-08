@@ -262,7 +262,7 @@ failed, 2 skipped** across three suites — the baseline plus two new ones writt
 | F-064 | L5 | LOW | The new comment/media UPDATE policies and `delete_comment` drop the membership check their INSERT counterparts carry | `supabase/schema.sql` (comments/media UPDATE policies, `delete_comment`) | fixed | 2026-08-03 |
 | F-065 | I1 | INFO | A whitespace-only comment body is accepted by the database; the non-empty rule is client-side only | `supabase/schema.sql` (`comments` constraints) | open | 2026-08-07 |
 | F-066 | I2 | INFO | Photo comments have no realtime channel, so an edit or a tombstone is invisible to anyone with the page already open | `src/app/experiences/photo-detail.component.ts:213-236` | open | 2026-08-07 |
-| F-067 | I3 | INFO | `media.caption` is selected by the timeline store and rendered nowhere but the photo's own page | `src/app/experiences/timeline-photo.store.ts:68,105` | open | 2026-08-07 |
+| F-067 | I3 | INFO | `media.caption` is selected by the timeline store and rendered nowhere but the photo's own page | `src/app/experiences/timeline-photo.store.ts:68,105` | fixed | 2026-08-07 |
 
 Notes on round 4:
 
@@ -514,7 +514,7 @@ breakpoints behave as they would at those window sizes.
 | F-107 | I1 | INFO | ux | "Calendar" renders a grouped list, not a calendar; "Map" silently shows only completed trips | `calendar.component.html`, `map.component.html:15` | open | 2026-08-07 |
 | F-108 | I2 | INFO | ux | Photo detail gives the photo 31 % of a phone viewport, shows no uploader or date, and makes **Download** the primary action beside Delete | `photo-detail.component.html` (image block, action row) | open | 2026-08-07 |
 | F-109 | I3 | INFO | ux | The JS scroll-jacked header is the app's largest motion effect and no media query can reach it — `prefers-reduced-motion` is unhandled there | `experience-detail.component.ts:219-241` | fixed | 2026-08-07 |
-| F-110 | I4 | INFO | ux | The Timeline is a flat photo grid with no day grouping, dates or captions, despite being the "chronological timeline" | `timeline-tab.component.html:6` | open | 2026-08-07 |
+| F-110 | I4 | INFO | ux | The Timeline is a flat photo grid with no day grouping, dates or captions, despite being the "chronological timeline" | `timeline-tab.component.html:6` | fixed | 2026-08-07 |
 
 ### Fixes applied after round 6 (2026-08-03, branch `ux-round6-highs`)
 
@@ -1690,7 +1690,7 @@ Statuses below match the per-round tables.
 | F-028 / F-046 | INFO | **Obsolete as rows** — decomposed by round 10: experiences UPDATE → F-142, itinerary UPDATE → F-145; the rest decided (`ACCEPTED.md`) or resolved (`accept_friend_request`) | — |
 | F-029 / F-047 | INFO | **Obsolete as rows** — decomposed by round 10 into F-144 (roster: leave/removal/roles, MEDIUM) and F-145 (item editing, MEDIUM) | — |
 | F-056 | INFO | Timeline ordered by upload time, not capture time — also blocks the photo↔day edge in F-149 | nobody has asked |
-| F-065 / F-066 / F-067 | INFO | Blank comment bodies, no comment realtime, caption rendered only on the detail page. F-066's INFO grading understates it | nobody has asked |
+| F-065 / F-066 | INFO | Blank comment bodies, no comment realtime. F-066's INFO grading understates it. (**F-067 left this group 2026-08-07** — the caption now names the timeline tile as well as rendering on the detail page; its canonical row is `fixed`) | nobody has asked |
 
 The old note that "the Supabase auth redirect allow-lists have no `/**` path wildcard and no
 production origin" is **retired as misleading**. Both halves are still true and the conclusion drawn
@@ -2728,7 +2728,7 @@ or focus is `PLAUSIBLE` and says so. No production traffic of any kind was made.
 | F-219 | M4 | MEDIUM | auditor | The dashboard renders a failed notifications **or** invitations fetch as "you have none". `NotificationsService` builds `loadFailed` with the comment *"Lets the UI tell 'nothing to show' apart from 'couldn't ask' — the F-033 class"* and **no template reads it**; the whole section sits behind `@if (notifications().length > 0)`, so a failed load removes it — taking `notificationError()`, which renders *inside* the section, with it. `MemberInvitesService.loadMyInvites` has no failure signal at all (`if (error \|\| !data) return;`). The two things this screen exists to tell you — an experience you were in was deleted, and someone invited you into a trip — both fail closed and silent | `src/app/core/notifications.service.ts:45-47,71-74`; `src/app/dashboard/dashboard.component.html:121`; `src/app/experiences/member-invites.service.ts:52-72` | fixed | 2026-08-07 |
 | F-220 | M3 | MEDIUM | auditor | Deleting an expense destroys **settled** splits with a confirm dialog that says nothing — measured: an expense with one `is_paid` split deleted by its payer, split gone with it, confirm affordance reads only "Confirm delete"/"Cancel". **This is `ACCEPTED.md`'s delete-and-re-add entry asking to be reported**: its Scope line says *"if delete-and-re-add ever silently discards `is_paid` on a split someone had settled, that is a real finding."* The asymmetry compounds it — `payer can delete their expense` keys on `paid_by`, so the only person who can erase the record that a debt was settled is the person who was owed, and the debtor has no copy, no history and no notification | `src/app/experiences/expenses.store.ts:312-327`; `src/app/experiences/tabs/expenses-tab.component.html:172-200`; `audit/ACCEPTED.md` (delete-and-re-add entry) | open | 2026-08-07 |
 | F-221 | M5 | MEDIUM | auditor | Five buttons inside the itinerary item **`appModal` dialog** remove themselves when clicked ("Edit event", "Delete event", both Cancels, the invite toggle) and nothing moves focus — `experience-detail.component.ts` contains no `afterNextRender`/`.focus()` at all, while `photo-detail.component.ts:85` does exactly this for its own inline edits. Focus falls to `<body>`, and because `ModalDirective` binds both behaviours to the host (`host: { '(keydown)': 'onKeydown($event)' }`), **Escape stops closing the dialog and Tab walks the page behind the overlay** — the trap defeated by a caller rather than by the directive. Filed new rather than as an F-062 regression (whose four sites were re-verified and hold), the same treatment F-063 got against F-039: the itinerary edit shipped 2026-08-05, after that fix, and did not inherit its convention | `src/app/experiences/experience-detail.component.html:183-196,210,270,325,379,392-403`; `src/app/shared/modal.directive.ts:30-35` | open | 2026-08-07 |
-| F-222 | M6 | MEDIUM | auditor | Every photo in the timeline grid is an `<a>` whose only child is `<img alt="">`, with no `aria-label` — so MVP item 2's shared timeline is up to 50 indistinguishable "link" announcements with no way to choose one. A static scan of all 21 templates for controls with neither text nor an accessible name returns **exactly this one site**, which is also the positive finding: every `<button>` in the app passes. `media.caption` is already selected by the store and carried on `TimelinePhoto` (F-067), so the name is sitting unused in the component | `src/app/experiences/tabs/timeline-tab.component.html:8-13` | open | 2026-08-07 |
+| F-222 | M6 | MEDIUM | auditor | Every photo in the timeline grid is an `<a>` whose only child is `<img alt="">`, with no `aria-label` — so MVP item 2's shared timeline is up to 50 indistinguishable "link" announcements with no way to choose one. A static scan of all 21 templates for controls with neither text nor an accessible name returns **exactly this one site**, which is also the positive finding: every `<button>` in the app passes. `media.caption` is already selected by the store and carried on `TimelinePhoto` (F-067), so the name is sitting unused in the component | `src/app/experiences/tabs/timeline-tab.component.html:8-13` | fixed | 2026-08-07 |
 | F-223 | L1 | LOW | auditor | `createItineraryItem` correctly re-fetches rather than trusting the insert's `RETURNING` (the trigger-ordering workaround), then uses the result as `if (item) { … }` with **no `else`** — and `fetchItineraryItem` returns `null` on any error. A transient failure on that second request leaves the item created in the database, absent from the list and `itineraryError` untouched, while `notify_chat_of_new_itinerary_item` has already posted the announcement — so the event appears in Chat and not on the calendar, and the user re-creates it | `src/app/experiences/itinerary.store.ts:799-808`, `:141-153` | fixed | 2026-08-07 |
 | F-224 | L2 | LOW | auditor | `loadPendingFriendInvites` swallows its failure with the comment *"The list is auxiliary"* — it is not: `pendingFriendInvites` is one of the two exclusion sets `invitableFriends()` consumes, and that module's own doc names the consequence. On a failed fetch already-invited friends reappear in the picker and every click fails permanently against `unique (experience_id, invitee_id)` with "Couldn't send the invitation. Try again." | `src/app/experiences/experience-detail.store.ts:150-159`, `:116-121`; `src/app/experiences/invitable-friends.ts` | fixed | 2026-08-07 |
 | F-225 | I1 | INFO | auditor | Removing a member **strands their outstanding debt**. The data half is correct and measured so: the unsettled split survives, balances still sum to zero with the departed member in them (`A=2000¢ B=−2000¢`), `create_expense` refuses them as a new participant, and re-admission restores exactly the debt they left with. What is stranded is settlement — the removed debtor cannot see the expense (membership-gated SELECT), the payer cannot build a request link (`payment_handles_for` requires a *currently* shared experience, the F-064 rule correctly applied), `mark_split_paid` stays payer-only, and `balanceParticipants` keeps the departed member in the rendered list while `resolveAuthor` has no roster entry, so the row reads a grey **"?"** owing $20. INFO because removal has **no client UI** (`grep -rn "remove_experience_member" src/app` → `database.types.ts` only); **it becomes MEDIUM the day a Remove member button ships**, and that UI needs a decision about open balances | `supabase/schema.sql` (`remove_experience_member`, `payment_handles_for`, the expenses SELECT policies); `src/app/experiences/expense-math.ts:154-161`; `src/app/experiences/experience-context.ts:74-82` | open | 2026-08-07 |
@@ -3877,3 +3877,51 @@ Three are **design-system work**, larger than a fix and worth doing as one delib
 - **F-106** — four dead-end states with four treatments. The right fix is one shared component, the
   way `experience-load-state` already does loading/failure — and picking its shape is the same
   decision as F-097's.
+
+---
+
+## F-110 fixed — the timeline is chronological now, not just sorted (2026-08-07, on `main`)
+
+MVP item 2 promises a "shared chronological timeline". What shipped was a flat 3-across grid with no
+date anywhere on it — chronological only in the sense that the rows happened to be in order. A
+trip's photos are the one thing in this app whose *when* is the point, and the grid was the surface
+that said least about it.
+
+Photos are now grouped by day, newest day first, under a **sticky** heading — sticky because the
+whole reason to group is that the date stays legible while scrolling a long trip. Labels reuse
+`dayLabel`, which moved out of `chat-grouping.ts` into `experience.ts` with the other date helpers
+now that two features need it; the chat spec still imports it from its old home via a re-export, so
+the move cost nothing.
+
+### Two decisions worth recording
+
+**Captions are deliberately not drawn on the tiles**, even though F-110 names them. At three across
+on a 390px phone a tile is ~110px, which fits about a dozen characters — a caption rendered there is
+decoration, not information. They got a real home under the photo itself in F-091 earlier today,
+which is the fix that actually makes a 500-character caption readable. What they do here is carry
+the tile's **accessible name**.
+
+**Grouping never re-sorts.** "Load more photos" pages on `created_at` descending, and a group that
+sorted independently could hold a photo the cursor had already passed — the next page would then
+duplicate or skip it. The function walks the list in the order the store hands it over and starts a
+new group when the day changes; a spec pins that an out-of-order list produces two same-day groups
+rather than being silently merged.
+
+### F-222 closed with it, exactly as its own row predicted
+
+That row noted "`media.caption` is already selected by the store and carried on `TimelinePhoto`
+(F-067), so the name is sitting unused in the component". It is now used: `photoLinkLabel` names each
+tile with its caption, or `Photo from <day>` when there is none. Up to fifty consecutive
+`<a><img alt=""></a>` links that a screen reader read as "link, link, link…" now each say what they
+lead to — and the date fallback is a real name on a timeline, not a placeholder.
+
+**F-067 closes too**, for the same reason: the caption column is no longer selected-and-unused. It is
+the accessible name here and the rendered text on the photo page.
+
+### Verified
+
+`test:ci` **436** (up from 428), including 8 new specs on the parts that break silently: the
+local-versus-UTC day boundary (a 23:30 photo must group under the day the user was living in, which
+`toISOString()` gets wrong in every zone but one), the no-re-sorting guarantee, and the
+whitespace-only caption falling back to the date. `lint`, `typecheck`, the production build and
+`audit:check-ledger` green.

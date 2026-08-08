@@ -1,4 +1,7 @@
-import { ChatMessage, toLocalIsoDate, todayLocalIsoDate } from '../../dashboard/experience';
+import { ChatMessage, dayLabel, toLocalIsoDate, todayLocalIsoDate } from '../../dashboard/experience';
+
+/** Re-exported: the chat spec measures the labels it renders. */
+export { dayLabel };
 
 /**
  * Turns a flat message list into the rows the chat actually renders: day
@@ -28,25 +31,6 @@ export type ChatRow =
       /** Last of a run: shows the timestamp. */
       endsGroup: boolean;
     };
-
-/** "Today", "Yesterday", or "Mon, Aug 3" — the same shape the itinerary uses. */
-export function dayLabel(isoDate: string, today = todayLocalIsoDate()): string {
-  if (isoDate === today) {
-    return 'Today';
-  }
-
-  const yesterday = new Date(today + 'T00:00:00');
-  yesterday.setDate(yesterday.getDate() - 1);
-  if (isoDate === toLocalIsoDate(yesterday)) {
-    return 'Yesterday';
-  }
-
-  return new Date(isoDate + 'T00:00:00').toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-}
 
 export function chatRows(messages: readonly ChatMessage[], today = todayLocalIsoDate()): ChatRow[] {
   const rows: ChatRow[] = [];
