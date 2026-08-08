@@ -31,10 +31,12 @@ jobs:
       # stale. This compares the objects each side declares.
       - run: npm run db:check-sync
 
-      # audit/FINDINGS.md is hand-maintained across ten lanes, and status is
-      # written in more places than it is defined. It has already drifted twice
-      # — a table once listed fourteen fixed findings as still open. Same
-      # argument as db:check-sync above, applied to the ledger.
+      # The findings ledger is hand-maintained across ten lanes and has already
+      # drifted twice — a table once listed fourteen fixed findings as still
+      # open. Same argument as db:check-sync above, applied to the ledger.
+      # Since the 2026-08-07 split this also enforces the invariant that made
+      # moving the prose out safe: canonical rows live only in the index, never
+      # in audit/rounds/ or audit/fixes/.
       - run: npm run audit:check-ledger
 
       # Unit tests for scripts/, which the Karma suite cannot reach — it bundles

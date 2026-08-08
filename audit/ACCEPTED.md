@@ -485,7 +485,7 @@ point.
 > 2 of 28**. Every deliberate cascade in the schema post-dates F-060; every blocker is from the
 > baseline. The lesson this entry taught was applied only to tables written afterwards and never
 > backfilled — which is worth knowing before anyone reads this entry as evidence that account
-> deletion is nearly ready. See the account-deletion section in `FINDINGS.md` for the inventory and
+> deletion is nearly ready. See the account-deletion section in `audit/fixes/2026-08-07.md` for the inventory and
 > the four decisions inside it.
 
 ---

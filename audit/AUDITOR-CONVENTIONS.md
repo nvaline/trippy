@@ -132,7 +132,18 @@ covers only the reported site is a fix, not a guard — and it will be believed 
 6. **Check `audit/FINDINGS.md`, and update it.** One shared ledger, one `F-nnn` space, across all
    auditors. Read it before you start; update it before you finish — including on a run that finds
    nothing new, which still refreshes *last verified*. New findings take the next free ID. Every row
-   records which auditor filed it.
+   records the `Lane` that filed it.
+
+   `FINDINGS.md` is the **index** — one table, one row per finding, and nothing else. That is what
+   "read it before you start" means, and it is now a possible instruction: until 2026-08-07 the file
+   also held every round's narrative and every fix record (4,687 lines, ~111k tokens), which no agent
+   could read and still have room to audit. The narrative now lives in `audit/rounds/<date>.md` and
+   `audit/fixes/<date>.md`. Open those when a specific row needs its story; do not read them
+   wholesale, and **never write a status into them** — `check-ledger.mjs` fails if you do.
+
+   If you find yourself skimming the index rather than reading it, say so in the report. A lane that
+   silently skims cannot honestly claim it checked for duplicates, and that claim is the reason this
+   rule exists.
 7. **Run the regression pass** for rows in your lane: re-verify `fixed` findings against current
    code. A finding found present again is reported **one severity step higher** than the original and
    cross-referenced to its ID — a fix that didn't hold is worse than the original, because it was

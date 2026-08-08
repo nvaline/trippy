@@ -67,6 +67,14 @@ Sources, in priority order:
    rows still describe something real? (Deep re-verification is each lane's regression pass; you're
    checking the ledger's *bookkeeping* — dead file paths, wrong line numbers, rows whose blocker has
    since shipped.)
+4b. **`audit/rounds/` and `audit/fixes/`** — the ledger's prose, moved out of `FINDINGS.md` on
+   2026-08-07 (~3,100 lines of it). This is where most of the ledger's *claims* now live, so a lane
+   that checked only the index would have stopped covering the majority of them the day of the split.
+   Two things it is worth checking that the index cannot express: a fix record asserting a measurement
+   ("516 specs", "15/15") that is no longer reproducible, and a round's narrative that contradicts the
+   status its row now carries. Note these files must contain **no** status — `check-ledger.mjs` fails
+   if one does, so a status-shaped claim in prose there is a finding even when the checker passes,
+   because prose can assert "F-nnn is fixed" in a sentence.
 5. **The ten agent definitions in `.claude/agents/`** — they name specific files, functions and
    suspicions. A definition that tells an auditor to check a function that no longer exists wastes a
    whole run and quietly reduces confidence in the rest.

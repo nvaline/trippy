@@ -140,11 +140,14 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 ## Verified working
 
-**Verified 2026-08-07** (at `973dece`, on `main`), every number below measured on that run:
-`npm run lint`, `npm run typecheck`, **418 specs** via `npm run test:ci`, **35 script tests** via
-`npm run test:scripts`, the production build (**558.30 kB raw / 139.66 kB transfer** initial),
-`npm run db:check-sync`, and `npm run audit:check-ledger` (**241 findings**, one canonical row
-each). The repo holds **37 migrations** and **19 indexes**.
+**Verified 2026-08-07** (at `028a5b4`, on `main`), every number below measured on that run:
+`npm run lint`, `npm run typecheck`, **516 specs** via `npm run test:ci`, **35 script tests** via
+`npm run test:scripts`, the production build (**559.73 kB raw / 139.98 kB transfer** initial),
+`npm run db:check-sync`, and `npm run audit:check-ledger` (**244 findings**, one canonical row
+each, plus 8 narrative files carrying none). The repo holds **38 migrations** and **19 indexes**.
+
+The previous entry read 418 specs / 241 findings / 37 migrations at `973dece`, earlier the same day.
+Both are true of their commit; this is the section working as intended rather than a correction.
 
 **Probed 2026-08-07, late — every suite, after the day's 37 commits.** 188 assertions against dev,
 0 failures: baseline **38/41** (the three seed-data skips), `security-fixes` 15/15,
@@ -421,7 +424,8 @@ Don't "fix" that line to match the others.
 Each agent's lane is its `description:` frontmatter in `.claude/agents/` — the session is handed
 that roster automatically, so it is not restated here.
 
-Four files support them — `audit/README.md` is the entry point and maps the rest:
+Three documents support them, plus two narrative directories — `audit/README.md` is the entry point
+and maps the rest:
 
 - **`audit/AUDITOR-CONVENTIONS.md`** — the shared contract: the roster, operating rules, confidence
   labels, severity scale, and the report format. Agent files own *what* to look for; this owns
@@ -430,10 +434,16 @@ Four files support them — `audit/README.md` is the entry point and maps the re
   matters: an entry can accept an *omission* without accepting its *consequence*.
 - **`audit/FINDINGS.md`** — the cross-round ledger, shared by all ten with one `F-nnn` space. Every
   finding ever reported, with a stable id and a status. Reports are snapshots; this is the memory,
-  and every run updates it.
+  and every run updates it. Since **2026-08-07 it is an index and nothing else**: one table, one row
+  per finding. The narrative moved to `audit/rounds/<date>.md` (what a round concluded) and
+  `audit/fixes/<date>.md` (how a fix went), because the file had reached 4,687 lines / ~111k tokens —
+  of which 3,149 were prose — and `AUDITOR-CONVENTIONS.md` rule 6 tells all ten lanes to read it
+  before starting. That instruction was no longer possible to follow, which meant duplicate detection
+  was degrading silently. **Status may appear only in the index**; `check-ledger.mjs` fails if a
+  canonical row shows up in a narrative file, and that invariant is what made moving the prose safe.
 
-The split happened 2026-08-03; rounds 1–4 were a single eight-dimension agent, which is why their
-rows carry no auditor attribution.
+The lane split happened 2026-08-03; rounds 1–4 were a single eight-dimension agent, which is why
+their rows carry `auditor` in the `Lane` column rather than a specific lane.
 
 ```
 npm run audit:probe            # baseline RLS suite — dev only, always
@@ -444,7 +454,7 @@ npm run audit:e2e:edit-permissions  # 3 accounts: a member who is not the creato
 npm run audit:e2e:notifications # 2 accounts: notification triggers, and the cascade guard
 npm run audit:e2e:member-removal # 3 accounts: removal is recorded and blocks the token rejoin (F-190)
 npm run monitors:setup:dry     # UptimeRobot monitors, printed without calling anything
-npm run audit:check-ledger     # validates audit/FINDINGS.md against itself; also in CI
+npm run audit:check-ledger     # validates the index + audit/rounds/ + audit/fixes/; also in CI
 ```
 
 Probes sign in to the **dev** project as a normal user and attempt writes that policies should

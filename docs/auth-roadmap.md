@@ -67,7 +67,7 @@ different-email case. B's UI can be added without rework on top of A.
    deliverability tune (DMARC / domain warmup), not a throughput problem, deferred by the owner.
 3. ~~Fix F-119 and F-120 first, not as cleanup.~~ **Done 2026-08-03**, branch
    `auth-phase0-link-fixes`, plan approved beforehand; both re-verified in-browser against the
-   audit's own sequences. See "Fixes applied after round 8" in `audit/FINDINGS.md`.
+   audit's own sequences. See "Fixes applied after round 8" in `audit/rounds/2026-08-03.md`.
 4. ~~Delete production users.~~ **Done 2026-08-03** (owner-executed SQL, one implicit
    transaction: experiences → notifications → friendships → auth.users; verify query returned
    zero across all seven tables). Storage buckets emptied; **"Allow new users to sign up" is OFF
