@@ -521,12 +521,17 @@ export class AuthService {
    * App-owned keys that describe *this user's* choices and must not survive
    * them on a shared device (F-127).
    *
-   * `trippy-theme` is deliberately absent. It is user-scoped enough that one
-   * person's theme persists for the next, but it is also the pre-auth fast path
-   * that stops every cold load flashing the wrong theme before the profile
-   * arrives — clearing it would make F-089 worse for everyone to fix a
-   * cosmetic leak for a few. Decided 2026-08-04; revisit if F-089 is fixed,
-   * which removes the objection.
+   * `trippy-theme` is deliberately absent — see the entry in `audit/ACCEPTED.md`,
+   * which is where this decision now lives. It used to live only here, which is
+   * the F-081 shape: a deliberate tradeoff with a stated revisit condition,
+   * written down nowhere the audit lanes are told to look, so the condition
+   * fired without anyone noticing.
+   *
+   * Short version: the key is the pre-auth fast path that stops every cold load
+   * flashing the wrong theme, so clearing it was judged to make F-089 worse for
+   * everyone to fix a cosmetic leak for a few. **F-089 is now fixed, which its
+   * own revisit clause says removes the objection** — the ACCEPTED entry carries
+   * the re-decision and its reasoning.
    *
    * Supabase's own `sb-<ref>-auth-token` is cleared by `signOut()` itself. A
    * *different* project's token in this origin (the dev/prod artifact the

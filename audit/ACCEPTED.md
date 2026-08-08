@@ -6,9 +6,20 @@ to `trippy-auditor` alone until 2026-08-07, F-211, which read as though the othe
 re-report.)
 
 **An entry whose `Revisit when` has fired is not an acceptance any more.** Record the outcome in the
-entry itself, on the day it fires. Three entries below fired their triggers and said nothing for
-days — the reasoning stayed in a round's notes, so the next lane had to re-derive it from a file that
-still described the world before the trigger.
+entry itself, on the day it fires. This has been the file's weakest habit by a distance: a
+2026-08-07 sweep found **eight** entries whose triggers had fired without being recorded, several of
+them weeks old, and one — `search_users` — still arguing from a premise the schema had already
+falsified. The reasoning had usually been worked out somewhere, in a round's notes or a code comment,
+just not here, which is the only place ten lanes are told to look.
+
+Two habits fall out of that, and they are the useful part of this preamble:
+
+- **A fired trigger with no decision is a *deferral*, not an acceptance**, and the entry should say
+  so in those words. Two entries below currently sit in that state on purpose — the token expiry and
+  the theme key — because both need a call that is not the repository's to make.
+- **An entry may be wrong, not just stale.** When the reason no longer holds, rewrite the reason
+  rather than appending a note that leaves the original argument standing. `search_users` is the
+  worked example.
 
 Each entry records what was decided, why, and the condition that should make us revisit it. If an
 entry's "revisit when" condition has come true, the auditor *may* raise it — but it must say the item
@@ -35,6 +46,15 @@ own. Every access decision is an RLS policy, and the key carries no privileges p
 **Revisit when:** a *secret* key (`sb_secret_…`, service_role, or any JWT signing key) ever needs to
 exist in this app — those must never touch the client or the repo. Also revisit if the app gains a
 server/edge-function tier that holds real credentials.
+
+**This trigger is scheduled to fire by the mobile roadmap, not by accident.** Push notifications are
+`docs/mobile-evaluation.md`'s item 7 and, in its words, "the core of the mobile value case" — and
+push requires FCM/APNs credentials, which are exactly the secrets this entry says must never be
+client-side. So the day push is started is the day a server tier exists and this entry needs
+re-reading, in the same change rather than after it. Two consequences worth having written down
+before then: a native bundle is trivially unpackable, so nothing new may be hidden there either; and
+the Nominatim entry's "isn't worth a whole server tier yet" reasoning expires at the same moment,
+because the tier will exist.
 
 ---
 
@@ -72,17 +92,43 @@ load-bearing.
 ## `search_users` requires an exact email match
 
 **What:** The friend-search RPC matches on a normalized exact email and returns at most one row
-(`id`, `display_name`, `avatar_url` — deliberately never the email).
+(`id`, `display_name`, `avatar_url` — never the `email` column). The punctuation normalization exists
+so a mistyped dot or plus-tag doesn't defeat a legitimate lookup.
 
-**Why:** Requiring the full address means you can only look up someone whose email you already have.
-Partial or name-based search would turn the endpoint into a directory to browse. The punctuation
-normalization exists so a mistyped dot or plus-tag doesn't defeat a legitimate lookup.
+**Why:** it keeps the feature from *behaving* like a people-search. You look someone up because you
+already have their address, which is how a friend request between two people who know each other
+actually starts.
 
-**Known residual:** it is still an oracle — a caller who guesses an address learns whether it's
-registered. Accepted at this app's scale as the cost of having a friend-search feature at all.
+> **REWRITTEN 2026-08-07. This entry used to claim the exact match was an anti-enumeration
+> control. It is not, and reading it as one could talk an auditor out of the finding that matters.**
+>
+> The original argument was that partial or name-based search "would turn the endpoint into a
+> directory to browse". That control does nothing, because **the directory is already browsable
+> without it**: `schema.sql` grants `select (id, display_name, avatar_url, theme_preference,
+> created_at)` on `profiles` to `authenticated` under a `using (true)` policy, so any signed-in user
+> can read the entire user table in one request and never call this RPC. Both paths require
+> authentication, so the match semantics gate nothing an attacker does not already have.
+>
+> The second claim — "deliberately never the email" — is true of the SQL and **false of the data**.
+> `display_name` defaults to the raw address (`handle_new_user`) and `presentableName()` masks that
+> in the UI only, on one render path of four. **F-124** names this entry by name as something it
+> defeats; the ledger knew and the acceptance did not.
+>
+> So: what is accepted here is a *product* choice about how friend search behaves. The actual
+> anti-browsing boundary is the `profiles` grant, and that is **F-235, open** — an auditor should
+> report it, and this entry forecloses nothing about it.
 
-**Revisit when:** the app has enough users for enumeration to be worth someone's time, or if abuse
-appears. The fix then is rate-limiting per caller, not changing the match semantics.
+**Known residual:** the RPC is an oracle — a caller who guesses an address learns whether it is
+registered. That residual is now the *smaller* of the two, which is the point of the rewrite above.
+
+**Revisit when:** F-235 is decided, which is what actually determines whether the directory is
+readable; or if abuse appears, where the fix is rate-limiting per caller rather than changing the
+match semantics.
+
+**Watch this one, for mobile:** "find friends from your contacts" is the most predictable feature
+request of a native app, and it *is* the directory-browsing this entry declines. Decide F-235 before
+anyone builds it, not after — a contacts importer built on top of a wide-open `profiles` grant is a
+very different product than one built on a narrow RPC.
 
 ---
 
@@ -109,6 +155,15 @@ would trip this without anyone noticing.
 > acceptance is unchanged; what changed is that the hazard it warned about is now a thing that
 > *exists and was handled*, rather than a thing to watch for. **If you edit `public/_headers`, those
 > two directives are load-bearing** — this is the entry that says why.
+>
+> **And they stop existing under Capacitor.** `public/_headers` is a *Netlify response header*. A
+> WebView loading bundled assets receives no response headers at all, so the CSP that currently
+> permits Nominatim — and, more to the point, the CSP that currently *constrains* everything else —
+> is simply absent in a native shell. This entry's residual ("user-typed location text and our origin
+> leave the app to a third party") is unchanged, but the sentence above must not be read as "the CSP
+> has this covered" once there is an app. Re-declaring the policy in the Capacitor config is a
+> prerequisite, not a polish item (see F-196's future-vulnerability register, which reaches the same
+> conclusion from the other direction).
 
 ---
 
@@ -164,6 +219,18 @@ because nothing calls them directly. So the "test it against dev first" conditio
 RPCs but *not* for these: the test that would de-risk them is a full read-path exercise, not a
 probe. Still open, now for a stated reason rather than by omission.
 
+> **The stated blocker has dissolved — 2026-08-07.** That amendment's reason was that no test
+> existed which would catch a broken read path. There are now three, built for other findings and
+> each exercising the policies these two helpers are evaluated inside, across multiple real accounts:
+> `invite-flow-e2e.mjs` (22 assertions, three accounts), `member-removal-e2e.mjs` (17) and
+> `edit-permissions-e2e.mjs` (15). A grant that broke the read path would fail all three loudly.
+>
+> This is therefore no longer "not worth the blast radius blind" — it is not blind any more. What
+> remains is a judgement about whether the change is worth making at all, given the entry's own
+> observation that there is **no exploit path** behind it: the two helpers are not client-callable,
+> and F-057 revoked `anon` EXECUTE on everything that is. Left accepted on that basis alone, which is
+> a narrower and more honest footing than the one it stood on before.
+
 ---
 
 ## `NgOptimizedImage` is not used
@@ -176,6 +243,21 @@ signed URLs that expire, plus `picsum.photos` fallbacks — the directive's bene
 its constraints do.
 
 **Revisit when:** images move to a CDN, a public bucket, or any stable-URL scheme.
+
+> **PARTLY FIRED, and the entry is now only half right — 2026-08-07.** The `avatars` bucket is
+> `public: true` (`schema.sql`) and objects live at the stable path `<user_id>/avatar`. That is
+> precisely the "public bucket / stable-URL scheme" this trigger names, and it has been true since
+> avatars shipped.
+>
+> The reasoning survives for the **timeline and covers**, which is where the argument was actually
+> about: `media` is private, read through expiring signed URLs, and `NgOptimizedImage` genuinely
+> cannot help there. It does **not** survive for avatars, where the only thing standing between the
+> current markup and the directive is the `?t=` cache-buster appended on upload — a deliberate choice
+> to defeat caching on a stable path, which is the opposite of what the directive wants.
+>
+> Narrowed rather than reversed: adopting it for avatars alone would mean two image idioms in one
+> app for a handful of 28–64px images, which is a worse trade than the one it fixes. But the entry
+> may no longer be cited as "no image in this app has a stable URL", because one class of them does.
 
 ---
 
@@ -190,6 +272,25 @@ than the problem justifies.
 
 **Revisit when:** a genuine seam appears — most likely if item editing lands (audit I2) and brings
 its own modal state, or if attendee management grows past what the item modal covers.
+
+> **FIRED — item editing landed 2026-08-05 (F-145). Re-argued 2026-08-07, and the answer is still
+> "don't split", but the entry could not keep resting on a condition that had been met.**
+>
+> Two corrections first. The file is **816 lines**, not 665 — a 23% growth the entry never recorded.
+> And the predicted trigger happened exactly as written: item editing landed *and* brought its own
+> modal state.
+>
+> What did not happen is the thing that would justify a split. That modal state went into
+> `ExperienceDetailComponent`, not the store: the edit form's four fields, its validation, and (since
+> F-221) five focus-management methods all live in the component, because the item modal renders in
+> the *shell's* template rather than the itinerary tab's. The store gained the write path and the
+> conflict check, which is the same reasoning that kept it whole in the first place — conflict
+> detection spans items and attendee status together.
+>
+> So the seam is still not there, and the growth is in a file whose cohesion did not change. Re-argued
+> rather than re-asserted, and with a sharper trigger: **split it when a change needs to touch the
+> itinerary half without understanding the attendee half, or vice versa.** Line count alone is not
+> the signal — 816 lines that read in one pass beat two files with a mediator between them.
 
 ---
 
@@ -248,6 +349,23 @@ payment API — these are `<a href>` navigations and nothing more. Adding a prov
 > So the deep-links work, and they are safer than the original warning assumed. The live risk is
 > narrower than "a CSP": it is specifically **turning any payment link into a form submission**, at
 > which point `form-action 'self'` blocks it and no build fails.
+
+**On mobile, the hazard is a different one entirely — added 2026-08-07.** Two things replace the CSP
+worry above the day this ships in a native shell, and neither fails a build:
+
+- **The CSP is gone.** `public/_headers` is a Netlify response header; a WebView serving bundled
+  assets gets none of it. So `form-action` stops being a risk to these links — and every *other*
+  protection that header provides stops applying too, which is the larger point (F-196).
+- **Custom schemes must be declared or the links fail silently.** `venmo://`, `cashapp://` and the
+  PayPal equivalents need `LSApplicationQueriesSchemes` in `Info.plist` on iOS and `<queries>`
+  entries on Android 11+. Undeclared, the navigation is refused by the platform with no error the app
+  can see — the settle-up buttons simply do nothing. Verify against current Capacitor docs; the
+  mobile evaluation is explicit that plugin and platform specifics there are not pinned.
+
+**The Scope line above is also the App Store answer**, and worth knowing it is: peer-to-peer
+reimbursement between users is an established pattern, and "these are `<a href>` navigations, trippy
+handles no funds, no credentials, and calls no payment API" is the sentence a reviewer needs. Keeping
+that Scope line true is therefore a store-review concern as well as a security one.
 
 **Revisit when:** a payment API integration is ever considered (`CLAUDE.md` Open decisions records
 why it wasn't), or if `display_name` ever ends up in a note.
@@ -340,6 +458,26 @@ when account deletion is actually built — the cascade is designed for it but h
 exercised. Also if moderation lands, since `deleted_by` starts differing from `author_id` at that
 point.
 
+> **FIRED — the privacy policy shipped (F-172), recorded 2026-08-07. The acceptance survives; the
+> assumption underneath it does not.**
+>
+> The policy does not impose a TTL, and it describes this archive accurately: *"an archive of deleted
+> comments is kept until the author's account is deleted."* So the two agree, which is the outcome
+> this trigger was watching for.
+>
+> What the trigger did not anticipate is that the clause it depends on has no implementation.
+> **There is no account-deletion path** — F-129 and F-162 are both open — so "until the author's
+> account is deleted" currently evaluates to *indefinitely*. The privacy policy's answer is a manual
+> one: email `privacy@itrippy.net` and it happens within 30 days.
+>
+> That is workable for a website and **is not sufficient for an app store.** Apple's guideline
+> 5.1.1(v) and Google Play's data-deletion policy both require an app that supports account creation
+> to offer account deletion *in the app*. Since native apps are the stated end goal, this stops being
+> a deferred nicety and becomes a **release prerequisite** — and the retention model in this entry is
+> one of the things that has to work when it is built, because the cascade it relies on
+> (`20260803185117_deleted_comments_cascade_on_account_deletion.sql`) has still never been exercised.
+> Filed as **F-243** so it is tracked somewhere other than the bottom of an acceptance.
+
 ---
 
 ## An access token stays valid for up to an hour after the session is revoked
@@ -387,6 +525,31 @@ incident ever happens, at which point 15 minutes is cheap.
 > The general form of this mistake is on the board too: `CLAUDE.md` warns that "every 'zero users, so
 > low stakes' judgement … should be re-read" after 2026-08-04, and this entry is the one that warning
 > is about.
+
+> **THE SECOND TRIGGER FIRED TOO — F-126 was fixed 2026-08-07. Every stated reason for the one-hour
+> window is now gone, and this needs a decision rather than another amendment.**
+>
+> The clause above ends "Re-decide this when F-126 lands — at that point the objection is only
+> latency, and 15 minutes is worth costing." It landed. `TOKEN_REFRESHED` no longer re-reads the
+> profile at all — reads are keyed on identity, and a new token is not a new user — so quartering the
+> expiry no longer quadruples anything except the refresh call itself, which is one request that
+> returns a token.
+>
+> Adding up what is left of the original three reasons: "zero production users" was false from
+> 2026-08-04; "F-126 makes it four times as wasteful" was false from 2026-08-07. The only survivor is
+> *"no client change can close it"* — and that is an argument for shortening the window, not for
+> leaving it at an hour.
+>
+> **Mobile sharpens it further.** A stolen or borrowed phone is the dominant threat model for a
+> native app, session storage in a WebView is item 1 on `docs/mobile-evaluation.md`'s blocking list,
+> and F-123's fix means signing out now revokes only the device you are holding — deliberately, but
+> it does mean the *global* revocation path is password change alone, which is exactly the path this
+> hour-long window blunts.
+>
+> **Recommended: shorten JWT expiry to 15 minutes** in both projects' dashboards, and re-measure with
+> `audit/probes/suites/password-change.mjs`, which reports the window as a number. Not done here
+> because it is a dashboard change, not a repository one. Until it is made, this entry is a
+> *deferral* rather than an acceptance, and an auditor may say so.
 
 ---
 
@@ -489,6 +652,72 @@ recipient to ignore an unrequested reset; a token lifetime longer than it needs 
 loopback" again is what this entry forecloses, and only that.
 
 **Revisit when:** Supabase ships a per-project switch or a "require PKCE" option; or GoTrue's
-behaviour changes (re-measure with `audit/probes/archive/auth/2026-08-04-redirect-boundary.mjs` —
-read-only, an invalid token consumes nothing and sends no mail); or trippy ships a native app, at
-which point the exemption stops being purely a liability and starts being the thing it exists for.
+behaviour changes — re-measure with `audit/probes/archive/auth/2026-08-04-redirect-boundary.mjs` for
+the full 60-candidate characterisation, or `npm run check:auth` (F-179), which now asserts the
+boundary daily and reports a loopback change as a **NOTICE** rather than letting it pass silently.
+
+> **The "when trippy ships a native app" clause was wrong, and is withdrawn — 2026-08-07.**
+>
+> It read: *"trippy ships a native app, at which point the exemption stops being purely a liability
+> and starts being the thing it exists for."* That assumed trippy would use the pattern RFC 8252
+> §7.3 was written for — a native app that spins up a **local HTTP listener on 127.0.0.1** and
+> catches the redirect on a port it cannot predict. That is the desktop OAuth pattern. It is not what
+> a Capacitor app does.
+>
+> A Capacitor build serves from the **hostname** `localhost` (`capacitor://localhost` on iOS,
+> `https://localhost` on Android by default), and hostname-`localhost` is a *different rule* — rule 4
+> in `CLAUDE.md`, which admits it only when the Site URL's own host is `localhost`. Production's is
+> `itrippy.net`, so it is refused: **measured 2026-08-07**, production rejects `http://localhost:3000/`,
+> and `check:auth` asserts that on every run.
+>
+> So the exemption trippy inherits is not the one a native build would use. It stays a pure
+> liability, and email links back into the app still need universal links / app links, or an explicit
+> `capacitor://localhost/**`-shaped entry in the Redirect URLs allow-list — which is a widening of
+> the boundary and therefore a decision this entry does **not** cover.
+>
+> *(The rejection of hostname-`localhost` is measured. The claim about Capacitor's default origin is
+> from documentation knowledge, and `docs/mobile-evaluation.md` is explicit that platform specifics
+> there must be re-verified against current docs before anyone plans work from them.)*
+
+---
+
+## `trippy-theme` survives sign-out on a shared device
+
+**What:** `clearUserScopedStorage()` removes `trippy-itinerary-filter*` on sign-out and deliberately
+leaves `trippy-theme` behind, so the next person to use the browser inherits the previous user's
+theme until they sign in.
+
+**Why (decided 2026-08-04):** the key is the pre-auth fast path. `index.html` runs a synchronous
+script before first paint that reads it and applies `.dark`/`.trippy`, which is what stops every cold
+load flashing the wrong theme before the profile arrives. Clearing it was judged to make F-089 worse
+for everyone in order to fix a cosmetic leak for a few.
+
+**Recorded here 2026-08-07, and it should have been here from the start.** This decision lived only
+in a comment in `auth.service.ts` — a deliberate tradeoff, with a stated revisit condition, written
+down nowhere a lane would read it. That is exactly the shape F-081 was filed for ("referred to as
+deliberate in three audit reports and in an agent definition, and was written down nowhere"), and it
+means the trigger below fired without anyone noticing.
+
+> **FIRED — F-089 was fixed 2026-08-07, and its own revisit clause says that "removes the
+> objection".**
+>
+> It does. The fix put `background-color` and `color-scheme` on `html`, keyed off the `.dark` class
+> the pre-paint script sets. With no stored value that script falls back to
+> `prefers-color-scheme`, and the background applies either way — so **clearing the key no longer
+> causes a flash**. What a signed-out user loses is their last chosen theme reverting to the system
+> one, which is arguably the correct behaviour after signing out rather than a regression.
+>
+> The leak it was paying for is the shared-device case F-127 is about, and F-127 is fixed for
+> everything *except* this key.
+>
+> **Recommended: clear `trippy-theme` on sign-out**, closing the last of F-127's residue. Not done in
+> the same change that recorded this entry, because it is a behaviour change to a deliberate decision
+> and belongs to whoever owns the call — but the reason for the decision is gone, and until it is
+> re-made this is a deferral rather than an acceptance.
+
+**Scope:** covers leaving one theme preference in `localStorage`. It does **not** accept any other
+app-owned key surviving a sign-out — F-127 established that rule and this is its single exemption.
+
+**Revisit when:** re-decided per the note above; or if theme preference ever stops being purely
+cosmetic (a high-contrast or reduced-motion setting stored the same way would carry an accessibility
+signal about the previous user, which is a different trade).

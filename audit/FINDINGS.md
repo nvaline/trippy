@@ -4319,3 +4319,30 @@ event worth filing, which is what this check now does automatically.
 also the mechanism F-135's remaining half was waiting on: whether signup discloses
 `user_already_exists` follows from `mailer_autoconfirm`, which is now asserted per project rather
 than being a dashboard difference nobody was watching.
+
+---
+
+## F-243 — filed from an ACCEPTED.md review, not an audit round (2026-08-07)
+
+Found by reading `audit/ACCEPTED.md` critically against the stated end goal of native apps, at the
+user's request. Not a lane's find: it falls between three of them — the retention model is security's,
+the missing flow is feature's, and the store requirement is production's — which is a fair part of
+why nobody had it.
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-243 | — | MEDIUM | feature | **There is no account-deletion path, and native apps cannot ship without one.** Apple's App Store guideline 5.1.1(v) and Google Play's data-deletion policy both require an app that supports account creation to offer account deletion *from inside the app*; trippy offers none, and `privacy.component.html` answers the obligation with a manual route — email `privacy@itrippy.net` and "we'll do it within 30 days". That is workable for a website and is a **release prerequisite** the moment the store route in `docs/mobile-evaluation.md` is taken. Three things already depend on the flow that does not exist: `ACCEPTED.md`'s `deleted_comments` retention model is "kept until the author's account is deleted", which currently evaluates to *indefinitely*; the cascade built for it (`20260803185117_deleted_comments_cascade_on_account_deletion.sql`) has **never been exercised**; and F-162's ~18 undeclared profile FK on-delete choices become money-integrity decisions the day it runs, because an expense's `paid_by` cannot simply vanish. Distinct from F-129 (INFO), which observes the dead end among several, and from F-162 (INFO), which owns the FK posture: this is the **store-blocking** framing neither carries, and `docs/mobile-evaluation.md`'s own blocking list does not mention it at all | `src/app/legal/privacy.component.html` (retention + deletion section); `src/app/profile/profile.component.html` (no affordance); `audit/ACCEPTED.md` (`deleted_comments`); `docs/mobile-evaluation.md` (blocking list); cross-ref F-129, F-162, F-060 | open | 2026-08-07 |
+
+### Why it is filed rather than fixed
+
+Building it is not a small change and at least three of its decisions are not the repository's to
+make: whether deletion is immediate or a 30-day soft window (the privacy policy currently promises
+the latter), what happens to expenses recorded against other members (the policy already says
+"anonymized form so their balances still add up", which is a real design), and whether a deleted
+member's chat and itinerary contributions disappear or are attributed to a tombstone. F-162's FK
+posture has to be settled in the same change, because it decides all three at the database level.
+
+The cheap part that could go first, and does not need those answers: **exercise the cascade.** It has
+been designed-for since 2026-08-03 and never run, so nobody knows whether deleting an `auth.users`
+row succeeds or fails on a restrict-by-omission FK. That is one dev-project experiment against a
+throwaway account, and it converts F-162 from an inventory into a measurement.

@@ -101,8 +101,10 @@ This is the part that costs time, and it is largely independent of which route a
 
 1. **Session storage is wrong on mobile.** Supabase persists the session in `localStorage`. Inside a
    WebView that is neither secure nor durable — the OS can clear it. Needs a custom storage adapter
-   backed by Capacitor Preferences / SecureStorage. F-127 (sign-out leaves keys behind) is the same
-   defect with sharper consequences on a shared device.
+   backed by Capacitor Preferences / SecureStorage. Unchanged and still blocking. (F-127, the
+   sign-out residue that made it sharper on a shared device, was fixed 2026-08-03 — with one
+   deliberate exemption, `trippy-theme`, now recorded in `ACCEPTED.md`. The *adapter* is the mobile
+   work; F-127 was the web half.)
 2. **Email links need universal links.** Signup confirmation and password reset still send links. On
    mobile those must deep-link *back into the app*, which means Apple universal links
    (`apple-app-site-association`) and Android app links (`assetlinks.json`) — **both requiring a
@@ -131,22 +133,37 @@ This is the part that costs time, and it is largely independent of which route a
    the core of the mobile value case, and the table already exists.
 8. **Native camera and gallery.** Three `<input type="file">` sites become Camera plugin calls, with
    permission prompts, and the permission-denied state needs designing.
-9. **App Store review risk on payment links.** `payment-links.ts` deep-links to Venmo, Cash App and
+9. **Account deletion is a store requirement, and there is none.** Apple guideline 5.1.1(v) and
+   Google Play's data-deletion policy both require an app that supports account creation to offer
+   account deletion **in the app**. trippy offers no path at all; the privacy policy answers the
+   obligation by asking users to email `privacy@itrippy.net`, which is fine for a website and does
+   not satisfy either store. Filed as **F-243**. This belongs in the *blocking* list above rather
+   than here on effort grounds — it is a submission gate, not a polish item — and it is listed at
+   this position only because it was added after that list was written (2026-08-07, from an
+   `ACCEPTED.md` review). It also drags F-162's ~18 undeclared FK on-delete choices in with it: they
+   stop being an inventory and become money-integrity decisions the moment a real deletion runs.
+
+10. **App Store review risk on payment links.** `payment-links.ts` deep-links to Venmo, Cash App and
    PayPal. Apple's payment rules target *digital goods sold by the developer*; peer-to-peer
    reimbursement between users is an established pattern (Splitwise ships it). Likely fine, **but
    plan for a reviewer to question it** and have the "these are reimbursements between friends, we
    handle no funds" answer ready. Worth noting `ACCEPTED.md` already documents that trippy handles
    no funds and no credentials — that entry is the argument.
-10. **Performance floor.** F-151 — zero secondary indexes, every experience-scoped query a sequential
-    scan — hurts more on mobile networks, where latency is already the dominant cost.
+11. **Performance floor.** ~~F-151 — zero secondary indexes, every experience-scoped query a
+    sequential scan~~ — **F-151 was fixed 2026-08-04**: the schema now declares 19 indexes, applied to
+    both projects. The general point survives and is why this item stays: latency is the dominant
+    cost on a mobile network, so any *future* unindexed query shape costs more here than it does on
+    a desktop. The concrete complaint is closed.
 
 ### Cosmetic but conspicuous
 
-11. **The scroll-jacked header** (F-109) is the app's largest motion effect, unreachable by
-    `prefers-reduced-motion`. It will feel wrong against native scroll physics.
-12. **Leaflet in a WebView** works, and the map route is already lazy (~166 kB). Acceptable under
+12. **The scroll-jacked header** is the app's largest motion effect and will feel wrong against
+    native scroll physics — but **F-109 was fixed 2026-08-07**: under `prefers-reduced-motion` the
+    header now collapses in one step and the scroll is no longer intercepted. What remains here is a
+    *feel* judgement against native physics for everyone else, not an accessibility gap.
+13. **Leaflet in a WebView** works, and the map route is already lazy (~166 kB). Acceptable under
     Capacitor; would be replaced by a native map under D or E.
-13. **Touch targets** — F-085 fixed the worst, but a store review and real thumbs will find more.
+14. **Touch targets** — F-085 fixed the worst, but a store review and real thumbs will find more.
 
 ### Already solved, by accident
 
@@ -162,11 +179,19 @@ entirely. `docs/auth-roadmap.md`'s Phase 1 retired a mobile blocker without sett
 
 1. **PWA now** (1–2 days). Cheap, reversible, and the fastest honest answer to "does this feel right
    on a phone?" Everything learned carries forward.
-2. **Fix the mobile-blocking findings that are already open anyway** — F-147 (HEIC), F-140 (video),
-   F-151 (indexes), F-127 (storage hygiene). Each is on the backlog for web reasons; each is worse on
-   mobile. This is free progress toward mobile that needs no mobile decision.
-3. **Make the hosting decision.** It gates F-118, F-044, *and* universal links. Nothing mobile
-   proceeds far without a verified domain.
+2. **Fix the mobile-blocking findings that are already open anyway.** As written this named F-147
+   (HEIC), F-140 (video), F-151 (indexes) and F-127 (storage hygiene). **Two of the four are done**
+   — F-151 2026-08-04 and F-127 2026-08-03 — so what is left of this step is **F-147** and
+   **F-140**, plus **F-243** (account deletion), which was not known when this was written and is a
+   store gate rather than a nicety. Each is on the backlog for web reasons; each is worse on mobile.
+   Still free progress that needs no mobile decision.
+3. ~~**Make the hosting decision.**~~ **Done 2026-08-04**: `itrippy.net` is live, and
+   `public/_headers` already carries the `/.well-known/apple-app-site-association` content-type rule
+   universal links will need, inert until an app exists. This step gated F-118 and F-044, both since
+   closed. What it does *not* yet gate-open is the deep-link work itself — no `assetlinks.json`, no
+   association file content, and per the loopback entry in `ACCEPTED.md` a Capacitor build's default
+   `localhost` origin is **rejected** by production's redirect boundary (measured), so email links
+   back into the app remain unsolved.
 4. **Then Capacitor**, if and when store presence is the goal. By then the app is a PWA with a
    storage adapter, native-friendly media handling and a real origin — and Capacitor becomes a shell
    over a codebase that is already ready, rather than a rescue.
