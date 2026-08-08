@@ -6,17 +6,23 @@ import {
   provideBrowserGlobalErrorListeners,
   provideZoneChangeDetection,
 } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withNavigationErrorHandler } from '@angular/router';
 
 import { routes } from './app.routes';
 import { AppErrorHandler } from './core/app-error-handler';
 import { ErrorReporter } from './core/error-reporter';
+import { staleChunkNavigationErrorHandler } from './core/stale-chunk-recovery';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZoneChangeDetection({ eventCoalescing: true }),
-    provideRouter(routes),
+    // Every route is lazy, so a deploy strands the chunk names an open tab
+    // still asks for and the router rejects the navigation in silence — the
+    // user clicks and nothing moves (F-181). The handler reloads into the URL
+    // they asked for, and only for that error; returning nothing leaves every
+    // other navigation error on its existing path to AppErrorHandler.
+    provideRouter(routes, withNavigationErrorHandler(staleChunkNavigationErrorHandler)),
     { provide: ErrorHandler, useClass: AppErrorHandler },
     // CSP violations don't throw, so the ErrorHandler funnel never sees them;
     // the listener has to exist before the first one fires (F-180).

@@ -140,14 +140,24 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 ## Verified working
 
-**Verified 2026-08-07** (at `028a5b4`, on `main`), every number below measured on that run:
-`npm run lint`, `npm run typecheck`, **516 specs** via `npm run test:ci`, **35 script tests** via
-`npm run test:scripts`, the production build (**559.73 kB raw / 139.98 kB transfer** initial),
-`npm run db:check-sync`, and `npm run audit:check-ledger` (**244 findings**, one canonical row
-each, plus 8 narrative files carrying none). The repo holds **38 migrations** and **19 indexes**.
+**Verified 2026-08-08** (on `main` at `a559361` **plus the uncommitted F-181 fix** —
+`src/app/core/stale-chunk-recovery.ts` and its wiring in `app.config.ts`; say so rather than cite a
+commit that does not contain what was measured), every number below measured on that run:
+`npm run lint`, `npm run typecheck`, **532 specs** via `npm run test:ci`, **35 script tests** via
+`npm run test:scripts`, the production build (**560.82 kB raw / 140.42 kB transfer** initial),
+`npm run check:deploy`, `npm run db:check-sync`, and `npm run audit:check-ledger` (**244 findings**,
+one canonical row each, plus 9 narrative files carrying none). The repo holds **38 migrations** and
+**19 indexes**.
 
-The previous entry read 418 specs / 241 findings / 37 migrations at `973dece`, earlier the same day.
-Both are true of their commit; this is the section working as intended rather than a correction.
+F-181 was additionally verified the only way it can be — by reproducing it. Two production builds
+served through a local emulator of `public/_redirects`' status codes, with a real Chrome tab spanning
+the swap: without the fix the click left the page untouched, with it the tab landed on the new
+deploy. See `audit/fixes/2026-08-08.md`. **No database or dashboard state was touched or measured**,
+so everything the 2026-08-07 entry could not say still cannot be said.
+
+The previous entry read 516 specs / 559.73 kB at `028a5b4`, and 418 specs / 241 findings / 37
+migrations at `973dece` before it. All are true of their commit; this is the section working as
+intended rather than a correction.
 
 **Probed 2026-08-07, late — every suite, after the day's 37 commits.** 188 assertions against dev,
 0 failures: baseline **38/41** (the three seed-data skips), `security-fixes` 15/15,
