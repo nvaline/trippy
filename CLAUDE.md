@@ -267,10 +267,19 @@ Per project, under Authentication. Recorded here because it exists nowhere else 
 drift with no CI check noticing, and **the Site URL alone can be the whole vulnerability** — which
 is exactly what F-118 was.
 
-| | Site URL | Redirect URLs | new signups | confirm email | SMTP |
-|---|---|---|---|---|---|
-| production `mbbgexgpxcljjukjkgav` | `https://itrippy.net` | `https://itrippy.net/**` | **on** | on | **Resend** (`no-reply@itrippy.net`) |
-| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200` | `http://localhost:4200/` | on | **off** | built-in (shared) |
+| | Site URL | Redirect URLs | new signups | confirm email | SMTP | secure password change | JWT expiry |
+|---|---|---|---|---|---|---|---|
+| production `mbbgexgpxcljjukjkgav` | `https://itrippy.net` | `https://itrippy.net/**` | **on** | on | **Resend** (`no-reply@itrippy.net`) | on (2026-08-03, **not re-verified**) | 3600s (assumed) |
+| dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200` | `http://localhost:4200/` | on | **off** | built-in (shared) | **on** (dashboard, 2026-08-07) | **3600s** (probed) |
+
+The last two columns were added 2026-08-07 and neither is covered by `check:auth`, for the same
+reason: `/auth/v1/settings` does not expose them. **JWT expiry** is asserted for dev by
+`password-change.mjs` (`jwt-expiry-matches-the-documented-window`), which needs a real token and so
+is dev-only; production's is an assumption, not a measurement. **Secure password change** is not
+probe-detectable at all — F-244 is the story of a probe that claimed to be its tripwire, reported
+the alarm state for four days while the setting was on, and had never produced a verdict before
+that. Both are dashboard looks. Production's row is the one carrying unverified claims, and it is
+the row that matters.
 
 Production row is the **F-118 rollout, executed 2026-08-04**: Site URL flipped from the deliberate
 `https://sign-in-disabled.invalid` placeholder to the live domain, the `/**` entry added, and

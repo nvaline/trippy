@@ -4432,7 +4432,7 @@ so it belongs **behind** the Sunday production pass rather than in front of it, 
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-244 | — | MEDIUM | auth | **`password-change-requires-reauthentication` cannot distinguish the two answers it exists to distinguish, and on its first real run it returned the alarming one.** The probe signs in and immediately calls `updateUser({ password })`; `reauthentication_needed` means "Secure password change" is ON, and `same_password` is read as OFF. But a sign-in *seconds earlier* is itself recent authentication, which the probe's own comment concedes ("some configurations let it through") — so `same_password` does not separate "the setting is off" from "the setting is on and the session was fresh enough". It had been **skipping since it was written** (2026-08-03, audit password below dev's 8-char minimum), so it has never returned a meaningful verdict at all; the claim in its header that the setting "was turned on for both projects on 2026-08-03" has therefore never been machine-confirmed. Run 2026-08-07 it now reports `reached the change logic without reauthentication — "Secure password change" appears OFF` on **dev**. Production is unmeasured and cannot be measured here, because probes must never sign in to production. This matters because **F-131 is `fixed` partly on the strength of this setting**: `auth.service.ts` says the in-app current-password field "exists so the user meets a labelled input rather than a refusal after the fact" and that the dashboard setting "is the actual boundary". If it is genuinely off, the boundary is a client-side check that an attacker holding a session simply does not call — F-131's original shape, restored. **Becomes HIGH if a dashboard check confirms it is off on production** | `audit/probes/suites/password-change.mjs` (the probe and its own caveat); `src/app/core/auth.service.ts` (`changePassword`); F-131's canonical row; Supabase dashboard → Authentication, both projects | open | 2026-08-07 |
+| F-244 | — | MEDIUM | auth | **`password-change-requires-reauthentication` cannot distinguish the two answers it exists to distinguish, and on its first real run it returned the alarming one.** The probe signs in and immediately calls `updateUser({ password })`; `reauthentication_needed` means "Secure password change" is ON, and `same_password` is read as OFF. But a sign-in *seconds earlier* is itself recent authentication, which the probe's own comment concedes ("some configurations let it through") — so `same_password` does not separate "the setting is off" from "the setting is on and the session was fresh enough". It had been **skipping since it was written** (2026-08-03, audit password below dev's 8-char minimum), so it has never returned a meaningful verdict at all; the claim in its header that the setting "was turned on for both projects on 2026-08-03" has therefore never been machine-confirmed. Run 2026-08-07 it now reports `reached the change logic without reauthentication — "Secure password change" appears OFF` on **dev**. Production is unmeasured and cannot be measured here, because probes must never sign in to production. This matters because **F-131 is `fixed` partly on the strength of this setting**: `auth.service.ts` says the in-app current-password field "exists so the user meets a labelled input rather than a refusal after the fact" and that the dashboard setting "is the actual boundary". If it is genuinely off, the boundary is a client-side check that an attacker holding a session simply does not call — F-131's original shape, restored. **Becomes HIGH if a dashboard check confirms it is off on production** | `audit/probes/suites/password-change.mjs` (the probe and its own caveat); `src/app/core/auth.service.ts` (`changePassword`); F-131's canonical row; Supabase dashboard → Authentication, both projects | fixed | 2026-08-07 |
 
 ### Why this is filed as a probe defect rather than "the setting is off"
 
@@ -4451,3 +4451,51 @@ The probe change is the durable half, and it is not free: distinguishing the two
 ### The neighbouring measurement that did work
 
 The same run established the JWT expiry baseline that `ACCEPTED.md`'s deferral needs: **dev is 3600s (~60 min)**, asserted now by `jwt-expiry-matches-the-documented-window` rather than merely printed. `check:auth` cannot cover this — `/auth/v1/settings` does not expose JWT expiry — so holding a real token is the only way to know it, and that is dev-only by the same rule that leaves production unmeasured above.
+
+---
+
+## F-244 resolved — the setting is ON, which is what makes the probe a defect (2026-08-07)
+
+The owner checked the dashboard: **"Secure password change" is ON for dev.** That is the good
+outcome for the app and the bad one for the probe, and it converts F-244 from *ambiguous* to
+*confirmed*.
+
+A tripwire that reports the alarm state while the alarm condition is absent has not merely failed —
+it has produced **the same output in both worlds**, so it could never have meant anything. Had the
+setting genuinely been turned off, the run would have looked identical. Four days of a green-looking
+suite were resting on a probe that had been skipping since the day it was written, and its first real
+verdict was wrong.
+
+### Why it cannot work, stated so nobody rebuilds it
+
+GoTrue requires *recent* authentication, and the probe signed in **immediately** beforehand — the
+freshest session obtainable. So `updateUser({password})` is permitted whether the setting is on or
+off. Detecting it needs either a session older than the recency window, which a probe that signs in
+and asserts within one second cannot produce, or a `reauthenticate()` call, which sends mail to the
+audit user and burns a rate limit. Neither is worth it for a boolean.
+
+### What replaced it, and why the replacement is not a consolation prize
+
+`fresh-session-may-change-its-own-password` asserts something narrower and actually true: a
+freshly-authenticated session may change its own password. That is not a security property — it is
+**the property `AuthService.changePassword` depends on**. It proves the current password on an
+*isolated* client and then calls `updateUser` on the main one, never refreshing the main session's
+recency. If GoTrue ever demanded reauthentication for fresh sessions too, that flow would break for
+everyone, and the probe now fails loudly instead of passing quietly.
+
+Checked while investigating, and reassuring: `reauthentication_needed` **is** mapped in
+`auth-error.ts` — *"For your security, sign in again before changing your password."* — with a spec
+covering it. So a user on a long-lived session whose change is refused gets an instruction rather
+than a shrug. That was the live bug this could have been and it is not one.
+
+### Where the setting now lives
+
+`CLAUDE.md`'s auth configuration table, alongside the other dashboard-only facts, with two new
+columns and an honest confidence marker on each: **secure password change** (dev on, confirmed by
+dashboard 2026-08-07; production on since 2026-08-03 and **not re-verified**) and **JWT expiry** (dev
+3600s, probed; production assumed). Neither is reachable by `check:auth` — `/auth/v1/settings`
+exposes neither — so both stay dashboard looks, which is exactly the class of fact that table exists
+to hold.
+
+**Production's row is the one still carrying unverified claims**, and it is the row that matters.
+Two dashboard glances close it.

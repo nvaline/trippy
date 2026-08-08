@@ -2,11 +2,13 @@
 //
 // These pin the two halves of F-131 that live outside the app's code:
 //
-//  - **Secure password change** is a Supabase dashboard setting, so nothing in
-//    this repo records whether it is on. It was turned on for both projects on
-//    2026-08-03; if someone turns it off, the only in-app defence left is a
-//    form field, which an attacker holding a session simply does not use. This
-//    probe is the tripwire.
+//  - **Secure password change** is a Supabase dashboard setting. This suite used
+//    to claim to be its tripwire and was not — see F-244 and the long comment on
+//    the first probe. It is **not probe-detectable** from a fresh session, so it
+//    is recorded in `CLAUDE.md`'s auth configuration table and verified by
+//    looking at the dashboard. Confirmed **ON for dev** on 2026-08-07, by hand.
+//    What this suite pins instead is that the app's own password-change flow can
+//    still complete.
 //  - **Revocation latency** is accepted, not fixed (see `ACCEPTED.md`, "An
 //    access token stays valid for up to an hour"). An accepted tradeoff still
 //    deserves a measurement, so the acceptance can be re-examined against a
@@ -59,11 +61,43 @@ function isolated() {
 
 export default [
   {
-    // The setting this probe guards is what actually stops someone holding a
-    // stolen session from taking the account. The in-app current-password
-    // field is a label on the door; this is the lock.
-    name: 'password-change-requires-reauthentication',
-    expect: 'deny',
+    // **This probe cannot see the setting it was written to guard, and said so
+    // backwards for four days. Read this before trusting its name.**
+    //
+    // Original intent: "Secure password change" is a dashboard-only setting, so
+    // detect it by calling updateUser({password}) and looking for
+    // `reauthentication_needed`. That does not work. GoTrue's requirement is for
+    // *recent* authentication, and this probe signs in immediately beforehand —
+    // the freshest possible session — so the change is permitted whether the
+    // setting is on or off.
+    //
+    // Measured 2026-08-07: the probe reported `"Secure password change" appears
+    // OFF` on dev, and the dashboard was checked by hand the same day and the
+    // setting is **ON**. A tripwire that reports the alarm state while
+    // everything is fine is worse than none: the output is identical in both
+    // worlds, so it can never mean anything (F-244).
+    //
+    // It had also never produced a verdict before that run — it skipped from the
+    // day it was written, because the audit password was below dev's 8-char
+    // minimum. So its header's claim that the setting "was turned on for both
+    // projects on 2026-08-03" was never machine-confirmed by it.
+    //
+    // **What it now asserts instead is real, just narrower**: that a
+    // freshly-authenticated session may change its own password. That is not a
+    // security property — it is the property `AuthService.changePassword`
+    // depends on, since it proves the current password on an *isolated* client
+    // and then calls updateUser on the main one. If GoTrue ever demanded
+    // reauthentication for a fresh session too, that flow would break, and the
+    // app would fall back to the `reauthentication_needed` copy in
+    // `auth-error.ts` rather than changing anything.
+    //
+    // Detecting the setting itself needs a session older than GoTrue's recency
+    // window, which a probe that signs in and asserts within one second cannot
+    // produce, or a `reauthenticate()` call, which sends mail. Neither is worth
+    // it: the setting is recorded per project in `CLAUDE.md`'s auth
+    // configuration table and verified by looking at the dashboard.
+    name: 'fresh-session-may-change-its-own-password',
+    expect: 'allow',
     async run() {
       const { email, password } = creds();
 
@@ -91,22 +125,31 @@ export default [
       const res = await client.auth.updateUser({ password });
       const code = res.error?.code ?? null;
 
-      if (code === 'reauthentication_needed') {
+      // `same_password` is the pass: the request reached the change logic, which
+      // is what AuthService.changePassword needs to be able to do. Nothing was
+      // changed — the password sent is the one already set.
+      if (code === 'same_password') {
         return {
-          verdict: 'deny',
-          detail: 'GoTrue refused updateUser({password}) — "Secure password change" is ON',
+          verdict: 'allow',
+          detail: 'a freshly-authenticated session reached the change logic, as changePassword requires',
         };
       }
 
-      // A fresh sign-in is itself recent, so some configurations let it
-      // through; `same_password` proves the request reached the change logic,
-      // i.e. no reauthentication was demanded.
+      // The one answer that would break the app's own flow. If this ever fires,
+      // `changePassword` cannot work for anybody, because it never refreshes the
+      // main client's session before calling updateUser.
+      if (code === 'reauthentication_needed') {
+        return {
+          verdict: 'deny',
+          detail:
+            'GoTrue demanded reauthentication for a session signed in one second ago — ' +
+            'AuthService.changePassword cannot succeed under this configuration',
+        };
+      }
+
       return {
-        verdict: 'allow',
-        detail:
-          code === 'same_password'
-            ? 'reached the change logic without reauthentication — "Secure password change" appears OFF'
-            : `unexpected: code=${code ?? '(none)'} msg=${JSON.stringify(res.error?.message ?? 'no error')}`,
+        verdict: 'deny',
+        detail: `unexpected: code=${code ?? '(none)'} msg=${JSON.stringify(res.error?.message ?? 'no error')}`,
       };
     },
   },
