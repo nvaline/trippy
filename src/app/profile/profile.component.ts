@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService, type PaymentHandleRow } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
 import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
+import { nonBlankValidator } from '../auth/non-blank.validator';
 import { describeWriteError } from '../core/supabase-error';
 import { ThemeService, type ThemePreference } from '../core/theme.service';
 import { initialsForName } from '../dashboard/experience';
@@ -60,7 +61,9 @@ export class ProfileComponent {
   private readonly handlesLoaded = signal(false);
 
   protected readonly form = this.fb.nonNullable.group({
-    displayName: [this.authService.profile()?.display_name ?? '', Validators.required],
+    // nonBlank as well as required: '   ' passes required, trims to '' below,
+    // and used to reach the database (F-138).
+    displayName: [this.authService.profile()?.display_name ?? '', [Validators.required, nonBlankValidator]],
     venmoHandle: [''],
     cashappHandle: [''],
     paypalHandle: [''],

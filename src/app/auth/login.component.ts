@@ -3,7 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
-import { safeReturnUrl } from './return-url';
+import { returnUrlParams, safeReturnUrl } from './return-url';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
 
 @Component({
@@ -31,9 +31,9 @@ export class LoginComponent {
   // Signup gets the same returnUrl so an invite's /join/:token bounce
   // survives whichever door the invitee takes.
   protected readonly returnUrl = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
-  protected readonly signupQueryParams = this.route.snapshot.queryParamMap.has('returnUrl')
-    ? { returnUrl: this.returnUrl }
-    : {};
+  // Carried onto *both* ways out of this screen. "Forgot password?" used to
+  // drop it, so an invitee who mistyped their password lost the invite (F-137).
+  protected readonly onwardParams = returnUrlParams(this.route.snapshot.queryParamMap.get('returnUrl'));
 
   async submit(): Promise<void> {
     if (this.form.invalid) {

@@ -764,10 +764,10 @@ was sent**. Each row below says which side of that boundary its evidence comes f
 | F-120 | H2 | HIGH | auth | A failed magic link landing on `/` — the Site-URL fallback, and today the only landing production can produce — renders the marketing welcome screen with no error; `authErrorFromUrl()` is only ever called from `authGuard` | `src/app/auth/auth.guard.ts:10-14,26` vs `src/app/app.routes.ts:13,19` | fixed | 2026-08-03 |
 | F-121 | H3 | HIGH | auth | Nothing reacts to session loss: after `SIGNED_OUT` (which supabase-js broadcasts to every other tab on any sign-out) a tab keeps rendering 40 chat messages and an enabled composer, and `/profile` keeps the user's email on screen; only a *top-level* navigation bounces, because `authGuard` sits on the parent route | `src/app/core/auth.service.ts:48-51`, `src/app/app.routes.ts:55` | fixed | 2026-08-03 |
 | F-122 | M1 | MEDIUM | auth | An expired session renders "Couldn't save your profile. Try again." — no call site checks 401 or `PGRST301`, so permanent failure reads as transient | `src/app/core/supabase-error.ts:46-54` + every store's fallback string | fixed | 2026-08-03 |
-| F-123 | M2 | MEDIUM | auth | `signOut()` is called with no options, and `auth-js` defaults to `{ scope: 'global' }` — signing out on one device revokes every other device, each of which then needs a fresh magic link through a rate-limited shared sender | `src/app/core/auth.service.ts:176-178` | open | 2026-08-03 |
+| F-123 | M2 | MEDIUM | auth | `signOut()` is called with no options, and `auth-js` defaults to `{ scope: 'global' }` — signing out on one device revokes every other device, each of which then needs a fresh magic link through a rate-limited shared sender | `src/app/core/auth.service.ts:176-178` | fixed | 2026-08-07 |
 | F-124 | M3 | MEDIUM | auth | `display_name` defaults to the raw email (`handle_new_user`) and no name is ever collected, so `search_users`' "never returns the email" property and `ACCEPTED.md`'s "display-facing columns" reasoning are both defeated; Friends renders the full string | `supabase/schema.sql` (`handle_new_user`), `src/app/friends/friends.component.html:58,97,128,156` | open | 2026-08-03 |
 | F-125 | M4 | MEDIUM | auth | `CLAUDE.md`'s redirect-config section is wrong in both directions — deep links **do** work on dev, the allow-list is not what admits them, and production sign-in is broken *now* rather than "when a host is chosen"; no Site URL is recorded for either project | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)") | fixed | 2026-08-03 |
-| F-126 | L1 | LOW | auth | The profile is re-read on every auth event with no filter or in-flight guard: **3** `profiles` selects on a cold load, **2** per `TOKEN_REFRESHED`, per tab — and a refresh landing after `updateProfile()` can overwrite the saved row | `src/app/core/auth.service.ts:42-52` | open | 2026-08-03 |
+| F-126 | L1 | LOW | auth | The profile is re-read on every auth event with no filter or in-flight guard: **3** `profiles` selects on a cold load, **2** per `TOKEN_REFRESHED`, per tab — and a refresh landing after `updateProfile()` can overwrite the saved row | `src/app/core/auth.service.ts:42-52` | fixed | 2026-08-07 |
 | F-127 | L2 | LOW | auth | Sign-out clears only Supabase's own storage key: `trippy-theme` and the itinerary filters survive on a shared device, and a **production** session token from before the dev/prod split still sits in the dev origin's `localStorage` with nothing that will ever remove it | `src/app/core/auth.service.ts:176-178`, `src/app/profile/profile.component.ts:99-103` | fixed | 2026-08-03 |
 | F-128 | L3 | LOW | auth | `normalize_search_email` has no counterpart on the sign-in side — `a.u.d.i.t@x` and `audit@x` are one row to the search and two accounts to GoTrue — and `search_users` resolves the collision with `limit 1` and no `order by` | `supabase/schema.sql` (`normalize_search_email`, `search_users`) | open | 2026-08-03 |
 | F-129 | I1 | INFO | auth | The "email is the account" dead ends, in one row: `create_user:true` means a typo silently creates an orphan account with a `profiles` row, there is no email-change flow, and there is no account-deletion flow | `src/app/auth/login.component.ts`, `src/app/profile/profile.component.ts:28` | open | 2026-08-03 |
@@ -911,8 +911,8 @@ anything gated on production's confirm-email setting.
 | F-134 | M1 | HIGH | auth | GoTrue admits **any loopback IP literal** — the whole of `127.0.0.0/8`, and `::1` in any spelling — on any scheme, port and path, on **both** projects, regardless of Site URL or Redirect URLs. The publishable key is public, so anyone can `POST /auth/v1/recover` for a known address with `redirect_to=http://127.0.0.1:8080/x` and have a genuine DKIM-signed link deliver the victim's tokens to their own loopback. F-118's shape, surviving F-118's fix. **Re-graded MEDIUM → HIGH 2026-08-04**: the three things that made it cost nothing (zero users, dead Site URL, no working sender) were all removed by the same-day rollout. **Accepted 2026-08-07** — see `ACCEPTED.md` ("GoTrue accepts any loopback redirect"). Re-measured that day: unchanged, no drift. Cause read at the source rather than inferred — `IsRedirectURLValid` returns `ip.IsLoopback()` before the allow-list is consulted, deliberately, citing RFC 8252 §7.3, with **no config field gating it** in v2.195.0 or current master; so the 2026-08-04 fix sketch's "ask whether it can be disabled per project" is answered no. Also verified: **PKCE is not a fix** (`getFlowFromChallenge()` picks the flow from the caller's `code_challenge`, and the attacker omits it), and the tokens ride the **fragment** (`Location: …#error=…` confirmed live), so exploitation needs a loopback listener serving JS that reads `location.hash` — code execution on the victim's machine, or a local account on a machine they share. The acceptance covers the platform behaviour only; its consequences stay reportable, and F-179 (assert the boundary in CI) remains open as the monitoring half | Supabase dashboard → URL Configuration, both projects; GoTrue v2.195.0; `supabase/auth` `internal/utilities/request.go`; `audit/ACCEPTED.md`; `CLAUDE.md` ("Supabase auth configuration") | accepted | 2026-08-07 |
 | F-135 | M2 | MEDIUM | auth | Signup's collision disclosure (`user_already_exists`) is dev's confirm-email setting talking, not a decision — production obfuscates and both forms go neutral; and the "check your inbox" branch, production's **only** terminal signup state, is one sentence with no resend, no address correction and no sign-in link. **Updated 2026-08-04:** the "`.invalid` origin" clause is obsolete — the link works and the round trip ran for real. What is newly live is the failure side: a typo'd address, or an existing confirmed account that GoTrue obfuscates, both land on this screen and no mail ever arrives. Held at MEDIUM (nobody is locked out) and compounded by F-168 | `src/app/core/auth.service.ts:260-286`, `src/app/auth/signup.component.ts:55-59`, `src/app/auth/signup.component.html:10-14` | open | 2026-08-04 |
 | F-136 | M3 | MEDIUM | auth | `describeAuthError` has nothing to map for the two states users actually reach: `AuthSessionMissingError` carries **no `code`**, so a dead session on either password form says "Try again"; and `weak_password`'s copy hard-codes "use at least 8 characters" while the error carries a `reasons` array — false the day required characters or leaked-password protection are enabled | `src/app/core/auth-error.ts:13-23,31-42` | fixed | 2026-08-03 |
-| F-137 | L1 | LOW | auth | `returnUrl` survives the straight invite path (executed: `/join/:token` → login → signup → **back to the join**) but is dropped by every detour — signup's "Sign in" link is a bare `/login`, and login's "Forgot password?" and the whole reset flow carry nothing | `src/app/auth/signup.component.html:87-88`, `src/app/auth/login.component.html`, `src/app/core/auth.service.ts:210-217` | open | 2026-08-03 |
-| F-138 | L2 | LOW | auth | A whitespace-only display name is accepted end to end: Angular's `Validators.required` passes `'   '`, `.trim()` writes `''`, and `profiles` has only a `<= 80` length constraint — verified by writing `''` and reverting | `src/app/auth/signup.component.ts:21,52`, `src/app/profile/profile.component.ts:42,67`, `supabase/schema.sql` (`profiles_display_name_length`) | open | 2026-08-03 |
+| F-137 | L1 | LOW | auth | `returnUrl` survives the straight invite path (executed: `/join/:token` → login → signup → **back to the join**) but is dropped by every detour — signup's "Sign in" link is a bare `/login`, and login's "Forgot password?" and the whole reset flow carry nothing | `src/app/auth/signup.component.html:87-88`, `src/app/auth/login.component.html`, `src/app/core/auth.service.ts:210-217` | fixed | 2026-08-07 |
+| F-138 | L2 | LOW | auth | A whitespace-only display name is accepted end to end: Angular's `Validators.required` passes `'   '`, `.trim()` writes `''`, and `profiles` has only a `<= 80` length constraint — verified by writing `''` and reverting | `src/app/auth/signup.component.ts:21,52`, `src/app/profile/profile.component.ts:42,67`, `supabase/schema.sql` (`profiles_display_name_length`) | fixed | 2026-08-07 |
 | F-139 | I1 | MEDIUM | auth | The credential-stuffing surface passwords brought: 33 consecutive wrong-password attempts before a per-IP `over_request_rate_limit` 429, no captcha, no leaked-password protection, no per-account signal. **Re-graded INFO → MEDIUM 2026-08-04**: the INFO rested on "production has zero users by design", and the F-118 rollout re-enabled signups (`disable_signup: false`, measured) on a project that now holds real accounts. `describeAuthError` already maps the `pwned` reason, so the copy for leaked-password protection is written and the feature is merely switched off | dashboard (unconfigured), `src/app/auth/login.component.ts`, `src/app/core/auth-error.ts` (`BY_WEAK_PASSWORD_REASON`), `docs/auth-roadmap.md:93-95` | open | 2026-08-04 |
 
 Notes on round 9:
@@ -4116,3 +4116,83 @@ a blunter failure than usual but an unambiguous one. `lint`, `typecheck`, `test:
 with no error at all** — PostgREST reports success. Nothing here can see that, and it is the same
 trap `CLAUDE.md` documents for probes ("a probe asserting 'this is denied' must re-read the row").
 Surfaces that need certainty already use `.select().single()` for exactly this reason.
+
+---
+
+## Auth lane, batch 1 — F-123, F-126, F-137, F-138 (2026-08-07, on `main`)
+
+Four of the ten open auth rows. All client-side except F-138's enforcement half, which is a migration
+that **has not been applied anywhere** — see the note at the end.
+
+### F-123 — signing out of one device signed out all of them
+
+`auth-js` defaults `signOut()` to `{ scope: 'global' }`, revoking every refresh token the user
+holds. Signing out of a borrowed laptop therefore signed them out of the phone in their pocket,
+mid-trip, and every device then had to get back in through a rate-limited shared sender. The button
+says "Sign out", about the device it is on; nothing in the UI has ever offered "sign out
+everywhere", so the blast radius was a default nobody chose. Now `{ scope: 'local' }`.
+
+**What this deliberately does not remove:** the remedy for a *stolen* session. GoTrue still revokes
+other sessions on a password change — which is what the profile screen's "Changing your password
+signs you out on your other devices" refers to — and that path is untouched by this scope.
+
+### F-126 — the profile re-read on every auth event, and could lose a save
+
+Measured at **3 `profiles` selects on a cold load and 2 per `TOKEN_REFRESHED`, per tab**, every one
+returning the row already in memory. `onAuthStateChange` fires far more often than the profile
+changes and nothing filtered it. Reads are now keyed on **identity**: a new token is not a new user,
+so `TOKEN_REFRESHED` no longer refetches, while a different user signing in still does.
+
+The half that reached users was not the cost. `updateProfile` publishes the saved row; a
+`loadProfile` started by a token refresh that landed mid-save resolved *afterwards* and put the
+pre-save values back — **the user watched their own edit revert, with no error anywhere.** Every
+read now carries a sequence number and drops its result if it has been superseded, and all three
+local writers (`updateProfile`, `uploadAvatar`, `updateThemePreference`) publish through one place
+that invalidates whatever is in flight.
+
+Two smaller decisions inside it: the claimed user id is taken **before** the await, so two events in
+one tick cannot both start a request; and a read that comes back empty **releases** the claim, so a
+transient failure retries on the next auth event instead of pinning a null profile forever.
+
+This also clears the stated blocker on `ACCEPTED.md`'s access-token-window entry, whose "Revisit
+when" begins "F-126 is fixed, which removes the main objection to a shorter expiry".
+
+### F-137 — the invite survived the straight path and no detour
+
+`/join/:token` → login → signup → back to the join was executed and works. Every *sideways* step
+dropped it: signup's "Sign in" was a bare `/login`, login's "Forgot password?" led into a reset flow
+carrying nothing. An invitee who mistyped a password finished at the dashboard with no idea what
+they had been invited to — and the invite was in an email they had already left.
+
+All four detours now carry it, including the hard one: the reset link puts the `returnUrl` in a
+query parameter **on the fixed `/reset-password` path**, so what the email opens is still
+unmovable, and `ResetPasswordComponent` lands there instead of the dashboard once the password is
+set. The value is re-sanitised at **every** hop rather than trusted because an earlier one checked
+it — it ends up in `emailRedirectTo`, which is where an auth token is delivered. `returnUrlParams`
+returns `{}` when there is nothing to carry, so ordinary links do not all grow a
+`?returnUrl=/dashboard` that means nothing.
+
+### F-138 — a display name of spaces
+
+`Validators.required` passes `'   '`, the component trimmed it to `''`, and `profiles` only bounded
+the *upper* length. Client-side there is now a `nonBlankValidator` on both fields that report
+`{ required: true }` rather than a new key, so the existing message renders unchanged.
+
+**The migration is the part that is actually enforced**, and writing it surfaced the trap the schema
+already documents: a check constraint on `display_name` fires *inside* `handle_new_user`, aborting
+the `auth.users` insert and answering **500 on account creation** — F-161, measured then. So the
+migration hardens the trigger first (`nullif(btrim(...), '')` per candidate, falling through metadata
+→ email → a literal that is unreachable in practice), repairs any existing blank row, and only then
+adds `profiles_display_name_not_blank`. `db:check-sync` green.
+
+### Verified
+
+`test:ci` **487** (up from 469), `lint`, `typecheck`, `db:check-sync`, `test:scripts` 35, the
+production build. 18 new specs across two files; the detour specs were run with the components
+stashed and failed 4 of 12, and the F-126 lost-update spec holds a read open across a save to
+reproduce the exact window.
+
+**Not applied anywhere:** `20260807202809_display_name_not_blank.sql` is written and sync-checked but
+has been pushed to **neither** project. It joins the Sunday queue behind F-234's ceiling, F-192 and
+F-217. Until it lands, F-138's enforcement is client-side only — which is precisely the condition
+`AUDITOR-CONVENTIONS.md` says is not enforcement.

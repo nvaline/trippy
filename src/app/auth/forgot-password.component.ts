@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
+import { returnUrlParams } from './return-url';
 
 @Component({
   selector: 'app-forgot-password',
@@ -23,6 +24,11 @@ export class ForgotPasswordComponent {
   protected readonly sent = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  private readonly route = inject(ActivatedRoute);
+  /** Forwarded into the emailed link, and onto the "back to sign in" link (F-137). */
+  private readonly rawReturnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+  protected readonly onwardParams = returnUrlParams(this.rawReturnUrl);
+
   async submit(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -33,7 +39,7 @@ export class ForgotPasswordComponent {
     this.error.set(null);
 
     try {
-      await this.authService.requestPasswordReset(this.form.getRawValue().email);
+      await this.authService.requestPasswordReset(this.form.getRawValue().email, this.rawReturnUrl);
       this.sent.set(true);
     } catch (err) {
       // A send failure renders the *same* screen as success, deliberately.

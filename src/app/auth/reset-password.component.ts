@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
 import { authErrorFromUrl } from './auth-error-fragment';
+import { safeReturnUrl } from './return-url';
 import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
 
@@ -53,6 +54,15 @@ export class ResetPasswordComponent {
     password: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
   });
 
+  /**
+   * Where to go once the password is set — the invite the user was following
+   * when they detoured through a reset, or the dashboard (F-137).
+   *
+   * Re-sanitised here rather than trusted: it travelled through an email, and
+   * the rule is that a returnUrl passes `safeReturnUrl` at every hop.
+   */
+  private readonly returnUrl = safeReturnUrl(inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl'));
+
   protected readonly submitting = signal(false);
   protected readonly showPassword = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -68,7 +78,7 @@ export class ResetPasswordComponent {
 
     try {
       await this.authService.setPasswordFromRecovery(this.form.getRawValue().password);
-      await this.router.navigateByUrl('/dashboard');
+      await this.router.navigateByUrl(this.returnUrl);
     } catch (err) {
       this.error.set(describeAuthError(err, "Couldn't set the new password. Try again."));
       this.submitting.set(false);

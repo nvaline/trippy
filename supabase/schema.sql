@@ -33,6 +33,11 @@ create table profiles (
   -- multi-megabyte value being downloaded by every other member, not to police
   -- normal use. Mirrored by maxlength on the matching inputs.
   constraint profiles_display_name_length check (char_length(display_name) <= 80),
+  -- Not merely non-null: Validators.required passes '   ', the client trimmed
+  -- it to '' and this table took it (F-138). handle_new_user is written so it
+  -- can never produce a blank either — a check that fires inside that trigger
+  -- aborts the auth.users insert and answers 500 on signup, which is F-161.
+  constraint profiles_display_name_not_blank check (btrim(display_name) <> ''),
   constraint profiles_venmo_handle_length check (venmo_handle is null or char_length(venmo_handle) <= 64),
   constraint profiles_cashapp_handle_length check (cashapp_handle is null or char_length(cashapp_handle) <= 64),
   constraint profiles_paypal_handle_length check (paypal_handle is null or char_length(paypal_handle) <= 64)
@@ -83,10 +88,23 @@ begin
   -- aborting the auth.users insert and answering 500 on account creation —
   -- confirmed by execution before it was fixed (F-161). For any value already
   -- within the limit left() is a no-op, so existing behaviour is unchanged.
+  --
+  -- nullif(btrim(...), '') on each candidate so a whitespace-only metadata
+  -- value falls through to the email rather than satisfying coalesce and
+  -- landing a blank name (F-138). The literal at the end is unreachable in
+  -- practice — auth.users.email is populated for every email signup — and
+  -- exists so this can never be the thing that fails a signup.
   insert into public.profiles (id, display_name, avatar_url)
   values (
     new.id,
-    left(coalesce(new.raw_user_meta_data ->> 'display_name', new.email), 80),
+    left(
+      coalesce(
+        nullif(btrim(new.raw_user_meta_data ->> 'display_name'), ''),
+        nullif(btrim(new.email), ''),
+        'trippy user'
+      ),
+      80
+    ),
     new.raw_user_meta_data ->> 'avatar_url'
   );
   return new;

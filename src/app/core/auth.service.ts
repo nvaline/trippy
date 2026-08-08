@@ -106,16 +106,39 @@ export class AuthService {
   /** Collapses a burst of 401s into a single refresh attempt. */
   private refreshInFlight = false;
 
+  /**
+   * The user whose profile `_profile` holds — or is being fetched for right
+   * now, claimed synchronously so two events in the same tick cannot both
+   * start a request.
+   *
+   * `undefined` means "nothing attempted yet", which is distinct from `null`
+   * ("attempted, signed out"). Without the distinction a signed-out cold load
+   * looks identical to a loaded one and the first sign-in would be skipped.
+   */
+  private profileUserId: string | null | undefined = undefined;
+
+  /**
+   * Bumped by every read *and* every local write of the profile, so a read can
+   * tell whether it is still the newest before publishing.
+   *
+   * This is the half of F-126 that was a correctness bug rather than a cost
+   * one: `updateProfile` writes the saved row into `_profile`, and a
+   * `loadProfile` already in flight — started by a token refresh that landed
+   * mid-save — would resolve afterwards and put the pre-save values back. The
+   * user saw their own change revert with no error anywhere.
+   */
+  private profileSeq = 0;
+
   constructor() {
     this._ready = this.supabase.client.auth.getSession().then(({ data }) => {
       this._session.set(data.session);
-      return this.loadProfile(data.session);
+      return this.syncProfile(data.session);
     });
 
     this.supabase.client.auth.onAuthStateChange((_event, session) => {
       const had = this._session() !== null;
       this._session.set(session);
-      this._ready = this.loadProfile(session);
+      this._ready = this.syncProfile(session);
 
       // Only a real transition out of a session, so the null -> null of a cold
       // load on a signed-out browser does nothing.
@@ -161,7 +184,34 @@ export class AuthService {
     });
   }
 
+  /**
+   * Loads the profile only when the session it belongs to has actually
+   * changed hands.
+   *
+   * `onAuthStateChange` fires far more often than the profile changes:
+   * `INITIAL_SESSION` and `SIGNED_IN` on a cold load, then `TOKEN_REFRESHED`
+   * roughly hourly, per tab, forever — and every one of them used to re-read
+   * `profiles`. Measured at **3 selects on a cold load and 2 per refresh**
+   * (F-126), all of them returning the row already in memory. A new token is
+   * not a new user.
+   *
+   * Returns the promise `ready` exposes, so a caller that skipped the fetch
+   * still awaits something already resolved rather than a stale one.
+   */
+  private syncProfile(session: Session | null): Promise<void> {
+    const userId = session?.user.id ?? null;
+    if (userId === this.profileUserId) {
+      return this._ready;
+    }
+    return this.loadProfile(session);
+  }
+
   private async loadProfile(session: Session | null): Promise<void> {
+    const seq = ++this.profileSeq;
+    // Claimed before the await, so a second event in the same tick sees the id
+    // as taken and does not start its own request.
+    this.profileUserId = session?.user.id ?? null;
+
     if (!session) {
       this._profile.set(null);
       return;
@@ -173,7 +223,33 @@ export class AuthService {
       .eq('id', session.user.id)
       .single();
 
+    // Superseded while in flight — by a newer load, or by a save that has
+    // already published the authoritative row. Dropping the result here is
+    // what stops a token refresh from reverting the user's own edit.
+    if (seq !== this.profileSeq) {
+      return;
+    }
+
+    if (!data) {
+      // A failed read must not pin this user id, or the profile would stay
+      // null until the session itself changed. Releasing the claim lets the
+      // next auth event retry.
+      this.profileUserId = undefined;
+    }
+
     this._profile.set(toProfile(data));
+  }
+
+  /**
+   * Publishes a row this app just wrote, and invalidates any read in flight.
+   *
+   * Every local write goes through here rather than setting `_profile`
+   * directly, so none of them can be undone by a slower read (F-126).
+   */
+  private publishProfile(row: ProfileRow, userId: string): void {
+    this.profileSeq++;
+    this.profileUserId = userId;
+    this._profile.set(toProfile(row));
   }
 
   async updateProfile(patch: ProfileUpdate): Promise<void> {
@@ -193,7 +269,7 @@ export class AuthService {
       throw error ?? new Error('Failed to update profile');
     }
 
-    this._profile.set(toProfile(data));
+    this.publishProfile(data, userId);
   }
 
   /**
@@ -259,7 +335,7 @@ export class AuthService {
       throw error ?? new Error('Failed to save avatar');
     }
 
-    this._profile.set(toProfile(data));
+    this.publishProfile(data, userId);
   }
 
   async updateThemePreference(preference: ThemePreference): Promise<void> {
@@ -279,7 +355,7 @@ export class AuthService {
       throw error ?? new Error('Failed to save theme preference');
     }
 
-    this._profile.set(toProfile(data));
+    this.publishProfile(data, userId);
   }
 
   /**
@@ -337,13 +413,25 @@ export class AuthService {
   }
 
   /**
-   * Fixed landing: the recovery link signs the user in via the callback
-   * fragment and must arrive where the new-password form is, nowhere else —
-   * so no caller-supplied path at all.
+   * Fixed *landing*: the recovery link signs the user in via the callback
+   * fragment and must arrive at the new-password form, nowhere else. The
+   * caller cannot choose the path — only what happens **after** the password is
+   * set, carried as a query parameter on that fixed path so an invitee who
+   * detoured through a password reset still finishes at the invite (F-137).
+   *
+   * That parameter is attacker-influenced like every other returnUrl, and it is
+   * sanitised twice: `safeReturnUrl` here before it is embedded, and again by
+   * `ResetPasswordComponent` before it is navigated to. `emailRedirectTo` then
+   * resolves the whole thing against the origin, which is what makes the
+   * *destination of the email* impossible to move.
    */
-  async requestPasswordReset(email: string): Promise<void> {
+  async requestPasswordReset(email: string, returnUrl?: string | null): Promise<void> {
+    const target = returnUrl
+      ? `/reset-password?returnUrl=${encodeURIComponent(safeReturnUrl(returnUrl))}`
+      : '/reset-password';
+
     const { error } = await this.supabase.client.auth.resetPasswordForEmail(email, {
-      redirectTo: this.emailRedirectTo('/reset-password'),
+      redirectTo: this.emailRedirectTo(target),
     });
     if (error) {
       throw error;
@@ -429,10 +517,25 @@ export class AuthService {
     }
   }
 
+  /**
+   * Ends the session **on this device only**.
+   *
+   * `auth-js` defaults to `{ scope: 'global' }`, which revokes every refresh
+   * token the user holds — so signing out of a shared laptop also signed them
+   * out of their phone, mid-trip, and every other device then had to get back
+   * in through a rate-limited shared sender (F-123). The button says "Sign
+   * out", about the device it is on; nothing in the UI ever offered "sign out
+   * everywhere", so the global blast radius was a default nobody chose.
+   *
+   * The remedy for a *stolen* session is still global and still works: GoTrue
+   * revokes other sessions on a password change, which is what the profile
+   * screen's "Changing your password signs you out on your other devices"
+   * refers to. That path is unaffected by this scope.
+   */
   async signOut(): Promise<void> {
     this.signOutIsDeliberate = true;
     try {
-      await this.supabase.client.auth.signOut();
+      await this.supabase.client.auth.signOut({ scope: 'local' });
     } finally {
       // Cleared in a finally so a failed sign-out cannot leave the flag set,
       // which would make the *next* unexpected session loss silent.
