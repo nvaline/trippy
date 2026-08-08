@@ -114,6 +114,10 @@ describe('edit experience — what happens when the range is refused', () => {
       itinerary: signal([]),
       refresh: jasmine.createSpy('refresh'),
       selectedItem: signal(null),
+      // F-114 added these two shell-rendered states for a selected item the
+      // store has never loaded.
+      loadingSelectedItem: signal(false),
+      selectedItemUnavailable: signal(false),
       editingItemId: signal<string | null>(null),
       savingItem: signal(false),
       confirmingDelete: signal(false),

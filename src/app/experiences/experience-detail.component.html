@@ -206,6 +206,51 @@
       <router-outlet></router-outlet>
     </main>
 
+    <!-- The two states a selected item can be in besides "here it is" (F-114).
+         Chat is live while the itinerary tab is not, so an announcement can
+         arrive for an item this store has never loaded; clicking it used to set
+         an id that resolved to nothing and render absolutely nothing. -->
+    @if (itinerary.loadingSelectedItem()) {
+      <div class="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/40"></div>
+        <div
+          appModal
+          (dismiss)="itinerary.closeItemModal()"
+          class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5 text-center"
+        >
+          <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Opening event…</h3>
+          <p class="text-sm text-gray-500 dark:text-gray-400">Fetching an event this page hasn't loaded yet.</p>
+        </div>
+      </div>
+    } @else if (itinerary.selectedItemUnavailable()) {
+      <div class="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-4">
+        <button
+          type="button"
+          class="absolute inset-0 bg-black/40 cursor-default"
+          aria-label="Close"
+          (click)="itinerary.closeItemModal()"
+        ></button>
+        <div
+          appModal
+          (dismiss)="itinerary.closeItemModal()"
+          class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
+        >
+          <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Event not found</h3>
+          <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
+            This event isn't on the itinerary any more. It may have been deleted since that message was
+            posted.
+          </p>
+          <button
+            type="button"
+            (click)="itinerary.closeItemModal()"
+            class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
+          >
+            OK
+          </button>
+        </div>
+      </div>
+    }
+
     @if (itinerary.selectedItem(); as item) {
       <div class="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-4">
         <button

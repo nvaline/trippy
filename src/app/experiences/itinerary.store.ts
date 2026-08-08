@@ -179,15 +179,73 @@ export class ItineraryStore {
     () => this.itinerary().find((item) => item.id === this.selectedItemId()) ?? null,
   );
 
+  /** A selected item is being fetched because it was not in the local list. */
+  readonly loadingSelectedItem = signal(false);
+
+  /** The selected item could not be found at all — it is not on the itinerary. */
+  readonly selectedItemUnavailable = signal(false);
+
   openItem(item: ItineraryItem) {
-    this.selectItineraryItem(item.id);
+    // Already in hand, so this cannot miss — the fetch path below early-returns.
+    void this.selectItineraryItem(item.id);
   }
 
-  selectItineraryItem(itemId: string) {
+  /**
+   * Opens an item's modal, fetching it first if this store has never seen it.
+   *
+   * `selectedItem` is a lookup into `itinerary()`, and chat is live while the
+   * itinerary tab is not: the trigger announces "X added to the itinerary" over
+   * realtime, the announcement arrives in an open chat, and the item is absent
+   * from a list that last loaded before it existed. Clicking then set an id that
+   * resolved to nothing — no modal, no message, no error (F-114). The
+   * announcement is a promise the itinerary tab could not keep.
+   *
+   * Note the asymmetry it closes. The *deletion* path was already handled well:
+   * the trigger tombstones the chat row, the UPDATE arrives live, and clicking
+   * explains when and by whom. Only the create path failed, and it failed
+   * silently.
+   *
+   * A targeted fetch rather than `refresh()`, which the fix sketch also offered:
+   * `refresh()` is gated to one run per 2s (`RefreshGate`) and returns void, so
+   * it can neither be awaited nor relied on to have run. This needs a definitive
+   * answer about one id.
+   */
+  async selectItineraryItem(itemId: string): Promise<void> {
     this.selectedItemId.set(itemId);
     this.confirmingDelete.set(false);
     this.invitingToItemId.set(null);
     this.editingItemId.set(null);
+    this.selectedItemUnavailable.set(false);
+
+    if (this.itinerary().some((item) => item.id === itemId)) {
+      return;
+    }
+
+    this.loadingSelectedItem.set(true);
+    const item = await this.fetchItineraryItem(itemId);
+
+    // The user may have closed the modal or opened a different item while this
+    // was in flight; only the still-selected id may write the outcome.
+    if (this.selectedItemId() !== itemId) {
+      this.loadingSelectedItem.set(false);
+      return;
+    }
+    this.loadingSelectedItem.set(false);
+
+    if (!item) {
+      // Genuinely not there — deleted between the announcement rendering and
+      // the click, or never visible to this user. Say so rather than showing
+      // nothing, which is the whole finding.
+      this.selectedItemUnavailable.set(true);
+      return;
+    }
+
+    // Merged rather than held aside, so the itinerary grid shows it too — which
+    // is what "added to the itinerary" led the user to expect. Guarded against a
+    // concurrent refresh having already added it.
+    this.itinerary.update((items) =>
+      items.some((existing) => existing.id === item.id) ? items : [...items, item],
+    );
   }
 
   closeItemModal() {
@@ -195,6 +253,8 @@ export class ItineraryStore {
     this.confirmingDelete.set(false);
     this.invitingToItemId.set(null);
     this.editingItemId.set(null);
+    this.selectedItemUnavailable.set(false);
+    this.loadingSelectedItem.set(false);
   }
 
   hasJoined(item: ItineraryItem): boolean {

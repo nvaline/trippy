@@ -17,6 +17,21 @@ interface ChatMessageRow {
 }
 
 /**
+ * The one ordering both the fetch and the realtime channel must agree on.
+ *
+ * Ties break on `id` so the result is *stable*: `createdAt` is a JS `Date`,
+ * which is millisecond-precision, while Postgres stores microseconds — so two
+ * messages can collide here that the server considers ordered. Without a
+ * tiebreak those two would be free to swap between renders, which is a worse
+ * bug than the one F-117 reported. The client is then self-consistent, and the
+ * residual disagreement with the server is sub-millisecond, i.e. invisible to
+ * anyone reading two messages posted in the same millisecond.
+ */
+function byCreatedAt(a: ChatMessage, b: ChatMessage): number {
+  return a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id);
+}
+
+/**
  * The experience's running chat thread, and the only realtime subscription in
  * the app — which is why this is the one store on the page that needs an
  * ngOnDestroy.
@@ -175,7 +190,7 @@ export class ExperienceChatStore implements OnDestroy {
       for (const message of fetched) {
         byId.set(message.id, message);
       }
-      return [...byId.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      return [...byId.values()].sort(byCreatedAt);
     });
   }
 
@@ -208,10 +223,21 @@ export class ExperienceChatStore implements OnDestroy {
         },
         (payload) => {
           const row = payload.new as ChatMessageRow;
-          // Realtime only ever delivers newer messages, so a plain append is
-          // correct — this never lowers the older boundary hasOlder tracks.
+          // This used to append without sorting, on the reasoning that "realtime
+          // only ever delivers newer messages, so a plain append is correct".
+          // It is not: delivery order is not commit order, and two messages
+          // committing close together arrive in whichever order the channel
+          // hands them over — measured **5 ms apart** (F-117). The fetch sorts
+          // by created_at, so the live thread and the same thread after a reload
+          // disagreed, and the one that looked wrong was the live one.
+          //
+          // Re-sorting on insert rather than appending. It still never lowers
+          // the older boundary `hasOlder` tracks, because sorting cannot add a
+          // message older than the window — only reposition one already in it.
           this.messages.update((messages) =>
-            messages.some((m) => m.id === row.id) ? messages : [...messages, this.toMessage(row)],
+            messages.some((m) => m.id === row.id)
+              ? messages
+              : [...messages, this.toMessage(row)].sort(byCreatedAt),
           );
         },
       )

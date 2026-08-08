@@ -68,6 +68,10 @@ describe('itinerary item modal — focus after a control swaps out (F-221)', () 
       itinerary: signal([item]),
       refresh: jasmine.createSpy('refresh'),
       selectedItem: signal(item),
+      // Added by F-114: the shell renders a loading and an unavailable state
+      // for a selected item this store has never loaded.
+      loadingSelectedItem: signal(false),
+      selectedItemUnavailable: signal(false),
       editingItemId,
       confirmingDelete,
       invitingToItemId,

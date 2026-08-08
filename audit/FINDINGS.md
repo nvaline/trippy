@@ -642,10 +642,10 @@ inside an experience issues zero network requests (measured).
 | F-111 | H1 | HIGH | collab | A realtime reconnect never backfills: a chat message posted during a drop is invisible in that tab forever, channel `joined`, `chatError` null | `src/app/experiences/experience-chat.store.ts:32-42,169` | fixed | 2026-08-03 |
 | F-112 | H2 | HIGH | collab | Accepting an itinerary invite whose item was just deleted silently "succeeds" — PostgREST returns `200 []` for the zero-row UPDATE and the client shows the user attending a nonexistent event | `src/app/experiences/itinerary.store.ts:361-380` | fixed | 2026-08-03 |
 | F-113 | H3 | HIGH | collab | Balances (and itinerary/ideas/timeline) are read once per page load and never again — not even on tab navigation; A read "You owe $40.00" against a truth of "+$10.00 owed to A", and a 38-minute-old tab read "Everyone's settled up" against three live expenses | `src/app/experiences/expenses.store.ts:70-74` + the three sibling stores, `experience-detail.component.ts:71-79` | fixed | 2026-08-04 |
-| F-114 | M1 | MEDIUM | collab | Chat delivers a live "X added to the itinerary" announcement for an item the itinerary store will never load; clicking it navigates and renders no modal and no message | `supabase/schema.sql` (`notify_chat_of_new_itinerary_item`), `tabs/chat-tab.component.ts:92-103`, `experience-detail.component.html:172` | open | 2026-08-03 |
+| F-114 | M1 | MEDIUM | collab | Chat delivers a live "X added to the itinerary" announcement for an item the itinerary store will never load; clicking it navigates and renders no modal and no message | `supabase/schema.sql` (`notify_chat_of_new_itinerary_item`), `tabs/chat-tab.component.ts:92-103`, `experience-detail.component.html:172` | fixed | 2026-08-07 |
 | F-115 | M2 | MEDIUM | collab | A deleted photo or deleted experience leaves a fully-rendered ghost page — "You owe $4.00" for an experience that no longer exists — whose every action fails with transient-sounding "Try again" copy | `src/app/experiences/photo-detail.component.ts`, `experience-detail.component.*` | fixed | 2026-08-07 |
 | F-116 | M3 | MEDIUM | collab | "Mark paid" has no in-flight guard or `[disabled]`; a double-click renders `Couldn't mark that as paid. Try again.` beside the row it just settled | `tabs/expenses-tab.component.html:161-166`, `expenses.store.ts:263-273` | fixed | 2026-08-05 |
-| F-117 | L1 | LOW | collab | The realtime INSERT handler appends without re-sorting while the fetch sorts by `created_at`, so live order and reloaded order disagree when two messages commit out of timestamp order (observed at 5 ms apart) | `src/app/experiences/experience-chat.store.ts:125-140` vs `:94` | open | 2026-08-03 |
+| F-117 | L1 | LOW | collab | The realtime INSERT handler appends without re-sorting while the fetch sorts by `created_at`, so live order and reloaded order disagree when two messages commit out of timestamp order (observed at 5 ms apart) | `src/app/experiences/experience-chat.store.ts:125-140` vs `:94` | fixed | 2026-08-07 |
 
 ### Fixes applied after round 7 (2026-08-03, branch `collab-round7-fixes`)
 
@@ -4499,3 +4499,62 @@ to hold.
 
 **Production's row is the one still carrying unverified claims**, and it is the row that matters.
 Two dashboard glances close it.
+
+---
+
+## F-114 and F-117 fixed — the collab lane is now empty (2026-08-07, on `main`)
+
+The last two rows from round 7, both about the same seam: chat is live and everything else is not.
+
+### F-114 — an announcement the itinerary tab could not honour
+
+The trigger posts "X added to the itinerary", realtime delivers it to an open chat, and the
+itinerary list still holds whatever it fetched before the item existed. `selectedItem` is a lookup
+into that list, so clicking set an id that resolved to nothing — **no modal, no message, no error**.
+
+What made it a finding rather than a missing feature is the asymmetry round 7 spotted: the
+*deletion* path was already handled well — the trigger tombstones the chat row, the UPDATE arrives
+live, and clicking explains when and by whom. Only the create path failed, and only silently.
+
+`selectItineraryItem` now fetches on a miss and merges the result into `itinerary()`, so the grid
+shows the item too — which is what "added to the itinerary" led the user to expect. Three states
+instead of one: the modal, a brief "Opening event…" while the fetch is out, and **"Event not
+found"** when it genuinely is not there.
+
+Two decisions inside it:
+
+- **A targeted fetch, not `refresh()`**, which the round-7 sketch also offered. `refresh()` is gated
+  to one run per 2s by `RefreshGate` and returns `void`, so it can neither be awaited nor relied on
+  to have run. This needs a definitive answer about one id.
+- **A superseded fetch may not write its verdict.** Click one announcement, then another before the
+  first lands, and without the guard the older fetch's "not found" would apply to whatever is open
+  now. Pinned by a spec.
+
+### F-117 — live order and reloaded order disagreed
+
+The realtime INSERT handler appended without sorting, on the stated reasoning that *"realtime only
+ever delivers newer messages, so a plain append is correct."* Delivery order is not commit order:
+two messages committing **5 ms apart** arrive in whichever order the channel hands them over, while
+the fetch sorts by `created_at`. So the thread you were watching and the same thread after a reload
+disagreed — and the one that looked wrong was the live one.
+
+Both paths now share one comparator, and it **breaks ties on `id`**. That part is not incidental:
+`createdAt` is a JS `Date` at millisecond precision while Postgres stores microseconds, so a
+collision is reachable — and without a tiebreak those two messages would be free to swap between
+renders. Messages visibly reordering while someone reads them is a worse bug than the one being
+fixed. The residual disagreement with the server is sub-millisecond, i.e. invisible to anyone
+reading two messages posted in the same millisecond.
+
+### Verified
+
+13 new specs. Both suites were run against the stashed stores first: F-117's failed on exactly the
+symptom round 7 measured (`Expected 'later' to equal 'earlier'`), and F-114's failed to compile,
+since the states it asserts did not exist.
+
+**Two existing harnesses needed updating, and that is worth noting rather than hiding**: adding two
+signals the shell template reads broke `item-modal-focus.spec.ts` and
+`experience-edit-form-rejection.spec.ts`, both of which stub `ItineraryStore` by hand. A hand-written
+stub of a growing interface is a maintenance edge these full-component harnesses will keep paying —
+the third occurrence is the point at which a shared factory is worth more than the duplication.
+
+`lint`, `typecheck`, `test:ci` **508** (up from 495), the production build.
