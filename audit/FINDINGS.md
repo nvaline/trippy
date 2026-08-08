@@ -1195,7 +1195,7 @@ few sites.
 | F-159 | L5 | LOW | code | `layoutDayItems` — overlap-group chaining + greedy column assignment, the app's most intricate pure algorithm — sits inline in a component with zero specs, against the codebase's own extract-and-spec convention (`expense-math`, `payment-links`, `member-filter`…) | `src/app/experiences/tabs/itinerary-tab.component.ts:67-119` | open | 2026-08-03 |
 | F-160 | L6 | LOW | code | Ten inline check constraints are unnamed (`role`, `media_type`, `amount > 0`, `split_method`, `share_amount >= 0`, `end_time > start_time`, attendee `status`, friendship `status`/ordering/`requested_by`) and therefore invisible to `db:check-sync` — the blind spot the naming convention exists to close, covering the money and roster rules | `supabase/schema.sql` (those checks), `scripts/check-schema-sync.mjs:39` | open | 2026-08-03 |
 | F-161 | L7 | LOW | code | `handle_new_user`'s fallback (`coalesce(display_name, new.email)`) violates `profiles_display_name_length` for any email over 80 chars on a path without metadata (direct API signup; Phase 2 Google, whose metadata uses `full_name`) — the trigger aborts the auth insert and signup fails with "Database error saving new user" | `supabase/schema.sql` (`handle_new_user`, `profiles_display_name_length`) | fixed | 2026-08-03 |
-| F-162 | I1 | INFO | code | The on-delete posture of ~18 profile FKs is undeclared (restrict-by-omission), so the account-deletion path F-060's cascade was built for is still blocked by every content table; each FK needs a decided cascade/`set null`/restrict when deletion is built (F-129) | `supabase/schema.sql` (every `references profiles (id)` without an `on delete` clause) | open | 2026-08-03 |
+| F-162 | I1 | INFO | code | The on-delete posture of ~18 profile FKs is undeclared (restrict-by-omission), so the account-deletion path F-060's cascade was built for is still blocked by every content table; each FK needs a decided cascade/`set null`/restrict when deletion is built (F-129) | `supabase/schema.sql` (every `references profiles (id)` without an `on delete` clause) **Measured 2026-08-07 (F-243 work): the count is 28 FKs, not ~18, and 22 of them declare no ON DELETE at all — i.e. NO ACTION, which refuses the delete. Full inventory and the four design categories in the section below.** | open | 2026-08-03 |
 
 Notes on round 11:
 
@@ -4346,3 +4346,82 @@ The cheap part that could go first, and does not need those answers: **exercise 
 been designed-for since 2026-08-03 and never run, so nobody knows whether deleting an `auth.users`
 row succeeds or fails on a restrict-by-omission FK. That is one dev-project experiment against a
 throwaway account, and it converts F-162 from an inventory into a measurement.
+
+---
+
+## The account-deletion cascade, measured statically (2026-08-07)
+
+F-243's cheap first step, taken: convert F-162 from an inventory into an answer. **The live delete
+could not be run from this machine** — it is an admin operation and `.env.audit` here holds only the
+`SUPABASE_AUDIT_*` pair and the three `DEV_USER_*` accounts, no service-role key. So this is the
+schema read exhaustively, plus a probe written to settle it the moment a key exists.
+
+### The number was wrong, and the shape is worse than "undeclared"
+
+F-162 says "~18 profile FKs" are undeclared. Parsed from `schema.sql`: **28 foreign keys reference a
+user identity, and 22 of them declare no `ON DELETE` clause.** In Postgres that is `NO ACTION`, which
+*refuses* the delete while a referencing row exists — so this is not an ambiguity to be resolved
+later, it is a decision already made by omission, and the decision is "no account may ever be
+deleted".
+
+`profiles.id references auth.users (id) on delete cascade`, so deleting the auth row deletes the
+profile row, and **the profile row is what the 22 refuse.**
+
+### The six that cascade are exactly the ones somebody thought about
+
+| table.column | added |
+|---|---|
+| `deleted_comments.author_id`, `.deleted_by` | 2026-08-03, F-060 — *for this purpose* |
+| `experience_member_removals.user_id`, `.removed_by` | 2026-08-06, F-190 |
+| `client_reports.user_id` | 2026-08-07, F-180 |
+| `profiles.id` | baseline |
+
+Every deliberate cascade post-dates F-060, and every blocker is from the baseline schema. **The
+lesson was learned once and applied only to tables written afterwards — never backfilled.** So
+`ACCEPTED.md`'s claim that the comment archive "no longer blocks a future account-deletion path" is
+true, and was 2 of 28.
+
+### What blocks, and the four decisions hiding in it
+
+The 22 are not one problem. They are four, and only the third is mechanical:
+
+1. **Authorship of content other people still need** — `chat_messages.author_id`,
+   `comments.author_id`, `media.uploaded_by`, `ideas.suggested_by`, `itinerary_items.created_by`.
+   Cascading destroys the trip's history for everyone else who was on it. These want a tombstone —
+   `set null` with a "deleted user" rendering, which several of these columns are `not null` today
+   and would need altering.
+2. **Money** — `expenses.paid_by`, `expense_splits.user_id`. Cascading here silently rewrites other
+   members' balances, which is the one thing this app must never do. The privacy policy already
+   commits to the answer — *"expenses recorded with other members may be kept in anonymized form so
+   their balances still add up"* — so the design is settled and the schema does not implement it.
+3. **Rows that are purely about the person** — `experience_members`, `friendships` (×3),
+   `idea_votes`, `reactions`, `itinerary_item_attendees` (×2), `notifications.recipient_id`,
+   `experience_invites.created_by`, `experience_member_invites` (×2). Cascade is simply right.
+4. **`experiences.created_by`** — the awkward one. The creator leaving must not delete a trip other
+   people are still using, and there is no concept of transferring ownership. Needs one, or a
+   sentinel.
+
+### The prediction, and the probe that can falsify it
+
+`audit/probes/archive/feature/2026-08-07-account-deletion-cascade.mjs` — written now, runnable when
+a service-role key is present, dev-only and hard-coded so it cannot be pointed at production. It
+asserts two things:
+
+- a brand-new user with no activity **deletes cleanly** (only `profiles`, which cascades);
+- a user who has joined **one** experience is **refused**, naming `experience_members_user_id_fkey`.
+
+That second one is the whole finding in miniature: joining an experience is the least a real account
+can have done, and it is already enough to make deletion impossible. If the probe contradicts it,
+the static reading is wrong and F-243's scope changes — which is why it is written as a falsifiable
+claim rather than a conclusion.
+
+It creates its own throwaway accounts, deletes the fixtures it made, and reports loudly if cleanup
+fails.
+
+### What this changes about F-243
+
+Nothing about its severity, and quite a lot about its cost. The work is not "add a delete button" —
+it is 22 FK decisions in four groups, at least one of which (money) needs an anonymisation design
+that the privacy policy has already promised users. That is a migration touching most of the schema,
+so it belongs **behind** the Sunday production pass rather than in front of it, and it wants the
+`db-migrations` skill read first.

@@ -477,6 +477,16 @@ point.
 > one of the things that has to work when it is built, because the cascade it relies on
 > (`20260803185117_deleted_comments_cascade_on_account_deletion.sql`) has still never been exercised.
 > Filed as **F-243** so it is tracked somewhere other than the bottom of an acceptance.
+>
+> **Measured the same day, and this entry comes out well while the schema does not.** `schema.sql`
+> declares **28 foreign keys to a user identity; 22 declare no `ON DELETE` at all**, which is
+> `NO ACTION` — they *refuse* the delete. The archive's two are among the six that cascade, so the
+> sentence above ("the archive no longer blocks a future account-deletion path") is **true and was
+> 2 of 28**. Every deliberate cascade in the schema post-dates F-060; every blocker is from the
+> baseline. The lesson this entry taught was applied only to tables written afterwards and never
+> backfilled — which is worth knowing before anyone reads this entry as evidence that account
+> deletion is nearly ready. See the account-deletion section in `FINDINGS.md` for the inventory and
+> the four decisions inside it.
 
 ---
 
