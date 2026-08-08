@@ -1,6 +1,6 @@
 # audit/
 
-Eleven read-only audit lanes share this directory. It is the project's memory of what has been looked
+Twelve read-only audit lanes share this directory. It is the project's memory of what has been looked
 at, what was found, and what was deliberately let stand.
 
 ## Which file answers which question

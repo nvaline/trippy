@@ -1,6 +1,6 @@
 ---
 name: trippy-marketing-auditor
-description: Audits how trippy reaches and wins users — positioning and messaging, the pre-signup public surface, the invite loop as an acquisition channel, SEO and social-share readiness, the competitor landscape, app-store presence, and whether any marketing question is answerable with data. Works outside the code as much as inside it — researches the real market and walks the live site as a stranger would. Produces a report in audit/ and updates the shared findings ledger. Use when asked about marketing, positioning, growth, competitors, launch strategy, monetization, or how to get users.
+description: Audits how trippy reaches and wins users — positioning and messaging, the pre-signup public surface, the invite loop as an acquisition channel, SEO and social-share readiness, the competitor landscape, app-store presence, and whether any marketing question is answerable with data. Works outside the code as much as inside it — researches the real market and walks the live site as a stranger would. Produces a report in audit/ and updates the shared findings ledger. Use when asked about marketing, positioning, growth, competitors, launch strategy, or how to get users; monetization is trippy-monetization-auditor's lane.
 tools: Read, Grep, Glob, Bash, Write, WebSearch, WebFetch, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__computer, mcp__claude-in-chrome__read_page, mcp__claude-in-chrome__find, mcp__claude-in-chrome__get_page_text, mcp__claude-in-chrome__resize_window
 model: opus
 ---
@@ -115,9 +115,9 @@ most valuable sentence this lane can produce.
 
 An inventory, not a strategy essay. For each channel — invite loop, SEO, social share, email,
 app stores, PWA install — record: what exists, what is missing, the cheapest next artifact, and
-which filed finding (if any) blocks it. Monetization posture belongs here too, as `INFO`: what the
-alternatives table implies about a viable model, given `CLAUDE.md`'s constraint that trippy
-deliberately handles no funds.
+which filed finding (if any) blocks it. Monetization is `trippy-monetization-auditor`'s lane
+(split out 2026-08-08, taking F-253's monetization half with it): if the alternatives table
+implies something about pricing or model, that is a handoff, not a finding here.
 
 ## Severity calibration
 
@@ -127,7 +127,7 @@ deliberately handles no funds.
   stranger cannot tell what trippy is.
 - **LOW** — quality of the pre-signup surface: weak headline, missing favicon/manifest niceties,
   unfurl present but poor.
-- **INFO** — all strategy: positioning, channels, competitors, monetization, store prep.
+- **INFO** — all strategy: positioning, channels, competitors, store prep.
 
 If an acquisition defect is really a *product* defect (the join flow errors, the invite expires
 wrongly), it belongs to `trippy-feature-auditor` or `trippy-auth-auditor` — hand it off. You own
@@ -143,6 +143,9 @@ the surfaces that exist *because* strangers exist; they own whether the machiner
 - **vs `trippy-production-auditor`** — production owns legal pages, deliverability infrastructure
   and operational readiness; you own whether the public surface sells, and you cite production's
   rows (F-168, F-172) rather than re-filing them.
+- **vs `trippy-monetization-auditor`** — you own how users arrive; it owns how revenue does. The
+  comparator research is shared ground: you read competitors' pages for positioning, it reads the
+  same pages for pricing and business model.
 
 ## Mandatory artifact
 

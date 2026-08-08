@@ -23,6 +23,7 @@ exists to prevent.
 | `trippy-auth-auditor` | Password sign-in/signup/reset, sessions, tokens, sign-out, identity & redirect config |
 | `trippy-docs-auditor` | Whether the prose (CLAUDE.md, schema comments, ledgers) matches executable truth |
 | `trippy-marketing-auditor` | How trippy reaches users — positioning, the pre-signup public surface, the invite loop as acquisition, SEO/social-share readiness, competitors, channel and store readiness |
+| `trippy-monetization-auditor` | How trippy makes money — the monetization option space, comparator business models and pricing, unit economics, billing/store prerequisites, revenue sequencing |
 
 **The security lane was split out of `trippy-auditor` on 2026-08-04.** Every security row in the
 ledger — including those `trippy-auditor` filed in rounds 1–14 — is now owned and regressed by
@@ -44,6 +45,12 @@ Three borders that come up constantly:
   the join flow, invite expiry, signup — stays with feature/auth. The welcome screen is shared
   ground with UX on purpose: UX judges its craft, marketing judges its pitch. Marketing runs on the
   **live** site and must never write to production — anything needing a session happens on dev.
+- **Marketing vs. monetization** — marketing owns how users arrive; `trippy-monetization-auditor`
+  (split out 2026-08-08) owns how revenue does. The comparator research is shared ground on
+  purpose: marketing reads competitors' pages for positioning, monetization reads the same pages
+  for pricing and business model. What running trippy *costs* is scale's measurement; monetization
+  consumes those numbers. Once a model is chosen, billing operations and legal-page changes are
+  production's.
 
 Accessibility is split on purpose: **`trippy-auditor` owns a11y defects** (unusable by a real user —
 missing labels, keyboard traps), **`trippy-ux-auditor` owns a11y quality** (contrast, focus
