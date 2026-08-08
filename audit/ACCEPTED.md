@@ -271,6 +271,20 @@ corrected within minutes of being entered.
 would reasonably expect to be safe: if delete-and-re-add ever silently discards `is_paid` on a split
 someone had settled, that is a real finding.
 
+> **The Scope line FIRED — filed as F-220 (round 22), fixed 2026-08-07.** Deleting a settled expense
+> was exactly the silent version: the confirm read "Confirm delete" whether it was erasing nothing or
+> erasing the only record anywhere that a debt was repaid. The fix is **informed consent, not a
+> block**: the confirm now names who settled and how much ("Dana already settled $20.00 of this
+> expense…") and the button re-labels to "Delete anyway" — so the acceptance above is *unchanged*,
+> delete-and-re-add stays the edit path, and the data loss it costs is now chosen rather than
+> stumbled into. Guarded by `expenses-delete-warning.spec.ts`, which was run against the old markup
+> and failed on exactly the warning's absence.
+>
+> Still true, and still accepted only implicitly: the debtor is told nothing when their settled
+> record is deleted — the warning informs the *payer*, who is the one person with the power and the
+> least at stake. If expenses start outliving settlement in practice, the honest next step is a
+> notification trigger in the F-143 family, and this entry's "Revisit when" is the tripwire.
+
 **Recorded 2026-08-03 (F-081).** This decision had been referred to as deliberate in three audit
 reports and in an agent definition, and was written down nowhere — the shape this ledger exists to
 prevent.

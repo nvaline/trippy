@@ -1,0 +1,198 @@
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ExpensesTabComponent } from './expenses-tab.component';
+import { Expense, ExpensesStore } from '../expenses.store';
+import { ExperienceContext } from '../experience-context';
+import { ExperienceMember } from '../../dashboard/experience';
+
+/**
+ * What the delete confirm says when it is about to destroy a settled split
+ * (F-220).
+ *
+ * `is_paid` on a split is the only record anywhere that a debt was repaid: the
+ * debtor holds no copy, sees no history, and gets no notification. Splits
+ * cascade with the expense, `ACCEPTED.md`'s delete-and-re-add entry accepts
+ * that as the app's edit path — and its own Scope line refuses the *silent*
+ * version, which is exactly what shipped: a confirm reading "Confirm delete"
+ * whether the delete was erasing nothing or erasing the proof that someone
+ * paid.
+ *
+ * These are rendering specs because the defect lived entirely in the template;
+ * a class-only test passes against the broken markup. The harness follows
+ * `expenses-balance.spec.ts`.
+ */
+describe('ExpensesTabComponent — deleting a settled expense warns first', () => {
+  let fixture: ComponentFixture<ExpensesTabComponent>;
+  let deleted: string[];
+
+  const me: ExperienceMember = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700' };
+  const dana: ExperienceMember = { id: 'dana', displayName: 'Dana', initials: 'DA', color: 'bg-emerald-700' };
+  const sam: ExperienceMember = { id: 'sam', displayName: 'Sam', initials: 'SA', color: 'bg-teal-700' };
+
+  /** All paid by `me`, so the Delete affordance renders — it is payer-only. */
+  function expense(id: string, description: string, splits: Expense['splits']): Expense {
+    return {
+      id,
+      description,
+      amountCents: splits.reduce((sum, split) => sum + split.amountCents, 0),
+      date: '2026-08-05',
+      paidBy: me,
+      splitMethod: 'even',
+      splits,
+    };
+  }
+
+  const oneSettled = expense('x1', 'Dinner at the lodge', [
+    { id: 's1', member: me, amountCents: 2000, isPaid: false },
+    { id: 's2', member: dana, amountCents: 2000, isPaid: true },
+    { id: 's3', member: sam, amountCents: 2000, isPaid: false },
+  ]);
+
+  const twoSettled = expense('x2', 'Lift tickets', [
+    { id: 's4', member: dana, amountCents: 1500, isPaid: true },
+    { id: 's5', member: sam, amountCents: 2000, isPaid: true },
+  ]);
+
+  // The payer's own split being paid must NOT trigger the warning: nobody else
+  // settled anything, and warning about your own share reads as nonsense.
+  const onlyMineSettled = expense('x3', 'Groceries', [
+    { id: 's6', member: me, amountCents: 1000, isPaid: true },
+    { id: 's7', member: dana, amountCents: 1000, isPaid: false },
+  ]);
+
+  /** The expense card whose description matches, so queries stay per-card. */
+  function card(description: string): HTMLElement {
+    const cards = Array.from(fixture.nativeElement.querySelectorAll('.rounded-xl')) as HTMLElement[];
+    const match = cards.find((el) => el.textContent!.includes(description));
+    if (!match) {
+      throw new Error(`no card renders "${description}"`);
+    }
+    return match;
+  }
+
+  function buttonIn(root: HTMLElement, label: string): HTMLButtonElement {
+    const button = Array.from(root.querySelectorAll('button')).find(
+      (b) => (b as HTMLButtonElement).textContent!.trim() === label,
+    ) as HTMLButtonElement | undefined;
+    if (!button) {
+      throw new Error(`no "${label}" button in this card`);
+    }
+    return button;
+  }
+
+  function warningIn(root: HTMLElement): HTMLElement | null {
+    return root.querySelector('[role="alert"]');
+  }
+
+  function openConfirm(description: string): HTMLElement {
+    const root = card(description);
+    buttonIn(root, 'Delete').click();
+    fixture.detectChanges();
+    return card(description);
+  }
+
+  beforeEach(async () => {
+    deleted = [];
+
+    await TestBed.configureTestingModule({
+      imports: [ExpensesTabComponent],
+      providers: [
+        {
+          provide: ExpensesStore,
+          useValue: {
+            refresh: jasmine.createSpy('refresh'),
+            load: () => Promise.resolve(),
+            loadHandles: () => Promise.resolve(),
+            expenses: signal([oneSettled, twoSettled, onlyMineSettled]),
+            balances: signal([]),
+            myBalanceCents: signal(0),
+            iOwe: signal([]),
+            owedToMe: signal([]),
+            handles: signal({}),
+            loading: signal(false),
+            loadFailed: signal(false),
+            error: signal<string | null>(null),
+            saving: signal(false),
+            settling: signal(new Set<string>()),
+            deletingExpenseId: signal<string | null>(null),
+            markSplitPaid: jasmine.createSpy('markSplitPaid'),
+            addExpense: () => Promise.resolve(true),
+            deleteExpense: (id: string) => {
+              deleted.push(id);
+              return Promise.resolve();
+            },
+          },
+        },
+        {
+          provide: ExperienceContext,
+          useValue: {
+            experience: { id: 'exp-1', name: 'Tahoe Trip 2026', members: [me, dana, sam] },
+            isMe: (m: { id: string }) => m.id === 'me',
+          },
+        },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(ExpensesTabComponent);
+    fixture.detectChanges();
+  });
+
+  it('renders all three expenses, so nothing below passes vacuously', () => {
+    expect(card('Dinner at the lodge')).toBeTruthy();
+    expect(card('Lift tickets')).toBeTruthy();
+    expect(card('Groceries')).toBeTruthy();
+  });
+
+  it('names who settled and how much before a settled expense is deleted', () => {
+    const root = openConfirm('Dinner at the lodge');
+    const warning = warningIn(root);
+
+    expect(warning).not.toBeNull();
+    expect(warning!.textContent).toContain('Dana already settled $20.00');
+    expect(warning!.textContent).toContain('erases the record');
+  });
+
+  it('re-labels the confirm so the button itself admits the cost', () => {
+    const root = openConfirm('Dinner at the lodge');
+    const confirm = buttonIn(root, 'Delete anyway');
+
+    // And the button is described by the warning, so the two travel together
+    // for a screen reader as well as visually.
+    expect(confirm.getAttribute('aria-describedby')).toBe('settled-warning-x1');
+    expect(root.querySelector('#settled-warning-x1')).toBe(warningIn(root));
+  });
+
+  it('sums and names everyone when more than one person settled', () => {
+    const warning = warningIn(openConfirm('Lift tickets'));
+
+    expect(warning!.textContent).toContain('Dana and Sam already settled $35.00');
+  });
+
+  it('stays quiet when nothing settled would be lost', () => {
+    const root = openConfirm('Groceries');
+
+    // The payer's own settled share is not someone else's proof of payment —
+    // warning about it would teach users the warning is noise.
+    expect(warningIn(root)).toBeNull();
+    expect(buttonIn(root, 'Confirm delete')).toBeTruthy();
+  });
+
+  it('still deletes on confirm — this is informed consent, not a block', async () => {
+    const root = openConfirm('Dinner at the lodge');
+    buttonIn(root, 'Delete anyway').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(deleted).toEqual(['x1']);
+  });
+
+  it('backs out cleanly on cancel, with nothing deleted', () => {
+    const root = openConfirm('Dinner at the lodge');
+    buttonIn(root, 'Cancel').click();
+    fixture.detectChanges();
+
+    expect(deleted).toEqual([]);
+    expect(warningIn(card('Dinner at the lodge'))).toBeNull();
+    expect(buttonIn(card('Dinner at the lodge'), 'Delete')).toBeTruthy();
+  });
+});

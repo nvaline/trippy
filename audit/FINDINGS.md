@@ -2726,7 +2726,7 @@ or focus is `PLAUSIBLE` and says so. No production traffic of any kind was made.
 | F-217 | M1 | MEDIUM | auditor | `create_expense` compares `round(sum(shares))` against `round(p_amount)` and then rounds each share **individually** on insert — sum-then-round is not round-then-sum, so a share set carrying sub-cent precision is admitted and stored as splits that do not add up to the expense. Measured on dev: `[3.334, 6.664]` against 10.00 accepted, stored `[3.33, 6.66]` = **999¢ vs 1000¢**; and `[5.004, 4.994]` (raw total 9.998, not 10.00 at all) likewise accepted. Bound is ±(0.005 × participants + 0.005). This is the one invariant the function exists for — `schema.sql` says so, and `ACCEPTED.md`'s `expense_splits` entry rests the whole no-INSERT-policy decision on it. Unreachable from the shipped UI, which sends `amountCents / 100` (always 2dp), which is exactly the hazard: the guarantee comes from the caller, not the function, so the next one (receipt import, an edit RPC, a native client doing float arithmetic) inherits inconsistent money rows with no error. Balances stay sound — `netBalances` reads splits only, never `expenses.amount` | `supabase/schema.sql` (`create_expense`); `audit/probes/archive/core/2026-08-07-money-invariants.mjs`; `audit/probes/suites/expense-shares-e2e.mjs` | fixed | 2026-08-07 |
 | F-218 | M2 | MEDIUM | auditor | The expense **balance card is outside** the loading/`loadFailed` guard that correctly wraps the list below it, so a failed fetch renders **"Everyone's settled up"** directly above "Couldn't load the expenses" — `expenses()` is `[]`, `netBalances([])` is empty, `myBalanceCents()` is 0, and the card's `@else` branch is unconditional. On a *refresh* failure the array keeps its previous contents, so the card shows a stale balance with nothing marking it stale. The lane's reference bug (a failed fetch rendered as a fact) landing on the one surface where the fact is about money | `src/app/experiences/tabs/expenses-tab.component.html:7-53` vs `:109-115`; `src/app/experiences/expenses.store.ts:149-152` | fixed | 2026-08-07 |
 | F-219 | M4 | MEDIUM | auditor | The dashboard renders a failed notifications **or** invitations fetch as "you have none". `NotificationsService` builds `loadFailed` with the comment *"Lets the UI tell 'nothing to show' apart from 'couldn't ask' — the F-033 class"* and **no template reads it**; the whole section sits behind `@if (notifications().length > 0)`, so a failed load removes it — taking `notificationError()`, which renders *inside* the section, with it. `MemberInvitesService.loadMyInvites` has no failure signal at all (`if (error \|\| !data) return;`). The two things this screen exists to tell you — an experience you were in was deleted, and someone invited you into a trip — both fail closed and silent | `src/app/core/notifications.service.ts:45-47,71-74`; `src/app/dashboard/dashboard.component.html:121`; `src/app/experiences/member-invites.service.ts:52-72` | fixed | 2026-08-07 |
-| F-220 | M3 | MEDIUM | auditor | Deleting an expense destroys **settled** splits with a confirm dialog that says nothing — measured: an expense with one `is_paid` split deleted by its payer, split gone with it, confirm affordance reads only "Confirm delete"/"Cancel". **This is `ACCEPTED.md`'s delete-and-re-add entry asking to be reported**: its Scope line says *"if delete-and-re-add ever silently discards `is_paid` on a split someone had settled, that is a real finding."* The asymmetry compounds it — `payer can delete their expense` keys on `paid_by`, so the only person who can erase the record that a debt was settled is the person who was owed, and the debtor has no copy, no history and no notification | `src/app/experiences/expenses.store.ts:312-327`; `src/app/experiences/tabs/expenses-tab.component.html:172-200`; `audit/ACCEPTED.md` (delete-and-re-add entry) | open | 2026-08-07 |
+| F-220 | M3 | MEDIUM | auditor | Deleting an expense destroys **settled** splits with a confirm dialog that says nothing — measured: an expense with one `is_paid` split deleted by its payer, split gone with it, confirm affordance reads only "Confirm delete"/"Cancel". **This is `ACCEPTED.md`'s delete-and-re-add entry asking to be reported**: its Scope line says *"if delete-and-re-add ever silently discards `is_paid` on a split someone had settled, that is a real finding."* The asymmetry compounds it — `payer can delete their expense` keys on `paid_by`, so the only person who can erase the record that a debt was settled is the person who was owed, and the debtor has no copy, no history and no notification | `src/app/experiences/expenses.store.ts:312-327`; `src/app/experiences/tabs/expenses-tab.component.html:172-200`; `audit/ACCEPTED.md` (delete-and-re-add entry) | fixed | 2026-08-07 |
 | F-221 | M5 | MEDIUM | auditor | Five buttons inside the itinerary item **`appModal` dialog** remove themselves when clicked ("Edit event", "Delete event", both Cancels, the invite toggle) and nothing moves focus — `experience-detail.component.ts` contains no `afterNextRender`/`.focus()` at all, while `photo-detail.component.ts:85` does exactly this for its own inline edits. Focus falls to `<body>`, and because `ModalDirective` binds both behaviours to the host (`host: { '(keydown)': 'onKeydown($event)' }`), **Escape stops closing the dialog and Tab walks the page behind the overlay** — the trap defeated by a caller rather than by the directive. Filed new rather than as an F-062 regression (whose four sites were re-verified and hold), the same treatment F-063 got against F-039: the itinerary edit shipped 2026-08-05, after that fix, and did not inherit its convention | `src/app/experiences/experience-detail.component.html:183-196,210,270,325,379,392-403`; `src/app/shared/modal.directive.ts:30-35` | open | 2026-08-07 |
 | F-222 | M6 | MEDIUM | auditor | Every photo in the timeline grid is an `<a>` whose only child is `<img alt="">`, with no `aria-label` — so MVP item 2's shared timeline is up to 50 indistinguishable "link" announcements with no way to choose one. A static scan of all 21 templates for controls with neither text nor an accessible name returns **exactly this one site**, which is also the positive finding: every `<button>` in the app passes. `media.caption` is already selected by the store and carried on `TimelinePhoto` (F-067), so the name is sitting unused in the component | `src/app/experiences/tabs/timeline-tab.component.html:8-13` | fixed | 2026-08-07 |
 | F-223 | L1 | LOW | auditor | `createItineraryItem` correctly re-fetches rather than trusting the insert's `RETURNING` (the trigger-ordering workaround), then uses the result as `if (item) { … }` with **no `else`** — and `fetchItineraryItem` returns `null` on any error. A transient failure on that second request leaves the item created in the database, absent from the list and `itineraryError` untouched, while `notify_chat_of_new_itinerary_item` has already posted the announcement — so the event appears in Chat and not on the calendar, and the user re-creates it | `src/app/experiences/itinerary.store.ts:799-808`, `:141-153` | fixed | 2026-08-07 |
@@ -3956,3 +3956,45 @@ siblings rather than one greedy item beside three fixed ones — a different sha
 `fixed inset-0`, so constraining a fixture host does not constrain them and the header's technique
 does not transfer. Left alone deliberately — adding `min-w-0` defensively would let a date input
 shrink to an unusable width in exchange for a failure nobody has seen.
+
+---
+
+## F-220 fixed — deleting a settled expense says what it costs (2026-08-07, on `main`)
+
+The finding `ACCEPTED.md`'s own Scope line predicted: delete-and-re-add is the accepted edit path,
+but a confirm reading "Confirm delete" while cascading away someone's `is_paid` — the only record
+anywhere that a debt was repaid — was the *silent* version that Scope line explicitly refuses.
+
+**The fix is informed consent, not a block.** The store is untouched; the defect lived entirely in
+the template. When the expense being deleted has splits settled by someone other than the payer, the
+confirm now carries a warning naming who and how much — "Dana already settled $20.00 of this
+expense. Deleting it erases the record of that payment — nothing will show it was paid." — and the
+button re-labels to **"Delete anyway"**. The warning is `role="alert"` (it answers the Delete press,
+and a screen-reader user confirming without hearing it is exactly the silent path, per F-240's
+trigger rule) and the confirm button is `aria-describedby`-wired to it, so the pair travel together.
+The amber treatment reuses the itinerary's items-outside-range token set rather than inventing a
+fifth warning style (F-098's lesson).
+
+Two boundary decisions inside the copy:
+
+- **The payer's own settled share does not trigger the warning.** It is not someone else's proof of
+  payment, and warning about it would teach users the warning is noise. Excluded via `isMe`.
+- **Multiple settled splits sum and name everyone** — "Dana and Sam already settled $35.00" — since
+  the cost is the total erased record, not the first row found.
+
+### Verified
+
+`expenses-delete-warning.spec.ts` (7 rendering specs — the defect was markup, so a class test passes
+against it) run **against the unfixed template first** via `git stash`: it failed on exactly the four
+assertions that describe the fix (warning present, named amounts, "Delete anyway", informed delete
+still firing) and passed the three that describe pre-existing behaviour (vacuity guard,
+quiet-when-clean, cancel). `lint`, `typecheck`, `test:ci` **447**, the production build.
+
+### What this does not fix, said plainly
+
+The debtor is still told nothing: the warning informs the **payer** — the one person with the power
+to erase the record and the least at stake in keeping it. The asymmetry half of F-220's text
+therefore survives the row closing. It is recorded in `ACCEPTED.md`'s delete-and-re-add entry as the
+next tripwire: if expenses start outliving settlement in practice, the honest fix is a notification
+trigger in the F-143 family (a migration, so it queues behind the Sunday production pass rather than
+shipping as UI).

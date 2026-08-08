@@ -227,6 +227,32 @@ export class ExpensesTabComponent {
     this.confirmingDeleteId.set(null);
   }
 
+  /**
+   * What deleting this expense would destroy beyond the expense itself — the
+   * settled splits, whose `is_paid` is the only record anywhere that a debt
+   * was repaid (F-220).
+   *
+   * Splits cascade with the delete, and `ACCEPTED.md`'s delete-and-re-add
+   * entry accepts that as the edit path — but its own Scope line refuses the
+   * *silent* version: the debtor has no copy, no history and no notification,
+   * so a payer deleting a settled expense erases the proof of repayment from
+   * the one place it exists. The confirm affordance read "Confirm delete"
+   * regardless. This is the sentence it was missing.
+   */
+  protected settledWarning(expense: Expense): string | null {
+    const settled = expense.splits.filter((split) => split.isPaid && !this.isMe(split.member));
+    if (settled.length === 0) {
+      return null;
+    }
+
+    const total = formatCents(settled.reduce((sum, split) => sum + split.amountCents, 0));
+    const names = settled.map((split) => split.member.displayName);
+    const who =
+      names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+    return `${who} already settled ${total} of this expense. Deleting it erases the record of that payment — nothing will show it was paid.`;
+  }
+
   protected isMe(member: ExperienceMember): boolean {
     return this.context.isMe(member);
   }
