@@ -1187,7 +1187,7 @@ few sites.
 | F-151 | M1 | MEDIUM | code | Zero secondary indexes in the entire schema: every experience-scoped client query (`chat_messages`, `media`, `comments`, `expenses`, `itinerary_items`, `ideas`, `experience_invites`) is a sequential scan, no FK is indexed, and `check-schema-sync.mjs` has no `index` pattern so future indexes would be invisible to it | `supabase/schema.sql` (no `create index` anywhere), `scripts/check-schema-sync.mjs:36-42` | fixed | 2026-08-04 |
 | F-152 | M2 | MEDIUM | code | The Supabase boundary is untyped: ungeneric `createClient`, hand-written `*Row` interfaces, `as unknown as` double-casts — no drift today (all shapes verified against schema this run), but nothing would catch a renamed/dropped column; `supabase gen types` is the systemic fix | `src/app/core/supabase.service.ts:7` + casts in `experience.service.ts:148,196,373`, `expenses.store.ts:161`, `itinerary.store.ts:125,139`, `ideas.store.ts:78`, `friends.service.ts:75,87,127` | fixed | 2026-08-03 |
 | F-153 | M3 | MEDIUM | code | User-scoped caches in root singletons never reset on auth change: after an in-tab account switch, user B renders user A's experiences and friend lists — `AuthService` resets its profile on every auth event, the other two identity-scoped caches have no reset path at all. The in-memory half of F-121/F-127 | `src/app/dashboard/experience.service.ts:93,115-119`, `src/app/friends/friends.service.ts:46-55` | fixed | 2026-08-03 |
-| F-154 | M4 | MEDIUM | code | `FriendsService` is the outlier to both established state conventions: a failed load renders as "no friends" (no `loadFailed`/`loading` signals — the F-033 class), and nothing ever re-reads (no `RefreshGate`, no `load()` call from the page — the F-113 class) | `src/app/friends/friends.service.ts:57-73`, `src/app/friends/friends.component.ts:21` | open | 2026-08-03 |
+| F-154 | M4 | MEDIUM | code | `FriendsService` is the outlier to both established state conventions: a failed load renders as "no friends" (no `loadFailed`/`loading` signals — the F-033 class), and nothing ever re-reads (no `RefreshGate`, no `load()` call from the page — the F-113 class) | `src/app/friends/friends.service.ts:57-73`, `src/app/friends/friends.component.ts:21` | fixed | 2026-08-07 |
 | F-155 | L1 | LOW | code | Write-path error policy stops at 7 of 10 call sites: chat/ideas/itinerary creates bypass `describeWriteError` (F-061's shape at three more sites), and `mark_split_paid`/`deleteExpense` discard the RPC's own `P0001` text that `addExpense` deliberately surfaces (the message F-116 observed) | `experience-chat.store.ts:197-199`, `ideas.store.ts:156-158`, `itinerary.store.ts:654-656`, `expenses.store.ts:277-305` | open | 2026-08-03 |
 | F-156 | L2 | LOW | code | A failed idea post discards the user's typed text; chat and photo comments both restore theirs on failure | `src/app/experiences/tabs/ideas-tab.component.ts:96-100` vs `chat-tab.component.ts:109-117` | open | 2026-08-03 |
 | F-157 | L3 | LOW | code | MapComponent's geocoding loop has no teardown: after destroy it keeps calling Nominatim + the coordinates RPC (1.1 s cadence), and `addMarker` targets a removed map because `ngOnDestroy` never nulls `this.map` | `src/app/map/map.component.ts:77-79,91-124,130-140` | fixed | 2026-08-05 |
@@ -4558,3 +4558,61 @@ stub of a growing interface is a maintenance edge these full-component harnesses
 the third occurrence is the point at which a shared factory is worth more than the duplication.
 
 `lint`, `typecheck`, `test:ci` **508** (up from 495), the production build.
+
+---
+
+## F-154 fixed — Friends joins the two conventions everything else follows (2026-08-07, on `main`)
+
+`FriendsService` was the outlier to both of the app's state conventions, and **each half had already
+been filed as a bug somewhere else** — which is what made it a code-lane finding rather than two
+separate defects.
+
+**A failed load rendered as "no friends."** `load()` returned silently on error, leaving all three
+lists empty, and the page told someone with a dropped connection *"No friends yet — search above to
+send your first friend request."* That is F-033's class, which `experience-load-state.component.ts`
+exists to prevent — and F-052 was the identical shape one method over in `searchUsers`, fixed there
+by throwing and left here. There are now `loading` and `loadFailed` signals and a three-branch
+render, ordered loading → failed → empty, because the list is empty in all three states and checking
+`length === 0` first is the bug.
+
+One decision inside it: a failed **refresh** keeps the previous list rather than clearing it.
+Emptying a page that was correct a moment ago is a worse answer than showing it with a warning, and
+the flag is what tells the page not to trust it.
+
+**Nothing ever re-read it.** `load()` ran once at construction and the service is
+`providedIn: 'root'`, so a friend request accepted on another device — or by this user in another
+tab — never appeared until a full page reload. That is F-113's class, which every experience-scoped
+store already solves with `RefreshGate`; Friends was simply never given one. It has one now, called
+on page entry, plus an ungated retry behind the failure state since a user who presses "Try again"
+has asked.
+
+### The stub-drift trigger fired, and this is the record of it
+
+The F-114 section written earlier today said: *"A hand-written stub of a growing interface is a
+maintenance edge these full-component harnesses will keep paying — the third occurrence is the point
+at which a shared factory is worth more than the duplication."*
+
+That was hours ago and it is now **three occurrences in one day**:
+
+| spec | broke because | added |
+|---|---|---|
+| `item-modal-focus.spec.ts` | `ItineraryStore` gained two signals the shell reads | F-114 |
+| `experience-edit-form-rejection.spec.ts` | same two signals | F-114 |
+| `friends-search-rejection.spec.ts` | `FriendsService` gained `refresh`, `load`, `loading`, `loadFailed` | F-154 |
+
+Each was a one-line fix and none was a real defect, which is exactly why it will keep happening: the
+cost is invisible until a store grows, and then it lands on whoever is doing something unrelated.
+**Not done in this change** — a spec-harness refactor does not belong inside a fix, and mixing them
+would make both harder to review. Recorded here so the next person meets the evidence rather than
+re-deriving it, and so the trigger cannot quietly go unhonoured the way the ones in `ACCEPTED.md`
+did before today's sweep.
+
+### Verified
+
+8 new specs covering both halves, including the signed-out case (no user is the *empty* state, not a
+failure) and the failed-refresh-keeps-the-list behaviour. The gate's timing is deliberately **not**
+re-tested here — `refresh-gate.spec.ts` covers it exhaustively with an injected clock, and it could
+not use that technique anyway, since `RefreshGate` captures `Date.now` as a direct reference at
+construction and jasmine's clock cannot reach it afterwards. What this pins is the wiring.
+
+`lint`, `typecheck`, `test:ci` **516** (up from 508), the production build.

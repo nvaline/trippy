@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { AuthService } from '../core/auth.service';
 import { clearOnUserChange } from '../core/user-scoped';
+import { RefreshGate } from '../experiences/refresh-gate';
 import { colorForId, initialsForName } from '../dashboard/experience';
 import {
   FriendRequestSummary,
@@ -51,13 +52,52 @@ export class FriendsService {
   readonly incomingRequests = this._incomingRequests.asReadonly();
   readonly outgoingRequests = this._outgoingRequests.asReadonly();
 
+  /**
+   * True while the first fetch is in flight, so the page can tell "still
+   * asking" from "asked, got nothing" — without it the empty state renders
+   * during every cold load, before any data has arrived.
+   */
+  private readonly _loading = signal(false);
+  readonly loading = this._loading.asReadonly();
+
+  /**
+   * True when the fetch errored, which is a different thing from having no
+   * friends and must not render as one.
+   *
+   * This service was the outlier to a convention every other surface follows
+   * (F-154). `load()` returned silently on error, leaving all three lists empty,
+   * and the page said **"No friends yet — search above to send your first friend
+   * request."** to someone whose request simply failed. That is F-033's class,
+   * which `experience-load-state.component.ts` exists to prevent, and F-052 was
+   * the same shape one method over in `searchUsers` — fixed there by throwing,
+   * and left here.
+   */
+  private readonly _loadFailed = signal(false);
+  readonly loadFailed = this._loadFailed.asReadonly();
+
+  /**
+   * Re-reads on page entry, at most once every 2s.
+   *
+   * The other half of F-154: nothing ever re-read this. `load()` ran once at
+   * construction, and the service is `providedIn: 'root'`, so a friend request
+   * accepted on another device — or by this user in another tab — never appeared
+   * until a full reload. Every experience-scoped store already solves this with
+   * `RefreshGate` (F-113); Friends was simply never given one.
+   */
+  private readonly refreshGate = new RefreshGate(() => void this.load());
+
   constructor() {
-    this.load();
+    void this.load();
 
     // load() already clears all three signals when there is no user, so a
     // sign-out is covered by calling it — but only a *change* should trigger
     // that, which is what this adds (F-153).
     clearOnUserChange(() => void this.load());
+  }
+
+  /** Called on page entry. Gated, so navigating back and forth is not a fetch storm. */
+  refresh(): void {
+    this.refreshGate.run();
   }
 
   async load(): Promise<void> {
@@ -66,15 +106,30 @@ export class FriendsService {
       this._friends.set([]);
       this._incomingRequests.set([]);
       this._outgoingRequests.set([]);
+      this._loadFailed.set(false);
       return;
     }
 
+    this._loading.set(true);
+    try {
+      await this.loadFriendships(userId);
+    } finally {
+      this._loading.set(false);
+      this.refreshGate.markLoaded();
+    }
+  }
+
+  private async loadFriendships(userId: string): Promise<void> {
     const { data, error } = await this.supabase.client
       .from('friendships')
       .select('id, user_id_1, user_id_2, status, requested_by, created_at, responded_at')
       .or(`user_id_1.eq.${userId},user_id_2.eq.${userId}`);
 
     if (error || !data) {
+      // Deliberately leaves the previous lists in place rather than clearing
+      // them: a failed *refresh* should not empty a page that was correct a
+      // moment ago. The flag is what tells the page not to trust them.
+      this._loadFailed.set(true);
       return;
     }
 
@@ -115,6 +170,7 @@ export class FriendsService {
     this._friends.set(friends);
     this._incomingRequests.set(incoming);
     this._outgoingRequests.set(outgoing);
+    this._loadFailed.set(false);
   }
 
   async searchUsers(query: string): Promise<UserSearchResult[]> {

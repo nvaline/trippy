@@ -62,6 +62,12 @@ describe('friend search — what happens when the query is refused', () => {
             friends: signal([]),
             incomingRequests: signal([]),
             outgoingRequests: signal([]),
+            // Added by F-154: the page reports load failures and re-reads on
+            // entry, both of which the service now owns.
+            loading: signal(false),
+            loadFailed: signal(false),
+            load: () => Promise.resolve(),
+            refresh: () => undefined,
             searchUsers: (query: string) => {
               searched.push(query);
               return Promise.resolve([]);

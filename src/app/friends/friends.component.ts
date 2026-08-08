@@ -28,6 +28,20 @@ export class FriendsComponent {
   protected readonly pendingActionIds = signal<Set<string>>(new Set());
   protected readonly actionError = signal<string | null>(null);
 
+  constructor() {
+    // Re-read on page entry (F-154). The service is root-provided and loaded
+    // once at construction, so without this a request accepted on another
+    // device — or in another tab — never appeared until a full reload. Gated to
+    // one run per 2s by RefreshGate, the same way every experience-scoped store
+    // handles tab entry (F-113).
+    this.friendsService.refresh();
+  }
+
+  /** The retry behind "Couldn't load your friends" — ungated, since the user asked. */
+  protected retryLoad(): void {
+    void this.friendsService.load();
+  }
+
   protected isQueryValidEmail(): boolean {
     return EMAIL_PATTERN.test(this.query.trim());
   }
