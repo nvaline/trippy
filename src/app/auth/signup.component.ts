@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
@@ -8,13 +8,16 @@ import { returnUrlParams, safeReturnUrl } from './return-url';
 import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
 
+/** Long enough that a second press is a considered one, short enough not to strand anyone. */
+const RESEND_COOLDOWN_SECONDS = 45;
+
 @Component({
   selector: 'app-signup',
   templateUrl: './signup.component.html',
   imports: [ReactiveFormsModule, RouterLink, BrandMarkComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SignupComponent {
+export class SignupComponent implements OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly authService = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
@@ -35,6 +38,87 @@ export class SignupComponent {
   // returned no session (production). Dev signs straight in.
   protected readonly awaitingConfirmation = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  // ---- the "check your inbox" dead end (F-135) ---------------------------
+  //
+  // Production's only terminal signup state, and both of its failure modes are
+  // invisible from inside it: a typo'd address, and an address GoTrue
+  // obfuscates because the account already exists. Neither delivers mail, and
+  // the screen used to be one sentence with nowhere to go — no resend, no way
+  // to correct the address, not even a link to sign in. Compounded by F-168,
+  // which had the mails that *were* sent landing in spam.
+
+  /** The address the confirmation was actually sent to, frozen at submit. */
+  protected readonly confirmationEmail = signal('');
+  protected readonly resending = signal(false);
+  protected readonly resent = signal(false);
+  protected readonly resendError = signal<string | null>(null);
+
+  /**
+   * Seconds until another resend is allowed.
+   *
+   * GoTrue rate-limits the endpoint itself and answers 429; this exists so the
+   * user meets a disabled button with a countdown instead of an error for
+   * pressing a button the app offered them.
+   */
+  protected readonly resendCooldown = signal(0);
+  private cooldownTimer: ReturnType<typeof setInterval> | null = null;
+
+  ngOnDestroy(): void {
+    this.stopCooldown();
+  }
+
+  private startCooldown(seconds: number): void {
+    this.stopCooldown();
+    this.resendCooldown.set(seconds);
+    this.cooldownTimer = setInterval(() => {
+      this.resendCooldown.update((n) => n - 1);
+      if (this.resendCooldown() <= 0) {
+        this.stopCooldown();
+      }
+    }, 1000);
+  }
+
+  private stopCooldown(): void {
+    if (this.cooldownTimer !== null) {
+      clearInterval(this.cooldownTimer);
+      this.cooldownTimer = null;
+    }
+  }
+
+  async resendConfirmation(): Promise<void> {
+    if (this.resending() || this.resendCooldown() > 0) {
+      return;
+    }
+
+    this.resending.set(true);
+    this.resent.set(false);
+    this.resendError.set(null);
+
+    try {
+      await this.authService.resendSignupConfirmation(this.confirmationEmail(), this.returnUrl);
+      this.resent.set(true);
+      this.startCooldown(RESEND_COOLDOWN_SECONDS);
+    } catch (err) {
+      this.resendError.set(describeAuthError(err, "Couldn't send it again. Wait a moment and retry."));
+    } finally {
+      this.resending.set(false);
+    }
+  }
+
+  /**
+   * Back to the form with everything still filled in, so correcting one
+   * character of an address does not mean retyping a name and a password.
+   */
+  useDifferentEmail(): void {
+    this.stopCooldown();
+    this.awaitingConfirmation.set(false);
+    this.resent.set(false);
+    this.resendError.set(null);
+    this.resendCooldown.set(0);
+    this.submitting.set(false);
+    this.form.controls.email.reset('');
+  }
 
   // Attacker-controlled; same contract as login's. An invite's /join/:token
   // must survive signup, not just sign-in — that is the growth path.
@@ -62,6 +146,10 @@ export class SignupComponent {
       if (signedIn) {
         await this.router.navigateByUrl(this.returnUrl);
       } else {
+        // Frozen here rather than read from the form on the confirmation
+        // screen: "use a different address" clears that field, and the resend
+        // must still know where the first one went.
+        this.confirmationEmail.set(email);
         this.awaitingConfirmation.set(true);
       }
     } catch (err) {

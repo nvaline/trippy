@@ -4,8 +4,60 @@
     <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Create your account</h1>
 
     @if (awaitingConfirmation()) {
+      <!-- Production's only terminal signup state, and it used to be this one
+           sentence with nowhere to go (F-135). Both of its failure modes are
+           invisible from inside it — a typo'd address, and an address GoTrue
+           obfuscates because the account already exists — so the screen has to
+           offer all three ways out: send it again, fix the address, or sign in
+           because you already had an account. -->
       <p class="text-sm text-gray-600 dark:text-gray-400 mt-4">
-        Check <strong>{{ form.controls.email.value }}</strong> for a confirmation link to finish signing up.
+        Check <strong>{{ confirmationEmail() }}</strong> for a confirmation link to finish signing up.
+      </p>
+      <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">
+        It can take a minute to arrive, and it sometimes lands in spam.
+      </p>
+
+      @if (resent()) {
+        <p role="alert" class="text-xs text-emerald-700 dark:text-emerald-400 mt-4">
+          Sent again to {{ confirmationEmail() }}.
+        </p>
+      }
+      @if (resendError(); as message) {
+        <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-4">{{ message }}</p>
+      }
+
+      <div class="mt-6 space-y-3">
+        <button
+          type="button"
+          (click)="resendConfirmation()"
+          [disabled]="resending() || resendCooldown() > 0"
+          class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+        >
+          @if (resending()) {
+            Sending…
+          } @else if (resendCooldown() > 0) {
+            Send again in {{ resendCooldown() }}s
+          } @else {
+            Send it again
+          }
+        </button>
+
+        <button
+          type="button"
+          (click)="useDifferentEmail()"
+          class="w-full bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-semibold rounded-lg px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+        >
+          Use a different address
+        </button>
+      </div>
+
+      <p class="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
+        Already had an account?
+        <a
+          routerLink="/login"
+          [queryParams]="onwardParams"
+          class="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300"
+        >Sign in</a>
       </p>
     } @else {
       <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Your name is what other members see.</p>

@@ -909,7 +909,7 @@ anything gated on production's confirm-email setting.
 | F-132 | H3 | HIGH | auth | Sign-in navigates to `/profile` before the profile signal loads, so the form initialises from `null` and **saving deletes the payment handles**: seeded `r9-venmo/r9-cashapp/r9-paypal` → all four fields rendered empty, email shown as the name → after "Save changes" the row read back `null, null, null`. `ready` covers only the constructor's `getSession()` | `src/app/core/auth.service.ts:40-52`, `src/app/auth/auth.guard.ts:21`, `src/app/profile/profile.component.ts:41-46` | fixed | 2026-08-03 |
 | F-133 | H4 | HIGH | auth | Password reset for a **registered** address can fail permanently and says "Couldn't send the email. Try again." (`email_address_invalid`, unmapped), while an unregistered address gets the neutral "on its way" screen — so the only recovery path gives false advice *and* is an enumeration oracle, inverted from the one the code comment defends | `src/app/core/auth-error.ts:13-23`, `src/app/auth/forgot-password.component.ts:41` | fixed | 2026-08-03 |
 | F-134 | M1 | HIGH | auth | GoTrue admits **any loopback IP literal** — the whole of `127.0.0.0/8`, and `::1` in any spelling — on any scheme, port and path, on **both** projects, regardless of Site URL or Redirect URLs. The publishable key is public, so anyone can `POST /auth/v1/recover` for a known address with `redirect_to=http://127.0.0.1:8080/x` and have a genuine DKIM-signed link deliver the victim's tokens to their own loopback. F-118's shape, surviving F-118's fix. **Re-graded MEDIUM → HIGH 2026-08-04**: the three things that made it cost nothing (zero users, dead Site URL, no working sender) were all removed by the same-day rollout. **Accepted 2026-08-07** — see `ACCEPTED.md` ("GoTrue accepts any loopback redirect"). Re-measured that day: unchanged, no drift. Cause read at the source rather than inferred — `IsRedirectURLValid` returns `ip.IsLoopback()` before the allow-list is consulted, deliberately, citing RFC 8252 §7.3, with **no config field gating it** in v2.195.0 or current master; so the 2026-08-04 fix sketch's "ask whether it can be disabled per project" is answered no. Also verified: **PKCE is not a fix** (`getFlowFromChallenge()` picks the flow from the caller's `code_challenge`, and the attacker omits it), and the tokens ride the **fragment** (`Location: …#error=…` confirmed live), so exploitation needs a loopback listener serving JS that reads `location.hash` — code execution on the victim's machine, or a local account on a machine they share. The acceptance covers the platform behaviour only; its consequences stay reportable, and F-179 (assert the boundary in CI) remains open as the monitoring half | Supabase dashboard → URL Configuration, both projects; GoTrue v2.195.0; `supabase/auth` `internal/utilities/request.go`; `audit/ACCEPTED.md`; `CLAUDE.md` ("Supabase auth configuration") | accepted | 2026-08-07 |
-| F-135 | M2 | MEDIUM | auth | Signup's collision disclosure (`user_already_exists`) is dev's confirm-email setting talking, not a decision — production obfuscates and both forms go neutral; and the "check your inbox" branch, production's **only** terminal signup state, is one sentence with no resend, no address correction and no sign-in link. **Updated 2026-08-04:** the "`.invalid` origin" clause is obsolete — the link works and the round trip ran for real. What is newly live is the failure side: a typo'd address, or an existing confirmed account that GoTrue obfuscates, both land on this screen and no mail ever arrives. Held at MEDIUM (nobody is locked out) and compounded by F-168 | `src/app/core/auth.service.ts:260-286`, `src/app/auth/signup.component.ts:55-59`, `src/app/auth/signup.component.html:10-14` | open | 2026-08-04 |
+| F-135 | M2 | MEDIUM | auth | Signup's collision disclosure (`user_already_exists`) is dev's confirm-email setting talking, not a decision — production obfuscates and both forms go neutral; and the "check your inbox" branch, production's **only** terminal signup state, is one sentence with no resend, no address correction and no sign-in link. **Updated 2026-08-04:** the "`.invalid` origin" clause is obsolete — the link works and the round trip ran for real. What is newly live is the failure side: a typo'd address, or an existing confirmed account that GoTrue obfuscates, both land on this screen and no mail ever arrives. Held at MEDIUM (nobody is locked out) and compounded by F-168 | `src/app/core/auth.service.ts:260-286`, `src/app/auth/signup.component.ts:55-59`, `src/app/auth/signup.component.html:10-14` | fixed | 2026-08-07 |
 | F-136 | M3 | MEDIUM | auth | `describeAuthError` has nothing to map for the two states users actually reach: `AuthSessionMissingError` carries **no `code`**, so a dead session on either password form says "Try again"; and `weak_password`'s copy hard-codes "use at least 8 characters" while the error carries a `reasons` array — false the day required characters or leaked-password protection are enabled | `src/app/core/auth-error.ts:13-23,31-42` | fixed | 2026-08-03 |
 | F-137 | L1 | LOW | auth | `returnUrl` survives the straight invite path (executed: `/join/:token` → login → signup → **back to the join**) but is dropped by every detour — signup's "Sign in" link is a bare `/login`, and login's "Forgot password?" and the whole reset flow carry nothing | `src/app/auth/signup.component.html:87-88`, `src/app/auth/login.component.html`, `src/app/core/auth.service.ts:210-217` | fixed | 2026-08-07 |
 | F-138 | L2 | LOW | auth | A whitespace-only display name is accepted end to end: Angular's `Validators.required` passes `'   '`, `.trim()` writes `''`, and `profiles` has only a `<= 80` length constraint — verified by writing `''` and reverting | `src/app/auth/signup.component.ts:21,52`, `src/app/profile/profile.component.ts:42,67`, `supabase/schema.sql` (`profiles_display_name_length`) | fixed | 2026-08-07 |
@@ -4196,3 +4196,52 @@ reproduce the exact window.
 has been pushed to **neither** project. It joins the Sunday queue behind F-234's ceiling, F-192 and
 F-217. Until it lands, F-138's enforcement is client-side only — which is precisely the condition
 `AUDITOR-CONVENTIONS.md` says is not enforcement.
+
+---
+
+## F-135 fixed — "check your inbox" stops being a dead end (2026-08-07, on `main`)
+
+Production's **only** terminal signup state, and the reason it went unexamined is structural: dev
+has email confirmations **off** and signs straight in, so nobody developing the app ever lands here.
+
+Both of its failure modes are invisible from inside it, and they look identical:
+
+- a **typo'd address** — no mail will arrive, ever;
+- an address GoTrue **obfuscates** because the account already exists — also no mail, deliberately,
+  since telling the user would be an enumeration oracle.
+
+The screen was one sentence. No resend, no way to correct the address, not even a link to sign in —
+and F-168 had the mails that *did* send landing in spam, so the most likely reading of an empty
+inbox was the one the screen could do least about.
+
+### Three ways out, because there are three diagnoses
+
+- **Send it again** — it was slow or filtered. Behind a 45-second cooldown with a live countdown:
+  GoTrue rate-limits the endpoint and answers 429, and a disabled button beats an error for pressing
+  a button the app offered. `emailRedirectTo` goes through the same origin-pinned construction as
+  the original signup, so a resend cannot be turned into a redirect elsewhere.
+- **Use a different address** — you typed it wrong. Returns to the form with the name and password
+  **still filled in** and only the address cleared, so correcting one character is not starting
+  over. A spec covers the follow-on submit, because the `submitting` flag had to be released or the
+  corrected address could never be sent.
+- **Sign in** — you already had an account, which is the case no amount of resending fixes. Carries
+  the `returnUrl` (F-137), so an invitee who signed up by mistake still lands on the invite.
+
+The screen also now says the mail *may be in spam* — the cheap half of F-168, and the thing that
+stops the resend button being pressed against a delivery that already worked.
+
+### What is still open in F-135's original text
+
+The **collision disclosure** half. Whether signup reveals `user_already_exists` is dev's
+`mailer_autoconfirm` setting talking rather than a decision — dev discloses, production obfuscates —
+and that is a dashboard difference this repo cannot assert from code. It is the thing **F-179** is
+for: `/auth/v1/settings` returns `mailer_autoconfirm` and `disable_signup` publicly, to anyone with
+the publishable key that already ships in the bundle. Closing F-179 is what turns that difference
+from unnoticed into asserted; this fix makes the *user-facing* consequence survivable either way,
+which is why the row closes now rather than waiting.
+
+### Verified
+
+8 rendering specs — a class-only test passes against the old markup, since the dead end *was* the
+markup. `test:ci` **495** (up from 487), `lint`, `typecheck`, the production build. The cooldown
+spec runs under `fakeAsync` and destroys the fixture to prove the interval is torn down.

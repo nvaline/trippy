@@ -405,6 +405,31 @@ export class AuthService {
     return data.session !== null;
   }
 
+  /**
+   * Sends the signup confirmation link again.
+   *
+   * "Check your inbox" is production's **only** terminal signup state, and the
+   * two ways it goes wrong are invisible from inside it: a typo'd address, and
+   * an address GoTrue obfuscates because the account already exists. Neither
+   * produces mail, and until F-135 the screen offered nothing but that sentence
+   * (compounded by F-168, which had those mails landing in spam).
+   *
+   * `emailRedirectTo` goes through the same origin-pinned construction as the
+   * original signup, so a resend cannot be turned into a redirect anywhere else.
+   * GoTrue rate-limits this endpoint itself; the caller adds a cooldown so the
+   * user meets a disabled button rather than a refusal.
+   */
+  async resendSignupConfirmation(email: string, redirectPath = '/dashboard'): Promise<void> {
+    const { error } = await this.supabase.client.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: this.emailRedirectTo(redirectPath) },
+    });
+    if (error) {
+      throw error;
+    }
+  }
+
   async signInWithPassword(email: string, password: string): Promise<void> {
     const { error } = await this.supabase.client.auth.signInWithPassword({ email, password });
     if (error) {
