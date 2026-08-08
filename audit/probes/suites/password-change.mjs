@@ -42,6 +42,15 @@ function creds() {
   return { email: env.SUPABASE_AUDIT_EMAIL, password: env.SUPABASE_AUDIT_PASSWORD };
 }
 
+/**
+ * What the dev project's Supabase dashboard is set to, in seconds.
+ *
+ * 3600 is Supabase's default and what both projects have carried since the
+ * beginning. `ACCEPTED.md` recommends 900; when that is applied, this changes
+ * with it.
+ */
+const EXPECTED_JWT_TTL_SECONDS = 3600;
+
 function isolated() {
   return createClient(DEV_URL, DEV_PUBLISHABLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -102,6 +111,51 @@ export default [
     },
   },
   {
+    // The length of the window, asserted — because a setting nobody checks is a
+    // setting that reverts.
+    //
+    // `ACCEPTED.md`'s "access token stays valid for up to an hour" entry rests
+    // on this number, and both of its original objections are now gone: "zero
+    // production users" died 2026-08-04, and F-126's re-read-per-refresh died
+    // 2026-08-07. The entry therefore sits as a *deferral* recommending 15
+    // minutes, and `check:auth` cannot help — `/auth/v1/settings` does not
+    // expose JWT expiry, so the only way to know it is to hold a real token.
+    //
+    // **When the dashboard changes, change EXPECTED_JWT_TTL_SECONDS here in the
+    // same commit as `ACCEPTED.md` and `CLAUDE.md`.** This failing is the point:
+    // it is what stops the shorter expiry being quietly undone later.
+    //
+    // Dev only, like everything in this harness. Production's expiry cannot be
+    // measured without signing in to production, which probes must never do —
+    // so it stays a dashboard fact this repo can only assert on one project.
+    name: 'jwt-expiry-matches-the-documented-window',
+    expect: 'allow',
+    async run() {
+      const { email, password } = creds();
+      const client = isolated();
+      const { data, error } = await client.auth.signInWithPassword({ email, password });
+      if (error) {
+        return { verdict: 'skip', detail: `sign-in failed: ${error.message}` };
+      }
+
+      // `expires_in` is what GoTrue issued, not a local clock difference, so it
+      // is the setting itself rather than a measurement with drift in it.
+      const ttl = data.session.expires_in;
+      const minutes = Math.round(ttl / 60);
+      await client.auth.signOut();
+
+      if (ttl !== EXPECTED_JWT_TTL_SECONDS) {
+        return {
+          verdict: 'deny',
+          detail:
+            `dev JWT expiry is ${ttl}s (~${minutes} min), expected ${EXPECTED_JWT_TTL_SECONDS}s. ` +
+            `If this was deliberate, update EXPECTED_JWT_TTL_SECONDS, ACCEPTED.md and CLAUDE.md together`,
+        };
+      }
+      return { verdict: 'allow', detail: `dev JWT expiry ${ttl}s (~${minutes} min), as documented` };
+    },
+  },
+  {
     // Measures the accepted window rather than asserting a boundary: an
     // access token outlives the revocation of its refresh token.
     name: 'access-token-outlives-its-revocation',
@@ -120,8 +174,18 @@ export default [
       const bSession = b.data.session;
       const secondsLeft = bSession.expires_at - Math.floor(Date.now() / 1000);
 
-      // A signs out globally, which is what AuthService.signOut() does and
-      // what a password change also triggers.
+      // A signs out globally. NOTE: that stopped mirroring the app on
+      // 2026-08-07 — F-123 changed `AuthService.signOut()` to
+      // `{ scope: 'local' }`, so signing out in trippy no longer revokes any
+      // other device. A **password change** is now the app's only global
+      // revocation, and it is the path this measurement stands for. The global
+      // signOut below is simply the cheapest way to produce the revocation
+      // without changing the audit user's password (see the header).
+      //
+      // The distinction matters to the acceptance it feeds: the window is now
+      // the gap after a password change specifically, which is the deliberate
+      // "someone has my session" remedy, and therefore the case where an hour
+      // is least defensible.
       const out = await deviceA.auth.signOut();
       if (out.error) return { verdict: 'skip', detail: `signOut failed: ${out.error.message}` };
 

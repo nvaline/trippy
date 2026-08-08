@@ -146,13 +146,24 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 `npm run db:check-sync`, and `npm run audit:check-ledger` (**241 findings**, one canonical row
 each). The repo holds **37 migrations** and **19 indexes**.
 
-**What was not run on 2026-08-07, and why it matters more than the list above.** No probe suite, no
-`db:check-live`, no `db:backup`, no `npm audit`: this machine's `.env.audit` holds only the
-`SUPABASE_AUDIT_*` pair — no DB passwords, no service-role key — and the day's work was client-side
-(forms, accessibility, specs), which touches nothing a probe measures. **So nothing here says a word
-about the database.** The last probe run was 2026-08-07 during the F-234 work: baseline 38/41 (three
-seed-data skips), `security-fixes` 15/15, `client-reports` 10/10, `client-reports-ceiling` 8/8,
-`member-removal-e2e` 17/17, `expense-shares-e2e` 10/10.
+**Probed 2026-08-07, late — every suite, after the day's 37 commits.** 188 assertions against dev,
+0 failures: baseline **38/41** (the three seed-data skips), `security-fixes` 15/15,
+`client-reports` 10/10, `ceiling` 8/8, `edit` 14/14, `itinerary-edit` 14/14, `member-invites` 10/10,
+`invite-flow-e2e` 22/22, `e2e:edit-permissions` 15/15, `e2e:notifications` 15/15,
+`e2e:member-removal` 17/17, `e2e:expense-shares` 10/10. Nothing regressed — which is the claim worth
+making, since the day changed the auth service, the Supabase client and the schema.
+
+**One suite is not in that total and did not pass:** `password-change.mjs`, whose
+`password-change-requires-reauthentication` probe reported *"Secure password change appears OFF"* on
+dev. Read **F-244** before acting on that — the probe cannot distinguish "off" from "on, and the
+sign-in was recent", and it had been skipping since the day it was written. The same run did
+establish the JWT expiry baseline `ACCEPTED.md`'s deferral needs: **dev is 3600s**, now asserted
+rather than printed.
+
+**Still not run, and still unmeasurable here:** `db:check-live`, `db:backup`, `npm audit`. This
+machine's `.env.audit` holds the `SUPABASE_AUDIT_*` pair and three `DEV_USER_*` accounts — no DB
+passwords, no service-role key — so **nothing here says a word about production's database**, and
+the account-deletion cascade probe (F-243) cannot run either.
 
 **Migration parity is NOT verified as of 2026-08-07.** The last measurement (2026-08-05) reported
 25/25 identical on both projects; **12 migrations have landed since**, and at least two are

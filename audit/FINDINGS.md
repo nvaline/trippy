@@ -4425,3 +4425,29 @@ it is 22 FK decisions in four groups, at least one of which (money) needs an ano
 that the privacy policy has already promised users. That is a migration touching most of the schema,
 so it belongs **behind** the Sunday production pass rather than in front of it, and it wants the
 `db-migrations` skill read first.
+
+---
+
+## F-244 — the tripwire for F-131's server-side half has never given a verdict (2026-08-07)
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-244 | — | MEDIUM | auth | **`password-change-requires-reauthentication` cannot distinguish the two answers it exists to distinguish, and on its first real run it returned the alarming one.** The probe signs in and immediately calls `updateUser({ password })`; `reauthentication_needed` means "Secure password change" is ON, and `same_password` is read as OFF. But a sign-in *seconds earlier* is itself recent authentication, which the probe's own comment concedes ("some configurations let it through") — so `same_password` does not separate "the setting is off" from "the setting is on and the session was fresh enough". It had been **skipping since it was written** (2026-08-03, audit password below dev's 8-char minimum), so it has never returned a meaningful verdict at all; the claim in its header that the setting "was turned on for both projects on 2026-08-03" has therefore never been machine-confirmed. Run 2026-08-07 it now reports `reached the change logic without reauthentication — "Secure password change" appears OFF` on **dev**. Production is unmeasured and cannot be measured here, because probes must never sign in to production. This matters because **F-131 is `fixed` partly on the strength of this setting**: `auth.service.ts` says the in-app current-password field "exists so the user meets a labelled input rather than a refusal after the fact" and that the dashboard setting "is the actual boundary". If it is genuinely off, the boundary is a client-side check that an attacker holding a session simply does not call — F-131's original shape, restored. **Becomes HIGH if a dashboard check confirms it is off on production** | `audit/probes/suites/password-change.mjs` (the probe and its own caveat); `src/app/core/auth.service.ts` (`changePassword`); F-131's canonical row; Supabase dashboard → Authentication, both projects | open | 2026-08-07 |
+
+### Why this is filed as a probe defect rather than "the setting is off"
+
+Because the honest reading of the evidence is that **the instrument is inconclusive**, and reporting the alarming branch as fact would be exactly the mistake the security lane keeps catching elsewhere — asserting a configuration from a measurement that cannot see it. Two things are true and separable:
+
+- **Certain:** the probe cannot do the job its header claims, and has never once produced a
+  non-skip verdict. That alone makes F-131's "fixed" status rest on an unverified assumption.
+- **Unconfirmed and serious:** the setting may be off on dev, and production is unknown.
+
+### Resolving it needs one dashboard look and one probe change
+
+The dashboard check is seconds and is the user's to make: **Authentication → Providers/Settings → "Secure password change", both projects.** That answers the urgent half immediately.
+
+The probe change is the durable half, and it is not free: distinguishing the two cases requires a session **old enough to fall outside GoTrue's recent-authentication window**, which a probe that signs in and asserts within the same second cannot produce. Options, none obviously best: hold a refresh token across runs, use `auth.reauthenticate()` and assert on *its* behaviour instead, or accept that this specific setting is only assertable by hand and say so in the header rather than implying a tripwire that does not trip. Until one is chosen the header's confidence should be reduced — a probe that claims to be a lock and is a label is the same defect F-131 was about, one level up.
+
+### The neighbouring measurement that did work
+
+The same run established the JWT expiry baseline that `ACCEPTED.md`'s deferral needs: **dev is 3600s (~60 min)**, asserted now by `jwt-expiry-matches-the-documented-window` rather than merely printed. `check:auth` cannot cover this — `/auth/v1/settings` does not expose JWT expiry — so holding a real token is the only way to know it, and that is dev-only by the same rule that leaves production unmeasured above.
