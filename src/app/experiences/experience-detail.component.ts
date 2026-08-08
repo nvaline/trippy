@@ -3,8 +3,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
   OnDestroy,
   OnInit,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -197,6 +199,59 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   protected editItemEndTime = '';
   protected readonly editItemError = signal<string | null>(null);
 
+  // ---- focus management inside the item modal (F-221) ---------------------
+  //
+  // Five controls in the item modal remove themselves when clicked — the
+  // edit/delete row swaps for a confirm or an edit form, the invite button
+  // swaps for the picker — and a removed element drops keyboard focus to
+  // <body>, outside the dialog that ModalDirective's Escape/Tab handling is
+  // bound to. photo-detail's focusAfterRender is the established pattern; the
+  // target choices follow its rule: entering an edit focuses the field,
+  // entering a delete-confirm focuses **Cancel** (so Enter-momentum cannot
+  // delete, F-084/F-062), and backing out focuses the control you came from.
+
+  private readonly injector = inject(Injector);
+  private readonly editItemTitleInput = viewChild<ElementRef<HTMLElement>>('editItemTitleInput');
+  private readonly itemEditButton = viewChild<ElementRef<HTMLElement>>('itemEditButton');
+  private readonly itemDeleteButton = viewChild<ElementRef<HTMLElement>>('itemDeleteButton');
+  private readonly itemDeleteCancel = viewChild<ElementRef<HTMLElement>>('itemDeleteCancel');
+  private readonly invitePickerRegion = viewChild<ElementRef<HTMLElement>>('invitePickerRegion');
+  private readonly inviteMoreButton = viewChild<ElementRef<HTMLElement>>('inviteMoreButton');
+
+  private focusAfterRender(target: () => HTMLElement | undefined): void {
+    afterNextRender(() => target()?.focus(), { injector: this.injector });
+  }
+
+  protected startItemDeleteConfirm(): void {
+    this.itinerary.confirmingDelete.set(true);
+    this.focusAfterRender(() => this.itemDeleteCancel()?.nativeElement);
+  }
+
+  protected cancelItemDeleteConfirm(): void {
+    this.itinerary.confirmingDelete.set(false);
+    this.focusAfterRender(() => this.itemDeleteButton()?.nativeElement);
+  }
+
+  protected cancelItemEdit(): void {
+    this.itinerary.cancelEditingItem();
+    this.focusAfterRender(() => this.itemEditButton()?.nativeElement);
+  }
+
+  protected openItemInvitePicker(item: ItineraryItem): void {
+    this.itinerary.openInviteMembersPicker(item.id);
+    // The first candidate toggle is what the user came to press; falling back
+    // to the region covers the "everyone's already invited" rendering.
+    this.focusAfterRender(() => {
+      const region = this.invitePickerRegion()?.nativeElement;
+      return region?.querySelector<HTMLElement>('button') ?? region;
+    });
+  }
+
+  protected closeItemInvitePicker(): void {
+    this.itinerary.closeInviteMembersPicker();
+    this.focusAfterRender(() => this.inviteMoreButton()?.nativeElement);
+  }
+
   protected startItemEdit(item: ItineraryItem): void {
     this.editItemTitle = item.title;
     this.editItemDate = item.date;
@@ -204,6 +259,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     this.editItemEndTime = item.endTime;
     this.editItemError.set(null);
     this.itinerary.startEditingSelectedItem();
+    this.focusAfterRender(() => this.editItemTitleInput()?.nativeElement);
   }
 
   protected saveItemEdit(item: ItineraryItem): void {

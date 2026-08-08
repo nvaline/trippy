@@ -41,6 +41,7 @@ export class ModalDirective implements AfterViewInit, OnDestroy {
   readonly dismiss = output<void>();
 
   private previouslyFocused: HTMLElement | null = null;
+  private focusRescue: MutationObserver | null = null;
 
   ngAfterViewInit(): void {
     this.previouslyFocused = document.activeElement as HTMLElement | null;
@@ -67,9 +68,36 @@ export class ModalDirective implements AfterViewInit, OnDestroy {
     const preferred = element.querySelector<HTMLElement>('[data-modal-initial-focus]');
     const first = preferred ?? element.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? element).focus();
+
+    // The backstop for F-221's class. A control inside the dialog that removes
+    // itself when clicked — an inline edit swap, a two-step confirm — drops
+    // focus to <body>, and every keyboard behaviour above is bound to the
+    // *host*: with focus outside it, Escape stops closing and Tab walks the
+    // page behind the overlay. One `@if` in a caller was enough to defeat the
+    // trap.
+    //
+    // Callers should still place focus deliberately (photo-detail's
+    // focusAfterRender is the pattern, and the safe-target choices — Cancel
+    // over Confirm — are theirs to make). This observer only rescues the case
+    // nobody handled, and it refocuses the **dialog itself**, never the first
+    // control: after a swap the first control can be the destructive confirm,
+    // and focusing that re-creates F-084's Enter-momentum delete. The host is
+    // `tabindex="-1"` for exactly this. Callback timing is a microtask after
+    // the mutation, so a caller's own afterNextRender focus lands later and
+    // wins; the check that focus is on <body> keeps this from ever stealing
+    // focus someone else placed.
+    this.focusRescue = new MutationObserver(() => {
+      const active = document.activeElement;
+      if ((active === document.body || active === null) && element.isConnected) {
+        element.focus();
+      }
+    });
+    this.focusRescue.observe(element, { childList: true, subtree: true });
   }
 
   ngOnDestroy(): void {
+    this.focusRescue?.disconnect();
+
     // The element that opened the modal may itself have been removed by now
     // (deleting an item closes its own modal), so only restore if it's still
     // in the document.
