@@ -7,8 +7,14 @@
 
       <!-- Visible on phones since 2026-08-07 (F-103). It was `hidden sm:block`,
            so F-024's fix — find a trip without scrolling a long list — was absent
-           on the device with the shortest viewport and the longest list. -->
-      <div class="relative flex-1 max-w-md">
+           on the device with the shortest viewport and the longest list.
+
+           `min-w-0` is load-bearing: a flex item will not shrink below its
+           `min-content` width, and an `<input>`'s is its default ~20-character
+           size (~170px) whatever `w-full` says. Without it this box refuses to
+           give up space it is not using and pushes the profile avatar off the
+           right edge of the header — measured at 416px in a 390px row. -->
+      <div class="relative flex-1 min-w-0 max-w-md">
         <svg class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.35-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
         </svg>
@@ -24,11 +30,18 @@
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
+        <!-- Icon-only below `sm`, where there is no room for the label beside a
+             search box and an avatar. `h-11 w-11` keeps it on the 44px floor
+             (F-233) in the collapsed form; the label returns at `sm`. -->
         <button
           (click)="createExperience()"
-          class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
+          aria-label="New experience"
+          class="bg-indigo-600 text-white text-sm font-semibold rounded-lg h-11 w-11 sm:w-auto sm:px-4 flex items-center justify-center hover:bg-indigo-700 transition-colors shrink-0"
         >
-          + New experience
+          <svg class="h-5 w-5 sm:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span class="hidden sm:inline">+ New experience</span>
         </button>
         <a routerLink="/profile" title="Your profile" class="h-9 w-9 rounded-full shrink-0 hover:opacity-90 transition-opacity">
           @if (myAvatarUrl(); as url) {

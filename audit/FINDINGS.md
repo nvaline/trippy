@@ -3925,3 +3925,34 @@ local-versus-UTC day boundary (a 23:30 photo must group under the day the user w
 `toISOString()` gets wrong in every zone but one), the no-re-sorting guarantee, and the
 whitespace-only caption falling back to the date. `lint`, `typecheck`, the production build and
 `audit:check-ledger` green.
+
+---
+
+## F-242 — user-reported regression from the same day's fix (2026-08-07, on `main`)
+
+| ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
+|---|---|---|---|---|---|---|---|
+| F-242 | — | MEDIUM | ux | **The dashboard's profile avatar was cut off on the right below `sm`** — measured at a right edge of **416px inside a 390px header**. A regression introduced hours earlier by F-103's own fix: the search input had been `hidden sm:block`, and revealing it on phones (correctly — that is the device that needs it) put four items in a row that had held three, with nothing saying which gives way. **Two independent causes**, and fixing either alone leaves it broken: a flex item will not shrink below its `min-content` width, and an `<input>`'s is its default ~20-character size (~170px) regardless of `w-full`, so the search box hoarded space it was not using (`min-w-0`); and the right-hand group is `shrink-0` and held a full-width text button, so brand + "+ New experience" + avatar exceeded 390px between them even with a fully collapsible search (icon-only below `sm`, `h-11 w-11` to stay on F-233's 44px floor). Reported by the user, like F-239 — the second finding to arrive that way, and the second whose cause is an interaction between two changes that are each correct alone | `src/app/dashboard/dashboard.component.html` (header row); `src/app/dashboard/dashboard-header-fit.spec.ts` | fixed | 2026-08-07 |
+
+### Reproduced before it was fixed, and guarded after
+
+`dashboard-header-fit.spec.ts` constrains the fixture host to 390px and measures — the same
+technique as `dashboard-tap-targets.spec.ts`, and for the same reason: Karma loads `src/styles.css`,
+so Tailwind applies and `getBoundingClientRect` means something. Run against the unfixed markup it
+failed on exactly the reported symptom, `avatar right edge 416.265625px vs header right edge 390px`,
+plus the row overflow underneath it. Four specs: the host constraint is actually applying (so
+nothing below passes vacuously on a 1200px header), the row does not overflow, the whole avatar is
+inside the header, and **the search box is still visible** — because the lazy fix here is to hide it
+again, which un-fixes F-103.
+
+### The other six sites, checked rather than assumed
+
+Per "scope a fix to the pattern, not the instance": a scan for `flex-1` containers holding an
+`<input>` without `min-w-0` returns six more — the paired `type="time"` inputs in the itinerary item
+editor and the add-event form, and the amount/date pair in the add-expense modal. All six sit inside
+`w-full sm:max-w-sm` **modals**, not a full-width header row, and each is a pair of equal `flex-1`
+siblings rather than one greedy item beside three fixed ones — a different shape with far more slack.
+**They are not measured**, and this note says so rather than implying they were: the modals are
+`fixed inset-0`, so constraining a fixture host does not constrain them and the header's technique
+does not transfer. Left alone deliberately — adding `min-w-0` defensively would let a date input
+shrink to an unusable width in exchange for a failure nobody has seen.
