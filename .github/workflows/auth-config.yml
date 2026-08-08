@@ -1,0 +1,57 @@
+name: Auth config
+
+# F-179: the Supabase auth configuration, asserted.
+#
+# Signups on/off, email confirmations on/off, the enabled providers, the Site
+# URL and the whole redirect boundary live in the Supabase dashboard and in **no
+# file in this repository**. They drift with nothing noticing, and the Site URL
+# *alone* has already been the entire vulnerability once: F-118, where
+# production still held Supabase's default `http://localhost:3000` and was
+# delivering auth tokens to whatever a user happened to run on their own port
+# 3000. A fully green toolchain coexisted with that for weeks.
+#
+# **Why not in `uptime.yml`**, which is where F-179 observed the gap ("probes
+# this host every 15 minutes and checks none of it"): that workflow is a handful
+# of curls with no checkout, and this needs the repo and Node. Adding both to a
+# 15-minute cron would multiply its cost for a subject that has drifted exactly
+# **once, ever** (dev, audit round 8 → 9). Daily catches it well inside any
+# window that matters, and the push trigger below is the one that catches the
+# likelier mistake — someone editing the expected table.
+#
+# **Why not in the PR CI**: every assertion is a live call to a third party. A
+# Supabase blip must not fail somebody's pull request.
+#
+# No secrets. The publishable key the script reads out of `src/environments/`
+# already ships inside the client bundle, and every endpoint it touches is
+# public. That property is the whole reason this check can exist at all.
+#
+# Alerting is GitHub's built-in behaviour: the repo owner is emailed when a
+# scheduled workflow fails.
+
+on:
+  schedule:
+    # Daily. Drift here is rare and permanent — it does not heal, so the cost of
+    # noticing hours later is the hours, not a missed event.
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+  # Validate the expectations against reality the moment someone edits them, or
+  # points the app at a different project.
+  push:
+    paths:
+      - 'scripts/check-auth-config.mjs'
+      - 'src/environments/**'
+      - '.github/workflows/auth-config.yml'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+
+      # Both projects. Dev's expectations are about localhost and are just as
+      # capable of drifting — dev is where the one observed drift event happened.
+      - name: auth configuration matches CLAUDE.md
+        run: npm run check:auth

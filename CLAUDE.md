@@ -49,6 +49,7 @@ npm run lint             # ng lint
 npm run typecheck        # tsc --noEmit; catches what the build tolerates
 npm run check:deploy     # netlify.toml + _headers/_redirects parse and agree with angular.json
 npm run verify:deploy    # check:deploy against a real build — run before ANY manual deploy
+npm run check:auth       # the dashboard-only auth config, measured against both live projects
 ```
 
 `test:scripts`, `check:deploy` and `verify:deploy` were missing from this list until 2026-08-07
@@ -325,9 +326,22 @@ v2.195.0 or in current master. Three consequences worth not rediscovering:
   reads `location.hash`, i.e. code execution on the victim's machine or a local account on a machine
   they share; a port that merely logs requests captures nothing.
 
-Re-measure with `node audit/probes/archive/auth/2026-08-04-redirect-boundary.mjs` (read-only —
-an invalid token consumes nothing and sends no mail). Last run 2026-08-07: unchanged on both
-projects, GoTrue still v2.195.0.
+**This table is asserted, not just written down (F-179).** `npm run check:auth`
+(`scripts/check-auth-config.mjs`) measures every row of it against both live projects — signups,
+confirmations, providers, the Site URL and the redirect boundary — and fails naming the mismatch.
+It needs no credentials: the publishable key it reads out of `src/environments/` already ships in
+the bundle, which is what lets `.github/workflows/auth-config.yml` run it **daily**, and on any push
+that touches the expectations. Keep the three in step — this table, that script's `EXPECTED` block,
+and the dashboard — because a disagreement between them is itself a finding.
+
+Note the script reports **UNMEASURED** separately from a mismatch: one run makes ~13 GETs of
+`/auth/v1/verify` and GoTrue budgets that endpoint per window, so two runs a minute apart draw a 429.
+That is never reported as drift, and the run retries a project once after 60s before giving up.
+
+Re-measure the full 60-candidate characterisation with
+`node audit/probes/archive/auth/2026-08-04-redirect-boundary.mjs` (read-only — an invalid token
+consumes nothing and sends no mail). Last run 2026-08-07: unchanged on both projects, GoTrue still
+v2.195.0 — re-confirmed the same day by `check:auth` against both projects.
 
 `localhost` *by name* is admitted only when the Site URL's host is `localhost` (dev qualifies;
 production rejects even `http://localhost:3000`, its own former default) — which is why the two

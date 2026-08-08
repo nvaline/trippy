@@ -2011,7 +2011,7 @@ Nothing below rests on them.
 
 | ID | Ref | Sev | Auditor | Finding | Where | Status | Last verified |
 |---|---|---|---|---|---|---|---|
-| F-179 | M1 | MEDIUM | auth | The "dashboard-only" auth configuration is **publicly measurable and unmeasured**: `/auth/v1/settings` returns `disable_signup` and `mailer_autoconfirm` and the provider list, the bogus-token `verify` technique returns the Site URL and the whole redirect boundary, `/auth/v1/health` returns the GoTrue version — all with the publishable key that already ships in the bundle. Nothing asserts any of it; the uptime workflow probes this host every 15 minutes and checks none of it. Compounded by a documentation error: `CLAUDE.md` calls the boundary "not stable — three measurements, three shapes", which is wrong (see below) and is the belief that makes a CI assertion look pointless | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)"), `.github/workflows/uptime.yml` | open | 2026-08-04 |
+| F-179 | M1 | MEDIUM | auth | The "dashboard-only" auth configuration is **publicly measurable and unmeasured**: `/auth/v1/settings` returns `disable_signup` and `mailer_autoconfirm` and the provider list, the bogus-token `verify` technique returns the Site URL and the whole redirect boundary, `/auth/v1/health` returns the GoTrue version — all with the publishable key that already ships in the bundle. Nothing asserts any of it; the uptime workflow probes this host every 15 minutes and checks none of it. Compounded by a documentation error: `CLAUDE.md` calls the boundary "not stable — three measurements, three shapes", which is wrong (see below) and is the belief that makes a CI assertion look pointless | `CLAUDE.md` ("Supabase auth configuration (dashboard-only)"), `.github/workflows/uptime.yml` | fixed | 2026-08-07 |
 
 Notes on round 14:
 
@@ -4245,3 +4245,77 @@ which is why the row closes now rather than waiting.
 8 rendering specs — a class-only test passes against the old markup, since the dead end *was* the
 markup. `test:ci` **495** (up from 487), `lint`, `typecheck`, the production build. The cooldown
 spec runs under `fakeAsync` and destroys the fixture to prove the interval is torn down.
+
+---
+
+## F-179 fixed — the dashboard-only auth config is asserted now (2026-08-07, on `main`)
+
+The settings that decide whether signups are open, whether an address is verified, which providers
+exist, where an auth token is delivered and which origins may receive it live in the Supabase
+dashboard and **in no file in this repository**. Nothing checked any of them. The Site URL *alone*
+has already been the entire vulnerability once — F-118, production still holding Supabase's default
+`http://localhost:3000` and delivering auth tokens to whatever a user ran on their own port 3000 —
+and a fully green toolchain coexisted with that for weeks.
+
+`scripts/check-auth-config.mjs` (`npm run check:auth`) measures all of it against both live
+projects and fails naming the mismatch. **No credentials**: the publishable key it reads out of
+`src/environments/` already ships in the client bundle, and every endpoint is public. That property
+is the entire reason this can run anywhere, and it is what F-179 was pointing at.
+
+Run today against both projects, everything matches `CLAUDE.md` exactly — including GoTrue
+**v2.195.0**, which the auth section records and which is what makes its source-level reading of
+F-134 still valid.
+
+### What it asserts, and one thing it deliberately does not
+
+`/auth/v1/settings` gives `disable_signup`, `mailer_autoconfirm` and the provider list — the last
+because **Google is planned but skipped**: `handle_new_user` has no `full_name` handling, so a
+provider enabled in the dashboard alone would land profiles named from whatever metadata arrived.
+The bogus-token `verify` technique gives the Site URL (any rejected candidate falls back to it,
+naming it on the way past) and then the boundary itself: 3 origins that must be accepted, 10 that
+must be rejected across both projects.
+
+**GoTrue's version is reported, never asserted.** Supabase upgrades it on its own schedule and a
+routine bump must not fail anything — but it is *why* the F-134 source analysis holds, so a change
+belongs in the log where someone re-reads that analysis against it.
+
+**Loopback is asserted as accepted**, which looks backwards until you read F-134: that behaviour is
+on `ACCEPTED.md`, and the acceptance covers platform behaviour this repo cannot change. Asserting it
+means that if Supabase ever removes it, the check says so. A silent improvement is still drift.
+
+### Two defects found by running it rather than writing it
+
+- **A throttled probe was reported as a configuration change.** A burst of runs drew a 429, the
+  Location header came back empty, and the check said *"Site URL measured as null"* — the single
+  most alarming sentence it can produce, for a rate limit. Unmeasurable is now a **separate category
+  from wrong**, with its own exit path and a message that says so in as many words.
+- **One throttled probe abandoned the rest of the project**, which could hide a real change behind a
+  rate limit. Probes are now individually resilient, and a project with any unmeasurable probe is
+  re-measured once after 60s before anything is reported — because this check emails a human, and an
+  alarm that fires for a rate limit is an alarm that gets muted.
+
+Each assertion was also perturbed and confirmed to fail: a wrong Site URL, a wrong
+`mailer_autoconfirm`, and an origin claimed to be rejected that is actually accepted.
+
+### Placement, decided against the obvious
+
+F-179 observed the gap in the **uptime** workflow ("probes this host every 15 minutes and checks
+none of it"), and that is *not* where this went. That workflow is a handful of curls with no
+checkout; this needs the repo and Node, and adding both to a 15-minute cron would multiply its cost
+for a subject that has drifted **exactly once, ever** (dev, round 8 → 9). It runs **daily** in
+`.github/workflows/auth-config.yml`, plus on any push touching the script or `src/environments/` —
+which catches the likelier mistake, someone editing the expected table. It is deliberately **not** in
+the PR CI: every assertion is a live third-party call, and a Supabase blip must not fail a pull
+request.
+
+F-179's other half — `CLAUDE.md` calling the boundary "not stable — three measurements, three
+shapes", the belief that made a CI assertion look pointless — was already corrected during the docs
+pass earlier today. The section now records one drift event ever and says to treat a change as an
+event worth filing, which is what this check now does automatically.
+
+### Verified
+
+`npm run check:auth` green against both projects, `lint`, `test:scripts` 35, `test:ci` 495. This is
+also the mechanism F-135's remaining half was waiting on: whether signup discloses
+`user_already_exists` follows from `mailer_autoconfirm`, which is now asserted per project rather
+than being a dashboard difference nobody was watching.
