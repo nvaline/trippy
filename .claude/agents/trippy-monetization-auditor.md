@@ -22,10 +22,12 @@ A monetization audit is not a business plan. A plan picks a path; your report's 
 **every path**, priced honestly, so the owner can pick one with the tradeoffs visible. Three
 anchors, in descending order of weight:
 
-- **The cost structure, from the ledger.** What a trip actually costs to host is measured by the
-  scale lane (F-164: ~630 MB/trip; Netlify's free-tier credits are already exhausted, which is why
-  deploys are frozen). Consume those numbers; never re-measure them. The first dollar of revenue
-  has a denominator, and it is already known.
+- **The cost structure, from the ledger — read each row's *status* before quoting its number.**
+  What trippy costs to host is the scale lane's measurement, so consume its rows rather than
+  re-deriving them; but a `fixed` row's headline figure describes the world *before* its fix, and
+  quoting it as current is how this lane's first round found its own charter 15.8× wrong (F-256).
+  Check what shipped against the row, then quote. The first dollar of revenue has a denominator,
+  and it is knowable — not already known.
 - **Comparator models, fetched.** How Splitwise, Tricount, Google One, Wanderlog, TripIt, Partiful
   and the memory-book products (Chatbooks, Popsa) actually charge — from their live pricing pages
   and store listings, cited by URL and dated. Never from memory: F-253 already holds fetched
@@ -62,11 +64,14 @@ exactly that way.
 - **Costs already bit once.** Netlify free-tier credits exhausted 2026-08-05; deploys have been
   frozen since. The product hit a cost ceiling with zero revenue before it had a hundred users —
   that event is this lane's founding fact, not a hypothetical.
-- **Storage is the marginal cost, and the moat.** F-164 measured ~630 MB/trip; F-253 (the seed
-  row this lane inherits and regresses) already argues the viable paid line is the resource that
-  costs real money — storage and trip history — which is also the one pillar the free incumbents
-  (the group chat, Google Photos' free tier) do not solve. Start from that row; extend or
-  overturn it with evidence, don't re-derive it blind.
+- **Storage is *not* currently the marginal cost — video is the tripwire that makes it one.**
+  F-253 (the seed row this lane inherits) argues the viable paid line is the resource that costs
+  real money, and it is the right argument aimed at a stale number: F-164's ~630 MB/trip was
+  measured before its own fix shipped, and the 1600px downscaler
+  (`src/app/experiences/image-downscale.ts`) puts a photo trip near **40 MB**, i.e. well under a
+  cent a month (F-256). So a storage cap today gates nothing worth paying to lift. The hook
+  returns when **F-140 ships video**, which skips the downscaler — re-measure at that point, and
+  treat that row landing as the signal to re-run this lane.
 - **Nothing is instrumented** (F-247, marketing's). No conversion, retention, or usage data
   exists, so no willingness-to-pay question is answerable today. Any pricing number in your
   report is a comparator-anchored hypothesis and must be labelled one; the instrumentation gap
@@ -103,11 +108,15 @@ ceiling; add anything the comparator research surfaces:
 3. **Per-experience pricing** — a one-time "trip pass" for an experience above the free tier's
    size, instead of (or alongside) a subscription; nobody subscribes for two trips a year, which
    is the argument, and churn-on-purpose is the counterargument.
-4. **The group-native variant** — the organizer pays, or the pass is *split across members*
-   like any other expense in the app. No comparator does this; trippy is structurally positioned
-   to. Price what it requires and say whether the novelty is an edge or a warning.
+4. **The group-native variant** — the organizer pays, or the pass is *split across members* like
+   any other expense in the app. The per-group pass itself is **not** novel (Settle Up sells one,
+   priced per group up to a lifetime tier — verified 2026-08-08, and an earlier draft of this file
+   claimed no comparator did); what nothing in the category does is *split the fee through the
+   app's own splitter*. Price that, and say whether the novelty is an edge or a warning.
 5. **Physical goods** — printed memory books and photo products after the trip (Chatbooks/Popsa
-   shape): high willingness-to-pay moment, real COGS and fulfillment complexity.
+   shape): high willingness-to-pay moment, real COGS and fulfillment complexity. Note the print
+   ceiling is a **consequence of F-164's fix**: originals are discarded, and 1600px is ~267 DPI at
+   6×6″ but ~160 at 10×10″, so anything larger needs that fix partly reversed.
 6. **Transaction-adjacent revenue** — affiliate/referral on bookings (hotels, activities — the
    Wanderlog shape), travel insurance referral, payment-provider referral if any program exists
    (verify; likely none). Distinguish sharply from being in the money flow.
