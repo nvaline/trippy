@@ -4607,6 +4607,9 @@ would make both harder to review. Recorded here so the next person meets the evi
 re-deriving it, and so the trigger cannot quietly go unhonoured the way the ones in `ACCEPTED.md`
 did before today's sweep.
 
+**Discharged the same day** — see *"The stub-drift trigger, honoured"* at the end of this file.
+`src/testing/store-stubs.ts` now owns the drift for all three of the stores above, plus two more.
+
 ### Verified
 
 8 new specs covering both halves, including the signed-out case (no user is the *empty* state, not a
@@ -4616,3 +4619,69 @@ not use that technique anyway, since `RefreshGate` captures `Date.now` as a dire
 construction and jasmine's clock cannot reach it afterwards. What this pins is the wiring.
 
 `lint`, `typecheck`, `test:ci` **516** (up from 508), the production build.
+
+## The stub-drift trigger, honoured (2026-08-07, on `main`)
+
+Not a finding — the discharge of the one recorded in F-154 above. It carries no `F-nnn` because
+nothing was wrong with the app; what was wrong was the *cost of changing it*.
+
+### What the harnesses cost before this
+
+Thirteen specs rendered a whole component and hand-wrote a `useValue` object for each store it
+injects. Those objects were untyped, so the compiler accepted them however incomplete they were —
+and the moment a store gained a member the template reads, the spec failed **at runtime**, with
+`x is not a function`, in a spec about something else entirely. Three of those in one day is what
+tripped the trigger.
+
+### The fix is an inversion, not a deduplication
+
+`src/testing/store-stubs.ts` exports one factory per wide injectable, and the point is the **return
+type**: `PublicSurface<T>`, not `Partial<T>` and not `any`. So the compiler demands every member be
+present *in that one file*, and adding a member to a store now fails the factory rather than N
+specs — at compile time, at the moment the store changes, with the error naming the thing that
+changed. A factory typed loosely enough to be convenient would have moved the maintenance instead
+of removing it.
+
+`PublicSurface<T> = { [K in keyof T]: T[K] }` exists because a class type cannot be satisfied by an
+object literal when the class has private fields — TypeScript brands those to the declaration.
+Mapping over `keyof T` drops them, since `keyof` on a class yields only public keys, which is
+exactly the surface a template can read.
+
+Five injectables earned a factory, by width: `ItineraryStore` (47 members), `ExperienceDetailStore`
+(31), `ExpensesStore` (18), `FriendsService` (13), `MemberInvitesService` (8). Narrow services stay
+stubbed inline at their one call site, where a reader can see the whole thing.
+
+### Measured, not asserted
+
+The inversion was checked the way the probes check policies — by attempting the thing:
+
+```
+# add `readonly driftProbe = signal(false)` to ExpensesStore and MemberInvitesService
+npx tsc -p tsconfig.spec.json --noEmit
+```
+
+The only file blamed is `src/testing/store-stubs.ts`. All thirteen converted harnesses stay silent.
+Re-run it if a change to that file ever looks like it might have loosened the types.
+
+### Two defects it surfaced on the way
+
+Both had been hidden by the untyped literals, which is the argument for the change restated as
+evidence:
+
+- `expenses-balance.spec.ts` declared `balances` as `signal<unknown[]>` and passed it to a store
+  whose `balances` is `Signal<MemberBalance[]>`. Nothing had ever type-checked that boundary.
+- The same spec passed `loading.asReadonly()` and `loadFailed.asReadonly()` where `ExpensesStore`
+  exposes plain `WritableSignal`s — a mismatch the object literal absorbed silently.
+
+### Scope
+
+`tsconfig.app.json` excludes `src/testing/**`, so nothing here can be imported by app code and none
+of it reaches a bundle. Every default is inert — empty, `false`, or a spy that fails loudly if
+called — deliberately, so no spec can come to depend on a convenience default buried in a shared
+file.
+
+### Verified
+
+`lint`, `typecheck`, `test:ci` **516/516** (unchanged — this is a refactor; the same assertions run
+against the same components), `test:scripts` 35/35, the production build (559.73 kB raw /
+139.98 kB transfer initial).

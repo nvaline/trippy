@@ -7,6 +7,7 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService, MyExperienceInvite } from '../experiences/member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
+import { friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
 
 /**
  * The invitee's half of F-150 — the one surface the three-account e2e suite
@@ -51,16 +52,14 @@ describe('DashboardComponent — invitations', () => {
           useValue: { experiences: signal([]), loading: signal(false), loadFailed: signal(false), load },
         },
         { provide: AuthService, useValue: { profile: signal({ display_name: 'Me', avatar_url: null }) } },
-        { provide: FriendsService, useValue: { incomingRequests: signal([]) } },
+        { provide: FriendsService, useValue: friendsServiceStub() },
         {
           provide: MemberInvitesService,
-          useValue: {
+          useValue: memberInvitesServiceStub({
             myInvites: invites.asReadonly(),
-            loadFailed: signal(false),
-            loadMyInvites: () => Promise.resolve(),
             accept,
             decline,
-          },
+          }),
         },
         // Not exercised here, but the component injects it (F-143), and
         // without a stub the real service is constructed and reaches for

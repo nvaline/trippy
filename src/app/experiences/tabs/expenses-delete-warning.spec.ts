@@ -4,6 +4,7 @@ import { ExpensesTabComponent } from './expenses-tab.component';
 import { Expense, ExpensesStore } from '../expenses.store';
 import { ExperienceContext } from '../experience-context';
 import { ExperienceMember } from '../../dashboard/experience';
+import { expensesStoreStub } from '../../../testing/store-stubs';
 
 /**
  * What the delete confirm says when it is about to destroy a settled split
@@ -99,29 +100,14 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
       providers: [
         {
           provide: ExpensesStore,
-          useValue: {
-            refresh: jasmine.createSpy('refresh'),
-            load: () => Promise.resolve(),
-            loadHandles: () => Promise.resolve(),
+          useValue: expensesStoreStub({
             expenses: signal([oneSettled, twoSettled, onlyMineSettled]),
-            balances: signal([]),
-            myBalanceCents: signal(0),
-            iOwe: signal([]),
-            owedToMe: signal([]),
-            handles: signal({}),
-            loading: signal(false),
-            loadFailed: signal(false),
-            error: signal<string | null>(null),
-            saving: signal(false),
-            settling: signal(new Set<string>()),
-            deletingExpenseId: signal<string | null>(null),
-            markSplitPaid: jasmine.createSpy('markSplitPaid'),
-            addExpense: () => Promise.resolve(true),
             deleteExpense: (id: string) => {
               deleted.push(id);
               return Promise.resolve();
             },
-          },
+            deletingExpenseId: signal<string | null>(null),
+          }),
         },
         {
           provide: ExperienceContext,

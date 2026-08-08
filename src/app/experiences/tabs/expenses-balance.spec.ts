@@ -1,8 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ExpensesTabComponent } from './expenses-tab.component';
-import { ExpensesStore } from '../expenses.store';
+import { ExpensesStore, MemberBalance } from '../expenses.store';
 import { ExperienceContext } from '../experience-context';
+import { expensesStoreStub } from '../../../testing/store-stubs';
 
 /**
  * The balance card must not render a failed fetch as a fact (F-218).
@@ -18,7 +19,7 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
   let loadFailed: ReturnType<typeof signal<boolean>>;
   let loading: ReturnType<typeof signal<boolean>>;
   let myBalanceCents: ReturnType<typeof signal<number>>;
-  let balances: ReturnType<typeof signal<unknown[]>>;
+  let balances: ReturnType<typeof signal<MemberBalance[]>>;
   let load: jasmine.Spy;
 
   const member = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500' };
@@ -49,7 +50,7 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
     loading = signal(options.loading ?? false);
     load = jasmine.createSpy('load').and.resolveTo(undefined);
     myBalanceCents = signal(options.balanceCents ?? 0);
-    balances = signal(
+    balances = signal<MemberBalance[]>(
       options.balanceCents
         ? [
             { member: { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500' }, cents: options.balanceCents },
@@ -63,23 +64,14 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
       providers: [
         {
           provide: ExpensesStore,
-          useValue: {
+          useValue: expensesStoreStub({
             expenses: signal(options.hasExpenses === false ? [] : [settledExpense]),
-            loading: loading.asReadonly(),
-            loadFailed: loadFailed.asReadonly(),
             load,
-            error: signal(null),
-            saving: signal(false),
-            handles: signal({}),
-            balances: balances.asReadonly(),
+            loading,
+            loadFailed,
             myBalanceCents: myBalanceCents.asReadonly(),
-            iOwe: signal([]),
-            owedToMe: signal([]),
-            settling: signal(new Set<string>()),
-            deletingExpenseId: signal(null),
-            refresh: jasmine.createSpy('refresh'),
-            loadHandles: jasmine.createSpy('loadHandles').and.resolveTo(undefined),
-          },
+            balances: balances.asReadonly(),
+          }),
         },
         {
           provide: ExperienceContext,

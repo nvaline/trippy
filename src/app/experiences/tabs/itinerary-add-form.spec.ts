@@ -4,6 +4,7 @@ import { ItineraryTabComponent } from './itinerary-tab.component';
 import { ItineraryStore } from '../itinerary.store';
 import { ExperienceContext } from '../experience-context';
 import { ExperienceMember } from '../../dashboard/experience';
+import { itineraryStoreStub } from '../../../testing/store-stubs';
 
 /**
  * What the add-event form does with an entry it refuses.
@@ -23,7 +24,7 @@ import { ExperienceMember } from '../../dashboard/experience';
  */
 describe('itinerary add-event form', () => {
   let fixture: ComponentFixture<ItineraryTabComponent>;
-  let added: unknown[][];
+  let added: Parameters<ItineraryStore['addItem']>[];
 
   const me: ExperienceMember = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500' };
 
@@ -74,21 +75,10 @@ describe('itinerary add-event form', () => {
       providers: [
         {
           provide: ItineraryStore,
-          useValue: {
-            refresh: jasmine.createSpy('refresh'),
-            notifications: signal([]),
-            dismissNotification: jasmine.createSpy('dismissNotification'),
-            itineraryError: signal<string | null>(null),
-            itineraryLoading: signal(false),
-            myPendingInvites: signal([]),
-            myPendingAttendee: () => null,
-            respondToInvite: jasmine.createSpy('respondToInvite'),
-            isResponding: () => false,
+          useValue: itineraryStoreStub({
             itineraryDays: signal([{ date: '2026-08-10', items: [] }]),
-            creatingItem: signal(false),
-            openItem: jasmine.createSpy('openItem'),
-            addItem: (...args: unknown[]) => added.push(args),
-          },
+            addItem: (...args) => added.push(args),
+          }),
         },
         {
           provide: ExperienceContext,

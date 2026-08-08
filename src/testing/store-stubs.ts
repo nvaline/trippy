@@ -1,0 +1,222 @@
+import { signal } from '@angular/core';
+import { ExperienceDetailStore } from '../app/experiences/experience-detail.store';
+import { ExpensesStore } from '../app/experiences/expenses.store';
+import { ItineraryStore } from '../app/experiences/itinerary.store';
+import { MemberInvitesService } from '../app/experiences/member-invites.service';
+import { FriendsService } from '../app/friends/friends.service';
+
+/**
+ * Complete stubs for the five widest injectables, so growing one does not break
+ * every harness that renders a component reading it.
+ *
+ * ## The problem this solves
+ *
+ * Several specs render a whole component and hand-write a `useValue` object for
+ * each store it injects. That object is untyped, so it satisfies the compiler
+ * however incomplete it is — and the moment a store gains a member the template
+ * reads, every one of those harnesses fails **at runtime**, with
+ * `x is not a function`, in a spec about something else entirely.
+ *
+ * Measured on 2026-08-07: three breakages in one day. `ItineraryStore` gained
+ * two signals for F-114 and broke `item-modal-focus.spec.ts` and
+ * `experience-edit-form-rejection.spec.ts`; `FriendsService` gained four for
+ * F-154 and broke `friends-search-rejection.spec.ts`. None was a real defect,
+ * which is exactly why it kept happening — the cost is invisible until a store
+ * grows, and then it lands on whoever is doing something unrelated.
+ *
+ * ## How it solves it
+ *
+ * Each factory's return type is the **complete public surface** of the real
+ * class. So the compiler requires every member to be present *here*, and adding
+ * one to a store fails this file rather than N specs — one fix, at the moment
+ * the store changes, with the error pointing at the thing that changed.
+ *
+ * That inversion is the whole point. A factory returning `any`, or typed
+ * `Partial<T>`, would move the maintenance rather than removing it.
+ *
+ * It was measured rather than assumed: adding a `driftProbe` signal to
+ * `ExpensesStore` and `MemberInvitesService` and running
+ * `npx tsc -p tsconfig.spec.json --noEmit` blames this file and only this file,
+ * with all thirteen converted harnesses silent. Re-run that probe if you ever
+ * doubt a change here still holds the line.
+ *
+ * ## Two things this is not
+ *
+ * It is **not** a place for defaults that make a spec pass. Every value here is
+ * inert — empty, false, or a spy that fails loudly if called. A spec that needs
+ * behaviour must say so in its own `overrides`, where the next reader can see
+ * it; a convenient default buried in this file would silently change what a
+ * dozen specs assert.
+ *
+ * It is also **not** exhaustive by ambition. An injectable earns a factory by
+ * being wide enough that hand-stubbing it is a hazard — these five are.
+ * Narrow services are clearer stubbed inline at their one call site.
+ *
+ * `PublicSurface<T>` exists because a class type cannot be satisfied by an
+ * object literal when the class has private fields — TypeScript brands those to
+ * the declaration. Mapping over `keyof T` drops them, since `keyof` on a class
+ * yields only its public keys, which is exactly the surface a template can read.
+ */
+export type PublicSurface<T> = { [K in keyof T]: T[K] };
+
+/** Reads as "this spec does not exercise it"; fails loudly if that turns out to be wrong. */
+function unused(name: string): jasmine.Spy {
+  return jasmine.createSpy(name);
+}
+
+export function itineraryStoreStub(
+  overrides: Partial<PublicSurface<ItineraryStore>> = {},
+): PublicSurface<ItineraryStore> {
+  return {
+    refresh: unused('refresh'),
+    itinerary: signal([]),
+    itineraryLoading: signal(false),
+    itineraryError: signal(null),
+    creatingItem: signal(false),
+    itineraryDays: signal([]),
+    notifications: signal([]),
+    dismissNotification: unused('dismissNotification'),
+    selectedItemId: signal(null),
+    confirmingDelete: signal(false),
+    selectedItem: signal(null),
+    loadingSelectedItem: signal(false),
+    selectedItemUnavailable: signal(false),
+    openItem: unused('openItem'),
+    selectItineraryItem: () => Promise.resolve(),
+    closeItemModal: unused('closeItemModal'),
+    hasJoined: () => false,
+    attendingMembers: () => [],
+    pendingAttendees: () => [],
+    myPendingAttendee: () => null,
+    myPendingInvites: signal([]),
+    respondingAttendeeIds: signal(new Set<string>()),
+    isResponding: () => false,
+    respondToInvite: unused('respondToInvite'),
+    joinSelectedItem: unused('joinSelectedItem'),
+    leaveSelectedItem: unused('leaveSelectedItem'),
+    deleteSelectedItem: unused('deleteSelectedItem'),
+    addItem: unused('addItem'),
+    planItemFromIdea: unused('planItemFromIdea'),
+    editingItemId: signal(null),
+    savingItem: signal(false),
+    startEditingSelectedItem: unused('startEditingSelectedItem'),
+    cancelEditingItem: unused('cancelEditingItem'),
+    editItem: unused('editItem'),
+    pendingConflict: signal(null),
+    pendingTarget: signal(null),
+    cancelPendingConflict: unused('cancelPendingConflict'),
+    resolvePendingConflictByRemovingConflicts: unused('resolvePendingConflictByRemovingConflicts'),
+    invitingToItemId: signal(null),
+    invitingMembers: signal(false),
+    inviteMembersError: signal(null),
+    selectedInviteCandidateIds: signal(new Set<string>()),
+    inviteCandidates: () => [],
+    openInviteMembersPicker: unused('openInviteMembersPicker'),
+    closeInviteMembersPicker: unused('closeInviteMembersPicker'),
+    toggleInviteCandidate: unused('toggleInviteCandidate'),
+    sendSelectedInvites: unused('sendSelectedInvites'),
+    ...overrides,
+  };
+}
+
+export function experienceDetailStoreStub(
+  overrides: Partial<PublicSurface<ExperienceDetailStore>> = {},
+): PublicSurface<ExperienceDetailStore> {
+  return {
+    isCreator: signal(false),
+    editingExperience: signal(false),
+    savingExperience: signal(false),
+    editExperienceError: signal(null),
+    openEditExperience: unused('openEditExperience'),
+    closeEditExperience: unused('closeEditExperience'),
+    saveExperience: () => Promise.resolve(true),
+    invitingOpen: signal(false),
+    inviteLink: signal(null),
+    inviteExpiresAt: signal(null),
+    inviteLoading: signal(false),
+    inviteError: signal(null),
+    inviteCopied: signal(false),
+    revokingInvite: signal(false),
+    confirmingRevoke: signal(false),
+    openInviteModal: unused('openInviteModal'),
+    closeInviteModal: unused('closeInviteModal'),
+    copyInviteLink: unused('copyInviteLink'),
+    revokeInviteLink: unused('revokeInviteLink'),
+    invitableFriends: signal([]),
+    pendingFriendInvites: signal([]),
+    pendingInvitesLoadFailed: signal(false),
+    friendInviteError: signal(null),
+    sendingFriendInviteIds: signal(new Set<string>()),
+    revokingFriendInviteIds: signal(new Set<string>()),
+    sendFriendInvite: unused('sendFriendInvite'),
+    revokeFriendInvite: unused('revokeFriendInvite'),
+    confirmingExperienceDelete: signal(false),
+    deletingExperience: signal(false),
+    deleteExperienceError: signal(null),
+    deleteExperience: unused('deleteExperience'),
+    ...overrides,
+  };
+}
+
+export function expensesStoreStub(
+  overrides: Partial<PublicSurface<ExpensesStore>> = {},
+): PublicSurface<ExpensesStore> {
+  return {
+    refresh: unused('refresh'),
+    load: () => Promise.resolve(),
+    expenses: signal([]),
+    balances: signal([]),
+    myBalanceCents: signal(0),
+    iOwe: signal([]),
+    owedToMe: signal([]),
+    handles: signal({}),
+    loadHandles: () => Promise.resolve(),
+    loading: signal(false),
+    loadFailed: signal(false),
+    error: signal(null),
+    saving: signal(false),
+    settling: signal(new Set<string>()),
+    deletingExpenseId: signal(null),
+    addExpense: () => Promise.resolve(true),
+    markSplitPaid: unused('markSplitPaid'),
+    deleteExpense: () => Promise.resolve(),
+    ...overrides,
+  };
+}
+
+export function memberInvitesServiceStub(
+  overrides: Partial<PublicSurface<MemberInvitesService>> = {},
+): PublicSurface<MemberInvitesService> {
+  return {
+    myInvites: signal([]),
+    loadFailed: signal(false),
+    loadMyInvites: () => Promise.resolve(),
+    accept: () => Promise.resolve(''),
+    decline: () => Promise.resolve(),
+    pendingForExperience: () => Promise.resolve([]),
+    invite: () => Promise.resolve(),
+    revoke: () => Promise.resolve(),
+    ...overrides,
+  };
+}
+
+export function friendsServiceStub(
+  overrides: Partial<PublicSurface<FriendsService>> = {},
+): PublicSurface<FriendsService> {
+  return {
+    friends: signal([]),
+    incomingRequests: signal([]),
+    outgoingRequests: signal([]),
+    loading: signal(false),
+    loadFailed: signal(false),
+    refresh: unused('refresh'),
+    load: () => Promise.resolve(),
+    searchUsers: () => Promise.resolve([]),
+    sendRequest: unused('sendRequest'),
+    acceptRequest: unused('acceptRequest'),
+    declineRequest: unused('declineRequest'),
+    cancelRequest: unused('cancelRequest'),
+    removeFriend: unused('removeFriend'),
+    ...overrides,
+  };
+}

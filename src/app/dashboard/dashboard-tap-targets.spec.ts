@@ -7,6 +7,7 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService, MyExperienceInvite } from '../experiences/member-invites.service';
 import { AppNotification, NotificationsService } from '../core/notifications.service';
+import { friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
 
 /**
  * The 44 px floor, measured rather than reviewed (F-227).
@@ -66,16 +67,12 @@ describe('DashboardComponent — tap targets meet the 44 px floor', () => {
           },
         },
         { provide: AuthService, useValue: { profile: signal({ display_name: 'Me', avatar_url: null }) } },
-        { provide: FriendsService, useValue: { incomingRequests: signal([]) } },
+        { provide: FriendsService, useValue: friendsServiceStub() },
         {
           provide: MemberInvitesService,
-          useValue: {
+          useValue: memberInvitesServiceStub({
             myInvites: signal([invite]),
-            loadFailed: signal(false),
-            loadMyInvites: () => Promise.resolve(),
-            accept: () => Promise.resolve(''),
-            decline: () => Promise.resolve(),
-          },
+          }),
         },
         {
           provide: NotificationsService,

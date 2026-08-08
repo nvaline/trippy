@@ -7,6 +7,7 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
+import { friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
 
 /**
  * The dashboard header has to fit on a phone.
@@ -68,16 +69,10 @@ describe('DashboardComponent — the header fits on a phone', () => {
           provide: AuthService,
           useValue: { profile: signal({ display_name: 'Dana Longname', avatar_url: null }) },
         },
-        { provide: FriendsService, useValue: { incomingRequests: signal([]) } },
+        { provide: FriendsService, useValue: friendsServiceStub() },
         {
           provide: MemberInvitesService,
-          useValue: {
-            myInvites: signal([]),
-            loadFailed: signal(false),
-            loadMyInvites: () => Promise.resolve(),
-            accept: () => Promise.resolve(''),
-            decline: () => Promise.resolve(),
-          },
+          useValue: memberInvitesServiceStub(),
         },
         {
           provide: NotificationsService,

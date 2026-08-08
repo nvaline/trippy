@@ -11,6 +11,7 @@ import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ItineraryItem } from '../dashboard/experience';
+import { experienceDetailStoreStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
 
 /**
  * Where focus lands after a self-removing control in the item modal (F-221).
@@ -64,44 +65,23 @@ describe('itinerary item modal — focus after a control swaps out (F-221)', () 
     const confirmingDelete = signal(false);
     const invitingToItemId = signal<string | null>(null);
 
-    const itineraryStub = {
+    // Complete by construction: the factory's return type is ItineraryStore's
+    // whole public surface, so a member added to the store fails
+    // `src/testing/store-stubs.ts` rather than this harness (F-154's note).
+    const itineraryStub = itineraryStoreStub({
       itinerary: signal([item]),
-      refresh: jasmine.createSpy('refresh'),
       selectedItem: signal(item),
-      // Added by F-114: the shell renders a loading and an unavailable state
-      // for a selected item this store has never loaded.
-      loadingSelectedItem: signal(false),
-      selectedItemUnavailable: signal(false),
       editingItemId,
       confirmingDelete,
       invitingToItemId,
-      savingItem: signal(false),
-      pendingConflict: signal(null),
-      pendingTarget: signal(null),
-      invitingMembers: signal(false),
-      inviteMembersError: signal<string | null>(null),
-      selectedInviteCandidateIds: signal(new Set<string>()),
       attendingMembers: () => [me],
-      pendingAttendees: () => [],
       inviteCandidates: () => [{ id: 'friend', displayName: 'Bo', initials: 'BO', color: 'bg-teal-700' }],
-      hasJoined: () => false,
-      isResponding: () => false,
-      myPendingAttendee: () => null,
-      closeItemModal: jasmine.createSpy('closeItemModal'),
-      // These two are what the component's focus handlers call through to; they
-      // must actually flip the signals so the swapped-in markup renders.
+      // These two must actually flip the signals so the swapped-in markup renders.
       startEditingSelectedItem: () => editingItemId.set(item.id),
       cancelEditingItem: () => editingItemId.set(null),
-      editItem: jasmine.createSpy('editItem'),
-      deleteSelectedItem: jasmine.createSpy('deleteSelectedItem'),
       openInviteMembersPicker: (id: string) => invitingToItemId.set(id),
       closeInviteMembersPicker: () => invitingToItemId.set(null),
-      toggleInviteCandidate: jasmine.createSpy('toggleInviteCandidate'),
-      sendSelectedInvites: jasmine.createSpy('sendSelectedInvites'),
-      joinSelectedItem: jasmine.createSpy('joinSelectedItem'),
-      leaveSelectedItem: jasmine.createSpy('leaveSelectedItem'),
-      respondToInvite: jasmine.createSpy('respondToInvite'),
-    };
+    });
 
     const noopStore = { refresh: jasmine.createSpy('refresh') };
 
@@ -118,32 +98,10 @@ describe('itinerary item modal — focus after a control swaps out (F-221)', () 
           },
           {
             provide: ExperienceDetailStore,
-            useValue: {
-              isCreator: signal(false),
-              editingExperience: signal(false),
-              savingExperience: signal(false),
-              editExperienceError: signal<string | null>(null),
-              invitingOpen: signal(false),
-              inviteLink: signal<string | null>(null),
-              inviteExpiresAt: signal<Date | null>(null),
-              inviteLoading: signal(false),
-              inviteError: signal<string | null>(null),
-              inviteCopied: signal(false),
-              revokingInvite: signal(false),
-              confirmingRevoke: signal(false),
-              invitableFriends: signal([]),
-              pendingFriendInvites: signal([]),
-              pendingInvitesLoadFailed: signal(false),
-              friendInviteError: signal<string | null>(null),
-              sendingFriendInviteIds: signal(new Set<string>()),
-              revokingFriendInviteIds: signal(new Set<string>()),
-              confirmingExperienceDelete: signal(false),
-              deletingExperience: signal(false),
-              deleteExperienceError: signal<string | null>(null),
-            },
+            useValue: experienceDetailStoreStub(),
           },
           { provide: ItineraryStore, useValue: itineraryStub },
-          { provide: ExpensesStore, useValue: { myBalanceCents: signal(0), refresh: jasmine.createSpy('refresh') } },
+          { provide: ExpensesStore, useValue: expensesStoreStub() },
           { provide: IdeasStore, useValue: noopStore },
           { provide: TimelinePhotoStore, useValue: noopStore },
           { provide: ExperienceChatStore, useValue: noopStore },

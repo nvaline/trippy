@@ -7,6 +7,7 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { AppNotification, NotificationsService } from '../core/notifications.service';
+import { friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
 
 /**
  * The notifications section on the dashboard (F-143) — the surface that
@@ -53,16 +54,10 @@ describe('DashboardComponent — notifications', () => {
           useValue: { experiences: signal([]), loading: signal(false), loadFailed: signal(false), load: () => Promise.resolve() },
         },
         { provide: AuthService, useValue: { profile: signal({ display_name: 'Me', avatar_url: null }) } },
-        { provide: FriendsService, useValue: { incomingRequests: signal([]) } },
+        { provide: FriendsService, useValue: friendsServiceStub() },
         {
           provide: MemberInvitesService,
-          useValue: {
-            myInvites: signal([]),
-            loadFailed: signal(false),
-            loadMyInvites: () => Promise.resolve(),
-            accept: () => Promise.resolve(),
-            decline: () => Promise.resolve(),
-          },
+          useValue: memberInvitesServiceStub(),
         },
         {
           provide: NotificationsService,

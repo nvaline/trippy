@@ -7,6 +7,7 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
+import { friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
 
 /**
  * F-219: the dashboard rendered a failed notifications *or* invitations fetch
@@ -50,18 +51,15 @@ describe('DashboardComponent — failed loads are not empty states', () => {
           },
         },
         { provide: AuthService, useValue: { profile: signal({ display_name: 'Me', avatar_url: null }) } },
-        { provide: FriendsService, useValue: { incomingRequests: signal([]) } },
+        { provide: FriendsService, useValue: friendsServiceStub() },
         {
           provide: MemberInvitesService,
-          useValue: {
+          useValue: memberInvitesServiceStub({
             // Empty in both cases — the point is that empty-because-failed and
             // empty-because-empty must not render the same.
-            myInvites: signal([]),
             loadFailed: invitesFailed.asReadonly(),
             loadMyInvites,
-            accept: () => Promise.resolve(),
-            decline: () => Promise.resolve(),
-          },
+          }),
         },
         {
           provide: NotificationsService,

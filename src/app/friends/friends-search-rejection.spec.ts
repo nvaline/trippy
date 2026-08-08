@@ -1,8 +1,8 @@
-import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { FriendsComponent } from './friends.component';
 import { FriendsService } from './friends.service';
+import { friendsServiceStub } from '../../testing/store-stubs';
 
 /**
  * The friend search, submitted with something that is not an email address.
@@ -58,26 +58,12 @@ describe('friend search — what happens when the query is refused', () => {
         provideRouter([]),
         {
           provide: FriendsService,
-          useValue: {
-            friends: signal([]),
-            incomingRequests: signal([]),
-            outgoingRequests: signal([]),
-            // Added by F-154: the page reports load failures and re-reads on
-            // entry, both of which the service now owns.
-            loading: signal(false),
-            loadFailed: signal(false),
-            load: () => Promise.resolve(),
-            refresh: () => undefined,
+          useValue: friendsServiceStub({
             searchUsers: (query: string) => {
               searched.push(query);
               return Promise.resolve([]);
             },
-            sendRequest: jasmine.createSpy('sendRequest'),
-            acceptRequest: jasmine.createSpy('acceptRequest'),
-            declineRequest: jasmine.createSpy('declineRequest'),
-            cancelRequest: jasmine.createSpy('cancelRequest'),
-            removeFriend: jasmine.createSpy('removeFriend'),
-          },
+          }),
         },
       ],
     }).compileComponents();

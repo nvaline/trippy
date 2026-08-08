@@ -10,6 +10,7 @@ import { IdeasStore } from './ideas.store';
 import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
+import { experienceDetailStoreStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
 
 /**
  * The edit-experience form, submitted with a date range that cannot hold.
@@ -72,80 +73,18 @@ describe('edit experience — what happens when the range is refused', () => {
     saved = [];
     editingExperience = signal(false);
 
-    const storeStub = {
+    const storeStub = experienceDetailStoreStub({
       editingExperience,
       isCreator: signal(true),
-      savingExperience: signal(false),
-      editExperienceError: signal<string | null>(null),
       openEditExperience: () => editingExperience.set(true),
       closeEditExperience: () => editingExperience.set(false),
       saveExperience: (input: unknown) => {
         saved.push(input);
         return Promise.resolve(true);
       },
-      // The rest of the shell's surface — none of it exercised here, but the
-      // template reads all of it on every render.
-      invitingOpen: signal(false),
-      inviteLink: signal<string | null>(null),
-      inviteExpiresAt: signal<Date | null>(null),
-      inviteLoading: signal(false),
-      inviteError: signal<string | null>(null),
-      inviteCopied: signal(false),
-      revokingInvite: signal(false),
-      invitableFriends: signal([]),
-      pendingFriendInvites: signal([]),
-      pendingInvitesLoadFailed: signal(false),
-      friendInviteError: signal<string | null>(null),
-      sendingFriendInviteIds: signal(new Set<string>()),
-      revokingFriendInviteIds: signal(new Set<string>()),
-      confirmingExperienceDelete: signal(false),
-      deletingExperience: signal(false),
-      deleteExperienceError: signal<string | null>(null),
-      openInviteModal: jasmine.createSpy('openInviteModal'),
-      closeInviteModal: jasmine.createSpy('closeInviteModal'),
-      copyInviteLink: jasmine.createSpy('copyInviteLink'),
-      revokeInviteLink: jasmine.createSpy('revokeInviteLink'),
-      sendFriendInvite: jasmine.createSpy('sendFriendInvite'),
-      revokeFriendInvite: jasmine.createSpy('revokeFriendInvite'),
-      deleteExperience: jasmine.createSpy('deleteExperience'),
-    };
+    });
 
-    const itineraryStub = {
-      itinerary: signal([]),
-      refresh: jasmine.createSpy('refresh'),
-      selectedItem: signal(null),
-      // F-114 added these two shell-rendered states for a selected item the
-      // store has never loaded.
-      loadingSelectedItem: signal(false),
-      selectedItemUnavailable: signal(false),
-      editingItemId: signal<string | null>(null),
-      savingItem: signal(false),
-      confirmingDelete: signal(false),
-      pendingConflict: signal(null),
-      pendingTarget: signal(null),
-      invitingToItemId: signal<string | null>(null),
-      invitingMembers: signal(false),
-      inviteMembersError: signal<string | null>(null),
-      inviteCandidates: signal([]),
-      selectedInviteCandidateIds: signal(new Set<string>()),
-      attendingMembers: signal([]),
-      pendingAttendees: signal([]),
-      hasJoined: signal(false),
-      isResponding: () => false,
-      myPendingAttendee: () => null,
-      closeItemModal: jasmine.createSpy('closeItemModal'),
-      cancelEditingItem: jasmine.createSpy('cancelEditingItem'),
-      cancelPendingConflict: jasmine.createSpy('cancelPendingConflict'),
-      resolvePendingConflictByRemovingConflicts: jasmine.createSpy('resolve'),
-      deleteSelectedItem: jasmine.createSpy('deleteSelectedItem'),
-      joinSelectedItem: jasmine.createSpy('joinSelectedItem'),
-      leaveSelectedItem: jasmine.createSpy('leaveSelectedItem'),
-      openInviteMembersPicker: jasmine.createSpy('openInviteMembersPicker'),
-      closeInviteMembersPicker: jasmine.createSpy('closeInviteMembersPicker'),
-      toggleInviteCandidate: jasmine.createSpy('toggleInviteCandidate'),
-      sendSelectedInvites: jasmine.createSpy('sendSelectedInvites'),
-      respondToInvite: jasmine.createSpy('respondToInvite'),
-    };
+    const itineraryStub = itineraryStoreStub();
 
     TestBed.overrideComponent(ExperienceDetailComponent, {
       set: {
@@ -153,7 +92,7 @@ describe('edit experience — what happens when the range is refused', () => {
           { provide: ExperienceContext, useValue: { experience, days: () => ['2026-08-10'] } },
           { provide: ExperienceDetailStore, useValue: storeStub },
           { provide: ItineraryStore, useValue: itineraryStub },
-          { provide: ExpensesStore, useValue: { myBalanceCents: signal(0), refresh: jasmine.createSpy('refresh') } },
+          { provide: ExpensesStore, useValue: expensesStoreStub() },
           { provide: IdeasStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: ExperienceChatStore, useValue: { refresh: jasmine.createSpy('refresh') } },

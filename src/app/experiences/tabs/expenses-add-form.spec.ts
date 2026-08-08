@@ -4,6 +4,7 @@ import { ExpensesTabComponent } from './expenses-tab.component';
 import { ExpensesStore } from '../expenses.store';
 import { ExperienceContext } from '../experience-context';
 import { ExperienceMember } from '../../dashboard/experience';
+import { expensesStoreStub } from '../../../testing/store-stubs';
 
 /**
  * The add-expense form's rejection paths — the highest-consequence form in the
@@ -87,29 +88,14 @@ describe('add expense — what happens when the entry is refused', () => {
       providers: [
         {
           provide: ExpensesStore,
-          useValue: {
-            refresh: jasmine.createSpy('refresh'),
-            load: () => Promise.resolve(),
-            loadHandles: () => Promise.resolve(),
-            expenses: signal([]),
-            balances: signal([]),
-            myBalanceCents: signal(0),
-            iOwe: signal([]),
-            owedToMe: signal([]),
-            handles: signal({}),
-            loading: signal(false),
-            loadFailed: signal(false),
-            error: signal<string | null>(null),
-            saving: signal(false),
-            settling: signal<string | null>(null),
-            deletingExpenseId: signal<string | null>(null),
-            markSplitPaid: jasmine.createSpy('markSplitPaid'),
-            deleteExpense: () => Promise.resolve(),
+          useValue: expensesStoreStub({
             addExpense: (input: { description: string; amountCents: number; splitMethod: string }) => {
               added.push(input);
               return Promise.resolve(addResult);
             },
-          },
+            saving: signal(false),
+            error: signal<string | null>(null),
+          }),
         },
         {
           provide: ExperienceContext,

@@ -6,6 +6,7 @@ import { IdeasStore } from '../ideas.store';
 import { ExperienceContext } from '../experience-context';
 import { ItineraryStore } from '../itinerary.store';
 import { Idea } from '../../dashboard/experience';
+import { itineraryStoreStub } from '../../../testing/store-stubs';
 
 /**
  * The ideas tab's two forms, submitted in states they refuse.
@@ -105,7 +106,7 @@ describe('ideas tab — what happens when the entry is refused', () => {
           provide: ExperienceContext,
           useValue: { days, isMe: (m: { id: string }) => m.id === 'me' },
         },
-        { provide: ItineraryStore, useValue: { selectItineraryItem: jasmine.createSpy('select') } },
+        { provide: ItineraryStore, useValue: itineraryStoreStub() },
         { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
         { provide: ActivatedRoute, useValue: {} },
       ],
