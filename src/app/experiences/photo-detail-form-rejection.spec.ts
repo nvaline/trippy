@@ -131,7 +131,10 @@ describe('photo detail — what the three forms do with an empty field', () => {
           useValue: { getById: () => ({ id: 'exp-1', name: 'Tahoe', members: [me] }) },
         },
         { provide: AuthService, useValue: { userId: () => 'me', profile: signal({ display_name: 'Me' }) } },
-        { provide: SupabaseService, useValue: { client: { from: (table: string) => builder(table) } } },
+        {
+          provide: SupabaseService,
+          useValue: { client: { from: (table: string) => builder(table) }, rowGoneAt: signal(0) },
+        },
         { provide: SignedUrlCache, useValue: { sign: () => Promise.resolve('blob:signed') } },
       ],
     }).compileComponents();

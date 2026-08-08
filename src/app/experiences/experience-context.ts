@@ -1,6 +1,7 @@
-import { Injectable, computed, inject } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../core/auth.service';
+import { SupabaseService } from '../core/supabase.service';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceMember, experienceDays } from '../dashboard/experience';
 
@@ -47,6 +48,76 @@ export class ExperienceContext {
     const experience = this.experience;
     return experience ? experienceDays(experience) : [];
   });
+
+  // ---- deleted out from under us (F-115) ---------------------------------
+
+  private readonly supabase = inject(SupabaseService);
+
+  /**
+   * True once a re-read has confirmed this experience is gone from the server.
+   *
+   * Distinct from `!experience`, which is also how a bad link and a cold load
+   * present. This one means *we were rendering it and now it is not there*,
+   * which is the difference between "It may have been removed" and a definite
+   * "This trip was deleted" — and the user has usually just been told by a
+   * failed action, so the vaguer wording reads as a second thing going wrong.
+   */
+  readonly deleted = signal(false);
+
+  private verifying = false;
+
+  /**
+   * The counter value this page has already accounted for.
+   *
+   * An `effect` runs once when it is created, and `rowGoneAt` is a running
+   * total the app has been incrementing since startup — so without a baseline
+   * every experience page would open by asking the server whether it still
+   * exists, on the strength of a failure that happened on some earlier screen.
+   */
+  private lastSeenRowGone = this.supabase.rowGoneAt();
+
+  constructor() {
+    // The client used to turn a permanent condition into an infinite retry
+    // loop: 22 seconds after another member deleted the trip, this page still
+    // rendered the title, the members, the chat history and an expenses tab
+    // reading "You owe $4.00" with live settle-up buttons (F-115).
+    //
+    // Verification, not inference. `rowGoneAt` is a *hint* keyed on HTTP status
+    // (see SupabaseService), so this asks the server before it believes
+    // anything; a false positive costs one GET and changes nothing. Once the
+    // list is re-read, `experience` is a live getter over it, so the shell's
+    // existing "not found" branch takes over on its own.
+    effect(() => {
+      const at = this.supabase.rowGoneAt();
+      if (at === this.lastSeenRowGone) {
+        return;
+      }
+      this.lastSeenRowGone = at;
+      void this.verifyStillExists();
+    });
+  }
+
+  private async verifyStillExists(): Promise<void> {
+    // A burst of failures is one question. Without this, a page that fires
+    // several doomed writes would queue a re-read per failure — and a re-read
+    // that itself 403s would bump the counter it is reacting to.
+    if (this.verifying || this.deleted()) {
+      return;
+    }
+
+    this.verifying = true;
+    try {
+      await this.experienceService.load();
+      // Only when the fetch actually succeeded. A failed re-read leaves the
+      // list empty too, and calling that a deletion is exactly the confident
+      // lie F-063 was about.
+      if (!this.experienceService.loadFailed() && !this.experience) {
+        this.deleted.set(true);
+      }
+    } finally {
+      this.verifying = false;
+    }
+  }
 
   isMe(member: { id: string }): boolean {
     return member.id === this.authService.userId();

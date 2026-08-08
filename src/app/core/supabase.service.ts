@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../../environments/environment';
 import type { Database } from './database.types';
@@ -16,6 +16,25 @@ function isSessionLoss(url: string, status: number): boolean {
   return status === 401 && !url.includes('/auth/v1/');
 }
 
+/**
+ * A response shaped like "the thing you wrote against isn't there any more".
+ *
+ * **403** is an RLS refusal (`42501`). Once an experience is deleted its
+ * `experience_members` rows go with it, so every policy on the page stops
+ * matching at once. **409** is a constraint conflict, of which the relevant one
+ * is `23503` — a foreign key pointing at a parent row that has been removed,
+ * which is what posting a comment on a deleted photo produces.
+ *
+ * This is deliberately a **hint, not a conclusion.** It cannot read the body to
+ * check the SQLSTATE without consuming it, and 409 also covers unique
+ * violations that mean nothing of the sort. So it only asks a listener to go and
+ * *verify*; a false positive costs one GET and changes nothing on screen. That
+ * asymmetry is what makes it safe to key on status alone.
+ */
+function looksLikeMissingRow(url: string, status: number): boolean {
+  return (status === 403 || status === 409) && !url.includes('/auth/v1/');
+}
+
 @Injectable({ providedIn: 'root' })
 export class SupabaseService {
   /**
@@ -25,6 +44,20 @@ export class SupabaseService {
    * at construction time.
    */
   private onSessionLoss: () => void = () => undefined;
+
+  /**
+   * Bumped whenever a response looks like a write against a row that is gone
+   * (see `looksLikeMissingRow`). Page-scoped services watch it and re-verify
+   * what they are displaying — the mechanism behind F-115's ghost pages, where
+   * a deleted experience kept rendering "You owe $4.00" with live settle-up
+   * buttons and every action failed with a transient-sounding "Try again".
+   *
+   * A counter rather than a handler slot, because more than one page-scoped
+   * consumer exists at a time (the experience shell and the photo page) and a
+   * single registered callback would have them overwrite each other. A counter
+   * rather than a boolean, so two consecutive failures are two events.
+   */
+  readonly rowGoneAt = signal(0);
 
   readonly client: SupabaseClient<Database> = createClient<Database>(
     environment.supabaseUrl,
@@ -41,6 +74,8 @@ export class SupabaseService {
           const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
           if (isSessionLoss(url, response.status)) {
             this.onSessionLoss();
+          } else if (looksLikeMissingRow(url, response.status)) {
+            this.rowGoneAt.update((n) => n + 1);
           }
           return response;
         },

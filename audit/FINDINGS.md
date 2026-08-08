@@ -643,7 +643,7 @@ inside an experience issues zero network requests (measured).
 | F-112 | H2 | HIGH | collab | Accepting an itinerary invite whose item was just deleted silently "succeeds" — PostgREST returns `200 []` for the zero-row UPDATE and the client shows the user attending a nonexistent event | `src/app/experiences/itinerary.store.ts:361-380` | fixed | 2026-08-03 |
 | F-113 | H3 | HIGH | collab | Balances (and itinerary/ideas/timeline) are read once per page load and never again — not even on tab navigation; A read "You owe $40.00" against a truth of "+$10.00 owed to A", and a 38-minute-old tab read "Everyone's settled up" against three live expenses | `src/app/experiences/expenses.store.ts:70-74` + the three sibling stores, `experience-detail.component.ts:71-79` | fixed | 2026-08-04 |
 | F-114 | M1 | MEDIUM | collab | Chat delivers a live "X added to the itinerary" announcement for an item the itinerary store will never load; clicking it navigates and renders no modal and no message | `supabase/schema.sql` (`notify_chat_of_new_itinerary_item`), `tabs/chat-tab.component.ts:92-103`, `experience-detail.component.html:172` | open | 2026-08-03 |
-| F-115 | M2 | MEDIUM | collab | A deleted photo or deleted experience leaves a fully-rendered ghost page — "You owe $4.00" for an experience that no longer exists — whose every action fails with transient-sounding "Try again" copy | `src/app/experiences/photo-detail.component.ts`, `experience-detail.component.*` | open | 2026-08-03 |
+| F-115 | M2 | MEDIUM | collab | A deleted photo or deleted experience leaves a fully-rendered ghost page — "You owe $4.00" for an experience that no longer exists — whose every action fails with transient-sounding "Try again" copy | `src/app/experiences/photo-detail.component.ts`, `experience-detail.component.*` | fixed | 2026-08-07 |
 | F-116 | M3 | MEDIUM | collab | "Mark paid" has no in-flight guard or `[disabled]`; a double-click renders `Couldn't mark that as paid. Try again.` beside the row it just settled | `tabs/expenses-tab.component.html:161-166`, `expenses.store.ts:263-273` | fixed | 2026-08-05 |
 | F-117 | L1 | LOW | collab | The realtime INSERT handler appends without re-sorting while the fetch sorts by `created_at`, so live order and reloaded order disagree when two messages commit out of timestamp order (observed at 5 ms apart) | `src/app/experiences/experience-chat.store.ts:125-140` vs `:94` | open | 2026-08-03 |
 
@@ -4037,3 +4037,82 @@ Both suites were run with the fix stashed and failed on exactly the focus assert
 of 5) — the timing quirk worth recording: a `MutationObserver` callback runs **outside Angular's
 zone**, so `fixture.whenStable()` does not await it; the rescue spec needs a real `setTimeout` tick.
 `lint`, `typecheck`, `test:ci` **458**, the production build all green.
+
+---
+
+## F-115 fixed — the ghost pages notice they are dead (2026-08-07, on `main`)
+
+Round 7 measured it end to end: 22 seconds after another member deleted the trip, A's tab still
+rendered the title, the date range, both member avatars, the Invite button, all five tabs, the chat
+history, and an expenses tab reading **"You owe $4.00"** with live settle-up affordances — for an
+experience returning `[]` from every query. Every action failed, each with copy that said the
+problem was transient. The server behaved correctly throughout; the client turned a permanent
+condition into an infinite retry loop.
+
+Both terminal states **already existed** and were already correct — the shell's "Experience not
+found", the photo page's "Photo not found". Nothing ever re-asked. That is the whole gap.
+
+### One seam, because per-site handling was already measured not to hold
+
+The fix is built where `SupabaseService` already intercepts session loss, and for the reason its own
+comment gives about F-122: *"teaching each call site to recognise a dead session was measured at 35
+'Try again' strings of which only 7 route through a shared helper, so per-site handling was never
+going to hold."* F-115 is the same shape — 20-odd stores set their own literal failure strings — so
+it gets the same treatment rather than 20 edits that the next store will forget.
+
+`rowGoneAt` is a counter bumped when a response comes back **403** (RLS refusal — after a delete the
+`experience_members` rows go with it, so every policy on the page refuses at once) or **409** (a
+constraint conflict, of which `23503` is a foreign key pointing at a deleted parent).
+
+**It is a hint, and deliberately not a conclusion.** The fetch wrapper cannot read the SQLSTATE out
+of the body without consuming it, and 409 also covers unique violations that mean nothing of the
+sort — so nothing is believed until the list has been re-read. A false positive costs one GET and
+changes nothing on screen. That asymmetry is what makes keying on status alone safe, and it is the
+first thing the specs assert.
+
+`ExperienceContext` watches it, re-reads, and only then flips `deleted` — and **not if the re-read
+itself failed**, because a dropped connection empties the list too and calling that a deletion is
+F-063's confident lie in a new place. `experience` is a live getter over the list (F-142 made it
+one), so the shell's existing branch takes over with no further wiring. `PhotoDetailComponent` does
+the same through `loadPhoto`, whose PGRST116-vs-fetch-failure split already existed.
+
+### Two defects the specs caught in the fix itself
+
+- **The effect fired at construction.** `effect()` runs once on creation and `rowGoneAt` is a
+  running total since app startup, so every experience page would have opened by asking the server
+  whether it still exists, on the strength of a failure from an earlier screen. Both consumers now
+  hold a baseline.
+- **The photo page's effect would have looped.** It read `photo()` reactively while its own reload
+  *writes* `photo()`, so every successful re-read scheduled another. Fixed with `untracked`.
+
+Neither was in the finding; both came out of writing the specs.
+
+### The copy, and a spec whose intent was wrong
+
+`describeWriteError` now overrides the caller's fallback for `23503`/`42501`, the same way it
+already does for a dead session, because every one of those fallbacks ends in "Try again" and
+retrying is the one thing that cannot work.
+
+This **contradicted an existing spec** — `falls back for other Postgres error codes` asserted that a
+42501 keeps the caller's message, with a comment noting RLS denials are "real in this app". That
+assertion was wrong rather than merely outdated, and it is rewritten with the reasoning rather than
+deleted. The wording covers both readings of a 42501 ("it may have been deleted, or you no longer
+have access") because from the client the two are indistinguishable until the re-read settles it.
+
+Where the client *can* be definite it now is: a confirmed deletion says **"This trip was deleted"** /
+**"This photo was deleted"** rather than the hedged "it may have been removed", which reads as a
+second malfunction to someone who was looking at the thing a moment ago.
+
+### Verified
+
+10 new specs in `experience-gone.spec.ts` — verification-not-inference, the failed-re-read case, the
+burst collapse, and stopping once settled — plus the rewritten `supabase-error` cases. Run against
+the unfixed code the suite does not compile (`isMissingRowError` absent, `deleted` absent), which is
+a blunter failure than usual but an unambiguous one. `lint`, `typecheck`, `test:ci` **469**,
+`test:scripts` 35, the production build. One pre-existing harness needed the new signal added to its
+`SupabaseService` stub.
+
+**Not covered, and worth knowing:** an UPDATE or DELETE that RLS filters to zero rows returns **204
+with no error at all** — PostgREST reports success. Nothing here can see that, and it is the same
+trap `CLAUDE.md` documents for probes ("a probe asserting 'this is denied' must re-read the row").
+Surfaces that need certainty already use `.select().single()` for exactly this reason.

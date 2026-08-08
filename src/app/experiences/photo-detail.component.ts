@@ -6,8 +6,10 @@ import {
   OnDestroy,
   OnInit,
   afterNextRender,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -146,6 +148,64 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   // See ChatTabComponent: assigned after an await to restore a failed comment.
   protected readonly draft = signal('');
 
+  constructor() {
+    // The photo half of F-115. A photo deleted while this page is open left it
+    // fully rendered — caption, Download, comments, Edit/Delete — with every
+    // action failing "Try again" forever. `loadPhoto` already tells a genuinely
+    // missing row (PGRST116) from a fetch failure, and the template already has
+    // both terminal states; nothing ever re-asked. This is the re-ask.
+    //
+    // Only when something is on screen to be wrong about: during the initial
+    // load `photo()` is null and `loadForCurrentParams` is already in flight.
+    effect(() => {
+      const at = this.supabase.rowGoneAt();
+      if (at === this.lastSeenRowGone) {
+        return;
+      }
+      this.lastSeenRowGone = at;
+
+      // `untracked`, or the effect would also depend on `photo()` — which
+      // `reloadAfterMissingRow` writes, making every successful re-read
+      // schedule another one.
+      if (untracked(() => this.photo()) && !this.reloadingAfterMissingRow) {
+        void this.reloadAfterMissingRow();
+      }
+    });
+  }
+
+  /** Guards the effect against a burst of failures queuing a re-read each. */
+  private reloadingAfterMissingRow = false;
+
+  /**
+   * Already-accounted-for value of the running `rowGoneAt` total. An effect
+   * runs once on creation, so without this every photo opened by asking the
+   * server about a failure that happened on an earlier screen.
+   */
+  private lastSeenRowGone = this.supabase.rowGoneAt();
+
+  /**
+   * A re-read confirmed the photo is gone, having previously rendered it.
+   *
+   * Same distinction the experience shell draws: the hedged "it may have been
+   * deleted" is right for a cold load or a stale link, and reads as a second
+   * malfunction to someone who was just looking at the thing.
+   */
+  protected readonly deletedWhileOpen = signal(false);
+
+  private async reloadAfterMissingRow(): Promise<void> {
+    this.reloadingAfterMissingRow = true;
+    try {
+      // loadPhoto sets photo to null on PGRST116 and photoLoadFailed on
+      // anything else, so the terminal states pick themselves.
+      await this.loadPhoto();
+      if (!this.photo() && !this.photoLoadFailed()) {
+        this.deletedWhileOpen.set(true);
+      }
+    } finally {
+      this.reloadingAfterMissingRow = false;
+    }
+  }
+
   ngOnInit(): void {
     this.paramsSubscription = this.route.paramMap.subscribe((params) => {
       this.experienceId = params.get('id')!;
@@ -177,6 +237,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.commentEditError.set(null);
     this.confirmingCommentDeleteId.set(null);
     this.commentDeleteError.set(null);
+    this.deletedWhileOpen.set(false);
 
     if (!this.experience()) {
       this.loading.set(false);

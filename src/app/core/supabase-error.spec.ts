@@ -39,9 +39,30 @@ describe('describeWriteError', () => {
   });
 
   it('falls back for other Postgres error codes', () => {
-    // 23505 unique violation, 42501 RLS denial — both real in this app.
+    // 23505 unique violation — genuinely retryable-ish, and the caller's own
+    // message is the better one.
     expect(describeWriteError(pgError('23505', 'duplicate key value'), FALLBACK)).toBe(FALLBACK);
-    expect(describeWriteError(pgError('42501', 'new row violates row-level security policy'), FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('overrides the fallback for a write that cannot ever succeed', () => {
+    // 42501 used to fall back, and this spec used to assert that. It was
+    // wrong in the one way that matters: every caller's fallback ends in "Try
+    // again", and an RLS denial does not become allowed by retrying. F-115
+    // measured a member pressing send into a deleted experience for 22
+    // seconds, told each time that the problem was transient — the membership
+    // rows go with the experience, so every policy on the page refuses at
+    // once and this is the code they refuse with.
+    //
+    // The wording covers both readings of a 42501 — the row is gone, or access
+    // to it is — because from the client the two are indistinguishable without
+    // the re-read that ExperienceContext performs separately.
+    const rls = describeWriteError(pgError('42501', 'new row violates row-level security policy'), FALLBACK);
+    expect(rls).not.toContain('Try again');
+    expect(rls).toContain('no longer available');
+
+    // 23503: a child row whose parent has been deleted — a comment posted on a
+    // photo that is no longer there.
+    expect(describeWriteError(pgError('23503', 'violates foreign key constraint'), FALLBACK)).toBe(rls);
   });
 
   it('falls back for anything that is not a Postgres error', () => {
