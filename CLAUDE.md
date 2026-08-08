@@ -423,12 +423,15 @@ bare wildcard, and never a wildcard in the host. A too-broad entry is what would
 
 ## Auditing
 
-Ten read-only audit agents in `.claude/agents/`, each owning one lane. Invoke the one that matches
-the question; `trippy-security-auditor` and `trippy-auditor` together are the closest thing to "the
-audit", since they own the probe-backed core between them.
+Eleven read-only audit agents in `.claude/agents/`, each owning one lane. Invoke the one that
+matches the question; `trippy-security-auditor` and `trippy-auditor` together are the closest thing
+to "the audit", since they own the probe-backed core between them. The eleventh
+(`trippy-marketing-auditor`, added 2026-08-08) is the only one whose subject is outside the code —
+positioning, the pre-signup surface, competitors — and the only one directed to use web research;
+it still binds to the conventions file and the shared ledger (lane `marketing`) like the rest.
 
 All run on Opus except **`trippy-security-auditor`, which is pinned to Fable 5** (`model: fable` in
-its frontmatter) — deliberate, because that lane is the deepest and most adversarial of the ten.
+its frontmatter) — deliberate, because that lane is the deepest and most adversarial of the eleven.
 Don't "fix" that line to match the others.
 
 Each agent's lane is its `description:` frontmatter in `.claude/agents/` — the session is handed
