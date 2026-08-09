@@ -24,12 +24,12 @@ describe('profile form sync', () => {
   let profile: ReturnType<typeof signal<Profile | null>>;
   let updateProfile: jasmine.Spy;
   let loadOwnPaymentHandles: jasmine.Spy;
+  let loadOwnNames: jasmine.Spy;
 
   function row(overrides: Partial<Profile> = {}): Profile {
     return {
       id: 'u1',
       display_name: 'Real Name',
-      username: 'realname',
       avatar_url: null,
       theme_preference: 'system',
       ...overrides,
@@ -61,6 +61,10 @@ describe('profile form sync', () => {
       .createSpy('loadOwnPaymentHandles')
       .and.resolveTo(HANDLES);
 
+    loadOwnNames = jasmine
+      .createSpy('loadOwnNames')
+      .and.resolveTo({ first_name: 'Real', last_name: 'Name' });
+
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [
@@ -72,6 +76,7 @@ describe('profile form sync', () => {
             session: signal({ user: { email: 'user@example.com' } }),
             updateProfile,
             loadOwnPaymentHandles,
+            loadOwnNames,
             signOut: () => Promise.resolve(),
             updatePassword: () => Promise.resolve(),
           },
@@ -112,7 +117,8 @@ describe('profile form sync', () => {
 
     expect(updateProfile).toHaveBeenCalledWith({
       display_name: 'Real Name',
-      username: 'realname',
+      first_name: 'Real',
+      last_name: 'Name',
       venmo_handle: 'my-venmo',
       cashapp_handle: '$my-cashapp',
       paypal_handle: 'my-paypal',
@@ -149,8 +155,42 @@ describe('profile form sync', () => {
     fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
     await fixture.whenStable();
 
-    // The handles are omitted because their read failed; the name and the
-    // username are not, because both come from the form the user is looking at.
-    expect(updateProfile).toHaveBeenCalledWith({ display_name: 'Real Name', username: 'realname' });
+    // The handles are omitted because their read failed; the display name and
+    // the real names are not, because those reads succeeded and the values
+    // come from the form the user is looking at.
+    expect(updateProfile).toHaveBeenCalledWith({
+      display_name: 'Real Name',
+      first_name: 'Real',
+      last_name: 'Name',
+    });
+  });
+
+  it('omits the real names from the save when reading them failed', async () => {
+    // The same failure the handles have, for the same structural reason: these
+    // columns carry no select grant either, so they come back through an RPC
+    // that can fail on its own. Two empty inputs then look exactly like "the
+    // user cleared them", and saving that would overwrite a real name with a
+    // blank — which the column's own non-blank check would reject for
+    // first_name, turning a failed read into a failed save with a confusing
+    // message.
+    loadOwnNames.and.resolveTo(null);
+    fixture = TestBed.createComponent(ProfileComponent);
+    fixture.detectChanges();
+
+    profile.set(row());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Fill them so the form is valid — the point is that they are not SENT,
+    // not that the form refuses to submit.
+    type('firstName', 'Typed');
+    type('lastName', 'Anyway');
+    fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(updateProfile).toHaveBeenCalled();
+    const patch = updateProfile.calls.mostRecent().args[0] as Record<string, unknown>;
+    expect(Object.keys(patch)).not.toContain('first_name');
+    expect(Object.keys(patch)).not.toContain('last_name');
   });
 });

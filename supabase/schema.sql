@@ -21,11 +21,17 @@ create extension if not exists pgcrypto with schema extensions;
 create table profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text not null,
-  -- The public handle: unique, stable, and safe to guess at, which is what
-  -- lets search_users match on it instead of on an email address. Derived by
-  -- handle_new_user rather than collected at signup — see username_from() for
-  -- why that is a safety requirement and not a shortcut.
-  username text not null,
+  -- Real names, and NOT display-facing — which is the exact revisit condition
+  -- the ACCEPTED.md `profiles` entry names. They are excluded from the select
+  -- grant below, the way F-186 excluded the payment handles, so other members
+  -- see `display_name` and nothing else.
+  --
+  -- last_name has a length bound but no non-blank check, deliberately: rows
+  -- predating this column were backfilled by splitting `display_name`, and a
+  -- single-token name has no surname to give. Empty is the honest value;
+  -- "required" is enforced by the signup and profile forms from here on.
+  first_name text not null,
+  last_name text not null,
   avatar_url text,
   venmo_handle text,
   cashapp_handle text,
@@ -43,12 +49,9 @@ create table profiles (
   -- can never produce a blank either — a check that fires inside that trigger
   -- aborts the auth.users insert and answers 500 on signup, which is F-161.
   constraint profiles_display_name_not_blank check (btrim(display_name) <> ''),
-  -- Lowercase-only, so the stored form IS the canonical form and no surface has
-  -- to remember to fold case before rendering it. Uniqueness is the unique
-  -- index below, case-insensitively; the reserved list is a function so the
-  -- constraint and username_from() cannot disagree about what is allowed.
-  constraint profiles_username_format
-    check (username ~ '^[a-z0-9_]{3,30}$' and not public.username_is_reserved(username)),
+  constraint profiles_first_name_length check (char_length(first_name) <= 80),
+  constraint profiles_first_name_not_blank check (btrim(first_name) <> ''),
+  constraint profiles_last_name_length check (char_length(last_name) <= 80),
   constraint profiles_venmo_handle_length check (venmo_handle is null or char_length(venmo_handle) <= 64),
   constraint profiles_cashapp_handle_length check (cashapp_handle is null or char_length(cashapp_handle) <= 64),
   constraint profiles_paypal_handle_length check (paypal_handle is null or char_length(paypal_handle) <= 64)
@@ -104,68 +107,6 @@ create table experience_members (
 -- left(..., 80) lives here rather than at the call sites: display_name is
 -- capped at 80, an address may be 254 characters, and a direct API signup can
 -- send any metadata it likes (F-161).
--- Handles nobody may take. One definition, used by both `profiles_username_format`
--- and username_from(), so the constraint and the derivation cannot disagree.
--- IMMUTABLE because a CHECK may only call immutable functions — with the usual
--- caveat that adding a name here later does not evict whoever already holds it.
-create function public.username_is_reserved(candidate text)
-returns boolean
-language sql
-immutable
-set search_path = public
-as $$
-  select lower(btrim(coalesce(candidate, ''))) = any (array[
-    'admin', 'administrator', 'root', 'support', 'help', 'staff', 'system',
-    'trippy', 'official', 'security', 'moderator'
-  ]);
-$$;
-
--- Derive a *free* username from whatever we have.
---
--- The loop is the point. This is called by handle_new_user, and a unique
--- violation inside that trigger aborts the auth.users insert and answers 500 on
--- account creation (F-161, measured — the same reason F-235 added no constraint
--- there). So it resolves collisions by suffixing and always returns something
--- free: dana, dana2, dana3.
---
--- The consequence is a product one: signup cannot collect a username, because a
--- name the user typed could silently become "dana2" with no way to tell them.
--- They choose theirs in the profile editor, where a collision is a visible,
--- correctable error.
-create function public.username_from(candidate text, seed text)
-returns text
-language plpgsql
-set search_path = public
-as $$
-declare
-  base text;
-  attempt text;
-  n integer := 1;
-begin
-  base := lower(coalesce(nullif(btrim(candidate), ''), nullif(btrim(seed), ''), 'tripper'));
-  base := split_part(base, '@', 1);
-  base := regexp_replace(base, '[^a-z0-9_]', '', 'g');
-  base := left(base, 30);
-  if char_length(base) < 3 then
-    base := rpad(nullif(base, ''), 3, '0');
-    base := coalesce(base, 'tripper');
-  end if;
-
-  attempt := base;
-  while public.username_is_reserved(attempt)
-     or exists (select 1 from public.profiles where lower(username) = attempt)
-  loop
-    n := n + 1;
-    attempt := left(base, 30 - char_length(n::text)) || n::text;
-  end loop;
-
-  return attempt;
-end;
-$$;
-
--- Reads the whole profiles table to find a free name; no client needs that.
-revoke execute on function public.username_from(text, text) from public, anon, authenticated;
-
 create function public.display_name_from(candidate text)
 returns text
 language sql
@@ -191,6 +132,8 @@ security definer set search_path = public
 as $$
 declare
   resolved_display_name text;
+  resolved_first_name text;
+  resolved_last_name text;
 begin
   -- Both candidates go through display_name_from, not just the email: a direct
   -- API signup can put an address in raw_user_meta_data.display_name, and that
@@ -207,14 +150,26 @@ begin
     'trippy user'
   );
 
-  -- Derived, never taken from user input — username_from() always returns a
-  -- free name, so this insert cannot fail on a collision. See that function for
-  -- why "cannot fail" is the requirement.
-  insert into public.profiles (id, display_name, username, avatar_url)
+  -- Signup sends these; a direct API signup may not, so they fall back to
+  -- splitting the display name — the same rule the backfill used, so a row
+  -- created either way looks the same.
+  resolved_first_name := nullif(btrim(new.raw_user_meta_data ->> 'first_name'), '');
+  resolved_last_name := btrim(coalesce(new.raw_user_meta_data ->> 'last_name', ''));
+
+  if resolved_first_name is null then
+    resolved_first_name := split_part(resolved_display_name, ' ', 1);
+    resolved_last_name := case
+      when position(' ' in resolved_display_name) = 0 then ''
+      else btrim(substring(resolved_display_name from position(' ' in resolved_display_name) + 1))
+    end;
+  end if;
+
+  insert into public.profiles (id, display_name, first_name, last_name, avatar_url)
   values (
     new.id,
     resolved_display_name,
-    public.username_from(resolved_display_name, new.email),
+    left(resolved_first_name, 80),
+    left(resolved_last_name, 80),
     new.raw_user_meta_data ->> 'avatar_url'
   );
   return new;
@@ -872,9 +827,6 @@ create policy "users insert their own profile"
 revoke select on table public.profiles from anon, authenticated;
 grant select (id, display_name, avatar_url, theme_preference, created_at)
   on table public.profiles to authenticated;
--- The public handle. A column missing from this grant is invisible rather than
--- denied, so adding one to the table is only half of shipping it.
-grant select (username) on table public.profiles to authenticated;
 
 -- The two screens that legitimately need a handle — settle-up, and your own
 -- profile form — read it through here instead. Definer because the caller no
@@ -906,6 +858,26 @@ $$;
 
 revoke execute on function public.payment_handles_for(uuid[]) from public, anon;
 grant execute on function public.payment_handles_for(uuid[]) to authenticated;
+
+-- Your own real name, for the profile form — the only screen that needs it.
+--
+-- Same reasoning as payment_handles_for() one function up, and simpler: those
+-- have a co-member case because settle-up shows another member's handle, and a
+-- real name has no equivalent. The answer here is "you, or nobody", so the body
+-- is a single `id = auth.uid()`.
+create function public.own_profile_names()
+returns table (first_name text, last_name text)
+language sql
+security definer set search_path = public
+stable
+as $$
+  select p.first_name, p.last_name
+  from profiles p
+  where p.id = auth.uid();
+$$;
+
+revoke execute on function public.own_profile_names() from public, anon;
+grant execute on function public.own_profile_names() to authenticated;
 
 -- experiences: members can read; any authenticated user can create
 -- (the on_experience_created trigger above makes them the owner).
@@ -1828,28 +1800,31 @@ as $$
 $$;
 
 -- search_users: lets a signed-in user find another user by their exact
--- username to send a friend request. Requires an exact match rather than a
--- partial/name search, so this cannot be used to browse or fish for arbitrary
--- users by typing partial names — the reason ACCEPTED.md gives for the exact
--- match, unchanged.
+-- email address to send a friend request. Requires an exact match (after
+-- the punctuation-insensitive normalization above) rather than a
+-- partial/name search, so a user can only look someone up if they already know
+-- that person's email — this is what keeps the feature from being usable to
+-- browse or fish for arbitrary users by typing partial names.
 --
--- **It matched an email address until 2026-08-09**, which is why that entry
--- recorded a residual: a caller who guessed an address learned whether it was
--- registered. Matching a username retires it. A username is public by design —
--- guessing one reveals that a public handle is taken, which is not a secret.
+-- **This matched a username for a few hours on 2026-08-09** and was reverted
+-- with the rest of that feature. ACCEPTED.md's residual is therefore live
+-- again: a caller who guesses an address learns whether it is registered. That
+-- is the accepted tradeoff, re-accepted knowingly, not an oversight.
 --
--- No longer reads auth.users at all. SECURITY DEFINER is kept so the function
--- does not depend on the caller's column grants, and it still returns only
--- id/display_name/avatar_url.
+-- SECURITY DEFINER because auth.users isn't readable by the authenticated role
+-- directly (the same reason handle_new_user() needs elevated access to read
+-- new.email). Deliberately returns only id/display_name/avatar_url — never the
+-- matched email — so the result itself can't be used to harvest addresses.
 create function public.search_users(p_query text)
 returns table (id uuid, display_name text, avatar_url text)
 language sql
 security definer set search_path = public
 as $$
   select p.id, p.display_name, p.avatar_url
-  from public.profiles p
-  where lower(p.username) = lower(btrim(p_query))
-    and p.id <> auth.uid()
+  from auth.users u
+  join public.profiles p on p.id = u.id
+  where public.normalize_search_email(u.email) = public.normalize_search_email(p_query)
+    and u.id <> auth.uid()
   limit 1;
 $$;
 
@@ -2192,10 +2167,6 @@ create index experience_member_removals_removed_by_idx on experience_member_remo
 -- the only column any future query would filter on. Recorded so the gap does
 -- not silently return when that UI lands.
 create index notifications_recipient_idx on notifications (recipient_id);
-
--- Case-insensitive uniqueness for the public handle, without pulling in the
--- citext extension. Also the index search_users() reads on every lookup.
-create unique index profiles_username_key on profiles (lower(username));
 
 -- Deliberately NOT indexed: the ~18 no-action FKs to profiles (created_by,
 -- author_id, paid_by, uploaded_by, suggested_by, invited_by, …). They are

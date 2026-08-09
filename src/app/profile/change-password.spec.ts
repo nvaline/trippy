@@ -19,7 +19,6 @@ describe('profile change password', () => {
     return {
       id: 'u1',
       display_name: 'Real Name',
-      username: 'realname',
       avatar_url: null,
       theme_preference: 'system',
     };

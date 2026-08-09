@@ -28,7 +28,6 @@ describe('AuthService.ready', () => {
     return {
       id: userId,
       display_name: displayName,
-      username: userId.toLowerCase(),
       avatar_url: null,
       theme_preference: 'system',
     };

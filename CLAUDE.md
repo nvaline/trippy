@@ -150,14 +150,23 @@ commit that does not contain what was measured), every number below measured on 
 one canonical row each, plus 9 narrative files carrying none). The repo holds **38 migrations** and
 **19 indexes**.
 
-**2026-08-09, later: 565 specs, 40 script tests, and dev is one migration ahead of production.**
-The day added F-245's interim, F-246, F-235/F-124, and phase 1 of the username — so `npm run
-test:ci` reports **565**, `test:scripts` **40**, and `audit:check-ledger` **263 findings**. Dev
-carries `20260809211111` (display names are never addresses) and `20260809215419` (the username
-column, and `search_users` matching a handle instead of an address); **production has neither**,
-deliberately, and `db:check-live` against dev reads **142 columns, 59 policies, 20 indexes** where
+**2026-08-09, later: 563 specs, 40 script tests, and dev is three migrations ahead of production.**
+The day added F-245's interim, F-246, F-235/F-124, then a username — and then removed the username
+again the same day, because it was not becoming a sign-in credential and was to play no role in the
+app. `npm run test:ci` reports **563**, `test:scripts` **40**, `audit:check-ledger` **263 findings**.
+
+Dev carries `20260809211111` (display names are never addresses), `20260809215419` (the username,
+now undone) and `20260809223233` (**first_name/last_name, required and private**; the username
+dropped; `search_users` back to matching an exact email). **Production has none of the three**,
+deliberately: `db:check-live` against dev reads **143 columns, 59 policies, 19 indexes** where
 production is still at 141/59/19. That gap is F-170's exact shape and is held open on purpose —
 close it or say why, but do not read the numbers below as describing both projects.
+
+Two things about that reversal are worth knowing before touching this area. **Real names are not in
+the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
+reads their own through `own_profile_names()`. And returning `search_users` to an email match
+**reopened** `ACCEPTED.md`'s oracle residual; that entry records the whole round trip rather than
+just the current state.
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured

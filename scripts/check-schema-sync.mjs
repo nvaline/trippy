@@ -95,6 +95,23 @@ const GRANT_STATEMENT =
  */
 const DROP_FUNCTION_SIGNATURE = /\bdrop\s+function\s+(?:if\s+exists\s+)?(?:public\.)?(\w+\s*\([^)]*\))/gi;
 
+/**
+ * The same problem one object down: a **column** takes its column-level grants
+ * with it when it is dropped.
+ *
+ * `grant select (username) on profiles` is an atom keyed by the column, so
+ * dropping `profiles.username` orphaned it forever — the migrations declare it,
+ * `schema.sql` cannot (the column is gone), and the only way to be "in sync"
+ * was to write `revoke select (username)` into a reference that no longer
+ * declares a username. Found on 2026-08-09, the first time a column carrying
+ * its own grant was dropped; F-186 introduced column grants and nothing had
+ * removed one since.
+ *
+ * Captures the table and the column so only that column's atoms are retired —
+ * the table's other column grants must survive.
+ */
+const DROP_COLUMN = /\balter\s+table\s+(?:if\s+exists\s+)?(?:public\.)?(\w+)\s+drop\s+column\s+(?:if\s+exists\s+)?(\w+)/gi;
+
 const normalizeSpace = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
@@ -116,6 +133,7 @@ function grantAtomsIn(sql) {
   const events = [
     ...[...stripped.matchAll(GRANT_STATEMENT)].map((m) => ({ at: m.index, grant: m })),
     ...[...stripped.matchAll(DROP_FUNCTION_SIGNATURE)].map((m) => ({ at: m.index, drop: m })),
+    ...[...stripped.matchAll(DROP_COLUMN)].map((m) => ({ at: m.index, dropColumn: m })),
   ].sort((a, b) => a.at - b.at);
 
   for (const event of events) {
@@ -123,6 +141,20 @@ function grantAtomsIn(sql) {
       const target = normalizeSpace(event.drop[1]);
       for (const key of [...alive.keys()]) {
         if (key.includes(` on ${target} :: `)) {
+          alive.delete(key);
+        }
+      }
+      continue;
+    }
+
+    if (event.dropColumn) {
+      const table = normalizeSpace(event.dropColumn[1]);
+      const column = normalizeSpace(event.dropColumn[2]);
+      for (const key of [...alive.keys()]) {
+        // Keys look like `select(username) on profiles :: authenticated`, so
+        // the column list is what distinguishes this column's grants from the
+        // table's other ones.
+        if (key.includes(`(${column}) on ${table} :: `)) {
           alive.delete(key);
         }
       }

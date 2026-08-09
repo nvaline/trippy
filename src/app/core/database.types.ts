@@ -886,10 +886,11 @@ export type Database = {
           cashapp_handle: string | null
           created_at: string
           display_name: string
+          first_name: string
           id: string
+          last_name: string
           paypal_handle: string | null
           theme_preference: string
-          username: string
           venmo_handle: string | null
         }
         Insert: {
@@ -897,10 +898,11 @@ export type Database = {
           cashapp_handle?: string | null
           created_at?: string
           display_name: string
+          first_name: string
           id: string
+          last_name: string
           paypal_handle?: string | null
           theme_preference?: string
-          username: string
           venmo_handle?: string | null
         }
         Update: {
@@ -908,10 +910,11 @@ export type Database = {
           cashapp_handle?: string | null
           created_at?: string
           display_name?: string
+          first_name?: string
           id?: string
+          last_name?: string
           paypal_handle?: string | null
           theme_preference?: string
-          username?: string
           venmo_handle?: string | null
         }
         Relationships: []
@@ -1002,6 +1005,13 @@ export type Database = {
       }
       mark_split_paid: { Args: { p_split_id: string }; Returns: undefined }
       normalize_search_email: { Args: { email: string }; Returns: string }
+      own_profile_names: {
+        Args: never
+        Returns: {
+          first_name: string
+          last_name: string
+        }[]
+      }
       payment_handles_for: {
         Args: { user_ids: string[] }
         Returns: {
@@ -1044,11 +1054,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      username_from: {
-        Args: { candidate: string; seed: string }
-        Returns: string
-      }
-      username_is_reserved: { Args: { candidate: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never

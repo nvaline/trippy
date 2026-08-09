@@ -24,6 +24,8 @@ export class SignupComponent implements OnDestroy {
   private readonly router = inject(Router);
 
   protected readonly form = this.fb.nonNullable.group({
+    firstName: ['', [Validators.required, nonBlankValidator, Validators.maxLength(80)]],
+    lastName: ['', [Validators.required, nonBlankValidator, Validators.maxLength(80)]],
     // nonBlank, not just required: '   ' passes required and trims to '' on
     // the way to the database (F-138).
     displayName: ['', [Validators.required, nonBlankValidator, Validators.maxLength(80)]],
@@ -130,13 +132,29 @@ export class SignupComponent implements OnDestroy {
   // invite survive this email?" has no other answer (F-245).
   protected readonly fromInvite = isInviteReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
 
+  /**
+   * Keeps the display name following "First Last" until the user takes it over.
+   *
+   * Three required name fields would otherwise be three fields of typing for
+   * what is usually the same answer. `setValue` does not mark a control dirty,
+   * and typing in the display name does — so the moment someone edits it, this
+   * stops touching it, permanently and without a second flag to keep in sync.
+   */
+  protected syncDisplayName(): void {
+    if (this.form.controls.displayName.dirty) {
+      return;
+    }
+    const { firstName, lastName } = this.form.getRawValue();
+    this.form.controls.displayName.setValue([firstName.trim(), lastName.trim()].filter(Boolean).join(' '));
+  }
+
   async submit(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
 
-    const { displayName, email, password } = this.form.getRawValue();
+    const { firstName, lastName, displayName, email, password } = this.form.getRawValue();
     this.submitting.set(true);
     this.error.set(null);
 
@@ -145,6 +163,7 @@ export class SignupComponent implements OnDestroy {
         email,
         password,
         displayName.trim(),
+        { firstName: firstName.trim(), lastName: lastName.trim() },
         this.returnUrl,
       );
       if (signedIn) {

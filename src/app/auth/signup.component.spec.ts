@@ -42,6 +42,11 @@ describe('SignupComponent', () => {
   }
 
   function fill(): void {
+    // First and last are required now. Typing the display name last is what
+    // takes it over from the prefill, which is the behaviour being asserted
+    // below: the trimmed value the user actually typed is what gets sent.
+    type('firstName', 'Sam');
+    type('lastName', 'Rivera');
     type('displayName', '  Sam Rivera  ');
     type('email', 'sam@example.com');
     type('password', 'correct-horse-8');
@@ -62,6 +67,7 @@ describe('SignupComponent', () => {
       'sam@example.com',
       'correct-horse-8',
       'Sam Rivera',
+      { firstName: 'Sam', lastName: 'Rivera' },
       '/join/abc123token',
     );
     expect(navigateByUrl).toHaveBeenCalledWith('/join/abc123token');
@@ -88,6 +94,7 @@ describe('SignupComponent', () => {
       'sam@example.com',
       'correct-horse-8',
       'Sam Rivera',
+      { firstName: 'Sam', lastName: 'Rivera' },
       '/dashboard',
     );
   });
@@ -105,6 +112,7 @@ describe('SignupComponent', () => {
 
   it('enforces the 8-character minimum client-side', async () => {
     await setup();
+    type('firstName', 'Sam');
     type('displayName', 'Sam');
     type('email', 'sam@example.com');
     type('password', 'short7c');

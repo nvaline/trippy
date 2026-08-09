@@ -17,10 +17,14 @@ import { toThemePreference, type ThemePreference } from './theme-preference';
 export interface Profile {
   id: string;
   display_name: string;
-  /** The unique public handle. Lowercase in the database, so never folded here. */
-  username: string;
   avatar_url: string | null;
   theme_preference: ThemePreference;
+}
+
+/** What own_profile_names() returns for the caller. */
+export interface ProfileNameRow {
+  first_name: string;
+  last_name: string;
 }
 
 /** What payment_handles_for() returns for one user. */
@@ -38,13 +42,16 @@ export interface PaymentHandleRow {
  */
 export interface ProfileUpdate {
   display_name: string;
-  username?: string;
+  /** Real names are not in PROFILE_SELECT — they carry no select grant, so they
+   *  are written here and read back through own_profile_names(). */
+  first_name?: string;
+  last_name?: string;
   venmo_handle?: string | null;
   cashapp_handle?: string | null;
   paypal_handle?: string | null;
 }
 
-const PROFILE_SELECT = 'id, display_name, username, avatar_url, theme_preference';
+const PROFILE_SELECT = 'id, display_name, avatar_url, theme_preference';
 
 /**
  * Narrows a profiles row to the app's Profile.
@@ -299,6 +306,29 @@ export class AuthService {
     return data[0];
   }
 
+  /**
+   * The caller's own first and last name, for the profile form.
+   *
+   * Same shape and same reason as loadOwnPaymentHandles above: these columns
+   * carry no select grant, so they are unreadable through `.from('profiles')`
+   * and come back through a definer RPC instead. Real names are not
+   * display-facing — other members see `display_name` — which is the condition
+   * ACCEPTED.md's `profiles` entry names and F-186's answer to it.
+   */
+  async loadOwnNames(): Promise<ProfileNameRow | null> {
+    if (!this.userId()) {
+      return null;
+    }
+
+    const { data, error } = await this.supabase.client.rpc('own_profile_names');
+
+    if (error || !data || data.length === 0) {
+      return null;
+    }
+
+    return data[0];
+  }
+
   async uploadAvatar(file: File): Promise<void> {
     const userId = this.userId();
     if (!userId) {
@@ -387,6 +417,7 @@ export class AuthService {
     email: string,
     password: string,
     displayName: string,
+    names: { firstName: string; lastName: string },
     redirectPath = '/dashboard',
   ): Promise<boolean> {
     const { data, error } = await this.supabase.client.auth.signUp({
@@ -397,7 +428,11 @@ export class AuthService {
         // profiles row is born with the typed name instead of the raw email
         // (F-124). The confirmation link, when one is sent, goes through the
         // same origin-pinned redirect construction as every other link.
-        data: { display_name: displayName },
+        // first_name/last_name ride along the same way: handle_new_user reads
+        // them here, and falls back to splitting the display name for a signup
+        // that arrives without them (a direct API call). The trigger can never
+        // raise — F-161 — so every branch of it yields a value.
+        data: { display_name: displayName, first_name: names.firstName, last_name: names.lastName },
         emailRedirectTo: this.emailRedirectTo(redirectPath),
       },
     });

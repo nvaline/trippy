@@ -102,6 +102,19 @@ load-bearing.
 > `audit/probes/suites/security-fixes.mjs` (`f235-directory-exposes-no-email-addresses`), so it is
 > now checked rather than believed.
 
+> **Fired a third time the same day, and this time in advance — 2026-08-09.** `profiles` gained
+> `first_name` and `last_name`: real names, and the clearest example yet of a column that is *not*
+> display-facing, which is this entry's stated revisit condition. Unlike F-186 and F-235, the
+> condition was recognised **before** the column shipped rather than after, so the answer went in
+> with it: neither name is in the select grant. Other members see `display_name`; the owner reads
+> their own through `own_profile_names()`, the same shape as `payment_handles_for()`.
+>
+> So the acceptance stands unchanged for a third time, and for the third time what kept it true was
+> a column-level grant rather than a policy. `audit/probes/suites/profile-names.mjs` attempts the
+> read and is refused — `permission denied for table profiles` — with a paired probe proving the
+> display columns still work, because a denial-only suite passes just as happily against a table
+> nobody can use.
+
 ---
 
 ## `search_users` requires an exact email match
@@ -133,8 +146,9 @@ actually starts.
 > anti-browsing boundary is the `profiles` grant, and that is **F-235, open** — an auditor should
 > report it, and this entry forecloses nothing about it.
 
-~~**Known residual:** the RPC is an oracle — a caller who guesses an address learns whether it is
-registered.~~ **Discharged 2026-08-09** — see the username note below.
+**Known residual:** the RPC is an oracle — a caller who guesses an address learns whether it is
+registered. **Discharged for a few hours on 2026-08-09 and then live again** — see the two notes
+below, in order.
 
 > **F-235 WAS DECIDED — 2026-08-09, and the decision was "the data, not the policy."** The
 > directory stays readable: the `using (true)` policy and the `select (id, display_name,
@@ -168,9 +182,23 @@ registered.~~ **Discharged 2026-08-09** — see the username note below.
 > if this is ever re-verified: the probe must use another account's address, and prove that account
 > is findable by handle first.
 
+> **REVERSED the same day — 2026-08-09, hours later. The residual is live again.** The username was
+> removed (migration `20260809223233`): it was not becoming a sign-in credential and was to play no
+> role in the app, so keeping a not-null unique column no user could see or set would have been
+> designed-but-unbuilt schema. `search_users` went back to matching an exact **email**, exactly as
+> the paragraphs above this note describe.
+>
+> The note before this one is left standing rather than deleted, because "we tried this and it
+> worked, then removed it for an unrelated product reason" is the useful record — and because the
+> next person to reach for a username should know the search oracle is what it buys.
+>
+> Measured, not assumed: `audit/probes/suites/profile-names.mjs`'s
+> `search-answers-to-an-email-again` resolves another account's address on dev and reports *"the
+> oracle is open, as accepted"*. This entry is therefore describing something executed today.
+
 **Revisit when:** abuse appears, where the fix is rate-limiting per caller rather than changing the
-match semantics. (The F-235 half of this condition is discharged above; the oracle half is
-discharged by the username switch.)
+match semantics. (The F-235 half of this condition is discharged above; the oracle half was
+discharged and then reopened, and stands.)
 
 **Watch this one, for mobile:** "find friends from your contacts" is the most predictable feature
 request of a native app, and it *is* the directory-browsing this entry declines. Decide F-235 before

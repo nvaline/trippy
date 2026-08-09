@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AuthService, type PaymentHandleRow } from '../core/auth.service';
+import { AuthService, type PaymentHandleRow, type ProfileNameRow } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
 import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 import { nonBlankValidator } from '../auth/non-blank.validator';
@@ -60,21 +60,26 @@ export class ProfileComponent {
    */
   private readonly handlesLoaded = signal(false);
 
+  /**
+   * Own real names, and whether the read succeeded — the same pair, for the
+   * same reason. `first_name`/`last_name` carry no select grant either, so they
+   * arrive through own_profile_names() rather than on `Profile`, and a failed
+   * read must not let Save write blanks over them.
+   */
+  private readonly ownNames = signal<ProfileNameRow | null>(null);
+  private readonly namesLoaded = signal(false);
+
   protected readonly form = this.fb.nonNullable.group({
     // nonBlank as well as required: '   ' passes required, trims to '' below,
     // and used to reach the database (F-138).
     displayName: [this.authService.profile()?.display_name ?? '', [Validators.required, nonBlankValidator]],
-    // Mirrors profiles_username_format, with one deliberate relaxation: the
-    // column is lowercase-only, but this accepts either case and `save()`
-    // lowercases on the way out. Refusing "Dana" would be pedantry about a
-    // rule the user cannot see, and the friends search folds case the same way.
-    // The database is still the enforcement — a rule enforced only in
-    // TypeScript is not enforced — but matching it here means a bad handle is
-    // refused before a round trip, with a message naming the rule it broke.
-    username: [
-      this.authService.profile()?.username ?? '',
-      [Validators.required, Validators.pattern(/^[A-Za-z0-9_]{3,30}$/)],
-    ],
+    // Both required here, though the *column* allows an empty last_name: rows
+    // predating the column were backfilled by splitting display_name, and a
+    // single-token name had no surname to give. The database tolerates that
+    // history; the form does not, so a legacy account supplies one the next
+    // time it saves. That is the soft migration.
+    firstName: ['', [Validators.required, nonBlankValidator, Validators.maxLength(80)]],
+    lastName: ['', [Validators.required, nonBlankValidator, Validators.maxLength(80)]],
     venmoHandle: [''],
     cashappHandle: [''],
     paypalHandle: [''],
@@ -95,12 +100,14 @@ export class ProfileComponent {
     effect(() => {
       const profile = this.authService.profile();
       const handles = this.ownHandles();
-      if (!profile || !handles || !this.form.pristine) {
+      const names = this.ownNames();
+      if (!profile || !handles || !names || !this.form.pristine) {
         return;
       }
       this.form.setValue({
         displayName: profile.display_name ?? '',
-        username: profile.username ?? '',
+        firstName: names.first_name ?? '',
+        lastName: names.last_name ?? '',
         venmoHandle: handles.venmo_handle ?? '',
         cashappHandle: handles.cashapp_handle ?? '',
         paypalHandle: handles.paypal_handle ?? '',
@@ -111,6 +118,7 @@ export class ProfileComponent {
     // blocking the screen — but it must not then be *saved* as a wipe, which
     // is why loadFailed guards the patch in save().
     void this.loadHandles();
+    void this.loadNames();
   }
 
   private async loadHandles(): Promise<void> {
@@ -121,13 +129,19 @@ export class ProfileComponent {
     this.handlesLoaded.set(row !== null);
   }
 
+  private async loadNames(): Promise<void> {
+    const row = await this.authService.loadOwnNames();
+    this.ownNames.set(row ?? { first_name: '', last_name: '' });
+    this.namesLoaded.set(row !== null);
+  }
+
   async save(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
 
-    const { displayName, username, venmoHandle, cashappHandle, paypalHandle } = this.form.getRawValue();
+    const { displayName, firstName, lastName, venmoHandle, cashappHandle, paypalHandle } = this.form.getRawValue();
 
     this.saving.set(true);
     this.saved.set(false);
@@ -136,10 +150,12 @@ export class ProfileComponent {
     try {
       await this.authService.updateProfile({
         display_name: displayName.trim(),
-        // Lowercased on the way out, so a user typing "Dana" gets the handle
-        // they expect rather than a format error. The column is lowercase-only
-        // precisely so the stored form is the canonical one.
-        username: username.trim().toLowerCase(),
+        // Guarded the same way as the handles below: only written when the
+        // read that populated them succeeded, so a failed load can never save
+        // blanks over real names.
+        ...(this.namesLoaded()
+          ? { first_name: firstName.trim(), last_name: lastName.trim() }
+          : {}),
         // Only written when the read that populated them succeeded — see
         // handlesLoaded. Otherwise the name still saves and the handles are
         // left exactly as they are.

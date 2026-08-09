@@ -154,16 +154,21 @@ describe('auth forms — what happens when the entry is refused', () => {
       fixture = await build(SignupComponent, calls);
     });
 
-    it('reports all three fields at once when submitted empty', async () => {
+    it('reports every empty field at once, not one at a time', async () => {
+      // Five now: first name, last name, display name, email, password. The
+      // count is the point — a form that surfaces one error per submit makes
+      // the user discover the rest by attrition.
       submitForm(fixture);
       await fixture.whenStable();
       fixture.detectChanges();
 
       expect(calls.signUp).toEqual([]);
-      expect(messages(fixture).length).toBe(3);
+      expect(messages(fixture).length).toBe(5);
     });
 
     it('refuses a short password without discarding the rest of the form', async () => {
+      type(fixture, 'firstName', 'Dana');
+      type(fixture, 'lastName', 'Scully');
       type(fixture, 'displayName', 'Dana');
       type(fixture, 'email', 'dana@example.com');
       type(fixture, 'password', 'short');
@@ -173,6 +178,8 @@ describe('auth forms — what happens when the entry is refused', () => {
 
       expect(calls.signUp).toEqual([]);
       expect(messages(fixture).length).toBe(1);
+      expect(value(fixture, 'firstName')).toBe('Dana');
+      expect(value(fixture, 'lastName')).toBe('Scully');
       expect(value(fixture, 'displayName')).toBe('Dana');
       expect(value(fixture, 'email')).toBe('dana@example.com');
       // Retyping a password because the *name* field was wrong is the specific

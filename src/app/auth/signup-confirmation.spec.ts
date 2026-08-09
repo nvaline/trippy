@@ -72,6 +72,10 @@ describe('signup — the "check your inbox" state (F-135)', () => {
 
   /** Fill the form and submit, landing on the confirmation screen. */
   function signUp(email = 'dana@example.com'): void {
+    // First and last are required now; the display name follows them until it
+    // is edited, and typing it here is what takes it over.
+    type('firstName', 'Dana');
+    type('lastName', 'Scully');
     type('displayName', 'Dana');
     type('email', email);
     type('password', 'long-enough-password');

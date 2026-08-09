@@ -62,6 +62,7 @@ describe('profile forms — what happens when the entry is refused', () => {
             profile: signal({ display_name: 'Dana', username: 'dana', avatar_url: null }),
             loadOwnPaymentHandles: () =>
               Promise.resolve({ id: 'me', venmo_handle: null, cashapp_handle: null, paypal_handle: null }),
+            loadOwnNames: () => Promise.resolve({ first_name: 'Real', last_name: 'Name' }),
             updateProfile: (input: unknown) => {
               saved.push(input);
               return Promise.resolve();
