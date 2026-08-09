@@ -66,6 +66,16 @@ const TITLE_CLEARANCE_PX = 8;
 /** The title block's own offset from the bottom of the cover (`bottom-4`). */
 const TITLE_BOTTOM_INSET_PX = 16;
 
+/** Child routes of the experience shell, in the order the pills render. */
+const TAB_ROUTES = ['chat', 'timeline', 'itinerary', 'ideas', 'expenses'] as const;
+
+/**
+ * How far a pointer must travel horizontally before a press on the tab bar
+ * becomes a scrub. Below this it is a tap, and taps must reach the routerLink
+ * anchors exactly as they always have.
+ */
+const SCRUB_THRESHOLD_PX = 10;
+
 /**
  * The height the cover *would* take from its aspect ratio alone.
  *
@@ -307,6 +317,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
 
   private readonly coverContainer = viewChild<ElementRef<HTMLDivElement>>('coverContainer');
   private readonly coverTitle = viewChild<ElementRef<HTMLDivElement>>('coverTitle');
+  private readonly tabNav = viewChild<ElementRef<HTMLElement>>('tabNav');
   private readonly memberRow = viewChild<ElementRef<HTMLDivElement>>('memberRow');
   private readonly scrollArea = viewChild<ElementRef<HTMLElement>>('scrollArea');
 
@@ -460,6 +471,143 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     this.photos.refresh();
   };
 
+  // ---- tab bar scrub (slide-to-select) -----------------------------------
+  //
+  // A finger can slide along the pill bar and release on a tab, the way an iOS
+  // segmented control scrubs. While sliding, the highlight follows the finger
+  // as a *preview*; the navigation happens once, on release — each tab is a
+  // lazy-loaded route whose stores refresh on entry, so navigating live at
+  // every crossing would load several pages in one gesture.
+
+  /** True while a slide is in progress; drives the label hide below `sm`. */
+  protected readonly scrubbing = signal(false);
+  /** The pill under the finger, 0-4, or null outside a scrub. */
+  protected readonly scrubIndex = signal<number | null>(null);
+
+  private scrubPointerId: number | null = null;
+  private scrubStartX = 0;
+  private scrubStartY = 0;
+  /**
+   * After a scrub commits, the browser still delivers a click to the anchor the
+   * gesture *started* on — which would navigate to the wrong tab. Armed on
+   * release and disarmed on the very next tick, so an absent click (pointer
+   * capture makes delivery browser-dependent) can never swallow a later tap.
+   */
+  private suppressNextClick = false;
+
+  protected onNavPointerDown(event: PointerEvent): void {
+    if (!event.isPrimary || event.button !== 0) {
+      return;
+    }
+    this.scrubPointerId = event.pointerId;
+    this.scrubStartX = event.clientX;
+    this.scrubStartY = event.clientY;
+  }
+
+  protected onNavPointerMove(event: PointerEvent): void {
+    if (event.pointerId !== this.scrubPointerId) {
+      return;
+    }
+
+    if (!this.scrubbing()) {
+      const dx = event.clientX - this.scrubStartX;
+      const dy = event.clientY - this.scrubStartY;
+      // Horizontal, decisively: a mostly-vertical wobble is someone's thumb
+      // resting on the bar mid-scroll, not a scrub.
+      if (Math.abs(dx) < SCRUB_THRESHOLD_PX || Math.abs(dx) <= Math.abs(dy)) {
+        return;
+      }
+      this.scrubbing.set(true);
+      try {
+        this.tabNav()?.nativeElement.setPointerCapture(event.pointerId);
+      } catch {
+        // Synthetic pointer events (specs) have no active pointer to capture.
+      }
+    }
+
+    this.scrubIndex.set(this.pillIndexAt(event.clientX));
+  }
+
+  protected onNavPointerUp(event: PointerEvent): void {
+    if (event.pointerId !== this.scrubPointerId) {
+      return;
+    }
+
+    const index = this.scrubbing() ? this.scrubIndex() : null;
+    this.endScrub();
+    if (index === null) {
+      // A tap: the anchor's own routerLink click is about to handle it.
+      return;
+    }
+
+    this.suppressNextClick = true;
+    setTimeout(() => (this.suppressNextClick = false));
+
+    const id = this.experience?.id;
+    const route = TAB_ROUTES[index];
+    if (id && !this.router.url.split('?')[0].endsWith(`/${route}`)) {
+      void this.router.navigate(['/experiences', id, route]);
+    }
+  }
+
+  protected onNavPointerCancel(event: PointerEvent): void {
+    if (event.pointerId !== this.scrubPointerId) {
+      return;
+    }
+    this.endScrub();
+  }
+
+  private endScrub(): void {
+    this.scrubPointerId = null;
+    this.scrubbing.set(false);
+    this.scrubIndex.set(null);
+  }
+
+  /**
+   * Live rects rather than a cache: hiding the labels at scrub entry is itself
+   * a reflow, and a cache taken before it settles is exactly the stale-geometry
+   * bug the hide exists to prevent. Five rect reads per move is nothing.
+   */
+  private pillIndexAt(x: number): number {
+    const pills = Array.from(this.tabNav()?.nativeElement.querySelectorAll('a') ?? []);
+    for (let i = 0; i < pills.length; i++) {
+      if (x < pills[i].getBoundingClientRect().right) {
+        return i;
+      }
+    }
+    // Past the right edge (the pointer is captured, so x can leave the bar):
+    // clamp to the last pill, mirroring the loop's implicit left clamp.
+    return Math.max(0, pills.length - 1);
+  }
+
+  private readonly onNavClickCapture = (event: MouseEvent): void => {
+    if (this.suppressNextClick) {
+      this.suppressNextClick = false;
+      event.preventDefault();
+      // Capture phase, so this stops the event before it ever reaches the
+      // anchor's routerLink handler — preventDefault alone is not enough.
+      event.stopPropagation();
+    }
+  };
+
+  /** The pill's color classes; during a scrub the preview outranks the router. */
+  protected pillClass(index: number, routerActive: boolean): string {
+    const highlighted = this.scrubbing() ? this.scrubIndex() === index : routerActive;
+    return highlighted
+      ? 'bg-indigo-600 text-white shadow-sm'
+      : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200';
+  }
+
+  /**
+   * The active tab's label is what makes its pill wider than its neighbours
+   * below `sm`, so while a scrub is live every label hides and all five pills
+   * sit at equal width — the targets stay still under the finger for the whole
+   * slide. At `sm`+ every label is always visible and nothing here changes.
+   */
+  protected labelClass(routerActive: boolean): string {
+    return !this.scrubbing() && routerActive ? '' : 'hidden sm:inline';
+  }
+
   ngAfterViewInit(): void {
     this.measureHeader();
 
@@ -468,6 +616,11 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     // phone, and it stays pinned at the old measurement (F-083).
     window.addEventListener('resize', this.onResize);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
+
+    // Capture phase, which a template binding cannot express: the post-scrub
+    // click must be stopped before it descends to the anchor's routerLink
+    // handler, and a bubble listener on the nav runs after it.
+    this.tabNav()?.nativeElement.addEventListener('click', this.onNavClickCapture, { capture: true });
 
     const scrollEl = this.scrollArea()?.nativeElement;
     if (scrollEl) {
@@ -486,6 +639,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     this.navigationSubscription?.unsubscribe();
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.tabNav()?.nativeElement.removeEventListener('click', this.onNavClickCapture, { capture: true });
 
     const scrollEl = this.scrollArea()?.nativeElement;
     if (scrollEl) {
