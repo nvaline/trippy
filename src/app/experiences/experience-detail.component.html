@@ -36,11 +36,23 @@
            long one cannot outrun any scrim. -->
       <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
 
+      <!-- Exempt from `chromeOpacity`, unlike its two neighbours below.
+           `chromeOpacity` hits zero at 40% of the collapse gesture, so the only
+           way out of an experience vanished for most of the range — and getting
+           it back meant scrolling the content to its own top and then scrolling
+           further up to re-expand the header, which is a lot of gesture to ask
+           for "go back".
+
+           The fade's stated reason is that it must outrun the height collapse so
+           nothing is seen half-clipped. That holds for the member row, whose
+           height collapses to zero. It does not hold here: the cover keeps 34%
+           of its height (HEADER_SHRINK_FRACTION), ~74px on a 390px phone, and
+           this button ends at top-4 + h-9 = 52px. It never reaches the clip
+           edge at any point in the gesture — asserted in
+           experience-header-collapse.spec.ts rather than left as arithmetic. -->
       <a
         routerLink="/dashboard"
-        class="absolute top-4 left-4 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors transition-opacity"
-        [style.opacity]="chromeOpacity()"
-        [class.pointer-events-none]="chromeOpacity() === 0"
+        class="absolute top-4 left-4 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
         aria-label="Back to dashboard"
       >
         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
