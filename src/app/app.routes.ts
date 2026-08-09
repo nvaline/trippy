@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard } from './auth/auth.guard';
+import { loginTitle } from './auth/login-title';
 import { experiencesLoaded } from './experiences/experiences-loaded.resolver';
 
 // Every top-level route is lazy. Eagerly importing them put all seven page
@@ -15,7 +16,9 @@ export const routes: Routes = [
   },
   {
     path: 'login',
-    title: 'Sign in · trippy',
+    // Resolved, not static: an invitee's tab said "Sign in" while the page said
+    // "You're invited" (F-245).
+    title: loginTitle,
     canActivate: [guestGuard],
     loadComponent: () => import('./auth/login.component').then((m) => m.LoginComponent),
   },
