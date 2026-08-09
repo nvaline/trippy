@@ -154,6 +154,12 @@ const NOT_FETCHED = new Set([
   'angular.dev', 'docs.docker.com', 'nodejs.org', 'www.openstreetmap.org',
   'venmo.com', 'cash.app', 'paypal.me', 'supabase.com', 'github.com',
   'example.com', 'evil.example', 'sign-in-disabled.invalid', 'itrippy.net',
+  // The canonical hostile-host placeholder in this codebase, and the reason
+  // `evil.example` is already here: it appears in `return-url.ts`'s rejected
+  // shapes and in the return-url specs as an *input* the app refuses, never as
+  // a host the page fetches. Spec files are skipped by the walk above, so this
+  // only matters when a doc comment spells the name out in full.
+  'attacker.example',
 ]);
 
 const allowed = `${directive('connect-src')} ${directive('img-src')} ${directive('media-src')} ${directive('font-src')}`;
