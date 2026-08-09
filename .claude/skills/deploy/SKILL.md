@@ -48,6 +48,26 @@ So **both** protections are on: builds Stopped *and* the published deploy locked
 would hold today; together they mean re-enabling builds later cannot silently resume
 auto-publish-on-push, which is what consumed August's credits in four days.
 
+**Update 2026-08-09 — the freeze is lifted, and auto-publish-on-push is active again.** The two
+switches came off separately, days apart: builds resumed by 2026-08-07 (four `ready` production
+deploys built 08-07/08-08 — the credit allowance evidently replenished), but the **lock held**, so
+they built into the deploy list unpublished — including the owner's manually-triggered deploy on
+2026-08-09 (`6a78d66bffc8a65a47c5b911`, `main@12b04eb`), which is what "I deployed but production
+didn't change" looks like under a lock. Unwound deliberately, in order:
+
+```
+npx netlify api unlockDeploy     --data '{"deploy_id":"6a7339eae2563300083c8e35"}'
+npx netlify api restoreSiteDeploy --data '{"site_id":"2a0e7031-4e97-4b9b-9709-1d2086c2797b","deploy_id":"6a78d66bffc8a65a47c5b911"}'
+```
+
+then verified on the live origin, not the dashboard: index hashes byte-identical to a local build
+at HEAD (`main-CHKJXCA4.js` / `styles-Y77VEAVE.css`), CSP inline-script hash matches the served
+script, `/main-DEADBEEF.js` 404s, `/privacy` and `/terms` answer 200, AASA serves
+`application/json`. **What guards the credits now is cadence, not a switch**: unlocking resumed
+auto-publish, so every push to `main` builds *and* publishes at ~15 credits against 300/month —
+batch pushes, and treat a deploy that builds but does not publish as the lock pattern returning.
+CLI auth on this Mac since 2026-08-09 (`npx netlify status` → nickvaline@gmail.com).
+
 All of this is dashboard state, recorded here only — which is precisely why it drifted within a day
 of being written down, and why the two commands above exist as the way to check rather than
 remember.

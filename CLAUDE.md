@@ -134,9 +134,10 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
   `.github/workflows/uptime.yml` runs a 15-minute cron, which is why this line used to read
   "shipped", but the row stays open because that workflow would have stayed green right through the
   unstyled-CSS outage it was written to catch. Also open: F-168's deliverability outcome. Cite the
-  ledger's status, not the existence of a file (F-209). **2026-08-05: automatic
-  deploys are paused** — free-tier credits exhausted; see the tripwires below before expecting a
-  push to `main` to reach production.
+  ledger's status, not the existence of a file (F-209). **2026-08-09: the deploy freeze is
+  lifted** — production publishes from `main` again; the credit arithmetic that caused the
+  2026-08-05 freeze (15 credits/deploy, 300/month) still applies, so see the tripwires below
+  before pushing per-commit.
 
 ## Verified working
 
@@ -213,12 +214,15 @@ Also unverified here: the two projects run **different PostgREST versions** (dev
 14.5, observed 2026-08-04). Supabase manages that, nothing in this repo pins it, and it means dev can
 behave differently from production for reasons no file here records — the F-134 pattern again.
 
-Also unverified: **the live site is not HEAD and has not been since 2026-08-05.** Deploys are
-paused and the published deploy is Locked, pinning production to `main@304ecf4`; `itrippy.net`
-serves `main-PNUMAR2U.js` / `styles-UCDLSUMH.css`, which a build at HEAD does not produce. When this
-was first noticed it was filed as possible deploy lag (F-213) — two days of identical hashes have
-since settled that it is the freeze, not lag. Every fix committed since 304ecf4, including all of
-2026-08-07, is on `main` and **not in front of users**.
+**The live site is current again as of 2026-08-09.** The freeze (2026-08-05 → 2026-08-09, which
+pinned production to `main@304ecf4` behind a Locked published deploy) ended when the lock was
+released and the owner's manual deploy at `main@12b04eb` published. Verified on the live origin
+the same day: `itrippy.net` serves `main-CHKJXCA4.js` / `styles-Y77VEAVE.css` — **byte-identical
+to a local build at HEAD**, since the commits after `12b04eb` touch only `audit/` and docs — the
+CSP inline-script hash matches the served script, `/main-DEADBEEF.js` 404s, `/privacy` and
+`/terms` answer 200, and the AASA file serves `application/json`. F-094's honest welcome screen,
+F-180's client reporter, F-181's recovery handler and F-172's legal pages are in front of users
+for the first time. F-213 (the live-vs-HEAD gap) stays `fixed`; what it warned about is over.
 
 Date this section whenever it's re-verified, and say what you *didn't* check. An undated "it works"
 claim can't decay visibly: this one previously described only the scaffold's Welcome screen and
@@ -255,10 +259,12 @@ any of that work.
 These rules stay here because the cost of not knowing them is paid before anyone thinks to open a
 runbook:
 
-- **Automatic deploys are paused (2026-08-05) and no production deploy path works** — free-tier
-  credits exhausted; builds are Stopped *and* the published deploy is Locked, pinning production to
-  `main@304ecf4`. The CLI path answers `Forbidden`, and it asks to unlock deployments *before*
-  discovering it cannot deploy. A push to `main` reaches GitHub, not production.
+- **The deploy freeze lifted 2026-08-09, and auto-publish-on-push is active again** — the lock on
+  `304ecf4` was released and the owner's manual deploy (`main@12b04eb`) published, verified on the
+  live origin. What guards the credits now is **cadence, not a switch**: every push to `main`
+  builds and publishes at ~15 credits against 300/month, which is the arithmetic that caused the
+  2026-08-05 freeze. Batch pushes. A deploy that builds but does not publish means the lock is
+  back — see the **`deploy`** skill for both states and how the freeze was unwound.
 - **Never add `!` to `public/_redirects`.** A forced rewrite would serve HTML in place of the
   `/.well-known/apple-app-site-association` file.
 - **Never re-enable `inlineCritical` in `angular.json`** while the CSP stands — Beasties rewrites
