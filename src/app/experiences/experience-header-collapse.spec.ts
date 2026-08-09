@@ -37,9 +37,14 @@ describe('the experience header collapses without stranding you', () => {
   let fixture: ComponentFixture<ExperienceDetailComponent>;
   let viewport: Viewport;
 
+  /** Overridden per-spec by `build()` below; the default is a one-line name. */
+  let experienceName = 'Tahoe Trip 2026';
+
   const experience = {
     id: 'exp-1',
-    name: 'Tahoe Trip 2026',
+    get name() {
+      return experienceName;
+    },
     location: 'Lake Tahoe, CA',
     startDate: '2026-08-10',
     endDate: '2026-08-14',
@@ -77,7 +82,7 @@ describe('the experience header collapses without stranding you', () => {
     fixture.detectChanges();
   }
 
-  beforeEach(async () => {
+  async function build(): Promise<void> {
     TestBed.overrideComponent(ExperienceDetailComponent, {
       set: {
         providers: [
@@ -137,6 +142,25 @@ describe('the experience header collapses without stranding you', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
+  }
+
+  /**
+   * Rebuild the whole component with a different trip name.
+   *
+   * A rebuild rather than a signal poke, because the thing under test is a
+   * *measurement*: the floor is derived from the title's rendered height, and
+   * that is only taken at ngAfterViewInit and on resize.
+   */
+  async function rebuildWith(name: string): Promise<void> {
+    viewport.destroy();
+    TestBed.resetTestingModule();
+    experienceName = name;
+    await build();
+  }
+
+  beforeEach(async () => {
+    experienceName = 'Tahoe Trip 2026';
+    await build();
   });
 
   afterEach(() => {
@@ -164,6 +188,39 @@ describe('the experience header collapses without stranding you', () => {
     await collapse();
 
     expect(style(backLink()).pointerEvents).not.toBe('none');
+  });
+
+  it('never lets the title climb behind the back button', async () => {
+    // The follow-up complaint, and the reason the collapse now has a measured
+    // floor rather than a fixed 66%: the title is anchored to the bottom of the
+    // cover, so it rises as the cover shrinks, and with the back button no
+    // longer fading out of the way the name slid underneath it.
+    await collapse();
+
+    const button = backLink().getBoundingClientRect();
+    const title = el('h1').parentElement!.getBoundingClientRect();
+
+    expect(title.top)
+      .withContext(`title top ${title.top} vs button bottom ${button.bottom}`)
+      .toBeGreaterThanOrEqual(button.bottom);
+  });
+
+  it('keeps that clearance when the name wraps to two lines', async () => {
+    // The case a tuned constant gets wrong. A fraction that clears a one-line
+    // name does not clear a `line-clamp-2` one, and nothing says so until
+    // someone names a trip this.
+    await rebuildWith("Sarah & Michael's Wedding Weekend in Lake Tahoe");
+    await collapse();
+
+    const button = backLink().getBoundingClientRect();
+    const title = el('h1').parentElement!.getBoundingClientRect();
+
+    expect(el('h1').getBoundingClientRect().height)
+      .withContext('the name did not actually wrap, so this proves nothing')
+      .toBeGreaterThan(40);
+    expect(title.top)
+      .withContext(`title top ${title.top} vs button bottom ${button.bottom}`)
+      .toBeGreaterThanOrEqual(button.bottom);
   });
 
   it('does not let it be clipped by the collapsed cover', async () => {

@@ -53,6 +53,20 @@ const HEADER_CHROME_FADE_FRACTION = 0.4;
 const COVER_MAX_VIEWPORT_FRACTION = 0.32;
 
 /**
+ * Where the back button ends, measured from the cover's top: `top-4` (16px)
+ * plus `h-9` (36px). It is exempt from the chrome fade — it is the only way out
+ * of an experience — so unlike the buttons beside it, it is still there when the
+ * cover has finished collapsing, and the title must not climb underneath it.
+ */
+const BACK_BUTTON_BOTTOM_PX = 52;
+
+/** Clear air between that button and the title block below it. */
+const TITLE_CLEARANCE_PX = 8;
+
+/** The title block's own offset from the bottom of the cover (`bottom-4`). */
+const TITLE_BOTTOM_INSET_PX = 16;
+
+/**
  * The height the cover *would* take from its aspect ratio alone.
  *
  * Its rendered height can't be measured directly once there's anything to
@@ -292,6 +306,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   }
 
   private readonly coverContainer = viewChild<ElementRef<HTMLDivElement>>('coverContainer');
+  private readonly coverTitle = viewChild<ElementRef<HTMLDivElement>>('coverTitle');
   private readonly memberRow = viewChild<ElementRef<HTMLDivElement>>('memberRow');
   private readonly scrollArea = viewChild<ElementRef<HTMLElement>>('scrollArea');
 
@@ -303,6 +318,8 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   // start re-expanding the header).
   protected readonly headerShrink = signal(0);
   private readonly naturalCoverHeight = signal(0);
+  /** The title block's rendered height — one line or two, plus the date row. */
+  private readonly titleHeight = signal(0);
   private readonly naturalMemberRowHeight = signal(0);
 
   private readonly viewportHeight = signal(window.innerHeight);
@@ -317,9 +334,35 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
    * (~270px against the 219px the aspect ratio gives at 390px wide), so this
    * is a floor as much as a ceiling.
    */
+  /**
+   * How short the cover may get before the title runs into the back button.
+   *
+   * The title is anchored `bottom-4`, so it climbs as the cover collapses. With
+   * the back button no longer fading out, a 66% collapse slid the name behind
+   * it — measured on a real trip name, which is the case that matters: a
+   * two-line `line-clamp-2` name is twice the height of the one-line name this
+   * would have been eyeballed against.
+   *
+   * Derived from the measured title rather than a tuned constant for exactly
+   * that reason. A fraction that clears a one-line name does not clear a
+   * two-line one, and the difference is invisible until someone names a trip
+   * "Sarah & Michael's Wedding Weekend".
+   */
+  private readonly minCoverHeightPx = computed(
+    () => BACK_BUTTON_BOTTOM_PX + TITLE_CLEARANCE_PX + this.titleHeight() + TITLE_BOTTOM_INSET_PX,
+  );
+
   protected readonly coverHeightPx = computed(() => {
     const natural = Math.min(this.naturalCoverHeight(), this.viewportHeight() * COVER_MAX_VIEWPORT_FRACTION);
-    return natural > 0 ? natural * (1 - HEADER_SHRINK_FRACTION * this.headerShrink()) : null;
+    if (natural <= 0) {
+      return null;
+    }
+
+    const collapsed = natural * (1 - HEADER_SHRINK_FRACTION * this.headerShrink());
+    // `min(natural, …)` on the floor as well: on a short viewport the cover can
+    // already be smaller than the floor would ask for, and growing it *past* its
+    // natural size to make room would be a stranger bug than the one this fixes.
+    return Math.max(collapsed, Math.min(natural, this.minCoverHeightPx()));
   });
 
   // Reaches 0 well before the shrink gesture finishes — see
@@ -380,6 +423,13 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     const coverEl = this.coverContainer()?.nativeElement;
     if (coverEl) {
       this.naturalCoverHeight.set(naturalHeightOf(coverEl));
+    }
+
+    const titleEl = this.coverTitle()?.nativeElement;
+    if (titleEl) {
+      // Never pinned by a style binding, so unlike the cover this can be read
+      // directly — and it changes with the name's wrap, which is the point.
+      this.titleHeight.set(titleEl.getBoundingClientRect().height);
     }
 
     const memberRowEl = this.memberRow()?.nativeElement;

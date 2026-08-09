@@ -87,7 +87,11 @@
         </div>
       }
 
-      <div class="absolute bottom-4 left-4 right-4 text-white">
+      <!-- Measured, because how far the cover may collapse depends on how tall
+           this is: it is anchored to the bottom and climbs as the cover shrinks,
+           and the back button above no longer fades out of its way. A one-line
+           name and a `line-clamp-2` one differ by a whole line. -->
+      <div #coverTitle class="absolute bottom-4 left-4 right-4 text-white">
         <h1 class="text-2xl font-bold drop-shadow-md line-clamp-2">{{ experience.name }}</h1>
         <!-- Location is optional in the form, so the separator is too — an
              experience created without one rendered a leading "· Sep 11 – 12"
