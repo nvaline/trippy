@@ -173,16 +173,24 @@ sign-in was recent", and it had been skipping since the day it was written. The 
 establish the JWT expiry baseline `ACCEPTED.md`'s deferral needs: **dev is 3600s**, now asserted
 rather than printed.
 
-**Still not run, and still unmeasurable here:** `db:check-live`, `db:backup`, `npm audit`. This
-machine's `.env.audit` holds the `SUPABASE_AUDIT_*` pair and three `DEV_USER_*` accounts — no DB
-passwords, no service-role key — so **nothing here says a word about production's database**, and
-the account-deletion cascade probe (F-243) cannot run either.
+**Run 2026-08-09, for the first time from this machine:** `db:backup` (verified 322 kB dump +
+storage mirror — see `audit/fixes/2026-08-09.md`) and `db:check-live` against **both** projects,
+green on each. This Mac's `.env.audit` gained both DB passwords and the production service-role
+key that day, so the sentence that used to sit here ("nothing here says a word about production's
+database") is retired. PostgreSQL 17 client tools live at `/usr/local/opt/postgresql@17/bin`
+(Homebrew, not on PATH) — run `db:backup` with `PG_BIN` pointed there. **Still not run:**
+`npm audit`. Still absent: the *dev* service-role key, so the account-deletion cascade probe
+(F-243) still cannot run here.
 
-**Migration parity is NOT verified as of 2026-08-07.** The last measurement (2026-08-05) reported
-25/25 identical on both projects; **12 migrations have landed since**, and at least two are
-deliberately dev-only — the F-234 ceiling and the F-192 avatar-listing narrowing, both staged for
-the Sunday production push. Treat production as **behind dev by design** until that pass runs and
-this line is rewritten. That is F-170's structural half in its live form.
+**Migration parity IS verified as of 2026-08-09**: 38/38 identical histories, and `db:check-live`
+green against **both** projects either side of a link switch — 141 columns, 59 policies,
+19 indexes each. The Sunday pass (`audit/fixes/2026-08-09.md`) pushed the four staged migrations
+to production after a verified backup, closing F-234 and F-192 on the live database. The same
+pass found **dev itself was missing the F-138 migration** — nothing had ever pushed
+`20260807202809` to any live database, and `db:check-live` could not see the gap because
+constraints and function bodies are outside its scope. Both projects verified directly
+(constraint present, zero blank rows) once it applied. That discovery is the standing caveat on
+the green line above.
 
 The 2026-08-04 lesson this section was written around still stands and is the reason parity is
 claimed carefully: both projects once sat at matching migration *history* while their *schemas*
@@ -486,13 +494,13 @@ failed 5 of 15 — not because those fixes were wrong (they were correct, and ar
 because the morning's restore rehearsal had silently stripped the privileges they depend on
 (**F-215**; see the **`db-backup`** skill). Before recording that a tool cannot run, try running it.
 
-**Probed 2026-08-06 (F-190 fix): baseline 38 passed / 3 skipped, `security-fixes.mjs` 15/15,
-`member-removal-e2e.mjs` 17/17.** The three baseline skips are missing *seed data*, not policy
-drift: the probe user currently sees zero `experience_invites` and zero foreign comments on dev
-(measured directly), so `invite-expiry-update-ineffective` and the two comment probes have nothing
-to attempt. Plausibly fallout from the 2026-08-05 restore rehearsals. Re-seeding requires the dev
-SQL editor (`delete from supabase_migrations.seed_files`, see the **`db-migrations`** skill) and so is
-pending; until then "38/41 with 3 data skips" is the honest baseline number.
+**Probed 2026-08-09: baseline 41/41, `client-reports-ceiling.mjs` 8/8, `client-reports.mjs`
+10/10.** The three data skips that stood since the 2026-08-05 restore rehearsals (the honest
+number was "38/41 with 3 data skips" from 2026-08-06 until this run) are closed: dev was re-seeded
+via psql — `supabase_migrations.seed_files` cleared, `db:seed` re-run with the trust marker
+present — and the ceiling/sec20 probe rows deleted from dev `client_reports` (11 organic rows
+remain). The dashboard-SQL-editor dependency for re-seeding is gone; psql with
+`SUPABASE_DB_PASSWORD_DEV` covers it.
 
 **Eight dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user
 (`SUPABASE_AUDIT_*` in `.env.audit`, gitignored), a second account whose credentials live only in
@@ -507,9 +515,9 @@ one.
 role, no UptimeRobot key — while the paragraph above (written on another machine) described a
 complete file. That is why dev4–6 exist: dev1–3's passwords weren't available here, and dev signups
 are open with confirmation off, so minting fresh accounts was cheaper than recovering. This Mac's
-copy now maps `DEV_USER_{1,2,3}_*` to **dev4/dev5/dev6**. Anything needing the DB passwords
-(`db:check-live`) or the service role (`db:backup`'s mirror) still cannot run from this machine
-until those keys are added here.
+copy now maps `DEV_USER_{1,2,3}_*` to **dev4/dev5/dev6**, and since 2026-08-09 holds both DB
+passwords and the production service-role key, so `db:check-live` and `db:backup` run from here.
+Still absent: the dev service-role key.
 
 Three accounts is the threshold that matters: two can prove "a friend may, a stranger may not", but
 only a third can prove a *non-member who is a friend* still cannot reach in — which is a different
