@@ -977,6 +977,7 @@ export type Database = {
         Returns: string
       }
       delete_comment: { Args: { p_comment_id: string }; Returns: undefined }
+      display_name_from: { Args: { candidate: string }; Returns: string }
       is_experience_admin: {
         Args: { target_experience_id: string }
         Returns: boolean

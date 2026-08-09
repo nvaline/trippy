@@ -3,7 +3,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { AuthService } from '../core/auth.service';
 import { clearOnUserChange } from '../core/user-scoped';
 import { RefreshGate } from '../experiences/refresh-gate';
-import { colorForId, initialsForName } from '../dashboard/experience';
+import { colorForId, initialsForName, presentableName } from '../dashboard/experience';
 import {
   FriendRequestSummary,
   FriendSummary,
@@ -32,10 +32,15 @@ function toFriendUser(profile: ProfileRow | undefined, fallbackId: string): Frie
   if (!profile) {
     return { id: fallbackId, displayName: 'Unknown user', initials: '?', color: 'bg-gray-400' };
   }
+  // Defence in depth, not the fix (F-235). The fix is that `handle_new_user`
+  // no longer writes an address into display_name and the existing rows were
+  // rewritten; this covers a row the app did not create — a direct API signup
+  // sending its own metadata — and it costs one call.
+  const name = presentableName(profile.display_name);
   return {
     id: profile.id,
-    displayName: profile.display_name,
-    initials: initialsForName(profile.display_name),
+    displayName: name,
+    initials: initialsForName(name),
     color: colorForId(profile.id),
   };
 }

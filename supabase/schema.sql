@@ -74,6 +74,41 @@ create table experience_members (
   unique (experience_id, user_id)
 );
 
+-- "a name, not an address" (F-235), in one place so the signup trigger and the
+-- backfill that cleaned the existing rows cannot drift apart.
+--
+-- `profiles` is readable by every authenticated user and display_name used to
+-- fall back to the raw email, so the directory handed any signed-in account a
+-- set of real addresses — 5 of 12 dev rows, measured. The fix is the data
+-- rather than the policy: see the `profiles` policy comment below for why
+-- row-scoping is the wrong lever, and F-186 for the column grant that already
+-- took the payment handles out.
+--
+-- The pattern is `presentableName()`'s from src/app/dashboard/experience.ts,
+-- character for character — only a value that is a whole address and nothing
+-- else is reduced, so "@ada" and "Ada @ Work" survive as the names they are.
+-- Postgres ARE expands \s inside a bracket expression, so [^\s@] means what it
+-- means in JavaScript.
+--
+-- left(..., 80) lives here rather than at the call sites: display_name is
+-- capped at 80, an address may be 254 characters, and a direct API signup can
+-- send any metadata it likes (F-161).
+create function public.display_name_from(candidate text)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select left(
+    case
+      when btrim(candidate) ~ '^[^\s@]+@[^\s@]+\.[^\s@]+$'
+        then split_part(btrim(candidate), '@', 1)
+      else btrim(candidate)
+    end,
+    80
+  );
+$$;
+
 -- auto-create a profiles row for every new auth user, and auto-add the
 -- creator of an experience as its owner in experience_members.
 create function public.handle_new_user()
@@ -82,28 +117,22 @@ language plpgsql
 security definer set search_path = public
 as $$
 begin
-  -- left(..., 80) because display_name is capped at 80 and neither source is
-  -- bounded: an address may be 254 characters, and a direct API signup can send
-  -- any metadata it likes. Without it the check fires *inside* this trigger,
-  -- aborting the auth.users insert and answering 500 on account creation —
-  -- confirmed by execution before it was fixed (F-161). For any value already
-  -- within the limit left() is a no-op, so existing behaviour is unchanged.
+  -- Both candidates go through display_name_from, not just the email: a direct
+  -- API signup can put an address in raw_user_meta_data.display_name, and that
+  -- used to be stored verbatim (F-235).
   --
-  -- nullif(btrim(...), '') on each candidate so a whitespace-only metadata
-  -- value falls through to the email rather than satisfying coalesce and
-  -- landing a blank name (F-138). The literal at the end is unreachable in
-  -- practice — auth.users.email is populated for every email signup — and
-  -- exists so this can never be the thing that fails a signup.
+  -- nullif(..., '') on each candidate so a whitespace-only metadata value falls
+  -- through rather than satisfying coalesce and landing a blank name (F-138).
+  -- The literal at the end is unreachable in practice — auth.users.email is
+  -- populated for every email signup — and exists so this can never be the
+  -- thing that fails a signup.
   insert into public.profiles (id, display_name, avatar_url)
   values (
     new.id,
-    left(
-      coalesce(
-        nullif(btrim(new.raw_user_meta_data ->> 'display_name'), ''),
-        nullif(btrim(new.email), ''),
-        'trippy user'
-      ),
-      80
+    coalesce(
+      nullif(public.display_name_from(new.raw_user_meta_data ->> 'display_name'), ''),
+      nullif(public.display_name_from(new.email), ''),
+      'trippy user'
     ),
     new.raw_user_meta_data ->> 'avatar_url'
   );

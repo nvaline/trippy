@@ -87,6 +87,21 @@ load-bearing.
 > anyway. This entry read as an unqualified acceptance until 2026-08-07 (**F-200**), which made it
 > the one file a contributor would consult before doing exactly that.
 
+> **The other half fired too, and this time the acceptance survived — 2026-08-09 (F-235).** The
+> "the columns are display-facing by nature" premise was measured false in a way this entry never
+> anticipated: not a *new* non-display column, but `display_name` ceasing to be display-facing,
+> because `handle_new_user` filled it with the raw email. The directory was therefore handing every
+> signed-in account a list of real addresses — 5 of 12 dev profiles, probed.
+>
+> The fix was **the data, not the policy**: migration `20260809211111` stops the trigger writing an
+> address and rewrote the rows that held one. So `using (true)` and the column grant both stand
+> exactly as described above, and the premise is now true rather than merely asserted.
+>
+> The general lesson is the one this entry keeps teaching: a premise about what a column *contains*
+> decays without anything failing. The probe that measures it lives in
+> `audit/probes/suites/security-fixes.mjs` (`f235-directory-exposes-no-email-addresses`), so it is
+> now checked rather than believed.
+
 ---
 
 ## `search_users` requires an exact email match
@@ -121,9 +136,23 @@ actually starts.
 **Known residual:** the RPC is an oracle — a caller who guesses an address learns whether it is
 registered. That residual is now the *smaller* of the two, which is the point of the rewrite above.
 
-**Revisit when:** F-235 is decided, which is what actually determines whether the directory is
-readable; or if abuse appears, where the fix is rate-limiting per caller rather than changing the
-match semantics.
+> **F-235 WAS DECIDED — 2026-08-09, and the decision was "the data, not the policy."** The
+> directory stays readable: the `using (true)` policy and the `select (id, display_name,
+> avatar_url, theme_preference, created_at)` grant are both unchanged, so the paragraph above
+> remains true — any signed-in user can still read the whole user table in one request, and this
+> RPC's match semantics still gate nothing.
+>
+> What changed is the *second* claim. "Deliberately never the email" is now true of the data as
+> well as the SQL: migration `20260809211111` gives `handle_new_user` a `display_name_from()` that
+> reduces a whole address to its local part, applied to the signup metadata as well as the email,
+> and backfilled the rows that already held one. Probed on dev either side — 5 of 12 profiles were
+> addresses before, 0 of 12 after. So enumerating `profiles` yields the headcount, the signup times
+> and a list of names; it no longer yields a list of email addresses.
+>
+> This entry's product choice is unaffected and stands.
+
+**Revisit when:** abuse appears, where the fix is rate-limiting per caller rather than changing the
+match semantics. (The F-235 half of this condition is discharged above.)
 
 **Watch this one, for mobile:** "find friends from your contacts" is the most predictable feature
 request of a native app, and it *is* the directory-browsing this entry declines. Decide F-235 before

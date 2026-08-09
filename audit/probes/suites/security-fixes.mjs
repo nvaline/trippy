@@ -134,6 +134,56 @@ export default [
     expect: 'allow',
     run: ({ authed, userId }) => authed.rpc('payment_handles_for', { user_ids: [userId] }),
   },
+
+  // ---- F-235: the directory holds no email addresses ---------------------
+  //
+  // F-186 narrowed *which columns* the directory exposes. It could not do
+  // anything about what one of those columns contains: `handle_new_user` fell
+  // back to the raw email, so the still-granted `display_name` handed any
+  // signed-in account a set of real addresses — 5 of 12 dev rows when round 24
+  // measured it.
+  //
+  // Asserted from the client with a JavaScript regex on purpose. The migration
+  // decides what to rewrite with a *Postgres* regex, and a probe that reused
+  // that same expression would agree with it whether or not either is right —
+  // including agreeing that nothing matched because the pattern was wrong,
+  // which is the silent failure this most needs to catch.
+  {
+    name: 'f235-directory-exposes-no-email-addresses',
+    expect: 'empty',
+    run: async ({ authed }) => {
+      const { data, error } = await authed.from('profiles').select('id, display_name');
+      if (error) return { verdict: 'deny', detail: error.message };
+
+      // presentableName()'s pattern: a whole address and nothing else. A name
+      // that merely contains an @ is a name.
+      const addresses = (data ?? []).filter((row) =>
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((row.display_name ?? '').trim()),
+      );
+      return addresses.length === 0
+        ? { verdict: 'empty', detail: `${data?.length ?? 0} profiles, none an address` }
+        : {
+            verdict: 'allow',
+            detail: `${addresses.length} of ${data?.length ?? 0} profiles are whole email addresses`,
+          };
+    },
+  },
+  {
+    name: 'f235-display-names-are-not-blank-either',
+    expect: 'empty',
+    // The pairing this suite's header asks for: the fix rewrites a column, and
+    // over-rewriting it to '' would satisfy the probe above while breaking
+    // every surface that renders people, and would violate F-138's constraint.
+    run: async ({ authed }) => {
+      const { data, error } = await authed.from('profiles').select('id, display_name');
+      if (error) return { verdict: 'deny', detail: error.message };
+
+      const blank = (data ?? []).filter((row) => !(row.display_name ?? '').trim());
+      return blank.length === 0
+        ? { verdict: 'empty', detail: `${data?.length ?? 0} profiles, none blank` }
+        : { verdict: 'allow', detail: `${blank.length} blank display_name row(s)` };
+    },
+  },
   {
     name: 'f186-rpc-returns-nothing-for-a-stranger',
     expect: 'empty',

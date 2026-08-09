@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { AuthService } from '../core/auth.service';
 import { clearOnUserChange } from '../core/user-scoped';
-import { colorForId, initialsForName } from '../dashboard/experience';
+import { colorForId, initialsForName, presentableName } from '../dashboard/experience';
 import { FriendUser } from '../friends/friends';
 
 /** An invite addressed to me, as the dashboard renders it. Field names come
@@ -78,7 +78,10 @@ export class MemberInvitesService {
         inviteId: row.invite_id,
         experienceId: row.experience_id,
         experienceName: row.experience_name,
-        invitedByName: row.invited_by_name,
+        // `list_my_experience_invites` is SECURITY DEFINER and crosses a
+        // membership boundary to deliver this name, so it is the last site
+        // that should hand over an address (F-235).
+        invitedByName: presentableName(row.invited_by_name),
         createdAt: new Date(row.created_at),
       })),
     );
@@ -121,15 +124,20 @@ export class MemberInvitesService {
       throw new Error("Couldn't load pending invitations.");
     }
 
-    return (data as unknown as PendingInviteRow[]).map((row) => ({
-      inviteId: row.id,
-      invitee: {
-        id: row.invitee_id,
-        displayName: row.invitee?.display_name ?? 'Unknown user',
-        initials: row.invitee ? initialsForName(row.invitee.display_name) : '?',
-        color: colorForId(row.invitee_id),
-      },
-    }));
+    return (data as unknown as PendingInviteRow[]).map((row) => {
+      // One call, one name, so the label and its initials cannot disagree
+      // about whether the address was masked (F-235).
+      const name = row.invitee ? presentableName(row.invitee.display_name) : null;
+      return {
+        inviteId: row.id,
+        invitee: {
+          id: row.invitee_id,
+          displayName: name ?? 'Unknown user',
+          initials: name ? initialsForName(name) : '?',
+          color: colorForId(row.invitee_id),
+        },
+      };
+    });
   }
 
   async invite(experienceId: string, inviteeId: string): Promise<void> {
