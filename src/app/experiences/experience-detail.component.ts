@@ -484,6 +484,23 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   /** The pill under the finger, 0-4, or null outside a scrub. */
   protected readonly scrubIndex = signal<number | null>(null);
 
+  /**
+   * The sliding highlight's box, in the nav's own coordinates.
+   *
+   * A single absolutely-positioned thumb glides between pills with a CSS
+   * transition. The class-swap highlight cannot do this: it moves the color
+   * between separate elements, and there is nothing continuous for a
+   * transition to animate — which read as the highlight "snapping rigidly"
+   * from link to link.
+   *
+   * Measured in a requestAnimationFrame rather than inline: entering a scrub
+   * hides the labels, which is itself a reflow, and rects read in the same
+   * handler are the pre-reflow ones. One frame behind the finger at 60fps is
+   * invisible; a thumb parked on stale geometry is not.
+   */
+  protected readonly thumbBox = signal<{ left: number; top: number; width: number; height: number } | null>(null);
+  private thumbRaf: number | null = null;
+
   private scrubPointerId: number | null = null;
   private scrubStartX = 0;
   private scrubStartY = 0;
@@ -526,6 +543,32 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     this.scrubIndex.set(this.pillIndexAt(event.clientX));
+    this.scheduleThumbMeasure();
+  }
+
+  private scheduleThumbMeasure(): void {
+    if (this.thumbRaf !== null) {
+      return;
+    }
+    this.thumbRaf = requestAnimationFrame(() => {
+      this.thumbRaf = null;
+      const index = this.scrubIndex();
+      const navEl = this.tabNav()?.nativeElement;
+      if (index === null || !navEl) {
+        return;
+      }
+      const pill = navEl.querySelectorAll('a')[index] as HTMLElement | undefined;
+      if (pill) {
+        // offsetLeft/offsetTop are relative to the nav (it is position:
+        // relative for exactly this), so no viewport arithmetic can drift.
+        this.thumbBox.set({
+          left: pill.offsetLeft,
+          top: pill.offsetTop,
+          width: pill.offsetWidth,
+          height: pill.offsetHeight,
+        });
+      }
+    });
   }
 
   protected onNavPointerUp(event: PointerEvent): void {
@@ -534,9 +577,9 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     const index = this.scrubbing() ? this.scrubIndex() : null;
-    this.endScrub();
     if (index === null) {
       // A tap: the anchor's own routerLink click is about to handle it.
+      this.endScrub();
       return;
     }
 
@@ -546,7 +589,13 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     const id = this.experience?.id;
     const route = TAB_ROUTES[index];
     if (id && !this.router.url.split('?')[0].endsWith(`/${route}`)) {
-      void this.router.navigate(['/experiences', id, route]);
+      // The scrub state outlives the release, on purpose: ending it now would
+      // hand the highlight back to the still-current route for the frames the
+      // navigation takes, and the thumb would visibly jump backwards before
+      // landing. It ends when routerLinkActive is ready to take over in place.
+      void this.router.navigate(['/experiences', id, route]).finally(() => this.endScrub());
+    } else {
+      this.endScrub();
     }
   }
 
@@ -561,6 +610,11 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     this.scrubPointerId = null;
     this.scrubbing.set(false);
     this.scrubIndex.set(null);
+    this.thumbBox.set(null);
+    if (this.thumbRaf !== null) {
+      cancelAnimationFrame(this.thumbRaf);
+      this.thumbRaf = null;
+    }
   }
 
   /**
@@ -590,10 +644,19 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     }
   };
 
-  /** The pill's color classes; during a scrub the preview outranks the router. */
+  /**
+   * The pill's color classes. During a scrub the gliding thumb carries the
+   * background, so the pill under the finger recolors only its content —
+   * giving both pills a background would double-paint while the thumb is
+   * mid-glide between them.
+   */
   protected pillClass(index: number, routerActive: boolean): string {
-    const highlighted = this.scrubbing() ? this.scrubIndex() === index : routerActive;
-    return highlighted
+    if (this.scrubbing()) {
+      return this.scrubIndex() === index
+        ? 'text-white'
+        : 'text-gray-500 dark:text-gray-400';
+    }
+    return routerActive
       ? 'bg-indigo-600 text-white shadow-sm'
       : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200';
   }
@@ -640,6 +703,9 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.tabNav()?.nativeElement.removeEventListener('click', this.onNavClickCapture, { capture: true });
+    if (this.thumbRaf !== null) {
+      cancelAnimationFrame(this.thumbRaf);
+    }
 
     const scrollEl = this.scrollArea()?.nativeElement;
     if (scrollEl) {

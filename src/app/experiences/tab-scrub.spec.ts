@@ -98,6 +98,16 @@ describe('tab bar slide-to-select', () => {
     harness.detectChanges();
   }
 
+  function thumb(): HTMLElement | null {
+    return root().querySelector('nav div[aria-hidden]');
+  }
+
+  /** The thumb measures itself in a requestAnimationFrame; wait one out. */
+  async function frame(): Promise<void> {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    harness.detectChanges();
+  }
+
   /** down on Chat, then a threshold-crossing move — scrub is now live. */
   function beginScrub(): { x: number; y: number } {
     const start = centerOf(pills()[0]);
@@ -164,11 +174,30 @@ describe('tab bar slide-to-select', () => {
     beginScrub();
 
     pointer('pointermove', target.x, target.y);
+    await frame();
 
-    expect(pills()[3].className).toContain('bg-indigo-600');
+    // The gliding thumb carries the background now; the pill under the finger
+    // only recolors its content. Both halves are asserted, because either one
+    // alone looks like a working highlight in a screenshot and is not.
+    const glider = thumb()!;
+    expect(glider).withContext('the thumb should exist during a scrub').not.toBeNull();
+    expect(glider.style.transform).toBe(`translateX(${pills()[3].offsetLeft}px)`);
+    expect(pills()[3].className).toContain('text-white');
     expect(pills()[0].className).not.toContain('bg-indigo-600');
     expect(navigateSpy).not.toHaveBeenCalled();
     expect(router.url).toBe('/experiences/exp-1/chat');
+  });
+
+  it('glides rather than snaps: the thumb is one element with a transition', async () => {
+    await setup();
+    beginScrub();
+    await frame();
+
+    // The whole point of the thumb. A class-swap highlight moves color between
+    // separate elements and has nothing continuous to animate — which is what
+    // read as "snapping rigidly to each link".
+    expect(css(thumb()!).transitionDuration).toContain('0.15');
+    expect(css(thumb()!).transitionProperty).toContain('transform');
   });
 
   it('freezes the pills at equal width while sliding (phone)', async () => {
@@ -242,7 +271,8 @@ describe('tab bar slide-to-select', () => {
     pointer('pointercancel', target.x, target.y);
 
     expect(navigateSpy).not.toHaveBeenCalled();
-    // The highlight is the router's again, and the labels are back.
+    // The highlight is the router's again, the thumb is gone, the labels back.
+    expect(thumb()).toBeNull();
     expect(pills()[0].className).toContain('bg-indigo-600');
     expect(pills()[3].className).not.toContain('bg-indigo-600');
     expect(css(label('Chat')!).display).not.toBe('none');
@@ -269,6 +299,7 @@ describe('tab bar slide-to-select', () => {
 
     expect(css(label('Chat')!).display).not.toBe('none');
     expect(pills()[0].className).toContain('bg-indigo-600');
+    expect(thumb()).toBeNull();
   });
 
   it('hides nothing at sm and above, where every label always shows', async () => {
