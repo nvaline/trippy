@@ -5,14 +5,20 @@ import { FriendsService } from './friends.service';
 import { friendsServiceStub } from '../../testing/store-stubs';
 
 /**
- * The friend search, submitted with something that is not an email address.
+ * The friend search, submitted with something that is not a username.
  *
  * This form refuses differently from every other one in the app, and the
- * difference is deliberate: the RPC behind it requires an **exact** email match
+ * difference is deliberate: the RPC behind it requires an **exact** match
  * precisely so the user directory cannot be fished (see F-235 for what is
  * readable once you are signed in). So a partial or malformed query must not
  * become a request — and, just as importantly, must not render "No users
  * found.", which would answer a question the user did not get to ask.
+ *
+ * **It matched an email address until 2026-08-09.** Note the inversion below:
+ * `dana@example.com` is now the *invalid* input and `dana` the valid one. That
+ * is the whole point of the switch — matching a handle retires the oracle
+ * ACCEPTED.md recorded, since guessing a public handle reveals nothing that
+ * guessing a private address did.
  *
  * The refusal here is a *disabled button plus a hint* rather than a message
  * after the fact, which is the right shape for a query whose validity is
@@ -75,18 +81,19 @@ describe('friend search — what happens when the query is refused', () => {
   it('offers no dead button on an empty query, and no unexplained one', () => {
     expect(searchButton().disabled).toBeTrue();
     // Empty is not an error — the user has not tried yet — so no hint either.
-    expect(text()).not.toContain('Enter a valid, complete email address.');
+    expect(text()).not.toContain('Usernames are 3–30 characters');
   });
 
   it('explains why the button is dead once something has been typed', () => {
-    type('dana');
+    // Two characters: under the 3-character floor the column enforces.
+    type('da');
 
     expect(searchButton().disabled).toBeTrue();
-    expect(text()).toContain('Enter a valid, complete email address.');
+    expect(text()).toContain('Usernames are 3–30 characters');
   });
 
-  it('never searches a partial address', async () => {
-    type('dana@example');
+  it('never searches an address, which is no longer what this matches', async () => {
+    type('dana@example.com');
     await submit();
 
     expect(searched).toEqual([]);
@@ -94,29 +101,40 @@ describe('friend search — what happens when the query is refused', () => {
 
   it('does not answer "No users found." for a query it refused to run', async () => {
     // The failure this guards: rendering the empty-results state for input that
-    // was never sent tells the user an address does not exist when nothing was
+    // was never sent tells the user a handle does not exist when nothing was
     // checked. F-052 was this bug in its other direction — a failed search
     // rendering as "No users found."
-    type('dana@example');
+    type('da');
     await submit();
 
     expect(text()).not.toContain('No users found.');
   });
 
-  it('searches once the address is complete', async () => {
-    type('dana@example.com');
+  it('searches once the handle is long enough', async () => {
+    type('dana');
     expect(searchButton().disabled).toBeFalse();
 
     await submit();
 
-    expect(searched).toEqual(['dana@example.com']);
+    expect(searched).toEqual(['dana']);
     expect(text()).toContain('No users found.');
   });
 
-  it('trims before deciding, so a pasted address with spaces still works', async () => {
-    type('  dana@example.com  ');
+  it('trims before deciding, so a pasted handle with spaces still works', async () => {
+    type('  dana  ');
     await submit();
 
-    expect(searched).toEqual(['dana@example.com']);
+    expect(searched).toEqual(['dana']);
+  });
+
+  it('lowercases, so someone typing Dana finds dana', async () => {
+    // The stored form is lowercase-only, which is what makes this safe to do
+    // silently rather than refusing the input.
+    type('Dana');
+    expect(searchButton().disabled).toBeFalse();
+
+    await submit();
+
+    expect(searched).toEqual(['dana']);
   });
 });

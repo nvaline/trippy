@@ -59,7 +59,7 @@ describe('profile forms — what happens when the entry is refused', () => {
           provide: AuthService,
           useValue: {
             session: signal({ user: { email: 'me@example.com' } }),
-            profile: signal({ display_name: 'Dana', avatar_url: null }),
+            profile: signal({ display_name: 'Dana', username: 'dana', avatar_url: null }),
             loadOwnPaymentHandles: () =>
               Promise.resolve({ id: 'me', venmo_handle: null, cashapp_handle: null, paypal_handle: null }),
             updateProfile: (input: unknown) => {

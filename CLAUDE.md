@@ -150,8 +150,17 @@ commit that does not contain what was measured), every number below measured on 
 one canonical row each, plus 9 narrative files carrying none). The repo holds **38 migrations** and
 **19 indexes**.
 
+**2026-08-09, later: 565 specs, 40 script tests, and dev is one migration ahead of production.**
+The day added F-245's interim, F-246, F-235/F-124, and phase 1 of the username — so `npm run
+test:ci` reports **565**, `test:scripts` **40**, and `audit:check-ledger` **263 findings**. Dev
+carries `20260809211111` (display names are never addresses) and `20260809215419` (the username
+column, and `search_users` matching a handle instead of an address); **production has neither**,
+deliberately, and `db:check-live` against dev reads **142 columns, 59 policies, 20 indexes** where
+production is still at 141/59/19. That gap is F-170's exact shape and is held open on purpose —
+close it or say why, but do not read the numbers below as describing both projects.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
-`dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reports **533**, measured
+`dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
 — that last one because the app typecheck excludes specs and the Karma builder transpiles them
 without checking types, so a spec-only change is otherwise type-checked by nothing.

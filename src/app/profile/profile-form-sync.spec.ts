@@ -29,6 +29,7 @@ describe('profile form sync', () => {
     return {
       id: 'u1',
       display_name: 'Real Name',
+      username: 'realname',
       avatar_url: null,
       theme_preference: 'system',
       ...overrides,
@@ -111,6 +112,7 @@ describe('profile form sync', () => {
 
     expect(updateProfile).toHaveBeenCalledWith({
       display_name: 'Real Name',
+      username: 'realname',
       venmo_handle: 'my-venmo',
       cashapp_handle: '$my-cashapp',
       paypal_handle: 'my-paypal',
@@ -147,6 +149,8 @@ describe('profile form sync', () => {
     fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
     await fixture.whenStable();
 
-    expect(updateProfile).toHaveBeenCalledWith({ display_name: 'Real Name' });
+    // The handles are omitted because their read failed; the name and the
+    // username are not, because both come from the form the user is looking at.
+    expect(updateProfile).toHaveBeenCalledWith({ display_name: 'Real Name', username: 'realname' });
   });
 });

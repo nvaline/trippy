@@ -78,7 +78,29 @@ export function isMissingRowError(error: unknown): boolean {
  * users with "Try again" for a failure that retrying cannot fix. This is the
  * backstop for the next time they drift.
  */
+/** Postgres unique_violation. */
+const UNIQUE_VIOLATION = '23505';
+/** …specifically the one a user can provoke by choosing a handle someone holds. */
+const USERNAME_UNIQUE_INDEX = 'profiles_username_key';
+
 export function describeWriteError(error: unknown, fallback: string): string {
+  // Matched on the *constraint*, not on 23505 alone, and that distinction is
+  // the whole reason this is three lines rather than one. Other unique
+  // violations are reachable — a friend request already sent, an invite that
+  // already exists — and for those the caller's own fallback is the better
+  // message, which is what the spec below this one asserts. A blanket 23505
+  // rule would answer "that username is taken" to someone adding a friend
+  // twice.
+  //
+  // Without it, the profile form answers a taken handle with "Couldn't save
+  // your profile. Try again." — advice that cannot work, since retrying the
+  // same handle fails identically. The database is deliberately what decides:
+  // a client-side availability check would be a new anon-reachable endpoint
+  // and would still race.
+  if (errorCode(error) === UNIQUE_VIOLATION && errorMessage(error).includes(USERNAME_UNIQUE_INDEX)) {
+    return 'That username is taken — pick another.';
+  }
+
   // A dead session, reported by PostgREST. The fetch wrapper in
   // SupabaseService normally gets here first and redirects to /login, so this
   // is a backstop for anything that slips past it — and for the moment

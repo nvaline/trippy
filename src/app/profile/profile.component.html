@@ -74,6 +74,35 @@
         }
       </div>
 
+      <!-- The public handle. Editable here rather than collected at signup,
+           and that is a safety requirement rather than a preference: the
+           signup trigger derives a guaranteed-free name, because a unique
+           violation inside it would abort the auth.users insert and answer 500
+           on account creation (F-161). A name typed at signup could silently
+           become "dana2" with nothing able to say so. Here, a collision is a
+           visible, correctable error. -->
+      <div>
+        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="username">Username</label>
+        <input
+          id="username"
+          type="text"
+          formControlName="username"
+          maxlength="30"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
+          class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+        />
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+          How friends find you. Letters, numbers and underscores, 3–30 characters.
+        </p>
+        @if (form.controls.username.invalid && form.controls.username.touched) {
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">
+            Usernames are 3–30 characters, using letters, numbers and underscores.
+          </p>
+        }
+      </div>
+
       <div>
         <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">Payment handles</p>
         <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">

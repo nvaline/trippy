@@ -4,12 +4,15 @@ import { RouterLink } from '@angular/router';
 import { FriendsService } from './friends.service';
 import { UserSearchResult } from './friends';
 
-// Deliberately simple/permissive: this only gates when the app bothers to
-// call search_users, not a full RFC 5322 validator. The RPC itself requires
-// an exact email match, which is the actual anti-fishing enforcement — this
-// regex just avoids firing a request (and showing a confusing "no users
-// found") for obviously-not-an-email input.
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Search moved from an exact EMAIL match to an exact USERNAME match, which is
+// what retires ACCEPTED.md's oracle residual: guessing an address told you
+// whether it was registered, and a username is public by design.
+//
+// This only gates when the app bothers to call search_users; the RPC's exact
+// match is the actual anti-fishing enforcement. It mirrors
+// profiles_username_format so obviously-wrong input never fires a request and
+// draws a confusing "no users found".
+const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
 
 @Component({
   selector: 'app-friends',
@@ -42,13 +45,15 @@ export class FriendsComponent {
     void this.friendsService.load();
   }
 
-  protected isQueryValidEmail(): boolean {
-    return EMAIL_PATTERN.test(this.query.trim());
+  protected isQueryValidUsername(): boolean {
+    // Lowercased first: someone typing "Dana" is looking for "dana", and the
+    // stored form is always lowercase.
+    return USERNAME_PATTERN.test(this.query.trim().toLowerCase());
   }
 
   async search(): Promise<void> {
-    const query = this.query.trim();
-    if (!EMAIL_PATTERN.test(query) || this.searching()) {
+    const query = this.query.trim().toLowerCase();
+    if (!USERNAME_PATTERN.test(query) || this.searching()) {
       return;
     }
 

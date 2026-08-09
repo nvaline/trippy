@@ -889,6 +889,7 @@ export type Database = {
           id: string
           paypal_handle: string | null
           theme_preference: string
+          username: string
           venmo_handle: string | null
         }
         Insert: {
@@ -899,6 +900,7 @@ export type Database = {
           id: string
           paypal_handle?: string | null
           theme_preference?: string
+          username: string
           venmo_handle?: string | null
         }
         Update: {
@@ -909,6 +911,7 @@ export type Database = {
           id?: string
           paypal_handle?: string | null
           theme_preference?: string
+          username?: string
           venmo_handle?: string | null
         }
         Relationships: []
@@ -1041,6 +1044,11 @@ export type Database = {
         }
         Returns: undefined
       }
+      username_from: {
+        Args: { candidate: string; seed: string }
+        Returns: string
+      }
+      username_is_reserved: { Args: { candidate: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never

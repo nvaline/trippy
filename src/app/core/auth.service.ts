@@ -17,6 +17,8 @@ import { toThemePreference, type ThemePreference } from './theme-preference';
 export interface Profile {
   id: string;
   display_name: string;
+  /** The unique public handle. Lowercase in the database, so never folded here. */
+  username: string;
   avatar_url: string | null;
   theme_preference: ThemePreference;
 }
@@ -36,12 +38,13 @@ export interface PaymentHandleRow {
  */
 export interface ProfileUpdate {
   display_name: string;
+  username?: string;
   venmo_handle?: string | null;
   cashapp_handle?: string | null;
   paypal_handle?: string | null;
 }
 
-const PROFILE_SELECT = 'id, display_name, avatar_url, theme_preference';
+const PROFILE_SELECT = 'id, display_name, username, avatar_url, theme_preference';
 
 /**
  * Narrows a profiles row to the app's Profile.

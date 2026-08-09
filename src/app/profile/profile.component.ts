@@ -64,6 +64,17 @@ export class ProfileComponent {
     // nonBlank as well as required: '   ' passes required, trims to '' below,
     // and used to reach the database (F-138).
     displayName: [this.authService.profile()?.display_name ?? '', [Validators.required, nonBlankValidator]],
+    // Mirrors profiles_username_format, with one deliberate relaxation: the
+    // column is lowercase-only, but this accepts either case and `save()`
+    // lowercases on the way out. Refusing "Dana" would be pedantry about a
+    // rule the user cannot see, and the friends search folds case the same way.
+    // The database is still the enforcement — a rule enforced only in
+    // TypeScript is not enforced — but matching it here means a bad handle is
+    // refused before a round trip, with a message naming the rule it broke.
+    username: [
+      this.authService.profile()?.username ?? '',
+      [Validators.required, Validators.pattern(/^[A-Za-z0-9_]{3,30}$/)],
+    ],
     venmoHandle: [''],
     cashappHandle: [''],
     paypalHandle: [''],
@@ -89,6 +100,7 @@ export class ProfileComponent {
       }
       this.form.setValue({
         displayName: profile.display_name ?? '',
+        username: profile.username ?? '',
         venmoHandle: handles.venmo_handle ?? '',
         cashappHandle: handles.cashapp_handle ?? '',
         paypalHandle: handles.paypal_handle ?? '',
@@ -115,7 +127,7 @@ export class ProfileComponent {
       return;
     }
 
-    const { displayName, venmoHandle, cashappHandle, paypalHandle } = this.form.getRawValue();
+    const { displayName, username, venmoHandle, cashappHandle, paypalHandle } = this.form.getRawValue();
 
     this.saving.set(true);
     this.saved.set(false);
@@ -124,6 +136,10 @@ export class ProfileComponent {
     try {
       await this.authService.updateProfile({
         display_name: displayName.trim(),
+        // Lowercased on the way out, so a user typing "Dana" gets the handle
+        // they expect rather than a format error. The column is lowercase-only
+        // precisely so the stored form is the canonical one.
+        username: username.trim().toLowerCase(),
         // Only written when the read that populated them succeeded — see
         // handlesLoaded. Otherwise the name still saves and the handles are
         // left exactly as they are.

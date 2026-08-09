@@ -133,8 +133,8 @@ actually starts.
 > anti-browsing boundary is the `profiles` grant, and that is **F-235, open** — an auditor should
 > report it, and this entry forecloses nothing about it.
 
-**Known residual:** the RPC is an oracle — a caller who guesses an address learns whether it is
-registered. That residual is now the *smaller* of the two, which is the point of the rewrite above.
+~~**Known residual:** the RPC is an oracle — a caller who guesses an address learns whether it is
+registered.~~ **Discharged 2026-08-09** — see the username note below.
 
 > **F-235 WAS DECIDED — 2026-08-09, and the decision was "the data, not the policy."** The
 > directory stays readable: the `using (true)` policy and the `select (id, display_name,
@@ -151,8 +151,26 @@ registered. That residual is now the *smaller* of the two, which is the point of
 >
 > This entry's product choice is unaffected and stands.
 
+> **The residual is gone, because the thing being matched changed — 2026-08-09.** `search_users` now
+> matches an exact **username**, not an exact email (migration `20260809215419`). The oracle was
+> only ever a problem because the key was private: guessing `dana@example.com` and being told it
+> resolved revealed that a real person's address is registered here. A username is public by design
+> — it is how people are meant to find each other — so guessing one reveals that a public handle is
+> taken, which is not a disclosure.
+>
+> Probed on dev either side: `dev4` is findable by handle, and `dev4@trippy.local` matches nothing
+> (`audit/probes/suites/username.mjs`). The exact-match rule is unchanged, and so is everything this
+> entry says about *why* it is exact — a partial search would still turn this into a directory to
+> browse.
+>
+> The first version of that probe searched the caller's **own** address and passed against the
+> un-migrated function, because `search_users` has always excluded `id <> auth.uid()`. Worth knowing
+> if this is ever re-verified: the probe must use another account's address, and prove that account
+> is findable by handle first.
+
 **Revisit when:** abuse appears, where the fix is rate-limiting per caller rather than changing the
-match semantics. (The F-235 half of this condition is discharged above.)
+match semantics. (The F-235 half of this condition is discharged above; the oracle half is
+discharged by the username switch.)
 
 **Watch this one, for mobile:** "find friends from your contacts" is the most predictable feature
 request of a native app, and it *is* the directory-browsing this entry declines. Decide F-235 before
