@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
 import { nonBlankValidator } from './non-blank.validator';
-import { returnUrlParams, safeReturnUrl } from './return-url';
+import { isInviteReturnUrl, returnUrlParams, safeReturnUrl } from './return-url';
 import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
 
@@ -125,6 +125,10 @@ export class SignupComponent implements OnDestroy {
   private readonly returnUrl = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
   // So the "Already have an account? Sign in" detour keeps the invite (F-137).
   protected readonly onwardParams = returnUrlParams(this.route.snapshot.queryParamMap.get('returnUrl'));
+  // Whether an invitation is what brought them here, so the screen can say so
+  // — including from the confirmation dead end, where the question "did my
+  // invite survive this email?" has no other answer (F-245).
+  protected readonly fromInvite = isInviteReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
 
   async submit(): Promise<void> {
     if (this.form.invalid) {

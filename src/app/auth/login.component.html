@@ -1,8 +1,30 @@
 <div class="min-h-screen bg-white dark:bg-gray-950 flex flex-col justify-center px-8">
   <div class="max-w-sm mx-auto w-full">
     <app-brand-mark size="md" class="mb-6" />
-    <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Sign in</h1>
-    <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Welcome back — enter your details.</p>
+
+    @if (fromInvite) {
+      <!-- An invitee bounced off `authGuard` from /join/:token (F-245). The
+           default screen told them "Welcome back" and led with Sign in — the
+           one action someone without an account cannot take — while "Create an
+           account" was a text link. The experience and the inviter cannot be
+           named without a backend that reads the token unauthenticated, so
+           this says only what the URL actually proves. -->
+      <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">You're invited</h1>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
+        Create an account to join. Already on trippy? Sign in below.
+      </p>
+
+      <a
+        routerLink="/signup"
+        [queryParams]="onwardParams"
+        class="block w-full text-center bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
+      >Create an account</a>
+
+      <p class="text-center text-xs text-gray-500 dark:text-gray-400 my-6">Already have an account?</p>
+    } @else {
+      <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Sign in</h1>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Welcome back — enter your details.</p>
+    }
 
     <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-4">
       <div>
@@ -51,23 +73,24 @@
         <p role="alert" class="text-xs text-rose-600">{{ error() }}</p>
       }
 
-      <button
-        type="submit"
-        [disabled]="submitting()"
-        class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
-      >
+      <button type="submit" [disabled]="submitting()" [class]="submitButtonClass">
         {{ submitting() ? 'Signing in…' : 'Sign in' }}
       </button>
     </form>
 
-    <p class="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
-      New to trippy?
-      <a routerLink="/signup" [queryParams]="onwardParams" class="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">Create an account</a>
-    </p>
+    @if (!fromInvite) {
+      <p class="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
+        New to trippy?
+        <a routerLink="/signup" [queryParams]="onwardParams" class="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">Create an account</a>
+      </p>
 
-    <a routerLink="/" class="block text-center text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mt-4">
-      &larr; Back
-    </a>
+      <!-- Hidden on the invite path: it points at `/` and drops the token, a
+           third site of F-137's class. Hiding the trap is not fixing it; the
+           finding hands that to the auth lane. -->
+      <a routerLink="/" class="block text-center text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mt-4">
+        &larr; Back
+      </a>
+    }
 
     <p class="text-center text-xs text-gray-500 dark:text-gray-400 mt-6">
       <a routerLink="/privacy" class="hover:text-gray-600 dark:hover:text-gray-300">Privacy</a>

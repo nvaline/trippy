@@ -49,6 +49,34 @@ export function returnUrlParams(raw: string | null | undefined): { returnUrl?: s
   return raw ? { returnUrl: safeReturnUrl(raw) } : {};
 }
 
+/**
+ * Does this `returnUrl` mean "an invitation sent me here"? (F-245)
+ *
+ * `/join/:token` is behind `authGuard`, so every stranger a share link reaches
+ * is rewritten to `/login?returnUrl=/join/<token>` — and that parameter is the
+ * only evidence the sign-in screen has that an invitation exists at all. It is
+ * enough to change what the screen says and which action it leads with, which
+ * is the whole interim fix; naming the *experience* needs a backend that can
+ * read the token without a session.
+ *
+ * Deliberately routed through `safeReturnUrl` rather than matching the raw
+ * value. Two reasons: this file's rule is that the value is sanitised at every
+ * hop rather than trusted because an earlier hop checked it, and a hostile
+ * `returnUrl` must not be able to plant an invitation cue on the sign-in page —
+ * `https://attacker.example/join/x` and `//attacker.example/join/x` both
+ * collapse to /dashboard before the match runs.
+ *
+ * The token is *not* validated here — that is the backend half this interim
+ * leaves out — so an expired invite still reads as one until `/join` reports
+ * otherwise after sign-in.
+ */
+export function isInviteReturnUrl(raw: string | null | undefined): boolean {
+  // `safeReturnUrl` returns `pathname + search` and never a fragment, so the
+  // path is everything before the first `?`.
+  const path = safeReturnUrl(raw).split('?')[0];
+  return /^\/join\/[^/]+$/.test(path);
+}
+
 export function safeReturnUrl(raw: string | null | undefined): string {
   if (!raw || STRIPPED_BY_BROWSERS.test(raw) || raw.includes('\\')) {
     return DEFAULT_RETURN_URL;

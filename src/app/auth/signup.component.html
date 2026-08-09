@@ -1,6 +1,15 @@
 <div class="min-h-screen bg-white dark:bg-gray-950 flex flex-col justify-center px-8">
   <div class="max-w-sm mx-auto w-full">
     <app-brand-mark size="md" class="mb-4" />
+
+    @if (fromInvite) {
+      <!-- Above the heading in both branches, because an invitee reaches the
+           confirmation state too and that is where the invite looks lost
+           (F-245). Says only what the returnUrl proves: that an invitation
+           exists, not which experience it is for. -->
+      <p class="text-sm font-medium text-indigo-600 dark:text-indigo-400 mb-1">You've been invited to join an experience.</p>
+    }
+
     <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Create your account</h1>
 
     @if (awaitingConfirmation()) {
@@ -16,6 +25,14 @@
       <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">
         It can take a minute to arrive, and it sometimes lands in spam.
       </p>
+      @if (fromInvite) {
+        <!-- True as written: the returnUrl rides in `emailRedirectTo`, and
+             `resendConfirmation()` passes it too — so the link comes back to
+             the invite rather than the dashboard. -->
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">
+          The link brings you back to your invitation.
+        </p>
+      }
 
       @if (resent()) {
         <p role="alert" class="text-xs text-emerald-700 dark:text-emerald-400 mt-4">

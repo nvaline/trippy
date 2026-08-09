@@ -3,7 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
-import { returnUrlParams, safeReturnUrl } from './return-url';
+import { isInviteReturnUrl, returnUrlParams, safeReturnUrl } from './return-url';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
 
 @Component({
@@ -34,6 +34,22 @@ export class LoginComponent {
   // Carried onto *both* ways out of this screen. "Forgot password?" used to
   // drop it, so an invitee who mistyped their password lost the invite (F-137).
   protected readonly onwardParams = returnUrlParams(this.route.snapshot.queryParamMap.get('returnUrl'));
+  // An invitee is here because a share link bounced off authGuard, and by
+  // definition cannot sign in — so this screen leads with Create an account
+  // instead of "Welcome back" (F-245).
+  protected readonly fromInvite = isInviteReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
+
+  /**
+   * One primary action per screen.
+   *
+   * Arriving from an invite, "Create an account" is the primary and signing in
+   * is the secondary — reusing signup's existing secondary treatment
+   * (`signup.component.html`, "Use a different address") rather than inventing
+   * a third button style. `py-3` either way keeps it on the 44px floor (F-233).
+   */
+  protected readonly submitButtonClass = this.fromInvite
+    ? 'w-full bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-semibold rounded-lg px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-60'
+    : 'w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60';
 
   async submit(): Promise<void> {
     if (this.form.invalid) {
