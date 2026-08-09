@@ -155,12 +155,17 @@ The day added F-245's interim, F-246, F-235/F-124, then a username — and then 
 again the same day, because it was not becoming a sign-in credential and was to play no role in the
 app. `npm run test:ci` reports **563**, `test:scripts` **40**, `audit:check-ledger` **263 findings**.
 
-Dev carries `20260809211111` (display names are never addresses), `20260809215419` (the username,
-now undone) and `20260809223233` (**first_name/last_name, required and private**; the username
-dropped; `search_users` back to matching an exact email). **Production has none of the three**,
-deliberately: `db:check-live` against dev reads **143 columns, 59 policies, 19 indexes** where
-production is still at 141/59/19. That gap is F-170's exact shape and is held open on purpose —
-close it or say why, but do not read the numbers below as describing both projects.
+Three migrations landed: `20260809211111` (display names are never addresses), `20260809215419`
+(the username) and `20260809223233` (**first_name/last_name, required and private**; the username
+dropped again; `search_users` back to matching an exact email). The middle one adds a column the
+third removes — forward-only history working as intended.
+
+**Both projects have all three, applied in that order on 2026-08-09**, after a verified production
+backup (`trippy-production-20260809T225349Z.dump`, 324 kB, 652 TOC entries, 40 rows across 24
+tables). `db:check-live` reads **143 columns, 59 policies, 19 indexes** on *each*, and `db:status`
+shows 41/41 identical. The database went first and the client push followed — deliberately, because
+the client requires `own_profile_names()` and would otherwise have blocked Save on the profile form
+for anyone editing a display name or a payment handle. That ordering is F-170's whole subject.
 
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
