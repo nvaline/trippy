@@ -2,9 +2,46 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>trippy</title>
+  <title>trippy — every trip, memory, and experience, together</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <!-- What a link to trippy looks like when someone pastes it (F-246).
+       Before this block, six real crawler user-agents fetching the live
+       /join/:token URL all got 200, 1,666 bytes and zero og-tags — so the
+       invite link, which is the only growth loop the product has, arrived in
+       a group chat as a naked UUID with no title, image or description.
+
+       Static and product-level, which is correct for every route: unfurlers
+       do not run JavaScript, so an SPA with no prerendering cannot name the
+       *experience* here. `copyInviteLink()` is what does that today.
+
+       Two tags are absent ON PURPOSE — `og:url` and `<link rel="canonical">`.
+       Either would have to be a single static value, and pointing them at the
+       site root tells crawlers that /join/<token>, /privacy and /terms are all
+       duplicates of the homepage, and points every unfurled invite at the
+       front page. Omitted, an unfurler uses the URL it actually fetched.
+
+       Copy claims only what is built: the shared photo timeline, expense
+       splitting, itineraries. Not video (F-140 — absent at three layers,
+       whatever the welcome screen still says), not AI, not receipt scanning.
+       F-094 is what happens when this file promises a feature that was cut. -->
+  <meta name="description" content="trippy keeps a trip together: a shared photo timeline, expenses split and settled, and the plans — one place for everyone who was there.">
+  <meta property="og:site_name" content="trippy">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="trippy — every trip, memory, and experience, together">
+  <meta property="og:description" content="A shared photo timeline, expenses split and settled, and the plans — one place for everyone who was there.">
+  <!-- Absolute, because crawlers do not resolve relative paths. The origin is
+       in check-deploy-config.mjs's NOT_FETCHED, so the CSP scanner stays green. -->
+  <meta property="og:image" content="https://itrippy.net/assets/images/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="trippy — every trip, memory, and experience, together">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="trippy — every trip, memory, and experience, together">
+  <meta name="twitter:description" content="A shared photo timeline, expenses split and settled, and the plans — one place for everyone who was there.">
+  <meta name="twitter:image" content="https://itrippy.net/assets/images/og-card.png">
+
   <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="assets/images/favicon-64.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/images/favicon-180.png">

@@ -213,12 +213,23 @@ export class ExperienceDetailStore {
     this.confirmingRevoke.set(false);
   }
 
+  /**
+   * The clipboard carries a sentence, not a naked URL (F-246).
+   *
+   * This used to copy the bare link, so a group chat saw an unexplained UUID
+   * — and until the same finding's `index.html` block, no preview either.
+   * The static unfurl card is product-level and cannot name the experience,
+   * because unfurlers do not run JavaScript and there is no prerendering; this
+   * line is what actually says *which trip*, and it works in clients that
+   * render no preview at all.
+   */
   async copyInviteLink(): Promise<void> {
     const link = this.inviteLink();
     if (!link) {
       return;
     }
-    await navigator.clipboard.writeText(link);
+    const name = this.experience?.name;
+    await navigator.clipboard.writeText(name ? `Join "${name}" on trippy: ${link}` : link);
     this.inviteCopied.set(true);
   }
 
