@@ -150,6 +150,28 @@ commit that does not contain what was measured), every number below measured on 
 one canonical row each, plus 9 narrative files carrying none). The repo holds **38 migrations** and
 **19 indexes**.
 
+**2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
+`dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reports **533**, measured
+here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
+— that last one because the app typecheck excludes specs and the Karma builder transpiles them
+without checking types, so a spec-only change is otherwise type-checked by nothing.
+`npm run audit:check-ledger` also passes here and now counts **261 findings** (188 fixed, 64 open,
+6 obsolete, 2 accepted, 1 regressed) across 10 narrative files — the 244 above is the count at
+`a559361`, before round 25 filed F-245 through F-254. **Nothing else in the entry above was
+re-run**: not `test:scripts`, not the production build, not `check:deploy`, not `db:check-sync`.
+The bundle size, script-test count and migration count are still 2026-08-08's numbers, not this
+commit's.
+
+That spec is why CI was red on `12b04eb` and `d5d8f1f` while every local run was green — the two
+failures were a broken harness reporting a product bug that did not exist. It narrowed the
+fixture's *host element* to 390px, but **media queries key off the viewport, never an ancestor**,
+so it measured the desktop header crammed into a phone-width box: a layout no device renders,
+holding 9.94px of slack, which CI's Linux Chrome spent by drawing the wordmark ~4.6px wider in the
+absence of Segoe UI. In a real 390px viewport the button collapses to 44px and the search box
+carries ~113px of shrinkable slack. Two lessons worth not rediscovering: **a narrow element is not
+a narrow viewport**, and a pixel assertion that passes by 0px on one machine's system font is a
+CI failure on another's.
+
 F-181 was additionally verified the only way it can be — by reproducing it. Two production builds
 served through a local emulator of `public/_redirects`' status codes, with a real Chrome tab spanning
 the swap: without the fix the click left the page untouched, with it the tab landed on the new

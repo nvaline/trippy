@@ -8,6 +8,7 @@ import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
 import { friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
+import { createViewport, Viewport } from '../../testing/viewport';
 
 /**
  * The dashboard header has to fit on a phone.
@@ -31,9 +32,20 @@ import { friendsServiceStub, memberInvitesServiceStub } from '../../testing/stor
  * These specs measure boxes rather than reading classes, like
  * `dashboard-tap-targets.spec.ts` — Karma loads `src/styles.css`, so Tailwind
  * actually applies and `getBoundingClientRect` means something.
+ *
+ * **It measures in a 390px iframe, not a 390px `<div>`, and that distinction is
+ * the whole spec** (see `src/testing/viewport.ts`). The first version narrowed
+ * the fixture's host element, which does nothing to the media queries: `sm:`
+ * and up still applied, so it measured the desktop header crammed into a phone
+ * box — a layout no device renders, with 9.94px of slack. It passed on Windows
+ * and failed in CI, where Chrome has no Segoe UI and drew the wordmark ~4.6px
+ * wider. That was a broken harness reporting a product bug that did not exist,
+ * so this file now opens a real viewport and `phone layout is in effect` below
+ * fails loudly if it ever stops being one.
  */
 describe('DashboardComponent — the header fits on a phone', () => {
   let fixture: ComponentFixture<DashboardComponent>;
+  let viewport: Viewport;
 
   /** Narrower than any phone the app targets; 390 is the iPhone reference. */
   const PHONE_WIDTH = 390;
@@ -90,17 +102,37 @@ describe('DashboardComponent — the header fits on a phone', () => {
     }).compileComponents();
 
     fixture = TestBed.createComponent(DashboardComponent);
-    // Constrain the host, so the header lays out as it would on a phone
-    // regardless of how wide the Karma browser window happens to be.
-    fixture.nativeElement.style.width = `${PHONE_WIDTH}px`;
+    fixture.detectChanges();
+
+    // Move the rendered component into a viewport that is actually a phone, so
+    // the `sm:` variants resolve the way they do on the device.
+    viewport = createViewport(PHONE_WIDTH);
+    viewport.mount(fixture.nativeElement);
     fixture.detectChanges();
   });
 
+  afterEach(() => viewport?.destroy());
+
   it('lays the header out at the width under test, so the measurements mean something', () => {
-    // Guards the spec: if the host constraint stops applying, everything below
-    // passes on a 1200px-wide header and measures nothing.
+    // Guards the spec: if the viewport constraint stops applying, everything
+    // below passes on a 1200px-wide header and measures nothing.
+    expect(viewport.stylesheetReached())
+      .withContext('Tailwind did not reach the iframe; every box below would measure ~0')
+      .toBeTrue();
     expect(headerRow().clientWidth).toBeLessThanOrEqual(PHONE_WIDTH);
     expect(avatarLink()).not.toBeNull();
+  });
+
+  it('measures the phone layout, not the desktop one in a narrow box', () => {
+    // The failure this file was rewritten for. Constraining an *element* leaves
+    // `sm:` applying, and the header measured then is one no phone renders. The
+    // button is the tell: `h-11 w-11` with an icon below `sm`, `sm:w-auto
+    // sm:px-4` with the "+ New experience" label above it.
+    const label = fixture.nativeElement.querySelector('button[aria-label="New experience"] span');
+
+    expect(viewport.document.defaultView!.getComputedStyle(label).display)
+      .withContext('the desktop button label is visible, so this is not a phone viewport')
+      .toBe('none');
   });
 
   it('does not overflow its own row', () => {
