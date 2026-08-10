@@ -33,4 +33,20 @@
 /polyfills-*  /index.html  404
 /styles-*     /index.html  404
 
+# /assets/* (F-267). Measured on the live origin after the 2026-08-10 deploy:
+# GET /assets/images/no-such-file.png answered 200 with 4,330 bytes of
+# text/html — index.html, served by the catch-all below. F-181's exact class,
+# one prefix over.
+#
+# Inside the app that is cosmetic. Outside it is not: og:image points into
+# /assets/, so a renamed or missing card hands crawlers 200 + HTML instead of a
+# 404 — an unfurl that silently shows nothing, which is what F-246 exists to
+# prevent.
+#
+# Existing files still win: Netlify serves a real static file before applying
+# any non-forced rule, which is why /main-X3YFIIKZ.js serves while
+# /main-DEADBEEF.js 404s under the identical rule shape above. Empirical, from
+# this site.
+/assets/*     /index.html  404
+
 /*  /index.html  200
