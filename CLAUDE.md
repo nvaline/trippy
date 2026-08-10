@@ -162,10 +162,18 @@ third removes — forward-only history working as intended.
 
 **Both projects have all three, applied in that order on 2026-08-09**, after a verified production
 backup (`trippy-production-20260809T225349Z.dump`, 324 kB, 652 TOC entries, 40 rows across 24
-tables). `db:check-live` reads **143 columns, 59 policies, 19 indexes** on *each*, and `db:status`
-shows 41/41 identical. The database went first and the client push followed — deliberately, because
-the client requires `own_profile_names()` and would otherwise have blocked Save on the profile form
-for anyone editing a display name or a payment handle. That ordering is F-170's whole subject.
+tables). `db:check-live` read **143 columns, 59 policies, 19 indexes** on *each* at that point, and
+`db:status` showed 41/41 identical. The database went first and the client push followed —
+deliberately, because the client requires `own_profile_names()` and would otherwise have blocked
+Save on the profile form for anyone editing a display name or a payment handle. That ordering is
+F-170's whole subject.
+
+**Late the same day (UTC 2026-08-10), dev moved one ahead again**: `20260810011008_shopping_lists`
+— two tables, seven policies, a column-grant pin on `shopping_items` (`checked_at`/`checked_by`
+writable only through `set_shopping_item_checked()`), an assignment-notification trigger, and the
+`audit:probe:shopping` suite (11/11 on dev, fail-first verified). Dev reads **156 columns, 67
+policies, 22 indexes**; production is still at 143/59/19 until its catch-up, which must land
+**before** the shopping client deploys — the client queries tables production does not yet have.
 
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner

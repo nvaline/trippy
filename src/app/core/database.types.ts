@@ -958,6 +958,107 @@ export type Database = {
           },
         ]
       }
+      shopping_items: {
+        Row: {
+          added_by: string
+          assigned_to: string | null
+          checked_at: string | null
+          checked_by: string | null
+          created_at: string
+          id: string
+          list_id: string
+          name: string
+        }
+        Insert: {
+          added_by: string
+          assigned_to?: string | null
+          checked_at?: string | null
+          checked_by?: string | null
+          created_at?: string
+          id?: string
+          list_id: string
+          name: string
+        }
+        Update: {
+          added_by?: string
+          assigned_to?: string | null
+          checked_at?: string | null
+          checked_by?: string | null
+          created_at?: string
+          id?: string
+          list_id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shopping_items_added_by_fkey"
+            columns: ["added_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shopping_items_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shopping_items_checked_by_fkey"
+            columns: ["checked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shopping_items_list_id_fkey"
+            columns: ["list_id"]
+            isOneToOne: false
+            referencedRelation: "shopping_lists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shopping_lists: {
+        Row: {
+          created_at: string
+          created_by: string
+          experience_id: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          experience_id: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          experience_id?: string
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shopping_lists_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shopping_lists_experience_id_fkey"
+            columns: ["experience_id"]
+            isOneToOne: false
+            referencedRelation: "experiences"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -990,6 +1091,10 @@ export type Database = {
       }
       is_experience_member: {
         Args: { target_experience_id: string }
+        Returns: boolean
+      }
+      is_list_experience_member: {
+        Args: { target_list_id: string; target_user_id: string }
         Returns: boolean
       }
       join_experience_by_token: { Args: { p_token: string }; Returns: string }
@@ -1043,6 +1148,10 @@ export type Database = {
           p_latitude: number
           p_longitude: number
         }
+        Returns: undefined
+      }
+      set_shopping_item_checked: {
+        Args: { p_checked: boolean; p_item_id: string }
         Returns: undefined
       }
       update_experience: {

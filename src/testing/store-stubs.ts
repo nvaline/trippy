@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ExperienceDetailStore } from '../app/experiences/experience-detail.store';
+import { ShoppingStore } from '../app/experiences/shopping.store';
 import { ExpensesStore } from '../app/experiences/expenses.store';
 import { ItineraryStore } from '../app/experiences/itinerary.store';
 import { MemberInvitesService } from '../app/experiences/member-invites.service';
@@ -212,6 +213,32 @@ export function memberInvitesServiceStub(
     pendingForExperience: () => Promise.resolve([]),
     invite: () => Promise.resolve(),
     revoke: () => Promise.resolve(),
+    ...overrides,
+  };
+}
+
+/**
+ * ShoppingStore, stubbed. Defaults are an empty, successfully-loaded state;
+ * canCheck defaults to false so a spec that cares must opt in.
+ */
+export function shoppingStoreStub(overrides: Partial<PublicSurface<ShoppingStore>> = {}): PublicSurface<ShoppingStore> {
+  return {
+    lists: signal([]),
+    loading: signal(false),
+    loadFailed: signal(false),
+    actionError: signal(null),
+    togglingIds: signal(new Set<string>()),
+    myItems: signal([]),
+    myUncheckedCount: signal(0),
+    myUserId: signal(null),
+    canCheck: () => false,
+    refresh: unused('refresh'),
+    addList: unused('addList'),
+    deleteList: unused('deleteList'),
+    addItem: unused('addItem'),
+    deleteItem: unused('deleteItem'),
+    assignItem: unused('assignItem'),
+    setChecked: unused('setChecked'),
     ...overrides,
   };
 }

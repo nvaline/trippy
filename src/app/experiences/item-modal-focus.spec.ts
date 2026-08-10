@@ -5,6 +5,7 @@ import { ExperienceDetailComponent } from './experience-detail.component';
 import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
 import { ExperienceChatStore } from './experience-chat.store';
+import { ShoppingStore } from './shopping.store';
 import { ItineraryStore } from './itinerary.store';
 import { IdeasStore } from './ideas.store';
 import { ExpensesStore } from './expenses.store';
@@ -105,6 +106,7 @@ describe('itinerary item modal — focus after a control swaps out (F-221)', () 
           { provide: IdeasStore, useValue: noopStore },
           { provide: TimelinePhotoStore, useValue: noopStore },
           { provide: ExperienceChatStore, useValue: noopStore },
+          { provide: ShoppingStore, useValue: noopStore },
         ],
       },
     });

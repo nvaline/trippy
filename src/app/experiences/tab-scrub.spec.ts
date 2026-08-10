@@ -6,6 +6,7 @@ import { ExperienceDetailComponent } from './experience-detail.component';
 import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
 import { ExperienceChatStore } from './experience-chat.store';
+import { ShoppingStore } from './shopping.store';
 import { ItineraryStore } from './itinerary.store';
 import { IdeasStore } from './ideas.store';
 import { ExpensesStore } from './expenses.store';
@@ -127,6 +128,7 @@ describe('tab bar slide-to-select', () => {
           { provide: IdeasStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: ExperienceChatStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+          { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
         ],
       },
     });
@@ -143,6 +145,7 @@ describe('tab bar slide-to-select', () => {
               { path: 'itinerary', component: BlankTabComponent },
               { path: 'ideas', component: BlankTabComponent },
               { path: 'expenses', component: BlankTabComponent },
+              { path: 'shopping', component: BlankTabComponent },
             ],
           },
         ]),

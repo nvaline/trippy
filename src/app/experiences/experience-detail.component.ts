@@ -30,6 +30,7 @@ import { IdeasStore } from './ideas.store';
 import { ItineraryStore, PendingConflict } from './itinerary.store';
 import { ModalDirective } from '../shared/modal.directive';
 import { TimelinePhotoStore } from './timeline-photo.store';
+import { ShoppingStore } from './shopping.store';
 
 // How much of a wheel/touch scroll's delta (in px) it takes to fully
 // collapse the header — tunable "animation distance," not a real
@@ -67,7 +68,7 @@ const TITLE_CLEARANCE_PX = 8;
 const TITLE_BOTTOM_INSET_PX = 16;
 
 /** Child routes of the experience shell, in the order the pills render. */
-const TAB_ROUTES = ['chat', 'timeline', 'itinerary', 'ideas', 'expenses'] as const;
+const TAB_ROUTES = ['chat', 'timeline', 'itinerary', 'ideas', 'expenses', 'shopping'] as const;
 
 /**
  * How far a pointer must travel horizontally before a press on the tab bar
@@ -106,6 +107,7 @@ function naturalHeightOf(element: HTMLElement): number {
     ItineraryStore,
     IdeasStore,
     ExpensesStore,
+    ShoppingStore,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -121,6 +123,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   // every store the shell provides, including tabs that aren't currently open.
   private readonly ideas = inject(IdeasStore);
   private readonly photos = inject(TimelinePhotoStore);
+  private readonly shoppingStore = inject(ShoppingStore);
   protected readonly context = inject(ExperienceContext);
   private readonly router = inject(Router);
 
@@ -481,6 +484,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     this.itinerary.refresh();
     this.ideas.refresh();
     this.photos.refresh();
+    this.shoppingStore.refresh();
   };
 
   // ---- tab bar scrub (slide-to-select) -----------------------------------

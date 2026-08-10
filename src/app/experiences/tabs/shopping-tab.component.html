@@ -1,0 +1,221 @@
+<!-- The Lists/Shop toggle. Shop carries my unchecked count, because "how much
+     is left" is the question the badge answers in a store aisle. -->
+<div class="flex gap-1 rounded-full bg-gray-100 dark:bg-gray-800 p-1 mb-6 max-w-xs">
+  <button
+    type="button"
+    (click)="view.set('lists')"
+    class="flex-1 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors"
+    [class]="view() === 'lists' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
+  >
+    Lists
+  </button>
+  <button
+    type="button"
+    (click)="view.set('shop')"
+    class="flex-1 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors"
+    [class]="view() === 'shop' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
+  >
+    Shop
+    @if (shopping.myUncheckedCount() > 0) {
+      <span class="ml-1 text-xs opacity-80">({{ shopping.myUncheckedCount() }})</span>
+    }
+  </button>
+</div>
+
+@if (shopping.actionError(); as error) {
+  <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-4">{{ error }}</p>
+}
+
+@if (shopping.loadFailed()) {
+  <!-- A failed load is not an empty one (F-033). -->
+  <div class="text-center py-8">
+    <p class="text-sm text-gray-600 dark:text-gray-400 mb-3">Couldn't load the shopping lists.</p>
+    <button
+      type="button"
+      (click)="shopping.refresh()"
+      class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 py-2 px-4"
+    >
+      Try again
+    </button>
+  </div>
+} @else if (shopping.loading() && shopping.lists().length === 0) {
+  <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">Loading lists…</p>
+} @else if (view() === 'lists') {
+  <!-- ============================== Lists ============================== -->
+  <form (ngSubmit)="addList()" class="flex items-center gap-2 mb-6">
+    <input
+      [(ngModel)]="newListName"
+      name="newListName"
+      type="text"
+      maxlength="80"
+      placeholder="New list — General, Saturday dinner…"
+      aria-label="New list name"
+      class="flex-1 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+    />
+    <button
+      type="submit"
+      [disabled]="addingList() || !newListName.trim()"
+      class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+    >
+      Add
+    </button>
+  </form>
+
+  @if (shopping.lists().length === 0) {
+    <div class="text-center py-8">
+      <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-1">No lists yet</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400">
+        Start one for the whole trip, or one per meal — then assign items so nothing gets bought twice.
+      </p>
+    </div>
+  }
+
+  <div class="space-y-6">
+    @for (list of shopping.lists(); track list.id) {
+      <section class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-gray-900 dark:text-gray-100">{{ list.name }}</h3>
+          @if (list.createdBy === shopping.myUserId()) {
+            @if (confirmingDeleteListId() === list.id) {
+              <span class="text-xs text-gray-600 dark:text-gray-400">
+                Delete this list and its items?
+                <button
+                  type="button"
+                  (click)="shopping.deleteList(list.id)"
+                  class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 px-1 py-2"
+                >
+                  Delete
+                </button>
+                <button
+                  type="button"
+                  (click)="confirmingDeleteListId.set(null)"
+                  class="font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 px-1 py-2"
+                >
+                  Keep
+                </button>
+              </span>
+            } @else {
+              <button
+                type="button"
+                (click)="confirmingDeleteListId.set(list.id)"
+                class="text-xs font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 py-2 px-2 -my-2 -mx-2"
+              >
+                Delete
+              </button>
+            }
+          }
+        </div>
+
+        @if (list.items.length === 0) {
+          <p class="text-sm text-gray-500 dark:text-gray-400 mb-3">Nothing on this list yet.</p>
+        }
+
+        <ul class="space-y-2 mb-3">
+          @for (item of list.items; track item.id) {
+            <li class="flex items-center gap-3">
+              <!-- Disabled unless the RPC would allow it, so the box never
+                   offers a press the server refuses: only the assignee checks
+                   an assigned item (or the adder, while unassigned). -->
+              <input
+                type="checkbox"
+                [checked]="item.checkedAt !== null"
+                [disabled]="!shopping.canCheck(item) || shopping.togglingIds().has(item.id)"
+                (change)="toggle(item)"
+                [attr.aria-label]="'Check off ' + item.name"
+                class="h-5 w-5 rounded border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500 disabled:opacity-40"
+              />
+              <span
+                class="flex-1 min-w-0 truncate text-sm"
+                [class]="item.checkedAt !== null ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'"
+              >
+                {{ item.name }}
+              </span>
+
+              <select
+                [ngModel]="item.assignedTo ?? ''"
+                (ngModelChange)="assign(item.id, $event)"
+                [name]="'assign-' + item.id"
+                [attr.aria-label]="'Assign ' + item.name"
+                class="text-xs rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 py-1.5 pl-2 pr-6 max-w-[9rem]"
+              >
+                <option value="">Unassigned</option>
+                @for (member of context.experience?.members ?? []; track member.id) {
+                  <option [value]="member.id">{{ context.isMe(member) ? 'You' : member.displayName }}</option>
+                }
+              </select>
+
+              @if (item.addedBy === shopping.myUserId()) {
+                <button
+                  type="button"
+                  (click)="shopping.deleteItem(item.id)"
+                  [attr.aria-label]="'Delete ' + item.name"
+                  class="text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 py-2 px-1"
+                >
+                  <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              }
+            </li>
+          }
+        </ul>
+
+        <form (ngSubmit)="addItem(list.id)" class="flex items-center gap-2">
+          <input
+            [ngModel]="draft(list.id)"
+            (ngModelChange)="setDraft(list.id, $event)"
+            [name]="'draft-' + list.id"
+            type="text"
+            maxlength="120"
+            placeholder="Add an item"
+            [attr.aria-label]="'Add an item to ' + list.name"
+            class="flex-1 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          <button
+            type="submit"
+            [disabled]="!draft(list.id).trim()"
+            class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-40 py-2 px-2"
+          >
+            Add
+          </button>
+        </form>
+      </section>
+    }
+  </div>
+} @else {
+  <!-- ============================== Shop =============================== -->
+  <!-- The in-store screen: my items only, flat, big tap targets, nothing else. -->
+  @if (shopping.myItems().length === 0) {
+    <div class="text-center py-8">
+      <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-1">Nothing assigned to you</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400">
+        Items someone assigns to you show up here as a checklist for the store.
+      </p>
+    </div>
+  } @else {
+    <ul aria-label="Your shopping items" class="space-y-1">
+      @for (item of shopping.myItems(); track item.id) {
+        <li>
+          <label class="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-gray-100 dark:hover:bg-gray-800/60 cursor-pointer">
+            <input
+              type="checkbox"
+              [checked]="item.checkedAt !== null"
+              [disabled]="shopping.togglingIds().has(item.id)"
+              (change)="toggle(item)"
+              class="h-6 w-6 rounded border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span class="flex-1 min-w-0">
+              <span
+                class="block truncate text-base"
+                [class]="item.checkedAt !== null ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'"
+              >
+                {{ item.name }}
+              </span>
+              <span class="block text-xs text-gray-500 dark:text-gray-400">{{ item.listName }}</span>
+            </span>
+          </label>
+        </li>
+      }
+    </ul>
+  }
+}

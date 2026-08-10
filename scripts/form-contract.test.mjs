@@ -102,6 +102,16 @@ const FORMS = [
     what: 'search for a friend',
     covered: 'src/app/friends/friends-search-rejection.spec.ts',
   },
+  {
+    file: 'experiences/tabs/shopping-tab.component.html',
+    what: 'add a shopping list',
+    covered: 'src/app/experiences/tabs/shopping-form-rejection.spec.ts',
+  },
+  {
+    file: 'experiences/tabs/shopping-tab.component.html',
+    what: 'add a shopping item',
+    covered: 'src/app/experiences/tabs/shopping-form-rejection.spec.ts',
+  },
 ];
 
 /**

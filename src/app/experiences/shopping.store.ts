@@ -1,0 +1,277 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { AuthService } from '../core/auth.service';
+import { SupabaseService } from '../core/supabase.service';
+import { ExperienceContext } from './experience-context';
+import { RefreshGate } from './refresh-gate';
+
+export interface ShoppingItem {
+  id: string;
+  listId: string;
+  name: string;
+  addedBy: string;
+  assignedTo: string | null;
+  checkedAt: Date | null;
+  checkedBy: string | null;
+}
+
+export interface ShoppingList {
+  id: string;
+  name: string;
+  createdBy: string;
+  items: ShoppingItem[];
+}
+
+/** A row of the Shop view: my item, plus which list it came from. */
+export interface MyShoppingItem extends ShoppingItem {
+  listName: string;
+}
+
+interface ShoppingListRow {
+  id: string;
+  name: string;
+  created_by: string;
+  shopping_items: {
+    id: string;
+    name: string;
+    added_by: string;
+    assigned_to: string | null;
+    checked_at: string | null;
+    checked_by: string | null;
+    created_at: string;
+  }[];
+}
+
+/**
+ * Shared shopping lists: per-experience lists, items assignable to members,
+ * and the Shop view — everything assigned to me, flat, for use in the store.
+ *
+ * The ideas.store shape: ExperienceContext for identity, RefreshGate for
+ * re-reads on tab entry (F-113), a failed load reported rather than rendered
+ * as emptiness (F-033).
+ *
+ * Checking off goes through the `set_shopping_item_checked` RPC, never a
+ * direct update: the checked columns carry no UPDATE grant, so only the
+ * assignee (or the adder of an unassigned item) can move them, enforced
+ * server-side. `canCheck` mirrors that rule so the UI never offers a press
+ * the server would refuse.
+ */
+@Injectable()
+export class ShoppingStore {
+  private readonly authService = inject(AuthService);
+  private readonly supabase = inject(SupabaseService);
+  private readonly context = inject(ExperienceContext);
+
+  private readonly refreshGate = new RefreshGate(() => void this.load());
+
+  constructor() {
+    if (this.context.experience) {
+      void this.load();
+      this.refreshGate.markLoaded();
+    }
+  }
+
+  /** Re-read on tab entry / regained visibility — see RefreshGate (F-113). */
+  refresh(): void {
+    this.refreshGate.run();
+  }
+
+  /** The signed-in user, for ownership checks in the template. */
+  readonly myUserId = computed(() => this.authService.userId());
+
+  readonly lists = signal<ShoppingList[]>([]);
+  readonly loading = signal(false);
+  readonly loadFailed = signal(false);
+  readonly actionError = signal<string | null>(null);
+
+  /** Item ids with an in-flight check/uncheck, so the box disables per-row. */
+  readonly togglingIds = signal<ReadonlySet<string>>(new Set());
+
+  /**
+   * The Shop view: everything assigned to me in this experience, unchecked
+   * first, then by name — the order a person works a list in a store.
+   */
+  readonly myItems = computed<MyShoppingItem[]>(() => {
+    const me = this.authService.userId();
+    if (!me) {
+      return [];
+    }
+    return this.lists()
+      .flatMap((list) => list.items.filter((item) => item.assignedTo === me).map((item) => ({ ...item, listName: list.name })))
+      .sort((a, b) => {
+        if ((a.checkedAt === null) !== (b.checkedAt === null)) {
+          return a.checkedAt === null ? -1 : 1;
+        }
+        return a.name.localeCompare(b.name);
+      });
+  });
+
+  readonly myUncheckedCount = computed(() => this.myItems().filter((item) => item.checkedAt === null).length);
+
+  /**
+   * Whether the RPC would let the current user check this item — the
+   * assignee, or the adder while it is unassigned. Mirrored client-side so
+   * the checkbox is disabled rather than erroring.
+   */
+  canCheck(item: ShoppingItem): boolean {
+    const me = this.authService.userId();
+    return item.assignedTo === me || (item.assignedTo === null && item.addedBy === me);
+  }
+
+  private async load(): Promise<void> {
+    const experience = this.context.experience;
+    if (!experience) {
+      return;
+    }
+
+    this.loading.set(true);
+    const { data, error } = await this.supabase.client
+      .from('shopping_lists')
+      .select('id, name, created_by, shopping_items ( id, name, added_by, assigned_to, checked_at, checked_by, created_at )')
+      .eq('experience_id', experience.id)
+      .order('created_at', { ascending: true });
+    this.loading.set(false);
+
+    if (error || !data) {
+      // A failed load is not an empty one (F-033): the template renders a
+      // retryable failure state off this, never "no lists yet".
+      this.loadFailed.set(true);
+      return;
+    }
+
+    this.loadFailed.set(false);
+    this.lists.set(
+      (data as ShoppingListRow[]).map((row) => ({
+        id: row.id,
+        name: row.name,
+        createdBy: row.created_by,
+        items: row.shopping_items
+          .sort((a, b) => a.created_at.localeCompare(b.created_at))
+          .map((item) => ({
+            id: item.id,
+            listId: row.id,
+            name: item.name,
+            addedBy: item.added_by,
+            assignedTo: item.assigned_to,
+            checkedAt: item.checked_at ? new Date(item.checked_at) : null,
+            checkedBy: item.checked_by,
+          })),
+      })),
+    );
+  }
+
+  async addList(name: string): Promise<boolean> {
+    const experience = this.context.experience;
+    const me = this.authService.userId();
+    const trimmed = name.trim();
+    if (!experience || !me || !trimmed) {
+      return false;
+    }
+
+    this.actionError.set(null);
+    const { error } = await this.supabase.client
+      .from('shopping_lists')
+      .insert({ experience_id: experience.id, created_by: me, name: trimmed });
+    if (error) {
+      this.actionError.set("Couldn't create that list. Try again.");
+      return false;
+    }
+    await this.load();
+    return true;
+  }
+
+  async deleteList(listId: string): Promise<void> {
+    this.actionError.set(null);
+    const { error } = await this.supabase.client.from('shopping_lists').delete().eq('id', listId);
+    if (error) {
+      this.actionError.set("Couldn't delete that list. Try again.");
+      return;
+    }
+    this.lists.update((lists) => lists.filter((list) => list.id !== listId));
+  }
+
+  async addItem(listId: string, name: string): Promise<boolean> {
+    const me = this.authService.userId();
+    const trimmed = name.trim();
+    if (!me || !trimmed) {
+      return false;
+    }
+
+    this.actionError.set(null);
+    const { error } = await this.supabase.client
+      .from('shopping_items')
+      .insert({ list_id: listId, added_by: me, name: trimmed });
+    if (error) {
+      this.actionError.set("Couldn't add that item. Try again.");
+      return false;
+    }
+    await this.load();
+    return true;
+  }
+
+  async deleteItem(itemId: string): Promise<void> {
+    this.actionError.set(null);
+    const { error } = await this.supabase.client.from('shopping_items').delete().eq('id', itemId);
+    if (error) {
+      this.actionError.set("Couldn't delete that item. Try again.");
+      return;
+    }
+    this.lists.update((lists) =>
+      lists.map((list) => ({ ...list, items: list.items.filter((item) => item.id !== itemId) })),
+    );
+  }
+
+  /** Assign to a member, or null to unassign. The server re-verifies membership. */
+  async assignItem(itemId: string, userId: string | null): Promise<void> {
+    this.actionError.set(null);
+    const { error } = await this.supabase.client
+      .from('shopping_items')
+      .update({ assigned_to: userId })
+      .eq('id', itemId);
+    if (error) {
+      this.actionError.set("Couldn't assign that item. Try again.");
+      return;
+    }
+    this.lists.update((lists) =>
+      lists.map((list) => ({
+        ...list,
+        items: list.items.map((item) => (item.id === itemId ? { ...item, assignedTo: userId } : item)),
+      })),
+    );
+  }
+
+  async setChecked(itemId: string, checked: boolean): Promise<void> {
+    const me = this.authService.userId();
+    if (!me) {
+      return;
+    }
+
+    this.actionError.set(null);
+    this.togglingIds.update((ids) => new Set(ids).add(itemId));
+    try {
+      const { error } = await this.supabase.client.rpc('set_shopping_item_checked', {
+        p_item_id: itemId,
+        p_checked: checked,
+      });
+      if (error) {
+        this.actionError.set("Couldn't update that item. Try again.");
+        return;
+      }
+      this.lists.update((lists) =>
+        lists.map((list) => ({
+          ...list,
+          items: list.items.map((item) =>
+            item.id === itemId
+              ? { ...item, checkedAt: checked ? new Date() : null, checkedBy: checked ? me : null }
+              : item,
+          ),
+        })),
+      );
+    } finally {
+      this.togglingIds.update((ids) => {
+        const next = new Set(ids);
+        next.delete(itemId);
+        return next;
+      });
+    }
+  }
+}
