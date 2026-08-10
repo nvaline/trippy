@@ -6,6 +6,7 @@ import {
   OnDestroy,
   OnInit,
   afterNextRender,
+  computed,
   effect,
   inject,
   signal,
@@ -330,6 +331,50 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     }
 
     this.photo.set({ ...photo, url: url ?? photo.url, thumbUrl: thumbUrl ?? photo.thumbUrl });
+  }
+
+  // ---- set as cover (F-086) ------------------------------------------------
+  //
+  // Offered here rather than as a picker in the edit modal because this is the
+  // moment someone decides a photo represents the trip: they are looking at it.
+  // The page already has exactly one photo loaded, so the whole feature is a
+  // button.
+  //
+  // Creator-only, matching update_experience and the RPC's own check. The
+  // server refuses anyone else, so this only decides whether to offer it.
+  protected readonly canSetCover = computed(
+    () => this.experience()?.createdBy === this.authService.userId() && this.photo()?.mediaType !== 'video',
+  );
+
+  protected readonly coverError = signal<string | null>(null);
+  protected readonly settingCover = signal(false);
+  protected readonly coverSet = signal(false);
+
+  protected async setAsCover(): Promise<void> {
+    const experience = this.experience();
+    const photo = this.photo();
+    if (!experience || !photo || this.settingCover()) {
+      return;
+    }
+
+    this.settingCover.set(true);
+    const { error } = await this.supabase.client.rpc('set_experience_cover', {
+      p_experience_id: experience.id,
+      p_media_id: photo.id,
+    });
+    this.settingCover.set(false);
+
+    if (error) {
+      this.coverError.set("Couldn't set that as the cover. Try again.");
+      return;
+    }
+
+    // Confirmed rather than silent: the cover is not visible from this page, so
+    // without a state change nothing tells the user it worked.
+    this.coverSet.set(true);
+    // The dashboard, calendar and map all read the cover from the cached list,
+    // so it is re-read rather than left stale behind the user.
+    await this.experienceService.load();
   }
 
   private async loadAdjacentPhotoIds(): Promise<void> {

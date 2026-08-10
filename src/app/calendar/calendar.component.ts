@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ExperienceCoverComponent } from '../dashboard/experience-cover.component';
 import { RouterLink } from '@angular/router';
 import { Experience, formatMonthYear, isUpcoming } from '../dashboard/experience';
 import { ExperienceService } from '../dashboard/experience.service';
@@ -12,7 +13,7 @@ interface CalendarGroup {
 @Component({
   selector: 'app-calendar',
   templateUrl: './calendar.component.html',
-  imports: [RouterLink, ExperienceLoadStateComponent],
+  imports: [RouterLink, ExperienceLoadStateComponent, ExperienceCoverComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CalendarComponent {

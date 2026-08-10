@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import * as L from 'leaflet';
+import { ExperienceCoverComponent } from '../dashboard/experience-cover.component';
 import { tooltipLabel } from './tooltip-label';
 import { Router, RouterLink } from '@angular/router';
 import { Experience, isCompleted } from '../dashboard/experience';
@@ -31,7 +32,7 @@ const SINGLE_PIN_ZOOM = 10;
   // selectors and break the plugin's own markup, hence None.
   styleUrls: ['../../../node_modules/leaflet/dist/leaflet.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [RouterLink, ExperienceLoadStateComponent],
+  imports: [RouterLink, ExperienceLoadStateComponent, ExperienceCoverComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MapComponent implements OnDestroy {

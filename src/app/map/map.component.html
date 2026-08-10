@@ -30,7 +30,7 @@
               [routerLink]="['/experiences', exp.id]"
               class="flex items-center gap-3 rounded-xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 p-3 hover:shadow-sm transition-shadow"
             >
-              <img [src]="exp.coverPhotoUrl" [alt]="exp.name" loading="lazy" decoding="async" width="56" height="56" class="h-14 w-14 rounded-lg object-cover shrink-0" />
+              <app-experience-cover [experience]="exp" size="sm" class="h-14 w-14 rounded-lg shrink-0" />
               <div class="min-w-0 flex-1">
                 <p class="font-bold text-indigo-600 dark:text-indigo-400 truncate">{{ exp.name }}</p>
                 <p class="text-sm text-gray-500 dark:text-gray-400 truncate">@if (exp.location) { {{ exp.location }} &middot; } {{ exp.dateRange }}</p>

@@ -28,7 +28,7 @@
       class="relative w-full aspect-[16/9] sm:aspect-[21/9] bg-gray-200 dark:bg-gray-800 shrink-0 overflow-hidden"
       [style.height.px]="coverHeightPx()"
     >
-      <img [src]="experience.coverPhotoUrl" [alt]="experience.name" class="w-full h-full object-cover" />
+      <app-experience-cover [experience]="experience" size="lg" />
       <!-- The scrim reaches further up and stays darker through the middle
            than `via-black/10` did: a 2-3 line name at `bottom-4` climbs
            straight out of the old gradient and lands white-on-near-white

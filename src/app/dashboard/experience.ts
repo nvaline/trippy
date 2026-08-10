@@ -125,7 +125,25 @@ export interface Experience {
   dateRange: string;
   startDate: string;
   endDate: string;
-  coverPhotoUrl: string;
+  /**
+   * A signed URL for the chosen cover photo, or null when nobody has chosen
+   * one — in which case the UI draws a generated gradient (F-086).
+   *
+   * Null rather than a fallback URL, deliberately. This used to be a string
+   * that was *always* populated, because an unset cover silently became a
+   * stranger's photograph from picsum.photos. Making the empty case
+   * representable is what let that placeholder be deleted rather than swapped
+   * for a different one.
+   *
+   * Signed, so it expires (F-189) and is re-signed on the next load rather
+   * than stored.
+   */
+  coverUrl: string | null;
+  /**
+   * The storage path behind `coverUrl`, kept so a re-sign does not need
+   * another round trip to the database. Null when no cover is chosen.
+   */
+  coverPath: string | null;
   photoCount: number;
   members: ExperienceMember[];
   createdBy: string;

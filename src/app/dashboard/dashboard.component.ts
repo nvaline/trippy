@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ExperienceCoverComponent } from './experience-cover.component';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -14,7 +15,7 @@ import { ExperienceService } from './experience.service';
 @Component({
   selector: 'app-dashboard',
   templateUrl: './dashboard.component.html',
-  imports: [RouterLink, FormsModule, ExperienceLoadStateComponent, BrandMarkComponent, DatePipe],
+  imports: [RouterLink, FormsModule, ExperienceLoadStateComponent, BrandMarkComponent, DatePipe, ExperienceCoverComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardComponent {

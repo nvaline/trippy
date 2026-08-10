@@ -189,6 +189,16 @@
           {{ downloadLoading() ? 'Preparing…' : 'Download' }}
         </button>
 
+        @if (canSetCover()) {
+          <button
+            (click)="setAsCover()"
+            [disabled]="settingCover() || coverSet()"
+            class="flex-1 border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors disabled:opacity-60"
+          >
+            {{ coverSet() ? 'Cover set' : settingCover() ? 'Setting…' : 'Set as cover' }}
+          </button>
+        }
+
         @if (canDeletePhoto()) {
           @if (confirmingPhotoDelete()) {
             <button

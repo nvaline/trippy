@@ -79,7 +79,20 @@ create table experiences (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   description text,
+  -- Dead since 2026-08-10 (F-086): written by nothing, read by nothing. The
+  -- client used to fall back to picsum.photos whenever it was null, which it
+  -- always was — so every trip showed a stranger's stock photograph. Kept
+  -- rather than dropped because dropping a column is its own decision and this
+  -- one costs nothing; cover_media_id below is the real thing.
   cover_photo_url text,
+  -- The trip's cover: one of its OWN photos. ON DELETE SET NULL is the design
+  -- rather than housekeeping — delete the photo and the cover un-sets itself,
+  -- where a dangling reference would render as a broken image nobody could
+  -- clear. Set only through set_experience_cover(), which checks two things.
+  --
+  -- The FK itself is added by ALTER further down rather than inline, because
+  -- media references experiences and the two cannot both be declared first.
+  cover_media_id uuid,
   location text,
   -- Geocoded from `location` lazily (see set_experience_coordinates below)
   -- and cached here rather than re-geocoded on every page load.
@@ -1239,6 +1252,56 @@ $$;
 
 revoke execute on function public.update_experience(uuid, text, date, date) from public, anon;
 grant execute on function public.update_experience(uuid, text, date, date) to authenticated;
+
+-- The cover FK, deferred to here because media is declared after experiences.
+alter table experiences
+  add constraint experiences_cover_media_id_fkey
+  foreign key (cover_media_id) references media (id) on delete set null;
+
+-- set_experience_cover: choose a trip's cover photo (F-086). Two rules, and
+-- only the first is obvious.
+--
+-- The second — that the photo must BELONG to this experience — is the one worth
+-- reading. Without it the cover column is a way to read *across* an experience
+-- boundary: a trip's owner could point their cover at a photo from a trip they
+-- are not in, and every member of the first trip would then be served a signed
+-- URL for it. No client would ever attempt that, which is exactly why it is
+-- enforced here and proved by probe rather than left to the UI.
+--
+-- Null passes the second check deliberately: it is how a cover is cleared.
+create function public.set_experience_cover(p_experience_id uuid, p_media_id uuid)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_owns boolean;
+begin
+  -- Creator-only, matching update_experience — including its habit of folding
+  -- "no such experience" and "not yours" into one error, so the failure cannot
+  -- confirm that an experience the caller cannot see exists.
+  select exists (
+    select 1 from experiences
+    where id = p_experience_id and created_by = auth.uid()
+  ) into v_owns;
+
+  if not v_owns then
+    raise exception 'Only the creator can set this experience''s cover';
+  end if;
+
+  if p_media_id is not null and not exists (
+    select 1 from media
+    where id = p_media_id and experience_id = p_experience_id
+  ) then
+    raise exception 'That photo is not part of this experience';
+  end if;
+
+  update experiences set cover_media_id = p_media_id where id = p_experience_id;
+end;
+$$;
+
+revoke execute on function public.set_experience_cover(uuid, uuid) from public, anon;
+grant execute on function public.set_experience_cover(uuid, uuid) to authenticated;
 
 -- experience_members: members can view the roster; every WRITE goes through a
 -- security-definer function — the client role can neither insert nor update

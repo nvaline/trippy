@@ -13,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { ExperienceCoverComponent } from '../dashboard/experience-cover.component';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -97,7 +98,7 @@ function naturalHeightOf(element: HTMLElement): number {
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule, FormsModule],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule, FormsModule, ExperienceCoverComponent],
   // ExperienceContext must be listed before the stores that inject it.
   providers: [
     ExperienceContext,

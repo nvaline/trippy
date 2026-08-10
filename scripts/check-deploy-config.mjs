@@ -128,8 +128,24 @@ checked.push('SPA fallback present and unforced');
 // browser, on whichever page uses it.
 const SOURCE_DIRS = ['src/app', 'src/index.html', 'src/environments'];
 const origins = new Set();
+// Comments first. A host named in prose is not a host the page fetches, and
+// the difference matters most in exactly the case that flushed it out (F-086,
+// 2026-08-10): removing picsum.photos left five files *explaining* the removal,
+// and this check read every explanation as the offence — demanding a CSP entry
+// for the very origin the change had deleted. Its own advice would have been to
+// re-add it, or to silence the host permanently in NOT_FETCHED, and both undo
+// the fix. The house rule, arrived at the hard way and now in four scripts: a
+// guard that reads source must strip prose before matching.
+const stripComments = (text) =>
+  text
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .split('\n')
+    .filter((line) => !/^\s*(\/\/|\*|#)/.test(line))
+    .join('\n');
+
 const scanFile = (full) => {
-  for (const m of readFileSync(full, 'utf8').matchAll(/https:\/\/([a-z0-9.*-]+\.[a-z]{2,})/gi)) {
+  for (const m of stripComments(readFileSync(full, 'utf8')).matchAll(/https:\/\/([a-z0-9.*-]+\.[a-z]{2,})/gi)) {
     origins.add(m[1].toLowerCase());
   }
 };

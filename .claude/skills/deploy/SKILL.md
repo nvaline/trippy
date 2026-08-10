@@ -138,6 +138,16 @@ inline event handlers at all, every hashed filename prefix the build emits has a
 external origin in the source is allowed by some CSP fetch directive. Each check was verified by
 reintroducing the real defect and watching it fail.
 
+The origin check **strips comments before matching**, since 2026-08-10. It has to: removing
+`picsum.photos` and `fastly.picsum.photos` from `img-src` (F-086 — they existed solely to fetch a
+placeholder cover) left five files *explaining* the removal, and the check read every explanation
+as a live reference, demanding a CSP entry for the origin the change had just deleted. Its own
+printed advice would have been to re-add the entry or to silence the host in `NOT_FETCHED`, and
+**both undo the fix**. Their absence from `img-src` is now a guarded invariant —
+`scripts/no-placeholder-origins.test.mjs` in `test:scripts` fails if a placeholder host returns to
+either the source or the header, because the fix is a *deletion* and nothing breaks when a deletion
+comes back.
+
 It reads only repo files, so it proves the build and the config agree — **not** that Netlify
 honours them. That still needs a deployed URL, which is the standing lesson from all three of the
 launch-day defects.

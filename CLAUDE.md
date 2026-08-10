@@ -408,6 +408,36 @@ Two Windows traps encoded in the script: GNU tar reads a drive colon as a remote
 ships, so nothing hands tar a path with a colon; and the passphrase goes to gpg on **stdin**, never
 as an argument. Still open: no automation, and restores log every user out.
 
+**A trip's cover is now one of its own photos (F-086 fixed), and dev is two migrations ahead of
+production.** `20260810221500_experience_cover` adds `cover_media_id` with `on delete set null`
+plus `set_experience_cover()`, which checks the creator **and** that the media belongs to that
+experience — the second clause is the one that matters, since without it the cover column is a way
+to read across an experience boundary. Probe 7/7 on dev, fail-first. **754 specs / 85 script
+tests**, build 568.13 kB raw / 141.60 kB transfer, `db:check-live` on dev 168 columns / 67 policies
+/ 23 indexes, `check-ledger` 267 findings. `db:check-parity` reports **dev 50/50, production
+48/50** — production owes `funnel_counters` and `experience_cover`, so **the client must not deploy
+ahead of them** (F-170).
+
+Four things from it worth not rediscovering:
+
+- **The empty state renders no `<img>` at all.** That is the finding, not a detail: pointing the
+  same tag at a bundled default asset would look identical in a screenshot and would still be
+  wrong, because the point is that nothing is fetched. A CSS gradient from the experience id, hue
+  only — saturation and lightness are constants, so no id can produce white-on-invisible.
+- **Adding a second FK to `media` silently re-shaped an existing embed.** PostgREST turned the
+  dashboard's `media ( count )` from a to-many count into a to-one join the moment `cover_media_id`
+  appeared. `db:gen-types` caught it; nothing in the SQL failed. Both embeds are disambiguated by
+  constraint name now, and the migration **names the constraint explicitly** — the name is
+  load-bearing for the client, so a future migration recreating that FK under a different name
+  would break photo counts with nothing failing at build time.
+- **F-238 closed from the other end.** Its leak was a member-written `cover_photo_url` bound into
+  `[src]`, with the production CSP the only thing stopping it. The read is gone rather than the
+  column pinned; the column is now dead and `schema.sql` says so where it is declared.
+- **`check:deploy` read prose as code** — five files *explaining* the picsum removal made it demand
+  a CSP entry for the origin just deleted, and its own printed advice would have undone the fix. It
+  strips comments now. Fifth script today needing the same change; treat it as a house rule: **a
+  guard that reads source must strip prose first.**
+
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
 reads their own through `own_profile_names()`. And returning `search_users` to an email match

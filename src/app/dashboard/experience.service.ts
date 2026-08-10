@@ -74,6 +74,9 @@ interface ExperienceRow {
   start_date: string | null;
   end_date: string | null;
   cover_photo_url: string | null;
+  cover_media_id: string | null;
+  /** The joined cover row, or null when cover_media_id is null. */
+  cover: { storage_path: string; thumb_path: string | null } | null;
   created_by: string;
   experience_members: {
     user_id: string;
@@ -83,10 +86,26 @@ interface ExperienceRow {
   media: { count: number }[];
 }
 
+/**
+ * Note `media!media_experience_id_fkey` rather than plain `media`.
+ *
+ * Adding `experiences.cover_media_id` (F-086) created a SECOND foreign key
+ * between these two tables, and PostgREST resolves an unqualified embed by
+ * inference: with two candidates it stopped meaning "the photos in this
+ * experience" (to-many, via media.experience_id) and started meaning "the one
+ * photo this experience's cover points at" (to-one, via cover_media_id).
+ *
+ * `media ( count )` therefore kept parsing and quietly changed meaning — the
+ * dashboard's photo count would have become 1 or null. The generated types
+ * caught it as `{ count: number } | null` where the code expected an array;
+ * nothing else would have. Name the constraint whenever two tables reference
+ * each other in both directions.
+ */
 const EXPERIENCE_SELECT = `
-  id, name, location, latitude, longitude, start_date, end_date, cover_photo_url, created_by,
+  id, name, location, latitude, longitude, start_date, end_date, cover_photo_url, cover_media_id, created_by,
+  cover:media!experiences_cover_media_id_fkey ( storage_path, thumb_path ),
   experience_members ( user_id, role, profiles ( id, display_name, avatar_url ) ),
-  media ( count )
+  media!media_experience_id_fkey ( count )
 `;
 
 function toExperience(row: ExperienceRow): Experience {
@@ -120,7 +139,11 @@ function toExperience(row: ExperienceRow): Experience {
     dateRange: startDate ? formatDateRange(startDate, endDate) : '',
     startDate,
     endDate,
-    coverPhotoUrl: row.cover_photo_url ?? `https://picsum.photos/seed/${row.id}/600/450`,
+    // The PATH, not a URL: signing happens in load() so every cover on a
+    // dashboard is one request, and so a URL that expires in an hour (F-189)
+    // is never the thing stored.
+    coverPath: row.cover?.thumb_path ?? row.cover?.storage_path ?? null,
+    coverUrl: null,
     photoCount: row.media?.[0]?.count ?? 0,
     members,
     createdBy: row.created_by,
@@ -212,10 +235,38 @@ export class ExperienceService {
       }
 
       this._loadFailed.set(false);
-      this._experiences.set(sortByStartDate(data.map(toExperience)));
+      this._experiences.set(sortByStartDate(await this.withSignedCovers(data.map(toExperience))));
     } finally {
       this._loading.set(false);
     }
+  }
+
+  /**
+   * Signs every chosen cover in ONE request, then hands the list back.
+   *
+   * One batch rather than one per card: SignedUrlCache.signAll exists for
+   * exactly this, and it memoises by path, so a dashboard refresh reuses the
+   * URLs it already holds and the `<img>` src stays byte-identical (F-165).
+   *
+   * A cover that cannot be signed falls back to the generated gradient rather
+   * than a broken image — the same shape as a trip that never had one.
+   */
+  private async withSignedCovers(experiences: Experience[]): Promise<Experience[]> {
+    const paths = experiences.map((experience) => experience.coverPath).filter((path): path is string => !!path);
+    if (paths.length === 0) {
+      return experiences;
+    }
+
+    const signed = await this.signedUrls.signAll(paths);
+    if (!signed) {
+      return experiences;
+    }
+
+    const byPath = new Map(paths.map((path, i) => [path, signed[i]]));
+    return experiences.map((experience) => ({
+      ...experience,
+      coverUrl: experience.coverPath ? byPath.get(experience.coverPath) ?? null : null,
+    }));
   }
 
   getById(id: string): Experience | undefined {

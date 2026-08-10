@@ -502,6 +502,7 @@ export type Database = {
       }
       experiences: {
         Row: {
+          cover_media_id: string | null
           cover_photo_url: string | null
           created_at: string
           created_by: string
@@ -515,6 +516,7 @@ export type Database = {
           start_date: string | null
         }
         Insert: {
+          cover_media_id?: string | null
           cover_photo_url?: string | null
           created_at?: string
           created_by: string
@@ -528,6 +530,7 @@ export type Database = {
           start_date?: string | null
         }
         Update: {
+          cover_media_id?: string | null
           cover_photo_url?: string | null
           created_at?: string
           created_by?: string
@@ -541,6 +544,13 @@ export type Database = {
           start_date?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "experiences_cover_media_id_fkey"
+            columns: ["cover_media_id"]
+            isOneToOne: false
+            referencedRelation: "media"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "experiences_created_by_fkey"
             columns: ["created_by"]
@@ -601,6 +611,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      funnel_counters: {
+        Row: {
+          count: number
+          day: string
+          event: string
+        }
+        Insert: {
+          count?: number
+          day?: string
+          event: string
+        }
+        Update: {
+          count?: number
+          day?: string
+          event?: string
+        }
+        Relationships: []
       }
       idea_votes: {
         Row: {
@@ -1105,6 +1133,7 @@ export type Database = {
         Args: { p_friendship_id: string }
         Returns: undefined
       }
+      bump_funnel_counter: { Args: { p_event: string }; Returns: undefined }
       create_expense: {
         Args: {
           p_amount: number
@@ -1197,6 +1226,10 @@ export type Database = {
           p_latitude: number
           p_longitude: number
         }
+        Returns: undefined
+      }
+      set_experience_cover: {
+        Args: { p_experience_id: string; p_media_id: string }
         Returns: undefined
       }
       set_shopping_item_checked: {
