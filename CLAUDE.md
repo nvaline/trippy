@@ -414,9 +414,17 @@ plus `set_experience_cover()`, which checks the creator **and** that the media b
 experience — the second clause is the one that matters, since without it the cover column is a way
 to read across an experience boundary. Probe 7/7 on dev, fail-first. **754 specs / 85 script
 tests**, build 568.13 kB raw / 141.60 kB transfer, `db:check-live` on dev 168 columns / 67 policies
-/ 23 indexes, `check-ledger` 267 findings. `db:check-parity` reports **dev 50/50, production
-48/50** — production owes `funnel_counters` and `experience_cover`, so **the client must not deploy
-ahead of them** (F-170).
+/ 23 indexes, `check-ledger` 267 findings.
+
+**Production caught up the same night.** Backup first
+(`trippy-production-20260810T213931Z.dump`, 354 kB, 705 TOC entries, 51 rows across 27 tables),
+then `funnel_counters` and `experience_cover` applied. Both projects now read **168 columns, 67
+policies, 23 indexes**, `db:check-parity` green **50/50 both ways**, and production's
+`experiences_cover_media_id_fkey` was verified by generating types from it and diffing against the
+committed ones — the constraint name is load-bearing for the client's embed, and the migration
+names it explicitly precisely so both projects cannot disagree. The link was switched back to dev
+afterwards. **The client is not deployed**, so it now trails the database rather than leading it,
+which is the safe direction (F-170).
 
 Four things from it worth not rediscovering:
 
