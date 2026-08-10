@@ -258,7 +258,12 @@
          an id that resolved to nothing and render absolutely nothing. -->
     @if (itinerary.loadingSelectedItem()) {
       <div class="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-4">
-        <div class="absolute inset-0 bg-black/40"></div>
+        <button
+          type="button"
+          class="absolute inset-0 bg-black/40 cursor-default"
+          aria-label="Close"
+          (click)="itinerary.closeItemModal()"
+        ></button>
         <div
           appModal
           (dismiss)="itinerary.closeItemModal()"
@@ -715,11 +720,17 @@
     }
 
     @if (store.editingExperience()) {
-      <div class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4">
+      <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+        <button
+          type="button"
+          class="absolute inset-0 bg-black/40 cursor-default"
+          aria-label="Close"
+          (click)="store.closeEditExperience()"
+        ></button>
         <div
           appModal
           (dismiss)="store.closeEditExperience()"
-          class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
+          class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
         >
           <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Edit experience</h3>
           <!-- The name is shown, not edited: it is the shared reference point
@@ -809,11 +820,17 @@
     }
 
     @if (store.confirmingExperienceDelete()) {
-      <div class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4">
+      <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+        <button
+          type="button"
+          class="absolute inset-0 bg-black/40 cursor-default"
+          aria-label="Close"
+          (click)="store.confirmingExperienceDelete.set(false)"
+        ></button>
         <div
           appModal
           (dismiss)="store.confirmingExperienceDelete.set(false)"
-          class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
+          class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
         >
           <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Delete "{{ experience.name }}"?</h3>
           <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
@@ -850,11 +867,17 @@
 
     @if (itinerary.pendingConflict(); as pending) {
       @if (itinerary.pendingTarget(); as target) {
-        <div class="fixed inset-0 z-30 bg-black/40 flex items-end sm:items-center justify-center p-4">
+        <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+          <button
+            type="button"
+            class="absolute inset-0 bg-black/40 cursor-default"
+            aria-label="Close"
+            (click)="itinerary.cancelPendingConflict()"
+          ></button>
           <div
             appModal
             (dismiss)="itinerary.cancelPendingConflict()"
-            class="bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
+            class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
           >
             <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Scheduling conflict</h3>
             <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
