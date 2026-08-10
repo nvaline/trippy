@@ -853,3 +853,33 @@ quietly undone.
 **Revisit when:** invite tokens ever become short, guessable, or user-chosen — the whole argument
 rests on 128 bits; or if the preview is ever asked to return more than these four fields, at which
 point "strictly less than a join" stops being true and this entry stops covering it.
+
+## Daily counts of invite-funnel events, with no identifiers
+
+**What:** `funnel_counters` records a running total per day per event —
+`invite_preview_valid`, `invite_preview_expired`, `invite_preview_invalid`, `invite_join`.
+Incremented inside the RPCs that already serve those actions.
+
+**Why:** the invite loop is the only growth channel and had been rebuilt three times without
+anything able to say whether it worked. "14 previews, 6 joins" is the smallest fact that turns the
+next decision from a guess into a measurement.
+
+**What is deliberately not collected**, which is the entire design: no user id, no session id, no
+IP, no user agent, no experience id, and **not even a row per event**. There is nothing to
+correlate because there is nothing to correlate with. This is not anonymised data — it is data that
+was never personal. The table cannot answer "did this person convert" and is not capable of being
+made to.
+
+**Scope:** covers keeping aggregate daily totals for that closed list of four events. It does
+**not** accept per-user or per-session event logging, a third-party analytics script, cookies, or
+any identifier joined to a count — and `scripts/promised-capabilities.test.mjs` fails if the table
+gains a `user_id`, `session`, `ip_`, `user_agent` or `experience_id` column.
+
+**The privacy policy was changed to match**, not the other way round. It previously said "we run no
+analytics"; it now describes the counting plainly and still promises no third-party analytics, no
+advertising and no tracking cookies. A biconditional guard fails if the counters exist without the
+disclosure, or the disclosure without the counters.
+
+**Revisit when:** anyone wants funnel *attribution* (which channel an arrival came from) or
+step-level drop-off for an individual. Both need an identifier, both are tracking, and both would
+put this entry and the privacy policy back on the table rather than extending quietly.

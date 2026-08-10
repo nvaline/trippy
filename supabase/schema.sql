@@ -1402,6 +1402,10 @@ begin
   values (v_experience_id, auth.uid(), 'member')
   on conflict (experience_id, user_id) do nothing;
 
+  -- The far end of the funnel (F-247). After every refusal path above, so a
+  -- blocked rejoin (F-190) is never counted as a join.
+  perform bump_funnel_counter('invite_join');
+
   return v_experience_id;
 end;
 $$;
@@ -2556,7 +2560,6 @@ create function public.preview_experience_invite(p_token text)
 returns table (status text, experience_name text, inviter_name text, member_count int)
 language plpgsql
 security definer set search_path = public
-stable
 as $$
 declare
   v_invite experience_invites%rowtype;
@@ -2564,20 +2567,18 @@ begin
   select * into v_invite from experience_invites where token = p_token;
 
   if not found then
-    -- Distinguishing "never existed" from "expired" costs nothing: either
-    -- answer already requires holding a 128-bit secret.
+    perform bump_funnel_counter('invite_preview_invalid');
     return query select 'invalid'::text, null::text, null::text, null::int;
     return;
   end if;
 
   if v_invite.expires_at <= now() then
-    -- Minimal disclosure: a token that no longer works stops answering
-    -- questions about the trip. The friendlier "your invite to Tahoe Trip 2026
-    -- has expired" was considered and rejected — the name is the thing being
-    -- protected, and an expired link has no claim on it.
+    perform bump_funnel_counter('invite_preview_expired');
     return query select 'expired'::text, null::text, null::text, null::int;
     return;
   end if;
+
+  perform bump_funnel_counter('invite_preview_valid');
 
   return query
   select
@@ -2596,6 +2597,61 @@ $$;
 -- reachable by anon because nobody had said otherwise.
 revoke execute on function public.preview_experience_invite(text) from public;
 grant execute on function public.preview_experience_invite(text) to anon, authenticated;
+
+-- ============================================================
+-- funnel counters (F-247): how the invite loop performs, with nothing
+-- personal in it
+-- ============================================================
+--
+-- No user id, no session, no IP, no experience id, and not even a row per
+-- event — a daily tally per event name and nothing else. There is nothing to
+-- correlate because there is nothing to correlate WITH. This is not anonymised
+-- data; it is data that was never personal, which is what lets
+-- privacy.component.html describe it honestly alongside "no third-party
+-- analytics, no advertising, no tracking cookies".
+
+create table public.funnel_counters (
+  day date not null default current_date,
+  event text not null,
+  count int not null default 0,
+  primary key (day, event),
+  -- A CLOSED vocabulary, because the real failure mode of a metrics system is a
+  -- typo creating a counter nobody reads — which looks exactly like "the thing
+  -- never happened". Adding an event means adding it here, on purpose.
+  constraint funnel_counters_event_known check (
+    event in (
+      'invite_preview_valid',
+      'invite_preview_expired',
+      'invite_preview_invalid',
+      'invite_join'
+    )
+  ),
+  constraint funnel_counters_count_sane check (count >= 0)
+);
+
+-- RLS on, ZERO policies — the deleted_comments / storage_sweep_runs pattern.
+-- PostgREST serves this to nobody; it is read through the database (npm run
+-- funnel) or the dashboard. Nothing in the app ever reads it, so nothing in the
+-- app can leak it.
+alter table public.funnel_counters enable row level security;
+
+-- Called only from the definer functions below, never from a client.
+--
+-- That is what makes the counts unspammable: inflating one requires the ability
+-- to call the real RPC, which is already the thing being counted. Revoked from
+-- every client role rather than merely undocumented — F-057 was eight definer
+-- functions reachable by anon because nobody had said otherwise.
+create function public.bump_funnel_counter(p_event text)
+returns void
+language sql
+security definer set search_path = public
+as $$
+  insert into funnel_counters (day, event, count)
+  values (current_date, p_event, 1)
+  on conflict (day, event) do update set count = funnel_counters.count + 1;
+$$;
+
+revoke execute on function public.bump_funnel_counter(text) from public, anon, authenticated;
 
 -- ============================================================================
 -- Indexes

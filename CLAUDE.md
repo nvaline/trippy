@@ -367,6 +367,19 @@ under `/assets/` now **404s** where it returned the app shell with a 200 (F-267 
 mattered was `og:image`, not the app), and `preview_experience_invite` answers an anonymous caller
 correctly for a bogus token.
 
+**The invite funnel is counted, and the privacy policy was corrected to match (F-247, reduced).**
+`funnel_counters` holds a **daily tally per event and nothing else** — no user id, no session, no
+IP, no experience id, not even a row per event. Nothing to correlate, because nothing to correlate
+*with*. Counted inside the RPCs that already run, and `bump_funnel_counter` is revoked from every
+client role, so inflating a count needs the ability to call the real RPC. Read with
+`npm run funnel` (joins over **live** previews — an expired link never had a chance).
+
+Two things to know before touching it. **`preview_experience_invite` is no longer `stable`** — a
+STABLE function cannot write, and that marker had to go for it to count at all. And the policy's
+"no analytics" line is now **guarded by a biconditional** in `promised-capabilities.test.mjs`:
+counters without the disclosure is a policy that lies, the disclosure without counters is a policy
+that over-claims, and the table gaining a `user_id` fails CI. **77 script tests.**
+
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
 reads their own through `own_profile_names()`. And returning `search_users` to an email match

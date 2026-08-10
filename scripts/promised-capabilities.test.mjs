@@ -208,3 +208,58 @@ test('profiles no longer has a foreign key to auth.users', () => {
     'profiles references auth.users again — account deletion would take the shell with it (F-243)',
   );
 });
+
+/**
+ * The privacy policy and the counters have to agree (F-247).
+ *
+ * The policy promised "we run no analytics" before funnel counting existed.
+ * Shipping counters and leaving that sentence standing would have made it
+ * false — the same defect account deletion introduced in that file hours
+ * earlier, when scrubbing the profile instead of deleting it quietly falsified
+ * the deleted-comments retention claim.
+ *
+ * A BICONDITIONAL, like the video one above: counters without the disclosure is
+ * a policy that lies, and the disclosure without counters is a policy that
+ * over-claims what it collects. Dropping the table later without fixing the
+ * copy fails here.
+ */
+test('the privacy policy describes counting if and only if counters exist', () => {
+  const schema = read('supabase/schema.sql');
+  const policy = read('src/app/legal/privacy.component.html');
+
+  const countersExist = /create table public\.funnel_counters/.test(schema);
+  const policyDescribesCounting = /daily counts of how often/i.test(policy);
+
+  assert.equal(
+    policyDescribesCounting,
+    countersExist,
+    countersExist
+      ? 'funnel_counters exists but the privacy policy does not mention counting (F-247)'
+      : 'the privacy policy describes counting that no longer happens',
+  );
+});
+
+test('the policy still refuses third-party analytics and tracking', () => {
+  // The part that must survive the rewrite. "No analytics" became "no
+  // third-party analytics" so the sentence could stay true — that is a
+  // narrowing, and this pins that it did not narrow to nothing.
+  const policy = read('src/app/legal/privacy.component.html');
+  assert.match(policy, /no third-party analytics/i, 'the third-party analytics promise is gone');
+  assert.match(policy, /no advertising/i, 'the advertising promise is gone');
+  assert.match(policy, /no tracking cookies/i, 'the tracking-cookie promise is gone');
+});
+
+test('the counters hold nothing that identifies anyone', () => {
+  // The claim the policy now makes, checked against the schema that has to
+  // honour it. A user_id column added here later would make the policy false
+  // without anyone editing the policy.
+  const schema = read('supabase/schema.sql');
+  const table = schema.match(/create table public\.funnel_counters \([\s\S]*?\n\);/);
+  assert.ok(table, 'funnel_counters is not declared in schema.sql');
+  for (const forbidden of ['user_id', 'session', 'ip_', 'user_agent', 'experience_id']) {
+    assert.ok(
+      !table[0].includes(forbidden),
+      `funnel_counters gained a ${forbidden} column — the privacy policy says there are none`,
+    );
+  }
+});

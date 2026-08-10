@@ -13,6 +13,7 @@
     "check:deploy": "node scripts/check-deploy-config.mjs",
     "verify:deploy": "npm run build && node scripts/check-deploy-config.mjs",
     "db:check-sync": "node scripts/check-schema-sync.mjs",
+    "funnel": "node scripts/funnel.mjs",
     "db:check-parity": "node scripts/check-migration-parity.mjs",
     "db:check-live": "node scripts/check-live-schema.mjs",
     "db:backup": "node scripts/db-backup.mjs",
