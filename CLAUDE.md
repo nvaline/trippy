@@ -278,6 +278,23 @@ Three things worth knowing before touching this:
 `audit:e2e:account-deletion` is **12/12** against a throwaway account it signs up itself, since the
 run destroys its subject. **728 specs / 57 script tests.**
 
+**Production caught up the same day, and there is now a check that says so.**
+`npm run db:check-parity` reads `supabase_migrations.schema_migrations` from **both** projects and
+names exactly which migrations are missing where, in both directions — a version a database has and
+the repo does not means SQL was applied by hand. It is link-independent and hard-targeted, because
+`db:status` answers only for whatever was linked last, which is how production spent this session
+four migrations behind while every local check stayed green. **It caught that on its first run.**
+
+Rolled out after a verified backup (`trippy-production-20260810T175548Z.dump`, 343 kB, 692 TOC
+entries, 50 rows across 26 tables): quantities, video, self-leave and account deletion applied to
+production, and **both projects now read 158 columns, 67 policies, 22 indexes** with parity green
+46/46. The link was switched back to dev afterwards — it is global state, and leaving it on
+production is how the next `db:push` goes somewhere nobody intended.
+
+**F-170 stays open**, reduced: the check needs database passwords so it cannot run in CI (F-178's
+wall), and the client still deploys itself from `main` while migrations go by hand. The drift is
+visible on demand, not enforced. **61 script tests.**
+
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
 reads their own through `own_profile_names()`. And returning `search_users` to an email match

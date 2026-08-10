@@ -24,6 +24,7 @@ npm run db:link:dev        # switch the link to dev
 npm run db:link:prod       # switch the link to production
 npm run db:gen-types       # regenerate database.types.ts — after any table change
 npm run db:check-live      # does the LINKED project's real schema match schema.sql? (F-178)
+npm run db:check-parity    # do BOTH projects have every migration in the repo? (F-170)
 ```
 
 **The link is global state** in `supabase/.temp/project-ref` — there is no per-command target. So
@@ -113,6 +114,30 @@ Scope is columns, policies and indexes. Constraints, functions, grants and exten
 compared — each normalises badly (Postgres rewrites check expressions and reformats function bodies)
 and a noisy check gets ignored, which is worse than no check. Both projects were verified clean by it
 on 2026-08-04: **124 columns, 53 policies, 14 indexes**, identical on each.
+
+**The link is global state, which is why parity needs its own check.**
+
+```
+npm run db:check-parity   # both projects, by constant — never the linked one
+```
+
+`db:status` answers for whatever was linked last, so it can only ever describe one project and
+*which* one depends on `supabase/.temp/project-ref`. Nothing compared the two until 2026-08-10, and
+production spent that session **four migrations behind** while every local check stayed green —
+`db:check-parity` caught it on its first run (F-170).
+
+It names both refs by constant and never reads the link (the pooler host differs per project, so
+"read the linked pooler URL" would be quietly wrong here), reports **both** directions — a version a
+database has and the repo does not means SQL was applied by hand, the F-176/F-177 shape — and exits
+non-zero on drift so it works as a gate before a deploy.
+
+It needs database passwords, so like `db:check-live` it **cannot run in CI**. Run it before pushing
+to production, and again afterwards. Its own invariants are pinned by `test:scripts`, which can.
+
+**Before any production push:** `npm run db:backup` first, then link, then `db:push:dry` and confirm
+*both* the `DRY RUN` banner and `"dryRun": true`, then push, then `db:check-live` and
+`db:check-parity` against production — then **switch the link back to dev**. Leaving it on
+production is how the next `db:push` goes somewhere nobody intended.
 
 Why this matters: before migrations existed, changes were hand-applied with no record. A block of
 policy fixes was handed over as SQL, believed applied, and silently wasn't — leaving the client
