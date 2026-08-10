@@ -357,6 +357,16 @@ the link already grants. Expired tokens return status and nulls only. See `ACCEP
 
 **740 specs / 74 script tests.**
 
+**Everything above is live as of 2026-08-10.** `main@32aece7` serves `main-W65563YC.js`, both
+projects read **164 columns, 67 policies, 23 indexes**, `db:check-parity` is green **48/48** both
+ways, and the storage sweeper is deployed to production with its vault secrets and a daily cron —
+its first production run reported `candidates=0, deleted=0`.
+
+Two things were verified on the live origin because nowhere else can verify them: a missing path
+under `/assets/` now **404s** where it returned the app shell with a 200 (F-267 — the reason it
+mattered was `og:image`, not the app), and `preview_experience_invite` answers an anonymous caller
+correctly for a bogus token.
+
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
 reads their own through `own_profile_names()`. And returning `search_users` to an email match
