@@ -31,7 +31,11 @@ describe('ShoppingTabComponent', () => {
     ...overrides,
   });
 
-  async function setup(lists: ShoppingList[], myItems: ReturnType<ShoppingStore['myItems']> = []): Promise<void> {
+  async function setup(
+    lists: ShoppingList[],
+    myItems: ReturnType<ShoppingStore['myItems']> = [],
+    addList: (name: string) => Promise<string | null> = () => Promise.resolve(null),
+  ): Promise<void> {
     await TestBed.configureTestingModule({
       imports: [ShoppingTabComponent],
       providers: [
@@ -45,6 +49,7 @@ describe('ShoppingTabComponent', () => {
             // The real rule, not a constant: assignee, or adder while unassigned.
             canCheck: (candidate: ShoppingItem) =>
               candidate.assignedTo === 'me' || (candidate.assignedTo === null && candidate.addedBy === 'me'),
+            addList,
             refresh: () => undefined,
           }),
         },
@@ -68,6 +73,14 @@ describe('ShoppingTabComponent', () => {
     return fixture.nativeElement.querySelector(`input[aria-label="Check off ${label}"]`);
   }
 
+  /** Click a list's header toggle by its name. Lists land collapsed. */
+  function expand(name: string): void {
+    const sections = Array.from(fixture.nativeElement.querySelectorAll('section')) as HTMLElement[];
+    const section = sections.find((candidate) => candidate.querySelector('h3')?.textContent?.trim() === name)!;
+    (section.querySelector('button[aria-expanded]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+  }
+
   it('disables the checkbox on an item assigned to someone else', async () => {
     await setup([
       {
@@ -78,6 +91,8 @@ describe('ShoppingTabComponent', () => {
       },
     ]);
 
+    expand('General');
+
     // The server would refuse the press; the box must not offer it.
     expect(checkbox('charcoal').disabled).toBeTrue();
     expect(checkbox('ice').disabled).toBeFalse();
@@ -85,6 +100,7 @@ describe('ShoppingTabComponent', () => {
 
   it('offers only the roster in the assignment picker', async () => {
     await setup([{ id: 'l1', name: 'General', createdBy: 'me', items: [item({})] }]);
+    expand('General');
 
     const options = Array.from(
       fixture.nativeElement.querySelectorAll('select option') as NodeListOf<HTMLOptionElement>,
@@ -120,11 +136,99 @@ describe('ShoppingTabComponent', () => {
       { id: 'l2', name: 'Theirs', createdBy: 'u2', items: [] },
     ]);
 
+    expand('Mine');
+    expand('Theirs');
+
     const sections = Array.from(fixture.nativeElement.querySelectorAll('section')) as HTMLElement[];
     const mine = sections.find((section) => section.textContent!.includes('Mine'))!;
     const theirs = sections.find((section) => section.textContent!.includes('Theirs'))!;
 
-    expect(mine.textContent).toContain('Delete');
-    expect(theirs.textContent).not.toContain('Delete');
+    expect(mine.textContent).toContain('Delete list');
+    expect(theirs.textContent).not.toContain('Delete list');
+  });
+
+  it('lands with every list collapsed — the headers are the overview', async () => {
+    await setup([
+      { id: 'l1', name: 'General', createdBy: 'me', items: [item({ id: 'i1', name: 'charcoal' })] },
+    ]);
+
+    expect(checkbox('charcoal')).withContext('items must not render until expanded').toBeNull();
+    const header = fixture.nativeElement.querySelector('button[aria-expanded]') as HTMLButtonElement;
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('summarises progress and my share in the collapsed header', async () => {
+    await setup([
+      {
+        id: 'l1',
+        name: 'General',
+        createdBy: 'me',
+        items: [
+          item({ id: 'i1', name: 'charcoal', assignedTo: 'me', checkedAt: new Date() }),
+          item({ id: 'i2', name: 'ice', assignedTo: 'me' }),
+          item({ id: 'i3', name: 'buns', assignedTo: 'u2' }),
+        ],
+      },
+    ]);
+
+    const header = fixture.nativeElement.querySelector('button[aria-expanded]') as HTMLElement;
+    expect(header.textContent).toContain('1 of 3 done');
+    expect(header.textContent).toContain('2 for you');
+  });
+
+  it('says "No items yet" on an empty list, not "0 of 0 done"', async () => {
+    // F-100's shape: an empty list has no progress to report, and a progress
+    // claim over nothing is a result invented before it exists.
+    await setup([{ id: 'l1', name: 'General', createdBy: 'me', items: [] }]);
+
+    const header = fixture.nativeElement.querySelector('button[aria-expanded]') as HTMLElement;
+    expect(header.textContent).toContain('No items yet');
+    expect(header.textContent).not.toContain('for you');
+  });
+
+  it('celebrates a finished list, quietly', async () => {
+    await setup([
+      {
+        id: 'l1',
+        name: 'General',
+        createdBy: 'me',
+        items: [item({ id: 'i1', name: 'charcoal', assignedTo: 'u2', checkedAt: new Date() })],
+      },
+    ]);
+
+    expect((fixture.nativeElement.querySelector('button[aria-expanded]') as HTMLElement).textContent).toContain('All done');
+  });
+
+  it('opens a list the moment you create it', async () => {
+    // A freshly made list appearing collapsed and empty reads as "did that
+    // work?" — it exists to have items added, so it arrives open.
+    await setup(
+      [{ id: 'l-new', name: 'Fresh', createdBy: 'me', items: [] }],
+      [],
+      () => Promise.resolve('l-new'),
+    );
+
+    const input = fixture.nativeElement.querySelector('input[aria-label="New list name"]') as HTMLInputElement;
+    input.value = 'Fresh';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    input.closest('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const header = fixture.nativeElement.querySelector('button[aria-expanded]') as HTMLButtonElement;
+    expect(header.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('expands and collapses from the header', async () => {
+    await setup([
+      { id: 'l1', name: 'General', createdBy: 'me', items: [item({ id: 'i1', name: 'charcoal', assignedTo: 'me' })] },
+    ]);
+
+    expand('General');
+    expect(checkbox('charcoal')).not.toBeNull();
+
+    expand('General');
+    expect(checkbox('charcoal')).toBeNull();
   });
 });

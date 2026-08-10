@@ -58,6 +58,11 @@ describe('shopping forms — what happens when the entry is refused', () => {
 
     fixture = TestBed.createComponent(ShoppingTabComponent);
     fixture.detectChanges();
+
+    // The add-item form lives inside the expanded body now; lists land
+    // collapsed, so the item-form specs open General first.
+    (fixture.nativeElement.querySelector('button[aria-expanded]') as HTMLButtonElement).click();
+    fixture.detectChanges();
   });
 
   function input(label: string): HTMLInputElement {

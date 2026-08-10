@@ -27,7 +27,8 @@ describe('ShoppingStore', () => {
       select: () => query,
       eq: () => query,
       order: () => query,
-      insert: () => ({ ...query, then: (r: (v: unknown) => unknown) => r({ error: null }) }),
+      insert: () => query,
+      single: () => Promise.resolve({ data: { id: 'new-list' }, error: null }),
       update: () => query,
       delete: () => query,
       then: (resolve: (v: unknown) => unknown) =>

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ExperienceContext } from '../experience-context';
-import { ShoppingItem, ShoppingStore } from '../shopping.store';
+import { ShoppingItem, ShoppingList, ShoppingStore } from '../shopping.store';
 
 /**
  * Shared shopping lists, and the Shop view.
@@ -28,6 +28,53 @@ export class ShoppingTabComponent {
 
   protected readonly view = signal<'lists' | 'shop'>('lists');
 
+  /**
+   * Which lists are open. Empty on every landing, deliberately: the collapsed
+   * headers are the summary view, and the component is constructed per
+   * navigation so arriving at the tab always starts from the overview.
+   */
+  protected readonly expandedListIds = signal<ReadonlySet<string>>(new Set());
+
+  protected isExpanded(listId: string): boolean {
+    return this.expandedListIds().has(listId);
+  }
+
+  protected toggleList(listId: string): void {
+    this.expandedListIds.update((ids) => {
+      const next = new Set(ids);
+      if (next.has(listId)) {
+        next.delete(listId);
+      } else {
+        next.add(listId);
+      }
+      return next;
+    });
+  }
+
+  /** How many items on this list are assigned to the viewer — the headline count. */
+  protected myCountFor(list: ShoppingList): number {
+    const me = this.shopping.myUserId();
+    return me ? list.items.filter((item) => item.assignedTo === me).length : 0;
+  }
+
+  /**
+   * The collapsed header's one-line summary. "No items yet" rather than
+   * "0 of 0 done" — an empty list has no progress to report, and pretending
+   * otherwise is the F-100 shape (a result claimed before there is one).
+   */
+  protected progressLabel(list: ShoppingList): string {
+    const total = list.items.length;
+    if (total === 0) {
+      return 'No items yet';
+    }
+    const checked = list.items.filter((item) => item.checkedAt !== null).length;
+    return checked === total ? 'All done' : `${checked} of ${total} done`;
+  }
+
+  protected allDone(list: ShoppingList): boolean {
+    return list.items.length > 0 && list.items.every((item) => item.checkedAt !== null);
+  }
+
   protected newListName = '';
   protected readonly addingList = signal(false);
   /** Per-list draft item text, keyed by list id, so two lists don't share one input. */
@@ -48,8 +95,12 @@ export class ShoppingTabComponent {
     }
     this.addingList.set(true);
     try {
-      if (await this.shopping.addList(this.newListName)) {
+      const newId = await this.shopping.addList(this.newListName);
+      if (newId) {
         this.newListName = '';
+        // Open the list that was just made: it exists to have items added, and
+        // a new list appearing collapsed and empty reads as "did that work?".
+        this.expandedListIds.update((ids) => new Set(ids).add(newId));
       }
     } finally {
       this.addingList.set(false);

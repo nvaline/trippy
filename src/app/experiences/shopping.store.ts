@@ -159,24 +159,31 @@ export class ShoppingStore {
     );
   }
 
-  async addList(name: string): Promise<boolean> {
+  /**
+   * Returns the new list's id on success, null on refusal — the caller uses
+   * the id to auto-expand the list it just created, since a freshly made list
+   * appearing collapsed and empty invites the question "did that work?".
+   */
+  async addList(name: string): Promise<string | null> {
     const experience = this.context.experience;
     const me = this.authService.userId();
     const trimmed = name.trim();
     if (!experience || !me || !trimmed) {
-      return false;
+      return null;
     }
 
     this.actionError.set(null);
-    const { error } = await this.supabase.client
+    const { data, error } = await this.supabase.client
       .from('shopping_lists')
-      .insert({ experience_id: experience.id, created_by: me, name: trimmed });
-    if (error) {
+      .insert({ experience_id: experience.id, created_by: me, name: trimmed })
+      .select('id')
+      .single();
+    if (error || !data) {
       this.actionError.set("Couldn't create that list. Try again.");
-      return false;
+      return null;
     }
     await this.load();
-    return true;
+    return data.id;
   }
 
   async deleteList(listId: string): Promise<void> {
