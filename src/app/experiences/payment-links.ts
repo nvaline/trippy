@@ -71,6 +71,103 @@ export function normalizeHandle(provider: PaymentProvider, raw: string | null | 
   return handle.length > 0 ? handle : null;
 }
 
+/**
+ * The published rules for each provider's handle, and the reason this is as
+ * lenient as it is.
+ *
+ * There is no way to *verify* a handle: none of the three offers an API to ask,
+ * a request to the profile URL is CORS-blocked from the browser and would be
+ * scraping from a server trippy does not have, and these are SPAs that answer
+ * 200 with a "not found" body — a status code that cannot support a claim about
+ * where someone's money goes. Existence would not prove ownership either.
+ *
+ * So this rejects only what is *provably* wrong: a space, an @ (an email pasted
+ * into the box), a value that normalises to nothing, one that is too long. A
+ * validator stricter than the provider blocks a real handle belonging to a real
+ * user, which is worse than the dead link it was trying to prevent — so where a
+ * published rule is vague, this stays quiet.
+ *
+ * Rules as published (checked 2026-08-09; see the URLs in
+ * scripts/payment-link-contract.test.mjs):
+ *   Venmo    5-30 chars, letters/digits plus - and _
+ *   Cash App <= 20 chars, at least one letter
+ *   PayPal   <= 20 chars, letters and digits
+ */
+const HANDLE_RULES: Record<PaymentProvider, { pattern: RegExp; message: string }> = {
+  venmo: {
+    pattern: /^[A-Za-z0-9_-]{5,30}$/,
+    message: 'Venmo usernames are 5–30 characters: letters, numbers, dashes and underscores.',
+  },
+  // Cash App and PayPal publish a length and (for Cash App) a
+  // must-contain-a-letter rule, but neither states its allowed character set.
+  // So `-` and `_` are permitted here rather than guessed at: the suite caught
+  // the stricter first version rejecting `$my-cashapp` and `my-paypal`, both
+  // entirely plausible handles. Where a published rule is vague, this stays
+  // quiet — the failure mode of over-strictness is blocking a real user from
+  // being paid, which is worse than the dead link it was trying to prevent.
+  cashapp: {
+    pattern: /^(?=.*[A-Za-z])[A-Za-z0-9_-]{1,20}$/,
+    message: 'Cashtags are up to 20 characters and must include a letter.',
+  },
+  paypal: {
+    pattern: /^[A-Za-z0-9_-]{1,20}$/,
+    message: 'PayPal.Me links are up to 20 characters, without spaces or symbols.',
+  },
+};
+
+/**
+ * What is wrong with this handle, or null if nothing detectably is.
+ *
+ * Validates what `normalizeHandle` produces, not the raw text — someone pasting
+ * `@nick` or `https://venmo.com/nick` is doing something reasonable, and the
+ * normaliser already understands both.
+ *
+ * Null for an empty value: every handle is optional, and "you left it blank" is
+ * not a problem.
+ */
+export function handleProblem(provider: PaymentProvider, raw: string | null | undefined): string | null {
+  if (!raw || !raw.trim()) {
+    return null;
+  }
+
+  const handle = normalizeHandle(provider, raw);
+  if (!handle) {
+    // Normalised away to nothing — a lone "@" or "$", or a bare profile URL
+    // with no handle after it.
+    return HANDLE_RULES[provider].message;
+  }
+
+  return HANDLE_RULES[provider].pattern.test(handle) ? null : HANDLE_RULES[provider].message;
+}
+
+/**
+ * The provider's profile page for a handle — no amount, no note.
+ *
+ * The one verification actually available: a user opens their own link and sees
+ * their own account, or does not. Deliberately not a payment URL, so tapping it
+ * cannot start a transfer to a handle that is wrong.
+ */
+export function profileUrl(provider: PaymentProvider, raw: string | null | undefined): string | null {
+  const handle = normalizeHandle(provider, raw);
+  if (!handle) {
+    return null;
+  }
+
+  const encoded = encodeURIComponent(handle);
+  switch (provider) {
+    // venmo.com/u/<handle> is the canonical profile form as of 2026-08-09; the
+    // bare venmo.com/<handle> still resolves and is what the *payment* URLs
+    // below use, because that is the form the txn/amount parameters are
+    // documented against.
+    case 'venmo':
+      return `https://venmo.com/u/${encoded}`;
+    case 'cashapp':
+      return `https://cash.app/$${encoded}`;
+    case 'paypal':
+      return `https://paypal.me/${encoded}`;
+  }
+}
+
 /** Dollars, two decimals, no separators — what every one of these URLs expects. */
 function amountParam(amountCents: number): string {
   return fromCents(Math.abs(amountCents)).toFixed(2);

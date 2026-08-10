@@ -166,4 +166,24 @@ describe('profile forms — what happens when the entry is refused', () => {
       expect(field('newPassword').value).toBe('');
     });
   });
+
+  describe('payment handles', () => {
+    it('refuses a handle the provider could not accept, naming the rule', async () => {
+      // Not verifiable — there is no API to ask, and a profile fetch is
+      // CORS-blocked and unreliable besides — so catching what is provably
+      // malformed is the whole of what this field can honestly do.
+      type('venmoHandle', 'nick valine');
+      await submit(0);
+
+      expect(saved).toEqual([]);
+      expect(messages().some((m) => m.includes('5–30'))).toBeTrue();
+    });
+
+    it('accepts a pasted profile URL, because that is what people copy', async () => {
+      type('venmoHandle', 'https://venmo.com/nick-valine');
+      await submit(0);
+
+      expect(saved.length).toBe(1);
+    });
+  });
 });

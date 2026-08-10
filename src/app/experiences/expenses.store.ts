@@ -190,6 +190,32 @@ export class ExpensesStore {
     }));
   });
 
+  /** The signed-in user's id, so callers can ask for their own handles too. */
+  readonly myUserId = computed(() => this.authService.userId());
+
+  /**
+   * True when someone owes me and I have published no way to be paid.
+   *
+   * Lives here rather than in the tab because the store already holds both
+   * halves — the current user and the loaded handles map — and injecting
+   * AuthService into the tab pulled the real Supabase client into every one of
+   * that component's specs, hanging them on a 5s timeout. Measured, not
+   * theorised: ten specs went red the moment it was added there.
+   *
+   * Null until my own handles have actually been loaded, so the nudge is hidden
+   * while the answer is unknown rather than flashing on and off. An unprompted
+   * "add your payment details" on a screen about money is worse when wrong than
+   * absent when right.
+   */
+  readonly myHandlesMissing = computed(() => {
+    const userId = this.authService.userId();
+    const mine = userId ? this.handles()[userId] : undefined;
+    if (!mine) {
+      return false;
+    }
+    return !mine.venmo && !mine.cashapp && !mine.paypal;
+  });
+
   readonly myBalanceCents = computed(() => {
     const userId = this.authService.userId();
     return this.balances().find((balance) => balance.member.id === userId)?.cents ?? 0;

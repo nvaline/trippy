@@ -131,6 +131,22 @@
               placeholder="@your-venmo"
               class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
             />
+            @if (handleError('venmo'); as problem) {
+              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ problem }}</p>
+            } @else if (testLink('venmo'); as url) {
+              <!-- The only verification available: open it and see your own
+                   account. A profile URL, never a payment one, so tapping it
+                   cannot start a transfer to a handle that is wrong. -->
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                <a
+                  [href]="url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                >Open my Venmo profile</a>
+                to check it is right.
+              </p>
+            }
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="cashappHandle">Cash App</label>
@@ -142,6 +158,22 @@
               placeholder="$your-cashtag"
               class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
             />
+            @if (handleError('cashapp'); as problem) {
+              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ problem }}</p>
+            } @else if (testLink('cashapp'); as url) {
+              <!-- The only verification available: open it and see your own
+                   account. A profile URL, never a payment one, so tapping it
+                   cannot start a transfer to a handle that is wrong. -->
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                <a
+                  [href]="url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                >Open my Cash App profile</a>
+                to check it is right.
+              </p>
+            }
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="paypalHandle">PayPal</label>
@@ -153,6 +185,22 @@
               placeholder="your-paypal.me"
               class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
             />
+            @if (handleError('paypal'); as problem) {
+              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ problem }}</p>
+            } @else if (testLink('paypal'); as url) {
+              <!-- The only verification available: open it and see your own
+                   account. A profile URL, never a payment one, so tapping it
+                   cannot start a transfer to a handle that is wrong. -->
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                <a
+                  [href]="url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                >Open my PayPal profile</a>
+                to check it is right.
+              </p>
+            }
           </div>
         </div>
       </div>

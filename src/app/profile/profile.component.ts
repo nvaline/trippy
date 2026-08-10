@@ -1,5 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService, type PaymentHandleRow, type ProfileNameRow } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
@@ -8,6 +15,18 @@ import { nonBlankValidator } from '../auth/non-blank.validator';
 import { describeWriteError } from '../core/supabase-error';
 import { ThemeService, type ThemePreference } from '../core/theme.service';
 import { initialsForName } from '../dashboard/experience';
+import { handleProblem, profileUrl, type PaymentProvider } from '../experiences/payment-links';
+
+/**
+ * A form validator around `handleProblem`, carrying the provider's own message
+ * so the field can say which rule it broke rather than "invalid".
+ */
+function handleValidator(provider: PaymentProvider): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const problem = handleProblem(provider, control.value as string);
+    return problem ? { handle: problem } : null;
+  };
+}
 
 @Component({
   selector: 'app-profile',
@@ -80,10 +99,40 @@ export class ProfileComponent {
     // time it saves. That is the soft migration.
     firstName: ['', [Validators.required, nonBlankValidator, Validators.maxLength(80)]],
     lastName: ['', [Validators.required, nonBlankValidator, Validators.maxLength(80)]],
-    venmoHandle: [''],
-    cashappHandle: [''],
-    paypalHandle: [''],
+    // Validated against each provider's published rules, deliberately
+    // leniently — see handleProblem(). A handle cannot be *verified* (no API,
+    // and a profile fetch is CORS-blocked and unreliable besides), so catching
+    // what is provably malformed is the honest half of the job.
+    venmoHandle: ['', handleValidator('venmo')],
+    cashappHandle: ['', handleValidator('cashapp')],
+    paypalHandle: ['', handleValidator('paypal')],
   });
+
+  /** The message for a malformed handle, or null. Read by the template. */
+  protected handleError(provider: PaymentProvider): string | null {
+    const control = {
+      venmo: this.form.controls.venmoHandle,
+      cashapp: this.form.controls.cashappHandle,
+      paypal: this.form.controls.paypalHandle,
+    }[provider];
+    return control.touched ? (control.errors?.['handle'] as string | undefined) ?? null : null;
+  }
+
+  /**
+   * The provider's profile page for what is currently typed, or null.
+   *
+   * The only verification available: the user opens it and sees their own
+   * account, or does not. A profile URL rather than a payment URL, so tapping
+   * it can never start a transfer to a handle that turns out to be wrong.
+   */
+  protected testLink(provider: PaymentProvider): string | null {
+    const raw = {
+      venmo: this.form.controls.venmoHandle,
+      cashapp: this.form.controls.cashappHandle,
+      paypal: this.form.controls.paypalHandle,
+    }[provider].value;
+    return handleProblem(provider, raw) ? null : profileUrl(provider, raw);
+  }
 
   protected readonly saving = signal(false);
   protected readonly saved = signal(false);

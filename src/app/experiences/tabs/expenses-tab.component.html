@@ -73,6 +73,24 @@
     </button>
   </div>
 
+  <!-- The mirror of "No payment handles yet — ask them to add one", which is
+       addressed to the one person who cannot fix it. This one is addressed to
+       the person who can. Shown only when someone actually owes me, so it is a
+       relevant prompt rather than an unprompted "add your payment details" on a
+       screen about money — which is worse when wrong than absent when right. -->
+  @if (expenses.myHandlesMissing() && expenses.owedToMe().length > 0) {
+    <div class="bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900 rounded-2xl p-4">
+      <p class="text-sm text-indigo-900 dark:text-indigo-200">
+        You have no payment handles yet, so nobody can pay you from here.
+        <a
+          routerLink="/profile"
+          class="font-semibold underline hover:no-underline"
+        >Add Venmo, Cash App or PayPal</a>
+        to your profile.
+      </p>
+    </div>
+  }
+
   <!-- Settle up: what you owe, with deep links into the payee's payment apps.
        Links only — trippy never touches the money, and tapping one settles
        nothing here, which the copy below says plainly. -->

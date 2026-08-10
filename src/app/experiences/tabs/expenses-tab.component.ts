@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ExperienceMember, formatDayHeader, todayLocalIsoDate } from '../../dashboard/experience';
 import { ExperienceContext } from '../experience-context';
 import {
@@ -19,7 +20,7 @@ import { ModalDirective } from '../../shared/modal.directive';
 @Component({
   selector: 'app-expenses-tab',
   templateUrl: './expenses-tab.component.html',
-  imports: [FormsModule, ModalDirective],
+  imports: [FormsModule, ModalDirective, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExpensesTabComponent {
@@ -34,6 +35,7 @@ export class ExpensesTabComponent {
   protected readonly confirmingDeleteId = signal<string | null>(null);
 
   constructor() {
+
     // This component is constructed per navigation; ExpensesStore is not, so
     // this is what makes switching tabs re-read the money (F-113).
     this.expenses.refresh();
@@ -42,9 +44,16 @@ export class ExpensesTabComponent {
     // share, once there is one. Reads the two lists so it re-runs when
     // settling changes who is involved; loadHandles skips ids it already has.
     effect(() => {
+      const owedToMe = this.expenses.owedToMe();
+      const mine = this.expenses.myUserId();
       const counterparties = [
         ...this.expenses.iOwe().map((entry) => entry.expense.paidBy.id),
-        ...this.expenses.owedToMe().map((entry) => entry.split.member.id),
+        ...owedToMe.map((entry) => entry.split.member.id),
+        // My own, but only when someone owes me: that is the one case where
+        // whether *I* have published a handle matters, and it is what lets
+        // `myHandlesMissing` answer at all. payment_handles_for() always
+        // returns the caller's own row.
+        ...(owedToMe.length > 0 && mine ? [mine] : []),
       ];
       if (counterparties.length > 0) {
         void this.expenses.loadHandles(counterparties);

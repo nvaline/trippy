@@ -167,6 +167,10 @@ export function expensesStoreStub(
     expenses: signal([]),
     balances: signal([]),
     myBalanceCents: signal(0),
+    // Defaults chosen so the settle-up nudge stays hidden unless a spec opts
+    // in: an unprompted 'add your payment details' is worse when wrong.
+    myUserId: signal(null),
+    myHandlesMissing: signal(false),
     iOwe: signal([]),
     owedToMe: signal([]),
     handles: signal({}),
