@@ -109,21 +109,30 @@
       [style.padding-bottom.px]="memberRowPaddingPx()"
       [class.pointer-events-none]="chromeOpacity() === 0"
     >
-      <div class="flex -space-x-1">
+      <!-- The stack was decoration until now. Making it the way into the
+           roster gives "who is actually in this trip" the obvious tap target,
+           and gives leaving somewhere to live that is not the creator-only
+           edit modal. -->
+      <button
+        type="button"
+        (click)="store.openMembers()"
+        [attr.aria-label]="'View members (' + experience.members.length + ')'"
+        class="flex -space-x-1 py-3 -my-3 px-1 -mx-1 rounded-lg hover:opacity-80 transition-opacity"
+      >
         @for (m of experience.members.slice(0, 6); track m.id) {
-          <div
+          <span
             class="h-8 w-8 rounded-full text-white text-xs font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900 {{ m.color }}"
             [title]="m.displayName"
           >
             {{ m.initials }}
-          </div>
+          </span>
         }
         @if (extraMembers() > 0) {
-          <div class="h-8 w-8 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900">
+          <span class="h-8 w-8 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900">
             +{{ extraMembers() }}
-          </div>
+          </span>
         }
-      </div>
+      </button>
 
       <button
         (click)="store.openInviteModal()"
@@ -989,4 +998,141 @@
     }
 
   </div>
+}
+
+@if (store.membersOpen(); as _open) {
+  @if (context.experience; as experience) {
+    <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+      <button
+        type="button"
+        class="absolute inset-0 bg-black/40 cursor-default"
+        aria-label="Close"
+        (click)="store.closeMembers()"
+      ></button>
+      <div
+        appModal
+        (dismiss)="store.closeMembers()"
+        class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5 max-h-[80vh] overflow-y-auto"
+      >
+        <h3 class="text-lg font-bold text-gray-900 dark:text-gray-100 mb-4">
+          Members <span class="text-gray-400 dark:text-gray-500 font-semibold">{{ experience.members.length }}</span>
+        </h3>
+
+        <ul class="space-y-1 mb-4">
+          @for (m of experience.members; track m.id) {
+            <li class="flex items-center gap-3 py-1.5">
+              <span
+                class="h-9 w-9 shrink-0 rounded-full text-white text-xs font-semibold flex items-center justify-center {{ m.color }}"
+              >
+                {{ m.initials }}
+              </span>
+              <span class="flex-1 min-w-0">
+                <span class="block truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+                  {{ context.isMe(m) ? 'You' : m.displayName }}
+                </span>
+                @if (m.role === 'owner') {
+                  <span class="block text-xs text-gray-500 dark:text-gray-400">Owner</span>
+                }
+              </span>
+
+              @if (context.isMe(m)) {
+                @if (store.canLeave()) {
+                  @if (store.confirmingLeave()) {
+                    <span class="flex items-center gap-1 shrink-0 text-xs">
+                      <button
+                        type="button"
+                        (click)="store.leaveExperience()"
+                        [disabled]="store.leaving()"
+                        class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 disabled:opacity-60 px-1 py-2"
+                      >
+                        {{ store.leaving() ? 'Leaving…' : 'Leave' }}
+                      </button>
+                      <button
+                        type="button"
+                        (click)="store.confirmingLeave.set(false)"
+                        class="font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 px-1 py-2"
+                      >
+                        Stay
+                      </button>
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      (click)="store.confirmingLeave.set(true)"
+                      class="shrink-0 text-xs font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 px-2 py-2 -my-2"
+                    >
+                      Leave
+                    </button>
+                  }
+                }
+              } @else if (store.canRemoveOthers() && m.role !== 'owner') {
+                @if (store.confirmingRemovalId() === m.id) {
+                  <span class="flex items-center gap-1 shrink-0 text-xs">
+                    <button
+                      type="button"
+                      (click)="store.removeMember(m.id)"
+                      class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 px-1 py-2"
+                    >
+                      Remove
+                    </button>
+                    <button
+                      type="button"
+                      (click)="store.confirmingRemovalId.set(null)"
+                      class="font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 px-1 py-2"
+                    >
+                      Keep
+                    </button>
+                  </span>
+                } @else {
+                  <button
+                    type="button"
+                    (click)="store.confirmingRemovalId.set(m.id)"
+                    [attr.aria-label]="'Remove ' + m.displayName"
+                    class="shrink-0 text-xs font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 px-2 py-2 -my-2"
+                  >
+                    Remove
+                  </button>
+                }
+              }
+            </li>
+          }
+        </ul>
+
+        @if (store.confirmingLeave()) {
+          <!-- Stated unconditionally, not computed. A balance only loads if the
+               Expenses tab was visited, so a warning that appeared sometimes
+               would read as reassurance when it was merely uninformed. -->
+          <p class="text-xs text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-800/60 rounded-lg px-3 py-2 mb-3">
+            Leaving does not settle or erase anything. Your photos, messages and expenses stay with the
+            group, and any balance you owe or are owed stays with them too. No one is told. You can
+            rejoin with the same invite link.
+          </p>
+        }
+
+        @if (store.membersError(); as error) {
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3">{{ error }}</p>
+        }
+
+        <div class="flex items-center justify-between border-t border-gray-200 dark:border-gray-800 pt-3">
+          <button
+            type="button"
+            (click)="store.closeMembers(); store.openInviteModal()"
+            class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 flex items-center gap-1.5 py-2 px-1 -mx-1"
+          >
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+            </svg>
+            Invite
+          </button>
+          <button
+            type="button"
+            (click)="store.closeMembers()"
+            class="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 py-2 px-1 -mx-1"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 }

@@ -25,7 +25,7 @@ describe('ExperienceChatStore — message order (F-117)', () => {
   /** The registered `postgres_changes` INSERT handler. */
   let onInsert: ((payload: { new: Record<string, unknown> }) => void) | null;
 
-  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700' };
+  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700', role: 'member' as const };
 
   function row(id: string, createdAt: string) {
     return {

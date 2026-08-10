@@ -53,7 +53,7 @@ describe('tab bar slide-to-select', () => {
     startDate: '2026-08-10',
     endDate: '2026-08-14',
     createdBy: 'me',
-    members: [{ id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500' }],
+    members: [{ id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500', role: 'member' as const }],
   };
 
   /** The root fixture's element — the whole page, not just the routed tab. */

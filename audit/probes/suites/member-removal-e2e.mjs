@@ -204,6 +204,76 @@ try {
     !removedAgain.error && !!rejoinAgain.error && !(await isMember(target, experience.id)),
     removedAgain.error?.message ?? rejoinAgain.error?.message ?? 'REJOINED',
   );
+  // ---- leaving voluntarily (F-236) ----------------------------------------
+  //
+  // Written before the migration that permits it: until then the first check
+  // here fails with "Only admins can remove members", which IS the finding.
+  //
+  // The bystander is the subject rather than the target, because the target is
+  // carrying a removal record by this point and the whole question below is
+  // what happens when there ISN'T one.
+  const selfLeave = await bystander.client.rpc('remove_experience_member', {
+    p_experience_id: experience.id,
+    p_user_id: bystander.id,
+  });
+  check('a member can remove themselves', !selfLeave.error, selfLeave.error?.message ?? 'left');
+  check('…and can no longer read the experience', !(await isMember(bystander, experience.id)), 'gone');
+
+  // THE assertion that separates leaving from being removed. A voluntary
+  // departure deliberately writes no experience_member_removals row, so the
+  // link they still hold keeps working — and rejoining is the only way to
+  // observe that from a client, since the record is unreadable by design.
+  // The precondition is part of the assertion. Without it this passed against
+  // the UNMIGRATED database — the leave had failed, so the bystander was still
+  // a member, and "can they get back in" was trivially yes. A rejoin check is
+  // meaningless unless the leave actually happened.
+  const leftBeforeRejoin = !(await isMember(bystander, experience.id));
+  const rejoinAfterLeaving = await bystander.client.rpc('join_experience_by_token', { p_token: invite.token });
+  check(
+    'leaving wrote no removal record — the same link lets them back in',
+    leftBeforeRejoin && !rejoinAfterLeaving.error && (await isMember(bystander, experience.id)),
+    leftBeforeRejoin
+      ? (rejoinAfterLeaving.error?.message ?? 'member again')
+      : 'VACUOUS — they never left, so rejoining proves nothing',
+  );
+
+  // The owner is pinned by `role <> 'owner'` in the DELETE. Re-checked here
+  // against the SELF path specifically: the earlier owner assertion ran while
+  // the admin gate would have caught it anyway, so it never exercised this.
+  const ownerLeave = await owner.client.rpc('remove_experience_member', {
+    p_experience_id: experience.id,
+    p_user_id: owner.id,
+  });
+  check(
+    'the owner still cannot leave their own experience',
+    !!ownerLeave.error && (await isMember(owner, experience.id)),
+    ownerLeave.error?.message ?? 'THE OWNER LEFT',
+  );
+
+  // The regression that matters. Relaxing the admin gate to admit self-removal
+  // is exactly the edit that could admit removing anyone — so the negative is
+  // re-proved after the change, not assumed to have survived it.
+  const stillCannotRemoveOthers = await bystander.client.rpc('remove_experience_member', {
+    p_experience_id: experience.id,
+    p_user_id: owner.id,
+  });
+  check(
+    'a plain member still cannot remove someone else',
+    !!stillCannotRemoveOthers.error && (await isMember(owner, experience.id)),
+    stillCannotRemoveOthers.error?.message ?? 'REMOVED SOMEONE ELSE',
+  );
+
+  // …including someone who is not the owner, where no `role <> 'owner'` pin
+  // would mask a broken gate.
+  const cannotRemoveAPeer = await bystander.client.rpc('remove_experience_member', {
+    p_experience_id: experience.id,
+    p_user_id: target.id,
+  });
+  check(
+    '…nor a non-owner peer, where the owner pin would not have saved us',
+    !!cannotRemoveAPeer.error,
+    cannotRemoveAPeer.error?.message ?? 'REMOVED A PEER',
+  );
 } finally {
   // ---- cleanup --------------------------------------------------------------
   if (cleanup.experienceId) {

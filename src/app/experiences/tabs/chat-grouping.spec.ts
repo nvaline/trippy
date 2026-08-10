@@ -11,8 +11,8 @@ import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
  * run and the message under it would have no avatar.
  */
 describe('chat grouping', () => {
-  const ada: ExperienceMember = { id: 'ada', displayName: 'Ada', initials: 'AD', color: 'bg-indigo-700' };
-  const bo: ExperienceMember = { id: 'bo', displayName: 'Bo', initials: 'BO', color: 'bg-teal-700' };
+  const ada: ExperienceMember = { id: 'ada', displayName: 'Ada', initials: 'AD', color: 'bg-indigo-700', role: 'member' as const };
+  const bo: ExperienceMember = { id: 'bo', displayName: 'Bo', initials: 'BO', color: 'bg-teal-700', role: 'member' as const };
 
   let id = 0;
   function msg(author: ExperienceMember | null, iso: string): ChatMessage {

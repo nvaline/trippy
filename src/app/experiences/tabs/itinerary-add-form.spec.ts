@@ -26,7 +26,7 @@ describe('itinerary add-event form', () => {
   let fixture: ComponentFixture<ItineraryTabComponent>;
   let added: Parameters<ItineraryStore['addItem']>[];
 
-  const me: ExperienceMember = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500' };
+  const me: ExperienceMember = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500', role: 'member' as const };
 
   function modal(): HTMLElement | null {
     return fixture.nativeElement.querySelector('[appModal]');

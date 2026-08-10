@@ -229,9 +229,25 @@ Four things about this area that are cheaper to read than to rediscover:
   video was unbuilt, and so inverted into a guard against telling the truth the moment it shipped.
 
 Probed on dev: `audit:probe:media` **7/7** (fail-first at 5), baseline **41/41**, `db:check-live`
-**158 columns, 67 policies, 22 indexes**. **710 specs / 54 script tests.** The bucket's allow-list
-is a row in `storage.buckets`, so `db:check-live` cannot see it — that scope gap is why the probe
-suite exists.
+**158 columns, 67 policies, 22 indexes**. The bucket's allow-list is a row in `storage.buckets`, so
+`db:check-live` cannot see it — that scope gap is why the probe suite exists.
+
+**A member can leave an experience (F-236), and dev is now three migrations ahead of production.**
+`20260810164515_member_self_leave` reorders one gate — `p_user_id <> auth.uid() and not
+is_experience_admin(...)` — so removing *yourself* needs no admin rights while removing anyone else
+still does. Two things were already built and merely unreachable: the removal-record insert has
+always been guarded by `p_user_id <> auth.uid()`, so **leaving writes no record and the invite link
+still works, while being removed blocks it** (F-190); and `remove_experience_member` had a working
+RPC, 17 e2e assertions and **no caller anywhere**. The avatar stack now opens a **Members sheet**
+carrying Leave and, for an owner, Remove. `ExperienceMember` gained `role`, which the select had
+always fetched and the mapper discarded — F-228's shape again.
+
+`audit:e2e:member-removal` is **23/23**, and its key assertion is that the leaver *rejoins with the
+link they still hold*: `experience_member_removals` is unreadable by design, so a successful rejoin
+is the only client-visible proof no record was written. **F-144 stays open**, reduced to one part —
+the `admin` role is still unreachable, so two policies naming it remain dead code.
+
+**718 specs / 55 script tests.**
 
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner

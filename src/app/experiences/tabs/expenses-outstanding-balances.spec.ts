@@ -23,9 +23,9 @@ import { expensesStoreStub } from '../../../testing/store-stubs';
 describe('the balance list shows only outstanding balances', () => {
   let fixture: ComponentFixture<ExpensesTabComponent>;
 
-  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500' };
-  const ada = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500' };
-  const grace = { id: 'u3', displayName: 'Grace Hopper', initials: 'GH', color: 'bg-emerald-500' };
+  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500', role: 'member' as const };
+  const ada = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500', role: 'member' as const };
+  const grace = { id: 'u3', displayName: 'Grace Hopper', initials: 'GH', color: 'bg-emerald-500', role: 'member' as const };
 
   const expense = {
     id: 'x1',
@@ -118,7 +118,7 @@ describe('the balance list shows only outstanding balances', () => {
   it('keeps a departed member who still carries a balance', async () => {
     // balanceParticipants keeps them on purpose — they still owe or are owed —
     // and they are non-zero by definition, so the filter never reaches them.
-    const departed = { id: 'gone', displayName: 'Former Member', initials: 'FM', color: 'bg-gray-400' };
+    const departed = { id: 'gone', displayName: 'Former Member', initials: 'FM', color: 'bg-gray-400', role: 'member' as const };
     await setup([
       { member: me, cents: 2500 },
       { member: departed, cents: -2500 },

@@ -77,6 +77,104 @@ export class ExperienceDetailStore {
     }
   }
 
+  // ---- the members sheet, leaving, and removing (F-236 / F-144) -----------
+
+  readonly membersOpen = signal(false);
+  /** Which member has a pending "Remove" confirmation, by user id. */
+  readonly confirmingRemovalId = signal<string | null>(null);
+  /** True once Leave has been pressed once and is awaiting confirmation. */
+  readonly confirmingLeave = signal(false);
+  readonly leaving = signal(false);
+  readonly membersError = signal<string | null>(null);
+
+  openMembers(): void {
+    this.membersOpen.set(true);
+    this.resetMemberPrompts();
+  }
+
+  closeMembers(): void {
+    this.membersOpen.set(false);
+    this.resetMemberPrompts();
+  }
+
+  private resetMemberPrompts(): void {
+    this.confirmingRemovalId.set(null);
+    this.confirmingLeave.set(false);
+    this.membersError.set(null);
+  }
+
+  /**
+   * Whether the viewer may remove other people — mirroring
+   * `is_experience_admin` so the sheet never offers a press the server would
+   * refuse, the rule `ShoppingStore.canCheck` already follows.
+   *
+   * `admin` is unreachable today (F-144), so in practice this is "am I the
+   * owner" — written against the role rather than against `createdBy` so it
+   * stays correct when roles become assignable.
+   */
+  readonly canRemoveOthers = computed(() => {
+    const me = this.experience?.members.find((member) => member.id === this.authService.userId());
+    return me?.role === 'owner' || me?.role === 'admin';
+  });
+
+  /** The owner cannot leave; the server refuses it and so does the sheet. */
+  readonly canLeave = computed(() => {
+    const me = this.experience?.members.find((member) => member.id === this.authService.userId());
+    return !!me && me.role !== 'owner';
+  });
+
+  async leaveExperience(): Promise<void> {
+    // Re-checked here rather than trusted from the template: this is a call
+    // that ends the viewer's access, and a hidden button is a UI state rather
+    // than a guarantee.
+    if (!this.experience || !this.confirmingLeave() || !this.canLeave()) {
+      return;
+    }
+    const me = this.authService.userId();
+    if (!me) {
+      return;
+    }
+
+    this.leaving.set(true);
+    this.membersError.set(null);
+
+    try {
+      await this.experienceService.removeMember(this.experience.id, me);
+    } catch (error) {
+      // The owner case is worth distinguishing: it is a rule the user can act
+      // on, where a generic failure invites a pointless retry.
+      const message = error instanceof Error ? error.message : '';
+      this.membersError.set(
+        message.includes('owner')
+          ? "You can't leave an experience you own. Delete it instead, or hand it over first."
+          : "Couldn't leave this experience. Try again.",
+      );
+      this.leaving.set(false);
+      return;
+    }
+
+    // Navigate immediately. The page the user is standing on became unreadable
+    // the moment their row went — staying here means an RLS-empty screen,
+    // which reads as a bug rather than as having left.
+    this.router.navigate(['/dashboard']);
+  }
+
+  async removeMember(userId: string): Promise<void> {
+    if (!this.experience || !this.canRemoveOthers() || this.confirmingRemovalId() !== userId) {
+      return;
+    }
+
+    this.membersError.set(null);
+    try {
+      await this.experienceService.removeMember(this.experience.id, userId);
+    } catch {
+      this.membersError.set("Couldn't remove that member. Try again.");
+      return;
+    }
+
+    this.confirmingRemovalId.set(null);
+  }
+
   async deleteExperience(): Promise<void> {
     // Both gates re-checked here, not just in the template: this is the call
     // that cannot be taken back, and a disabled button is a UI state rather

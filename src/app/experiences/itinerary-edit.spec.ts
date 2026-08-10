@@ -64,7 +64,7 @@ describe('ItineraryStore — editing an item (F-145)', () => {
             experience: { id: 'e1', members: [], startDate: '2026-08-11', endDate: '2026-08-13' },
             days: () => ['2026-08-11', '2026-08-12', '2026-08-13'],
             isMe: (m: { id: string }) => m.id === MINE,
-            me: () => ({ id: MINE, initials: 'U1', color: 'bg-indigo-500' }),
+            me: () => ({ id: MINE, initials: 'U1', color: 'bg-indigo-500', role: 'member' as const }),
             resolveAuthor: (id: string) => ({ id, initials: id.toUpperCase(), color: 'bg-indigo-500' }),
           },
         },

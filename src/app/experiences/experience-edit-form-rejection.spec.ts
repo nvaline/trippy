@@ -44,7 +44,7 @@ describe('edit experience — what happens when the range is refused', () => {
     startDate: '2026-08-10',
     endDate: '2026-08-14',
     createdBy: 'me',
-    members: [{ id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500' }],
+    members: [{ id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500', role: 'member' as const }],
   };
 
   function control(name: string): HTMLInputElement {

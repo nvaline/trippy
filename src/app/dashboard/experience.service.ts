@@ -11,6 +11,7 @@ import {
   presentableName,
   sortByStartDate,
 } from './experience';
+import { toMemberRole } from '../core/db-enums';
 
 /** Supabase Storage caps how many objects one remove() call may name. */
 const MEDIA_DELETE_CHUNK = 100;
@@ -90,14 +91,23 @@ const EXPERIENCE_SELECT = `
 
 function toExperience(row: ExperienceRow): Experience {
   const members: ExperienceMember[] = row.experience_members
-    .map((m) => m.profiles)
-    .filter((p): p is { id: string; display_name: string; avatar_url: string | null } => !!p)
-    .map((p) => {
+    .filter((m): m is typeof m & { profiles: NonNullable<typeof m.profiles> } => !!m.profiles)
+    .map((m) => {
       // Presentable first, then initials from it, so a member whose
       // display_name is an address reads as "ada"/"AD" rather than
       // "ada@example.com"/"AD" (F-228, narrowing F-124).
-      const displayName = presentableName(p.display_name);
-      return { id: p.id, displayName, initials: initialsForName(displayName), color: colorForId(p.id) };
+      const displayName = presentableName(m.profiles.display_name);
+      return {
+        id: m.profiles.id,
+        displayName,
+        initials: initialsForName(displayName),
+        color: colorForId(m.profiles.id),
+        // `role` was already being SELECTed and thrown away one line later —
+        // the same shape as F-228, where display_name was fetched and dropped
+        // and every surface rendered humans as two-letter codes. The members
+        // sheet needs it to mark the owner and to decide who may be removed.
+        role: toMemberRole(m.role),
+      };
     });
 
   const startDate = row.start_date ?? '';
@@ -456,6 +466,33 @@ export class ExperienceService {
     if (error) {
       throw error;
     }
+  }
+
+  /**
+   * Remove a member, or leave yourself (F-236). One RPC for both, because the
+   * two are one operation server-side and the difference is a rule rather than
+   * a call: `remove_experience_member` admits `p_user_id = auth.uid()` without
+   * admin rights, refuses the owner, and records the removal only when it was
+   * involuntary — which is what keeps the invite link working for someone who
+   * chose to go.
+   *
+   * Throws the raw error so the caller can distinguish "the owner cannot
+   * leave" from a network failure; the messages come from the function.
+   */
+  async removeMember(experienceId: string, userId: string): Promise<void> {
+    const { error } = await this.supabase.client.rpc('remove_experience_member', {
+      p_experience_id: experienceId,
+      p_user_id: userId,
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    // A removal changes the roster every other surface renders from, so the
+    // cached list is re-read rather than patched — the row may also have been
+    // the viewer's own, in which case the experience should vanish entirely.
+    await this.load();
   }
 
   async joinByToken(token: string): Promise<Experience> {

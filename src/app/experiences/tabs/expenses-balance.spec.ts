@@ -22,7 +22,7 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
   let balances: ReturnType<typeof signal<MemberBalance[]>>;
   let load: jasmine.Spy;
 
-  const member = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500' };
+  const member = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500', role: 'member' as const };
 
   /**
    * One expense, fully paid. The balance card's "settled up" branch needs an
@@ -53,7 +53,7 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
     balances = signal<MemberBalance[]>(
       options.balanceCents
         ? [
-            { member: { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500' }, cents: options.balanceCents },
+            { member: { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500', role: 'member' as const }, cents: options.balanceCents },
             { member, cents: -options.balanceCents },
           ]
         : [],

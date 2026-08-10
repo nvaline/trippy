@@ -30,7 +30,7 @@ import { experienceDetailStoreStub, expensesStoreStub, itineraryStoreStub } from
 describe('itinerary item modal — focus after a control swaps out (F-221)', () => {
   let fixture: ComponentFixture<ExperienceDetailComponent>;
 
-  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700' };
+  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700', role: 'member' as const };
 
   const item: ItineraryItem = {
     id: 'item-1',
@@ -76,7 +76,7 @@ describe('itinerary item modal — focus after a control swaps out (F-221)', () 
       confirmingDelete,
       invitingToItemId,
       attendingMembers: () => [me],
-      inviteCandidates: () => [{ id: 'friend', displayName: 'Bo', initials: 'BO', color: 'bg-teal-700' }],
+      inviteCandidates: () => [{ id: 'friend', displayName: 'Bo', initials: 'BO', color: 'bg-teal-700', role: 'member' as const }],
       // These two must actually flip the signals so the swapped-in markup renders.
       startEditingSelectedItem: () => editingItemId.set(item.id),
       cancelEditingItem: () => editingItemId.set(null),

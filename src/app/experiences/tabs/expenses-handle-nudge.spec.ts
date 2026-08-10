@@ -24,8 +24,8 @@ import { expensesStoreStub } from '../../../testing/store-stubs';
 describe('ExpensesTabComponent — the missing-handles nudge', () => {
   let fixture: ComponentFixture<ExpensesTabComponent>;
 
-  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500' };
-  const ada = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500' };
+  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500', role: 'member' as const };
+  const ada = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500', role: 'member' as const };
 
   /** One unsettled share Ada owes me. */
   const owedEntry = {

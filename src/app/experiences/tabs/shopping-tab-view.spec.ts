@@ -17,8 +17,8 @@ import { shoppingStoreStub } from '../../../testing/store-stubs';
 describe('ShoppingTabComponent', () => {
   let fixture: ComponentFixture<ShoppingTabComponent>;
 
-  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500' };
-  const ada = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500' };
+  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500', role: 'member' as const };
+  const ada = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500', role: 'member' as const };
 
   const item = (overrides: Partial<ShoppingItem>): ShoppingItem => ({
     id: 'i1',

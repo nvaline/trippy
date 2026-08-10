@@ -98,3 +98,39 @@ test('image/heic is not in the media bucket', () => {
     'image/heic is back in the media bucket — see F-147',
   );
 });
+
+/**
+ * The two clauses that make leaving possible and keep it safe (F-236).
+ *
+ * Both live inside one PL/pgSQL function body, which `db:check-sync` compares
+ * only by *name* — a rewritten body with either clause missing is a green
+ * check and a broken rule. The e2e suite proves the behaviour against a real
+ * database; this is the cheap guard that fails in CI, where the e2e suite
+ * cannot run because it needs three accounts' credentials.
+ */
+test('remove_experience_member lets a member remove themselves, and only themselves', () => {
+  const schema = read('supabase/schema.sql');
+  const body = schema.match(
+    /create (?:or replace )?function public\.remove_experience_member[\s\S]*?\n\$\$;/,
+  );
+  assert.ok(body, 'could not find remove_experience_member in supabase/schema.sql');
+  const sql = body[0];
+
+  assert.match(
+    sql,
+    /p_user_id\s*<>\s*auth\.uid\(\)\s*and\s*not\s+is_experience_admin/,
+    'the admin gate no longer exempts self-removal — a member cannot leave (F-236)',
+  );
+  assert.match(
+    sql,
+    /role\s*<>\s*'owner'/,
+    "the owner pin is gone — an experience could be left ownerless",
+  );
+  // The record is what makes removal stick and leaving reversible; without the
+  // guard, leaving would write one and lock the leaver out of their own rejoin.
+  assert.match(
+    sql,
+    /if\s+p_user_id\s*<>\s*auth\.uid\(\)\s*then\s*insert into experience_member_removals/,
+    'a voluntary departure would now be recorded as a removal (F-190)',
+  );
+});

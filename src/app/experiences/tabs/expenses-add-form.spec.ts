@@ -29,8 +29,8 @@ describe('add expense — what happens when the entry is refused', () => {
   let added: { description: string; amountCents: number; splitMethod: string }[];
   let addResult: boolean;
 
-  const me: ExperienceMember = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500' };
-  const dana: ExperienceMember = { id: 'dana', displayName: 'Dana', initials: 'DA', color: 'bg-emerald-500' };
+  const me: ExperienceMember = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500', role: 'member' as const };
+  const dana: ExperienceMember = { id: 'dana', displayName: 'Dana', initials: 'DA', color: 'bg-emerald-500', role: 'member' as const };
 
   function field(id: string): HTMLInputElement {
     return fixture.nativeElement.querySelector(`#${id}`);

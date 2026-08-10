@@ -22,7 +22,7 @@ describe('shopping forms — what happens when the entry is refused', () => {
   let addItem: jasmine.Spy;
   let actionError: ReturnType<typeof signal<string | null>>;
 
-  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500' };
+  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500', role: 'member' as const };
 
   beforeEach(async () => {
     // Resolves false — the store's contract for "refused": the caller keeps

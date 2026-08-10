@@ -11,7 +11,20 @@ export interface ExperienceMember {
   displayName: string;
   initials: string;
   color: string;
+  /**
+   * Their role in this experience. `owner` is the only one reachable today —
+   * nothing can promote anyone to `admin` (F-144), so the value is effectively
+   * owner-or-member until a role-management RPC exists.
+   *
+   * Carried because the members sheet needs to mark the owner and to decide
+   * who may be removed, and because it was already being fetched: the select
+   * has always asked for `role` and the mapper discarded it.
+   */
+  role: MemberRole;
 }
+
+/** `experience_members.role` — check (owner, admin, member), default 'member'. */
+export type MemberRole = 'owner' | 'admin' | 'member';
 
 /**
  * The eight member hues, at `-700`.

@@ -36,7 +36,7 @@ describe('ExperienceContext — the experience is deleted while the page is open
   const experience = {
     id: 'exp-1',
     name: 'Tahoe Trip 2026',
-    members: [{ id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700' }],
+    members: [{ id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700', role: 'member' as const }],
     startDate: '2026-08-10',
     endDate: '2026-08-12',
   } as unknown as Experience;

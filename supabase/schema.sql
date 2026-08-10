@@ -1235,6 +1235,13 @@ create policy "members can view roster"
 -- expressible row-wise. Role changes belong in a definer RPC that refuses to
 -- move the last owner, written alongside the member-management UI that needs it.
 --
+-- No DELETE policy either, and that is still right: leaving goes through
+-- `remove_experience_member()` (F-236), which since 2026-08-10 admits a member
+-- removing their OWN row. A row-level DELETE policy could express "delete only
+-- your own row" but not the two rules that matter beside it — the owner cannot
+-- leave, and an involuntary removal must be recorded while a voluntary one must
+-- not. Those live together in the definer function or they drift apart.
+--
 -- No INSERT policy, since F-187 dropped "admins can add members". It pinned
 -- `role` but not *who*, and is_experience_admin() is true for the owner of any
 -- experience — which anyone can create. So any user could insert any other
@@ -1270,8 +1277,26 @@ begin
     raise exception 'Not authenticated';
   end if;
 
-  if not is_experience_admin(p_experience_id) then
+  -- Removing YOURSELF needs no admin rights; removing anyone else still does
+  -- (F-236). The order is the fix: asking "is this me?" first is what makes the
+  -- rest of this function reachable for a plain member, who could otherwise
+  -- never withdraw from an experience they had joined.
+  if p_user_id <> auth.uid() and not is_experience_admin(p_experience_id) then
     raise exception 'Only admins can remove members';
+  end if;
+
+  -- A message, not a rule. The owner is already pinned by `role <> 'owner'`
+  -- below; without this branch an owner trying to leave fell through to
+  -- "No removable member", which explains nothing. Transferring ownership is
+  -- the feature that would make leaving possible for them, and it does not
+  -- exist yet (F-144: the `admin` role is still unreachable).
+  if p_user_id = auth.uid() and exists (
+    select 1 from experience_members
+    where experience_id = p_experience_id
+      and user_id = auth.uid()
+      and role = 'owner'
+  ) then
+    raise exception 'The owner cannot leave their own experience';
   end if;
 
   delete from experience_members

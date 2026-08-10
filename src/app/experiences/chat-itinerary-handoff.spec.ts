@@ -29,7 +29,7 @@ describe('ItineraryStore — selecting an item the list has never seen (F-114)',
   let holdFetch: boolean;
   let releaseFetch: (() => void) | null;
 
-  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700' };
+  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700', role: 'member' as const };
 
   function row(id: string) {
     return {

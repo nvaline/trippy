@@ -346,6 +346,9 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
         displayName: 'Unknown user',
         initials: '?',
         color: 'bg-gray-400',
+        // Never 'owner': a placeholder standing in for a member the list has
+        // not caught up on must not be read as owning anything.
+        role: 'member',
       }
     );
   }

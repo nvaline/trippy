@@ -26,9 +26,9 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
   let fixture: ComponentFixture<ExpensesTabComponent>;
   let deleted: string[];
 
-  const me: ExperienceMember = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700' };
-  const dana: ExperienceMember = { id: 'dana', displayName: 'Dana', initials: 'DA', color: 'bg-emerald-700' };
-  const sam: ExperienceMember = { id: 'sam', displayName: 'Sam', initials: 'SA', color: 'bg-teal-700' };
+  const me: ExperienceMember = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700', role: 'member' as const };
+  const dana: ExperienceMember = { id: 'dana', displayName: 'Dana', initials: 'DA', color: 'bg-emerald-700', role: 'member' as const };
+  const sam: ExperienceMember = { id: 'sam', displayName: 'Sam', initials: 'SA', color: 'bg-teal-700', role: 'member' as const };
 
   /** All paid by `me`, so the Delete affordance renders — it is payer-only. */
   function expense(id: string, description: string, splits: Expense['splits']): Expense {

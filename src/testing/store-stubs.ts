@@ -125,6 +125,7 @@ export function experienceDetailStoreStub(
   overrides: Partial<PublicSurface<ExperienceDetailStore>> = {},
 ): PublicSurface<ExperienceDetailStore> {
   return {
+    ...MEMBER_SHEET_DEFAULTS,
     isCreator: signal(false),
     editingExperience: signal(false),
     savingExperience: signal(false),
@@ -168,6 +169,21 @@ export function experienceDetailStoreStub(
     ...overrides,
   };
 }
+
+// The members sheet (F-236 / F-144): leaving, removing, and the two prompts.
+const MEMBER_SHEET_DEFAULTS = {
+  membersOpen: signal(false),
+  confirmingRemovalId: signal<string | null>(null),
+  confirmingLeave: signal(false),
+  leaving: signal(false),
+  membersError: signal<string | null>(null),
+  canRemoveOthers: signal(false),
+  canLeave: signal(true),
+  openMembers: () => undefined,
+  closeMembers: () => undefined,
+  leaveExperience: unused('leaveExperience'),
+  removeMember: unused('removeMember'),
+};
 
 export function expensesStoreStub(
   overrides: Partial<PublicSurface<ExpensesStore>> = {},

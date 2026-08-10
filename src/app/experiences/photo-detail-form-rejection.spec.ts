@@ -32,7 +32,7 @@ describe('photo detail — what the three forms do with an empty field', () => {
   let fixture: ComponentFixture<PhotoDetailComponent>;
   let writes: { table: string; op: string; payload: unknown }[];
 
-  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500' };
+  const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500', role: 'member' as const };
 
   const rows: Record<string, unknown[]> = {
     media: [{ id: 'photo-1', storage_path: 'exp-1/photo-1.jpg', thumb_path: null, caption: 'Sunset', uploaded_by: 'me' }],

@@ -1,4 +1,5 @@
 import type { SplitMethod } from '../experiences/expense-math';
+import type { MemberRole } from '../dashboard/experience';
 import { SHOPPING_UNITS, type ShoppingUnit } from '../experiences/shopping-quantity';
 
 /**
@@ -50,6 +51,16 @@ export type ReactionEmoji = (typeof REACTION_EMOJI)[number];
 /** Whether a stored value is still one the client knows how to render. */
 export function isReactionEmoji(value: string): value is ReactionEmoji {
   return (REACTION_EMOJI as readonly string[]).includes(value);
+}
+
+/**
+ * `experience_members.role` — check (owner, admin, member), default 'member'.
+ *
+ * Falls back to 'member', the column's own default and the least-privileged
+ * value: a role this client does not recognise must not be read as ownership.
+ */
+export function toMemberRole(value: string): MemberRole {
+  return value === 'owner' || value === 'admin' ? value : 'member';
 }
 
 /**
