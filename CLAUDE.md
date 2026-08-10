@@ -193,6 +193,16 @@ Client numbers at that point: **691 specs** (`test:ci`), 46 script tests, `lint`
 `check-ledger` at **264 findings**, `verify:deploy` green. The jump from 563 covers the day's
 client-only work as well — collapsible lists, the grocery suggestion strip, and quantities.
 
+**Then F-263, and a new guard worth knowing about**: the brand mark was a single 1024px,
+1,451,992-byte PNG rendered at 40 px in the header — 2.5× the whole JS bundle, before first paint.
+Three 2× sizes replace it and the header now costs **5,666 bytes**. The generalisable part is why
+it survived from the first commit: `angular.json` copies `public/` and `src/assets/` **wholesale**,
+so a file in either ships whether or not anything references it — "is it used?" is the wrong
+question. `scripts/asset-weight.test.mjs` (in `test:scripts`) therefore walks the filesystem, not
+the reference graph: a 64 kB per-file ceiling, a 128 kB non-exempt total, and a check that the
+master has not reappeared under `src/assets`. The 1024px master lives in `docs/brand/`;
+regenerate with `scripts/brand-mark-sizes.ps1`. Now **693 specs / 50 script tests**.
+
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
 reads their own through `own_profile_names()`. And returning `search_users` to an email match

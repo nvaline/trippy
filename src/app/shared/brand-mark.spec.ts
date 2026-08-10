@@ -43,8 +43,31 @@ describe('BrandMarkComponent', () => {
 
   it('uses the pin, never the composite logo', async () => {
     await render('md');
-    expect(img().getAttribute('src')).toBe('assets/images/trippy_logo_icon.png');
+    expect(img().getAttribute('src')).toContain('trippy_logo_icon');
     expect(img().getAttribute('src')).not.toContain('logo_full');
+  });
+
+  it('asks for the file sized for the slot, not one file for all three', async () => {
+    // F-263: a single 1024px, 1.4 MB PNG served every size, including the
+    // 40px header. Each size now names its own 2x asset.
+    for (const [size, file] of [
+      ['sm', 'trippy_logo_icon-80.png'],
+      ['md', 'trippy_logo_icon-112.png'],
+      ['lg', 'trippy_logo_icon-256.png'],
+    ] as const) {
+      await render(size);
+      expect(img().getAttribute('src')).withContext(size).toBe(`assets/images/${file}`);
+    }
+  });
+
+  it('declares the rendered size, so the layout does not shift around it', async () => {
+    await render('sm');
+    expect(img().getAttribute('width')).toBe('40');
+    expect(img().getAttribute('height')).toBe('40');
+
+    await render('lg');
+    expect(img().getAttribute('width')).toBe('128');
+    expect(img().getAttribute('height')).toBe('128');
   });
 
   it('leaves the image alt empty, because the wordmark beside it is the name', async () => {

@@ -21,13 +21,33 @@ export type BrandMarkSize = 'sm' | 'md' | 'lg';
  *
  * The image is `alt=""` on purpose — the word "trippy" is right beside it as
  * real text, so a non-empty alt would announce the brand twice.
+ *
+ * **One asset per size, at 2× (F-263).** This rendered a single 1024px,
+ * 1,451,992-byte PNG at every size — 40px in the header — so every first-time
+ * visitor paid 2.5× the entire JS bundle before anything appeared, on the
+ * invite-link arrival the product most wants to keep. The component already
+ * knows which size it is, so it picks the file directly rather than handing a
+ * `srcset` to the browser to guess from. 2× only, because the extra ~4 kB a
+ * 1× variant would save the header is not worth doubling the asset count; a
+ * 2× image on a 1× screen simply downsamples.
+ *
+ * The 1024px master lives at `docs/brand/` and deliberately NOT in
+ * `src/assets`, which `angular.json` copies wholesale — a file there ships
+ * whether or not anything references it, which is how a 1.4 MB image survived
+ * unnoticed. Regenerate with `scripts/brand-mark-sizes.ps1`.
  */
 @Component({
   selector: 'app-brand-mark',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class]': 'hostClass()' },
   template: `
-    <img src="assets/images/trippy_logo_icon.png" alt="" [class]="markClass()" />
+    <img
+      [src]="markSrc()"
+      alt=""
+      [width]="markPx()"
+      [height]="markPx()"
+      [class]="markClass()"
+    />
     <span [class]="wordmarkClass()">trippy</span>
   `,
 })
@@ -40,6 +60,18 @@ export class BrandMarkComponent {
 
   protected readonly hostClass = computed(() =>
     this.stacked() ? 'flex flex-col items-center text-center' : 'flex items-center gap-2',
+  );
+
+  /** The rendered edge, in CSS px — also the width/height attributes. */
+  protected readonly markPx = computed(() => ({ sm: 40, md: 56, lg: 128 })[this.size()]);
+
+  /**
+   * The 2× file for this size. Named by their real pixel dimensions rather
+   * than by `sm`/`md`/`lg`, so the file on disk states what it is and a
+   * changed layout size cannot quietly leave the name lying.
+   */
+  protected readonly markSrc = computed(
+    () => `assets/images/trippy_logo_icon-${{ sm: 80, md: 112, lg: 256 }[this.size()]}.png`,
   );
 
   protected readonly markClass = computed(() => {
