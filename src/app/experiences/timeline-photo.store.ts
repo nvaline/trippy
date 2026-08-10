@@ -186,6 +186,49 @@ export class TimelinePhotoStore {
    */
   readonly photosLoadFailed = signal(false);
 
+  /**
+   * Re-sign one photo's URL after its `<img>` failed to load, and swap the new
+   * URL into the list so the binding actually changes.
+   *
+   * This is what lets SIGNED_URL_TTL_SECONDS be an hour instead of twelve
+   * (F-189): an expired URL used to mean a broken thumbnail until a full
+   * reload, so the TTL had to outlive any plausible sitting-on-the-page.
+   *
+   * `SignedUrlCache.refresh` allows one attempt per path, so a URL that fails
+   * because the viewer is no longer a member settles into a broken image
+   * rather than looping. Both the full URL and the thumbnail are repaired
+   * together, since the grid and the detail page read different ones.
+   */
+  async repairPhotoUrl(photoId: string): Promise<void> {
+    const photo = this.photos().find((candidate) => candidate.id === photoId);
+    if (!photo) {
+      return;
+    }
+
+    const [url, thumbUrl] = await Promise.all([
+      this.signedUrls.refresh(photo.storagePath),
+      photo.thumbPath ? this.signedUrls.refresh(photo.thumbPath) : Promise.resolve(null),
+    ]);
+
+    if (!url && !thumbUrl) {
+      return;
+    }
+
+    this.photos.update((photos) =>
+      photos.map((candidate) =>
+        candidate.id === photoId
+          ? {
+              ...candidate,
+              url: url ?? candidate.url,
+              // Same fallback rule as the loader: a video with no poster must
+              // not be handed its own mp4 to render in an <img>.
+              thumbUrl: thumbUrl ?? (url && candidate.mediaType !== 'video' ? url : candidate.thumbUrl),
+            }
+          : candidate,
+      ),
+    );
+  }
+
   /** Whether photos older than the oldest currently loaded exist (F-163). */
   readonly hasMore = signal(false);
   /** True while a "load more" fetch is in flight. */

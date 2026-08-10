@@ -89,13 +89,21 @@
         <video
           [src]="photo.url"
           [poster]="photo.thumbUrl || null"
+          (error)="repairMediaUrl()"
           controls
           playsinline
           preload="metadata"
           class="max-w-full max-h-[45vh] object-contain"
         ></video>
       } @else {
-        <img [src]="photo.url" alt="" class="max-w-full max-h-[45vh] object-contain" />
+        <!-- (error) repairs an expired signed URL (F-189); an Angular binding
+             rather than an inline onerror, which the CSP forbids. -->
+        <img
+          [src]="photo.url"
+          (error)="repairMediaUrl()"
+          alt=""
+          class="max-w-full max-h-[45vh] object-contain"
+        />
       }
 
       @if (prevPhotoId(); as prevId) {

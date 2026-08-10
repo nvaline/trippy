@@ -295,6 +295,19 @@ production is how the next `db:push` goes somewhere nobody intended.
 wall), and the client still deploys itself from `main` while migrations go by hand. The drift is
 visible on demand, not enforced. **61 script tests.**
 
+**`SIGNED_URL_TTL_SECONDS` is one hour, not twelve (F-189), and it is a revocation window rather
+than a UX setting.** A signed URL is a bearer capability — it keeps working after sign-out, after
+removal, after account deletion — so that constant answers "how long does someone who just lost
+access keep working links to the group's photos", and there are now three one-tap ways to lose
+access. It was 12h because an expired URL meant a broken thumbnail until a full reload; the render
+sites repair on `(error)` now, so that reason is gone.
+
+**F-165 was fixed by the cache, not the TTL** — path memoisation with a half-life re-sign is what
+keeps `[src]` stable — and the ledger implied otherwise for weeks, which is precisely what kept
+this stuck. `scripts/signed-url-ttl.test.mjs` pins the value with F-189 in the failure message.
+Repairs allow **one attempt per path**: an expired URL and a revoked one are the same failure from
+the client, and the revoked case must settle rather than loop. **733 specs / 64 script tests.**
+
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
 reads their own through `own_profile_names()`. And returning `search_users` to an email match

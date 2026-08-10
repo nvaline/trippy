@@ -309,6 +309,29 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     });
   }
 
+  /**
+   * Re-sign this photo's URL after the element failed to load it (F-189).
+   *
+   * The detail page signs its own URLs — it is a sibling route, so it cannot
+   * inject the timeline store — but it shares the cache, so the one-attempt
+   * guard is shared too: a viewer who is no longer a member gets one refused
+   * repair here and not a request per re-render.
+   */
+  protected async repairMediaUrl(): Promise<void> {
+    const photo = this.photo();
+    if (!photo) {
+      return;
+    }
+
+    const url = await this.signedUrls.refresh(photo.storagePath);
+    const thumbUrl = photo.thumbPath ? await this.signedUrls.refresh(photo.thumbPath) : null;
+    if (!url && !thumbUrl) {
+      return;
+    }
+
+    this.photo.set({ ...photo, url: url ?? photo.url, thumbUrl: thumbUrl ?? photo.thumbUrl });
+  }
+
   private async loadAdjacentPhotoIds(): Promise<void> {
     // Same ordering as the Timeline grid (ExperienceDetailStore.loadPhotos):
     // newest first. Only ids are needed here, not signed URLs.

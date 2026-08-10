@@ -31,7 +31,19 @@
           >
             <span class="relative block w-full h-full">
               @if (photo.thumbUrl) {
-                <img [src]="photo.thumbUrl" alt="" loading="lazy" decoding="async" width="400" height="400" class="w-full h-full object-cover" />
+                <!-- (error) repairs an expired signed URL in place (F-189).
+                     An Angular event binding, not an inline onerror: the CSP
+                     forbids inline handlers and check:deploy asserts it. -->
+                <img
+                  [src]="photo.thumbUrl"
+                  (error)="photos.repairPhotoUrl(photo.id)"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  width="400"
+                  height="400"
+                  class="w-full h-full object-cover"
+                />
               } @else {
                 <!-- A video whose poster could not be made. Never the video URL
                      in an <img>: that paints a broken tile. -->

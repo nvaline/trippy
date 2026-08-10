@@ -202,4 +202,81 @@ describe('SignedUrlCache', () => {
 
     expect(await cache.sign('gone.jpg')).toBeNull();
   });
+
+  /**
+   * Repairing an expired URL (F-189).
+   *
+   * This is what lets the TTL be an hour instead of twelve: expiry stops
+   * meaning "broken until a full reload". The one-attempt rule is the part
+   * worth protecting — from the client, an EXPIRED url and a REVOKED one are
+   * the same 400 on an `<img>`, and the revoked case must settle rather than
+   * re-sign on every re-render for someone who is no longer a member.
+   */
+  describe('refresh', () => {
+    it('re-signs the path and replaces what the cache hands out', async () => {
+      const cache = build();
+      const [before] = (await cache.signAll(['a.jpg']))!;
+
+      const repaired = await cache.refresh('a.jpg');
+
+      expect(repaired).not.toBe(before);
+      expect((await cache.signAll(['a.jpg']))![0]).withContext('the new URL is what is cached now').toBe(repaired);
+    });
+
+    it('gives up after one failed attempt, rather than re-signing forever', async () => {
+      const cache = build();
+      await cache.signAll(['a.jpg']);
+      unsignable.add('a.jpg');
+
+      expect(await cache.refresh('a.jpg')).toBeNull();
+      const requestsAfterFirst = requests.length;
+
+      expect(await cache.refresh('a.jpg')).withContext('still null').toBeNull();
+      expect(requests.length)
+        .withContext('the second attempt never reached the network')
+        .toBe(requestsAfterFirst);
+    });
+
+    it('a deliberate forget clears the give-up mark, so the path can be signed again', async () => {
+      // The guard is for repair loops, not a permanent ban: an object that is
+      // deleted and re-created should be signable.
+      const cache = build();
+      await cache.signAll(['a.jpg']);
+      unsignable.add('a.jpg');
+      await cache.refresh('a.jpg');
+
+      unsignable.delete('a.jpg');
+      cache.forget(['a.jpg']);
+
+      expect(await cache.refresh('a.jpg')).not.toBeNull();
+    });
+
+    it('a user change clears the give-up marks too', async () => {
+      const cache = build();
+      await cache.signAll(['a.jpg']);
+      unsignable.add('a.jpg');
+      await cache.refresh('a.jpg');
+
+      unsignable.delete('a.jpg');
+      userId.set('user-b');
+      // clearOnUserChange is an effect; without a tick it has not run and this
+      // spec measures nothing.
+      TestBed.tick();
+
+      expect(await cache.refresh('a.jpg')).not.toBeNull();
+    });
+
+    it('forgetExperience drops only that experience’s paths', async () => {
+      // Media paths are `<experience_id>/<uuid>`, the same convention the
+      // storage policies authorize on — so the prefix is the bucket's own
+      // scoping rule rather than a guess.
+      const cache = build();
+      await cache.signAll(['exp-1/a.jpg', 'exp-2/b.jpg']);
+
+      cache.forgetExperience('exp-1');
+      await cache.signAll(['exp-1/a.jpg', 'exp-2/b.jpg']);
+
+      expect(requests[1]).toEqual(['exp-1/a.jpg']);
+    });
+  });
 });

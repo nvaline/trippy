@@ -278,6 +278,7 @@ export function timelinePhotoStoreStub(
     refresh: () => undefined,
     loadMore: unused('loadMore'),
     uploadPhotos: unused('uploadPhotos'),
+    repairPhotoUrl: unused('repairPhotoUrl'),
     ...overrides,
   };
 }

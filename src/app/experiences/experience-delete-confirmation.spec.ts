@@ -11,6 +11,7 @@ import { IdeasStore } from './ideas.store';
 import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
+import { SignedUrlCache } from './signed-url-cache';
 import {
   expensesStoreStub,
   friendsServiceStub,
@@ -100,6 +101,11 @@ describe('deleting an experience', () => {
       imports: [ExperienceDetailComponent],
       providers: [
         provideRouter([]),
+        // The store reaches the cache directly since F-189 — leaving an
+        // experience drops this client's signed URLs for it — so a spec that
+        // builds the real store has to stand one in, or the real one builds a
+        // Supabase client and every assertion times out.
+        { provide: SignedUrlCache, useValue: { forgetExperience: () => undefined, forget: () => undefined } },
         {
           provide: ExperienceService,
           useValue: {

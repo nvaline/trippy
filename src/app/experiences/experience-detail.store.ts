@@ -7,6 +7,7 @@ import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService, PendingMemberInvite } from './member-invites.service';
 import { invitableFriends } from './invitable-friends';
 import { ExperienceContext } from './experience-context';
+import { SignedUrlCache } from './signed-url-cache';
 
 /**
  * The experience shell: the two things that act on the experience itself rather
@@ -24,6 +25,7 @@ export class ExperienceDetailStore {
   private readonly friendsService = inject(FriendsService);
   private readonly memberInvitesService = inject(MemberInvitesService);
   private readonly context = inject(ExperienceContext);
+  private readonly signedUrls = inject(SignedUrlCache);
 
   private get experience() {
     return this.context.experience;
@@ -152,6 +154,13 @@ export class ExperienceDetailStore {
       this.leaving.set(false);
       return;
     }
+
+    // Drop this client's signed URLs for the experience being left (F-189).
+    // Nothing server-side can revoke a signed URL — its expiry is the only
+    // thing that stops it — but the leaver's own copy can stop being held, and
+    // that is the one part of F-189 that is closable rather than merely
+    // shortened.
+    this.signedUrls.forgetExperience(this.experience.id);
 
     // Navigate immediately. The page the user is standing on became unreadable
     // the moment their row went — staying here means an RLS-empty screen,
