@@ -154,6 +154,15 @@ export function experienceDetailStoreStub(
     deletingExperience: signal(false),
     deleteExperienceError: signal(null),
     deleteExperience: unused('deleteExperience'),
+    // The two-step delete confirmation. Defaults are the dialog's opening
+    // state: step one, nothing typed, so a spec that opens it gets the warning
+    // rather than the final press.
+    deleteStep: signal<'warn' | 'confirm'>('warn'),
+    deleteTyped: signal(''),
+    deleteWordMatches: signal(false),
+    openExperienceDelete: unused('openExperienceDelete'),
+    closeExperienceDelete: unused('closeExperienceDelete'),
+    proceedToFinalConfirmation: unused('proceedToFinalConfirmation'),
     ...overrides,
   };
 }

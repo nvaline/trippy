@@ -35,8 +35,53 @@ export class ExperienceDetailStore {
   readonly deletingExperience = signal(false);
   readonly deleteExperienceError = signal<string | null>(null);
 
+  // ---- the two-step delete confirmation -----------------------------------
+  //
+  // Deleting an experience destroys every photo, message, plan and expense in
+  // it for everyone, and there is no undo — the one action in the app whose
+  // cost is unbounded and unrecoverable. It used to sit behind a single button
+  // on the cover image, one tap from a mis-tap.
+  //
+  // Now it is reached only from inside the edit dialog, and asks for two
+  // different kinds of confirmation: typing the word (which a reflex cannot
+  // produce) and then a deliberate final press. The two are separate steps
+  // rather than one screen because the second exists to be read after the first
+  // has been satisfied — a warning above a button you have already enabled is a
+  // warning nobody re-reads.
+
+  /** `warn` asks for the typed word; `confirm` is the last press. */
+  readonly deleteStep = signal<'warn' | 'confirm'>('warn');
+  readonly deleteTyped = signal('');
+
+  /** The word, case- and whitespace-insensitively: this is a speed bump, not a spelling test. */
+  readonly deleteWordMatches = computed(() => this.deleteTyped().trim().toLowerCase() === 'delete');
+
+  /** Opens the dialog from a clean slate — a previous abandoned attempt must not carry over. */
+  openExperienceDelete(): void {
+    this.deleteStep.set('warn');
+    this.deleteTyped.set('');
+    this.deleteExperienceError.set(null);
+    this.confirmingExperienceDelete.set(true);
+  }
+
+  closeExperienceDelete(): void {
+    this.confirmingExperienceDelete.set(false);
+    this.deleteStep.set('warn');
+    this.deleteTyped.set('');
+  }
+
+  /** Only reachable once the word is typed; the guard is here as well as in the template. */
+  proceedToFinalConfirmation(): void {
+    if (this.deleteWordMatches()) {
+      this.deleteStep.set('confirm');
+    }
+  }
+
   async deleteExperience(): Promise<void> {
-    if (!this.experience || !this.isCreator()) {
+    // Both gates re-checked here, not just in the template: this is the call
+    // that cannot be taken back, and a disabled button is a UI state rather
+    // than a guarantee.
+    if (!this.experience || !this.isCreator() || !this.deleteWordMatches() || this.deleteStep() !== 'confirm') {
       return;
     }
 

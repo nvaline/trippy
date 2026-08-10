@@ -179,6 +179,18 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     );
   });
 
+  /**
+   * Hands off from the edit dialog to the delete one.
+   *
+   * Closing edit first rather than stacking the two: nested dialogs give the
+   * focus trap two hosts and a user two Escapes to press, and the second one
+   * lands them back in a form they were leaving. One dialog at a time.
+   */
+  protected startExperienceDelete(): void {
+    this.store.closeEditExperience();
+    this.store.openExperienceDelete();
+  }
+
   protected openEditExperience(): void {
     const experience = this.experience;
     if (!experience) {
