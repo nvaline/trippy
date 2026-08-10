@@ -188,17 +188,29 @@
             <!-- Suggest-as-you-type from the bundled grocery vocabulary. Real
                  buttons that ADD (labelled as such) rather than half a combobox;
                  free text through the form above is untouched. -->
-            @if (suggestionsFor(list.id); as suggestions) {
+            @if (suggestionsFor(list); as suggestions) {
               @if (suggestions.length > 0) {
                 <div class="flex flex-wrap gap-1.5 mt-2">
-                  @for (term of suggestions; track term) {
+                  @for (suggestion of suggestions; track suggestion.term) {
+                    <!-- Already on the list: greyed, disabled, and marked with a
+                         check rather than a plus — the dimming says "not
+                         tappable", the glyph says why. -->
                     <button
                       type="button"
-                      (click)="addSuggestion(list.id, term)"
-                      [attr.aria-label]="'Add ' + term"
-                      class="rounded-full border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-xs font-medium px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
+                      [disabled]="suggestion.onList"
+                      (click)="addSuggestion(list.id, suggestion)"
+                      [attr.aria-label]="
+                        suggestion.onList
+                          ? suggestion.term + ' is already on this list'
+                          : 'Add ' + suggestion.term
+                      "
+                      [class]="
+                        suggestion.onList
+                          ? 'rounded-full border border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 text-xs font-medium px-3 py-1.5 cursor-not-allowed'
+                          : 'rounded-full border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-xs font-medium px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors'
+                      "
                     >
-                      + {{ term }}
+                      {{ suggestion.onList ? '✓' : '+' }} {{ suggestion.term }}
                     </button>
                   }
                 </div>

@@ -97,6 +97,33 @@ export const GROCERY_TERMS: readonly string[] = [
   'tarp', 'umbrella', 'duct tape',
 ];
 
+/** A ranked term, plus whether the list already contains it. */
+export interface GrocerySuggestion {
+  readonly term: string;
+  readonly onList: boolean;
+}
+
+/**
+ * Flags the ranked terms a list already holds — SHOWN, rather than filtered
+ * out, because a term silently missing from the strip is indistinguishable
+ * from a term the vocabulary does not know. Greyed and unclickable, it answers
+ * the question the user was about to ask by tapping it.
+ *
+ * Kept separate from the ranking so `suggestGroceries` stays the pure
+ * `query -> ranked terms` seam a remote source would implement; presence is a
+ * local concern no API would know about.
+ *
+ * Comparison is trimmed and case-folded on the list's side only: GROCERY_TERMS
+ * is already lowercase and trimmed, and the spec guards that.
+ */
+export function markExisting(
+  terms: readonly string[],
+  existingNames: readonly string[],
+): GrocerySuggestion[] {
+  const present = new Set(existingNames.map((name) => name.trim().toLowerCase()));
+  return terms.map((term) => ({ term, onList: present.has(term) }));
+}
+
 /** Ranked matches for a partial item name; [] below the two-character floor. */
 export function suggestGroceries(query: string, limit = 6): string[] {
   const needle = query.trim().toLowerCase();

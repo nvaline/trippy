@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { ExperienceContext } from '../experience-context';
 import { ShoppingItem, ShoppingList, ShoppingStore } from '../shopping.store';
-import { suggestGroceries } from '../grocery-suggestions';
+import { GrocerySuggestion, markExisting, suggestGroceries } from '../grocery-suggestions';
 
 /**
  * Shared shopping lists, and the Shop view.
@@ -113,8 +113,11 @@ export class ShoppingTabComponent {
    * instant and offline (see grocery-suggestions.ts for why not an API yet).
    * Empty below the 2-character floor, which is also what hides the strip.
    */
-  protected suggestionsFor(listId: string): string[] {
-    return suggestGroceries(this.draft(listId));
+  protected suggestionsFor(list: ShoppingList): GrocerySuggestion[] {
+    return markExisting(
+      suggestGroceries(this.draft(list.id)),
+      list.items.map((item) => item.name),
+    );
   }
 
   /**
@@ -123,8 +126,14 @@ export class ShoppingTabComponent {
    * whole intent is adding, and a mis-add is one tap to delete. Clearing the
    * draft on success is what dismisses the strip.
    */
-  protected async addSuggestion(listId: string, term: string): Promise<void> {
-    if (await this.shopping.addItem(listId, term)) {
+  protected async addSuggestion(listId: string, suggestion: GrocerySuggestion): Promise<void> {
+    // The template disables these, so this guard is redundant through the UI
+    // and deliberate anyway: it is the one place the rule is enforced rather
+    // than merely displayed.
+    if (suggestion.onList) {
+      return;
+    }
+    if (await this.shopping.addItem(listId, suggestion.term)) {
       this.setDraft(listId, '');
     }
   }

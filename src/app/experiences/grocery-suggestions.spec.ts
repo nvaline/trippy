@@ -1,4 +1,4 @@
-import { GROCERY_TERMS, suggestGroceries } from './grocery-suggestions';
+import { GROCERY_TERMS, markExisting, suggestGroceries } from './grocery-suggestions';
 
 /**
  * The suggestion ranking, and the vocabulary's own invariants.
@@ -76,6 +76,34 @@ describe('suggestGroceries', () => {
 
   it('returns nothing for a term the vocabulary does not know', () => {
     expect(suggestGroceries('xylophone')).toEqual([]);
+  });
+});
+
+describe('markExisting', () => {
+  it('flags a term the list already holds, and keeps it in place', () => {
+    // Shown, not filtered: a term missing from the strip is indistinguishable
+    // from a term the vocabulary does not know.
+    expect(markExisting(['bacon', 'bacon bits'], ['bacon'])).toEqual([
+      { term: 'bacon', onList: true },
+      { term: 'bacon bits', onList: false },
+    ]);
+  });
+
+  it('folds case and whitespace on the list side', () => {
+    // Items are free text, so "  Bacon " is a name a user really can create.
+    expect(markExisting(['bacon'], ['  Bacon '])).toEqual([{ term: 'bacon', onList: true }]);
+  });
+
+  it('matches whole names only', () => {
+    // "bacon bits" on the list does not make plain "bacon" unavailable.
+    expect(markExisting(['bacon'], ['bacon bits'])).toEqual([{ term: 'bacon', onList: false }]);
+  });
+
+  it('flags nothing against an empty list', () => {
+    expect(markExisting(['milk', 'ice'], [])).toEqual([
+      { term: 'milk', onList: false },
+      { term: 'ice', onList: false },
+    ]);
   });
 });
 

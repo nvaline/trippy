@@ -243,6 +243,15 @@ describe('ShoppingTabComponent', () => {
       return Array.from(fixture.nativeElement.querySelectorAll('button[aria-label^="Add "]'));
     }
 
+    /** Both kinds — the addable ones and the greyed already-on-the-list ones. */
+    function allPills(): HTMLButtonElement[] {
+      return Array.from(
+        fixture.nativeElement.querySelectorAll(
+          'button[aria-label^="Add "], button[aria-label$="is already on this list"]',
+        ),
+      );
+    }
+
     /**
      * Expand AND settle. NgForm registers its controls in a microtask after
      * the expanded body first renders, and a keystroke dispatched before that
@@ -314,6 +323,78 @@ describe('ShoppingTabComponent', () => {
       fixture.detectChanges();
 
       expect(itemInput().value).toBe('mil');
+    });
+
+    it('greys out a term the list already holds instead of hiding it', async () => {
+      // Hiding it would read as "the vocabulary does not have milk"; the point
+      // is to tell the user it is already there.
+      await setup([
+        {
+          id: 'l1',
+          name: 'General',
+          createdBy: 'me',
+          items: [
+            {
+              id: 'i1',
+              listId: 'l1',
+              name: 'milk',
+              assignedTo: null,
+              addedBy: 'me',
+              checkedAt: null,
+              checkedBy: null,
+            },
+          ],
+        },
+      ]);
+      await open('General');
+      await typeDraft('mil');
+
+      const already = allPills().find((pill) => pill.textContent!.includes('milk'))!;
+      expect(already.textContent!.trim()).toBe('✓ milk');
+      expect(already.disabled).withContext('an already-added term is not tappable').toBeTrue();
+      expect(already.getAttribute('aria-label')).toBe('milk is already on this list');
+
+      // …while its longer relatives stay live.
+      expect(pills().map((pill) => pill.textContent!.trim())).toContain('+ oat milk');
+    });
+
+    it('does not add an already-listed term even if the click gets through', async () => {
+      // The disabled attribute is presentation; the component enforces it.
+      const added: string[] = [];
+      await setup(
+        [
+          {
+            id: 'l1',
+            name: 'General',
+            createdBy: 'me',
+            items: [
+              {
+                id: 'i1',
+                listId: 'l1',
+                name: 'Milk',
+                assignedTo: null,
+                addedBy: 'me',
+                checkedAt: null,
+                checkedBy: null,
+              },
+            ],
+          },
+        ],
+        [],
+        () => Promise.resolve(null),
+        (_listId, name) => {
+          added.push(name);
+          return Promise.resolve(true);
+        },
+      );
+      await open('General');
+      await typeDraft('mil');
+
+      allPills().find((pill) => pill.disabled)!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(added).toEqual([]);
     });
 
     it('shows nothing for a term the vocabulary does not know', async () => {
