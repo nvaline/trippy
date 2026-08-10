@@ -110,11 +110,17 @@ export function suggestGroceries(query: string, limit = 6): string[] {
   const substring: string[] = [];
 
   for (const term of GROCERY_TERMS) {
-    // Suggesting back exactly what is typed adds nothing — the Add button
-    // already does that.
-    if (term === needle) {
-      continue;
-    }
+    // An exact match is INCLUDED, and is the strongest match there is.
+    //
+    // It was excluded at first, on the theory that the Add button already
+    // adds the typed text. What that actually produced: typing "bacon" made
+    // "+ bacon" vanish while "+ bacon bits" stayed — a suggestion
+    // disappearing at the moment the word is completed, and the shorter, more
+    // likely item being the one taken away. The pills are the primary way to
+    // add now; the Add button is a second target, not a substitute.
+    //
+    // It needs no special case to rank first: it is a prefix of every other
+    // term in the prefix tier, so lexicographic order puts it at the top.
     if (term.startsWith(needle)) {
       prefix.push(term);
     } else if (term.includes(` ${needle}`)) {

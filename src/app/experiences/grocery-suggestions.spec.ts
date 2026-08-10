@@ -56,10 +56,21 @@ describe('suggestGroceries', () => {
     expect(suggestGroceries('ch').length).toBe(6);
   });
 
-  it('never suggests back exactly what is typed', () => {
-    // The Add button already adds the typed text; echoing it is a dead pill.
-    expect(suggestGroceries('milk')).not.toContain('milk');
-    // …but longer matches still appear.
+  it('leads with the exact match, rather than dropping it', () => {
+    // The reported bug: "bacon" returned only "bacon bits", because the exact
+    // match was excluded on the theory that the Add button covers it. What a
+    // user saw was a suggestion vanishing as they finished typing the word.
+    expect(suggestGroceries('bacon')).toEqual(['bacon', 'bacon bits']);
+  });
+
+  it('puts the exact match first even against many longer siblings', () => {
+    // No special case does this: the exact match is a prefix of every other
+    // term in the prefix tier, so alphabetical order lifts it to the top.
+    expect(suggestGroceries('ice')[0]).toBe('ice');
+    expect(suggestGroceries('milk')[0]).toBe('milk');
+  });
+
+  it('still offers the longer relatives alongside it', () => {
     expect(suggestGroceries('milk')).toContain('oat milk');
   });
 
