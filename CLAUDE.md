@@ -171,9 +171,11 @@ F-170's whole subject.
 **Late the same day (UTC 2026-08-10), dev moved one ahead again**: `20260810011008_shopping_lists`
 — two tables, seven policies, a column-grant pin on `shopping_items` (`checked_at`/`checked_by`
 writable only through `set_shopping_item_checked()`), an assignment-notification trigger, and the
-`audit:probe:shopping` suite (11/11 on dev, fail-first verified). Dev reads **156 columns, 67
-policies, 22 indexes**; production is still at 143/59/19 until its catch-up, which must land
-**before** the shopping client deploys — the client queries tables production does not yet have.
+`audit:probe:shopping` suite (11/11 on dev, fail-first verified). **Production caught up the same
+night** — backup first (`trippy-production-20260810T012523Z.dump`, 327 kB, 656 TOC entries, 49
+rows — up from 40 that morning, so real users are active), then the push. Both projects verified at
+**156 columns, 67 policies, 22 indexes**, `db:status` 42/42 identical. The database went first
+again, and the client can now deploy whenever the owner says so.
 
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
