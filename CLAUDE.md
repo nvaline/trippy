@@ -394,6 +394,20 @@ only browser-free proxy that would have caught both real outages. It keys on sta
 now carries its first `actions/checkout`. Every check was run against a broken input before being
 written in. **82 script tests.**
 
+**Backups have a second copy (F-169, reduced).** `npm run db:backup:offsite` tars the backup root,
+encrypts it with **gpg AES-256 before it leaves this machine**, and writes the ciphertext into the
+OneDrive folder already syncing here — the sync service only ever holds ciphertext, so no vendor is
+trusted with users' data. Verified by **round trip**: decrypt, extract, `pg_restore --list` (695 TOC
+entries), and it refuses rather than reporting an unverified copy as a backup.
+
+**`BACKUP_PASSPHRASE` must also live somewhere that is not this machine.** A key that dies with the
+laptop leaves an unreadable archive and a false sense of safety — worse than knowing you had none.
+
+Two Windows traps encoded in the script: GNU tar reads a drive colon as a remote host spec
+(*"Cannot connect to C: resolve failed"*) and `--force-local` is absent from the bsdtar Windows also
+ships, so nothing hands tar a path with a colon; and the passphrase goes to gpg on **stdin**, never
+as an argument. Still open: no automation, and restores log every user out.
+
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
 reads their own through `own_profile_names()`. And returning `search_users` to an email match

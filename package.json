@@ -17,6 +17,7 @@
     "db:check-parity": "node scripts/check-migration-parity.mjs",
     "db:check-live": "node scripts/check-live-schema.mjs",
     "db:backup": "node scripts/db-backup.mjs",
+    "db:backup:offsite": "node scripts/backup-offsite.mjs",
     "db:restore:rehearse": "node scripts/db-restore-rehearse.mjs",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "db:gen-types": "node scripts/gen-types.mjs",
