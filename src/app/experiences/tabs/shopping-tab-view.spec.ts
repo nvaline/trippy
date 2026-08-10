@@ -35,6 +35,7 @@ describe('ShoppingTabComponent', () => {
     lists: ShoppingList[],
     myItems: ReturnType<ShoppingStore['myItems']> = [],
     addList: (name: string) => Promise<string | null> = () => Promise.resolve(null),
+    addItem: (listId: string, name: string) => Promise<boolean> = () => Promise.resolve(true),
   ): Promise<void> {
     await TestBed.configureTestingModule({
       imports: [ShoppingTabComponent],
@@ -50,6 +51,7 @@ describe('ShoppingTabComponent', () => {
             canCheck: (candidate: ShoppingItem) =>
               candidate.assignedTo === 'me' || (candidate.assignedTo === null && candidate.addedBy === 'me'),
             addList,
+            addItem,
             refresh: () => undefined,
           }),
         },
@@ -218,6 +220,109 @@ describe('ShoppingTabComponent', () => {
 
     const header = fixture.nativeElement.querySelector('button[aria-expanded]') as HTMLButtonElement;
     expect(header.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  describe('grocery suggestions', () => {
+    function itemInput(): HTMLInputElement {
+      return fixture.nativeElement.querySelector('input[aria-label="Add an item to General"]');
+    }
+
+    async function typeDraft(value: string): Promise<void> {
+      const input = itemInput();
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      // NgModel inside an NgForm commits the model in a microtask, so the
+      // draft signal — and the strip derived from it — lags a synchronous
+      // detectChanges. The first version of this helper asserted against an
+      // empty strip for exactly that reason.
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    function pills(): HTMLButtonElement[] {
+      return Array.from(fixture.nativeElement.querySelectorAll('button[aria-label^="Add "]'));
+    }
+
+    /**
+     * Expand AND settle. NgForm registers its controls in a microtask after
+     * the expanded body first renders, and a keystroke dispatched before that
+     * lands on an unregistered ngModel and is lost. The first version of these
+     * specs hit exactly that — and one of them passed anyway, because its
+     * throwaway first keystroke was the one being swallowed.
+     */
+    async function open(name: string): Promise<void> {
+      expand(name);
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    it('surfaces matching terms once two characters are typed', async () => {
+      await setup([{ id: 'l1', name: 'General', createdBy: 'me', items: [] }]);
+      await open('General');
+
+      await typeDraft('m');
+      expect(pills().length).withContext('one keystroke is noise, not help').toBe(0);
+
+      await typeDraft('mil');
+      expect(pills().map((pill) => pill.textContent!.trim())).toContain('+ milk');
+    });
+
+    it('adds the tapped term through the store and clears the draft', async () => {
+      const added: [string, string][] = [];
+      await setup(
+        [{ id: 'l1', name: 'General', createdBy: 'me', items: [] }],
+        [],
+        () => Promise.resolve(null),
+        (listId, name) => {
+          added.push([listId, name]);
+          return Promise.resolve(true);
+        },
+      );
+      await open('General');
+      await typeDraft('mil');
+
+      pills().find((pill) => pill.textContent!.trim() === '+ milk')!.click();
+      // Two settle cycles, not one: the first flushes addSuggestion's promise
+      // chain (which clears the draft signal), and the model-to-view write
+      // ngModel queues during that change detection is itself a microtask —
+      // asserting input.value after a single cycle reads the stale view.
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(added).toEqual([['l1', 'milk']]);
+      expect(itemInput().value).withContext('a successful add dismisses the strip').toBe('');
+    });
+
+    it('keeps the draft when the add is refused', async () => {
+      // The F-239 rule reaches suggestions too: a refusal must not eat what
+      // was typed, because the typed text is how the user retries.
+      await setup(
+        [{ id: 'l1', name: 'General', createdBy: 'me', items: [] }],
+        [],
+        () => Promise.resolve(null),
+        () => Promise.resolve(false),
+      );
+      await open('General');
+      await typeDraft('mil');
+
+      pills()[0].click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(itemInput().value).toBe('mil');
+    });
+
+    it('shows nothing for a term the vocabulary does not know', async () => {
+      await setup([{ id: 'l1', name: 'General', createdBy: 'me', items: [] }]);
+      await open('General');
+      await typeDraft('xylophone');
+
+      expect(pills().length).toBe(0);
+    });
   });
 
   it('expands and collapses from the header', async () => {

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { ExperienceContext } from '../experience-context';
 import { ShoppingItem, ShoppingList, ShoppingStore } from '../shopping.store';
+import { suggestGroceries } from '../grocery-suggestions';
 
 /**
  * Shared shopping lists, and the Shop view.
@@ -104,6 +105,27 @@ export class ShoppingTabComponent {
       }
     } finally {
       this.addingList.set(false);
+    }
+  }
+
+  /**
+   * Suggestions for a list's draft — from the bundled vocabulary, so this is
+   * instant and offline (see grocery-suggestions.ts for why not an API yet).
+   * Empty below the 2-character floor, which is also what hides the strip.
+   */
+  protected suggestionsFor(listId: string): string[] {
+    return suggestGroceries(this.draft(listId));
+  }
+
+  /**
+   * Tapping a suggestion ADDS it, rather than filling the input: in a
+   * 15-item list-building session fill-then-Add doubles the taps, the form's
+   * whole intent is adding, and a mis-add is one tap to delete. Clearing the
+   * draft on success is what dismisses the strip.
+   */
+  protected async addSuggestion(listId: string, term: string): Promise<void> {
+    if (await this.shopping.addItem(listId, term)) {
+      this.setDraft(listId, '');
     }
   }
 
