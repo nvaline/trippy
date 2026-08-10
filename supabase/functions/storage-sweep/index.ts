@@ -50,31 +50,49 @@ const MAX_DELETES_PER_RUN = 50;
 const BUCKET = 'media';
 
 /**
- * Constant-time compare, so a caller cannot learn the key one byte at a time
- * from response timing. Overkill against a 150s-timeout HTTP endpoint, and
- * cheap enough that arguing about it costs more than doing it.
+ * Is the caller the service role?
+ *
+ * Layered on purpose, and the layers do different jobs:
+ *
+ *   The PLATFORM verifies the JWT's signature (verify_jwt is on, which is the
+ *   default and is deliberately not disabled). Anything unsigned or malformed
+ *   never reaches this code — measured: a random hex string gets
+ *   UNAUTHORIZED_INVALID_JWT_FORMAT, no credential gets 401.
+ *
+ *   THIS checks *which* identity it is. The platform's check only proves a
+ *   token is valid, and every signed-in member of the app holds a valid one —
+ *   measured, an ordinary user's token reached this function body before this
+ *   existed. So a signature check is authentication, not authorization.
+ *
+ * Reading the claim rather than comparing against a shared secret, after two
+ * wrong turns worth recording. Comparing to `SUPABASE_SERVICE_ROLE_KEY`
+ * refused the dashboard's own service_role JWT — **the key the platform
+ * injects is not the same string as the legacy JWT**. Then a dedicated random
+ * secret in the Authorization header was refused by the platform before our
+ * code ran, because with verify_jwt on that header must be a JWT. The claim is
+ * the thing that was actually being asked about all along.
+ *
+ * Safe to trust the payload without re-verifying: an unsigned token cannot get
+ * here.
  */
-function secretsMatch(a: string, b: string): boolean {
-  if (a.length !== b.length) {
+function isServiceRole(authorization: string | null): boolean {
+  const token = (authorization ?? '').replace(/^Bearer\s+/i, '');
+  const payload = token.split('.')[1];
+  if (!payload) {
     return false;
   }
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  try {
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    return claims.role === 'service_role';
+  } catch {
+    return false;
   }
-  return diff === 0;
 }
 
 Deno.serve(async (request) => {
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-  // THE CALLER CHECK, and it is not redundant with the platform's JWT
-  // verification. That only proves the token is *valid* — every signed-in user
-  // of the app holds a valid token, so without this any member could trigger a
-  // sweep. The scheduler presents the service-role key from vault; nothing else
-  // gets in.
-  const presented = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-  if (!presented || !secretsMatch(presented, serviceKey)) {
+  if (!isServiceRole(request.headers.get('Authorization'))) {
     return new Response(JSON.stringify({ error: 'forbidden' }), {
       status: 403,
       headers: { 'Content-Type': 'application/json' },

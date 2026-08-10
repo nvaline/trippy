@@ -65,7 +65,11 @@ test('the caller is checked, not merely authenticated', () => {
   // The platform's JWT verification only proves a token is VALID — every
   // signed-in user holds one. Measured on dev: without this check an ordinary
   // member's token reached the function body.
-  assert.match(fn, /secretsMatch/, 'the caller check is gone');
+  // It reads the ROLE CLAIM. Two other approaches failed and are recorded in
+  // the function: comparing against SUPABASE_SERVICE_ROLE_KEY (the injected key
+  // is not the dashboard's JWT) and a shared secret in the Authorization header
+  // (with verify_jwt on, that header must be a JWT).
+  assert.match(fn, /claims\.role === 'service_role'/, 'the caller check no longer inspects the role claim');
   assert.match(fn, /status: 403/, 'the caller check no longer refuses');
 });
 

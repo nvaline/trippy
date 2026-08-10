@@ -332,9 +332,19 @@ later function inherits:
   instead"* — and an orphaned object is undeletable by any *client*, because the delete policy
   needs a `media` row the orphan lacks. Only the service role can remove one.
 
-**The sweep has not actually run**: this machine has no dev service-role key, so the function
-cannot be invoked from here. Detection is verified against a real orphan; deletion is not, and
-F-266 stays open until it is. **733 specs / 71 script tests.**
+**The sweep is proven end to end** (F-266 closed): one aged orphan detected, swept, verified gone —
+`candidates=1, deleted=1`, bucket 7 → 6, run recorded, with an ordinary signed-in user and the
+publishable key both refused 403.
+
+**The caller check took three attempts, and the failures are the useful part.** Comparing against
+`SUPABASE_SERVICE_ROLE_KEY` refused the dashboard's own service_role JWT — *the injected key is not
+the same string as the legacy JWT*. A random secret in the `Authorization` header was refused by the
+platform before our code ran, because with `verify_jwt` on that header must be a JWT. What works is
+reading the **`role` claim**: the platform verifies the signature, so an unsigned token never
+arrives and the payload can be trusted, and no secret is needed at all. `.env.audit` now holds
+`SUPABASE_SERVICE_ROLE_DEV`, so the sweep can be run from here.
+
+**733 specs / 71 script tests.**
 
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
