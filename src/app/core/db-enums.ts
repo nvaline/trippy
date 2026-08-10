@@ -53,6 +53,19 @@ export function isReactionEmoji(value: string): value is ReactionEmoji {
 }
 
 /**
+ * `media.media_type` — check (photo, video), **no default**, not null.
+ *
+ * Falls back to 'photo', which is the safe direction rather than an arbitrary
+ * one: a photo renders in an `<img>`, and an unknown value rendered as video
+ * would put an unplayable source in a `<video>` and show a dead player. The
+ * wrong guess costs a broken thumbnail; the other wrong guess costs a control
+ * surface that does nothing.
+ */
+export function toMediaType(value: string): 'photo' | 'video' {
+  return value === 'video' ? 'video' : 'photo';
+}
+
+/**
  * `shopping_items.unit` — check (lb oz kg g · gal qt l ml · pack box bag can
  * bottle bunch dozen), **no default**, and nullable: no unit means a bare
  * count ("12× eggs"), which is a legal state rather than a missing one. So

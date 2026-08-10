@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ExperienceDetailStore } from '../app/experiences/experience-detail.store';
+import { TimelinePhotoStore } from '../app/experiences/timeline-photo.store';
 import { ShoppingStore } from '../app/experiences/shopping.store';
 import { ExpensesStore } from '../app/experiences/expenses.store';
 import { ItineraryStore } from '../app/experiences/itinerary.store';
@@ -240,6 +241,27 @@ export function shoppingStoreStub(overrides: Partial<PublicSurface<ShoppingStore
     assignItem: unused('assignItem'),
     setQuantity: unused('setQuantity'),
     setChecked: unused('setChecked'),
+    ...overrides,
+  };
+}
+
+export function timelinePhotoStoreStub(
+  overrides: Partial<PublicSurface<TimelinePhotoStore>> = {},
+): PublicSurface<TimelinePhotoStore> {
+  return {
+    photos: signal([]),
+    photosLoading: signal(false),
+    uploadingPhotos: signal(false),
+    uploadProgress: signal(null),
+    uploadLabel: signal('Add Media'),
+    photoError: signal(null),
+    movWarning: signal(null),
+    photosLoadFailed: signal(false),
+    hasMore: signal(false),
+    loadingMore: signal(false),
+    refresh: () => undefined,
+    loadMore: unused('loadMore'),
+    uploadPhotos: unused('uploadPhotos'),
     ...overrides,
   };
 }

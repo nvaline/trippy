@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * The most public screen may not promise what the deployment refuses.
+ *
+ * F-262, and F-094 before it: `welcome.component.ts` listed "Shared photo &
+ * video timeline" as one of three pillars while the `media` bucket's
+ * `allowed_mime_types` had no `video/*` in it, the client filtered
+ * `accept="image/*"`, and both timeline queries pinned `media_type = 'photo'`.
+ * The screen a stranger sees first was the one overclaiming, and it had been
+ * for weeks. Before that, the same screen advertised shared documents after
+ * documents were cut from scope.
+ *
+ * Nothing could catch either, because the promise and the capability live in
+ * different languages in different directories and no check read both. This
+ * one does — and it is deliberately a BICONDITIONAL rather than a one-way
+ * assertion: a screen that claims video needs a bucket that takes video, and
+ * equally, quietly dropping video from the bucket must fail here rather than
+ * turning the welcome copy into a lie again.
+ */
+
+const HERE = fileURLToPath(new URL('.', import.meta.url));
+const REPO = join(HERE, '..');
+
+const read = (path) => readFileSync(join(REPO, path), 'utf8');
+
+/** The `media` bucket's allow-list, as declared in the annotated reference. */
+function mediaBucketMimeTypes() {
+  const schema = read('supabase/schema.sql');
+  // The bucket is an INSERT, not a table — which is precisely why db:check-live
+  // (columns, policies, indexes) could never have seen F-140.
+  const insert = schema.match(/insert into storage\.buckets[\s\S]*?'media'[\s\S]*?on conflict/);
+  assert.ok(insert, "could not find the media bucket's insert in supabase/schema.sql");
+  return [...insert[0].matchAll(/'((?:image|video)\/[a-z0-9.+-]+)'/g)].map((match) => match[1]);
+}
+
+/** Whether the welcome screen's feature list mentions video. */
+function welcomeClaimsVideo() {
+  return /video/i.test(read('src/app/welcome/welcome.component.ts'));
+}
+
+test('the media bucket accepts video if and only if the welcome screen promises it', () => {
+  const accepted = mediaBucketMimeTypes();
+  const bucketTakesVideo = accepted.some((type) => type.startsWith('video/'));
+
+  assert.equal(
+    welcomeClaimsVideo(),
+    bucketTakesVideo,
+    welcomeClaimsVideo()
+      ? `welcome.component.ts promises video; the media bucket accepts only [${accepted.join(', ')}] (F-262)`
+      : `the media bucket accepts video but the welcome screen no longer says so — the promise and the capability drifted apart the other way`,
+  );
+});
+
+test('the client offers to upload exactly what the bucket will take', () => {
+  // The third layer of F-140. The bucket and the copy can agree perfectly
+  // while the file picker still refuses to show the user any video file.
+  const accepted = mediaBucketMimeTypes();
+  const template = read('src/app/experiences/tabs/timeline-tab.component.html');
+  const accepts = [...template.matchAll(/accept="([^"]+)"/g)].map((match) => match[1]);
+
+  assert.ok(accepts.length > 0, 'no file input found in the timeline template');
+  for (const value of accepts) {
+    for (const type of accepted.filter((candidate) => candidate.startsWith('video/'))) {
+      assert.ok(
+        value.includes(type),
+        `the bucket accepts ${type} but a file input offers only "${value}" — the picker will not show it`,
+      );
+    }
+  }
+});
+
+test('no timeline query filters the stream down to photos', () => {
+  // The remaining layer. A bucket that takes video and a picker that offers it
+  // still show nothing if the read side pins media_type — which is how F-140
+  // stayed invisible: each layer looked reasonable alone.
+  const store = read('src/app/experiences/timeline-photo.store.ts');
+
+  assert.doesNotMatch(
+    store,
+    /\.eq\(\s*'media_type'\s*,\s*'photo'\s*\)/,
+    'a timeline query still filters to photos — video will upload and never appear (F-140)',
+  );
+});
+
+test('image/heic is not in the media bucket', () => {
+  // F-147's residual. The client refuses undecodable files since F-164, but
+  // downscaleImage's `failed` fallback uploads the original untouched, so the
+  // bucket was the last place a HEIC could land — a file most browsers render
+  // as a broken image. Do not re-add it to "support iPhone photos": those
+  // arrive as re-encoded JPEG and always did.
+  assert.ok(
+    !mediaBucketMimeTypes().includes('image/heic'),
+    'image/heic is back in the media bucket — see F-147',
+  );
+});

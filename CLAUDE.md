@@ -100,10 +100,11 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
     app, and `public/_headers` already carries the `/.well-known/apple-app-site-association`
     content-type rule universal links need (inert until an app exists). Email confirmation/reset
     links land on the live domain, which is the deep-link entry point a future app will claim.
-  - **Two open findings are mobile-blocking**, and are on the backlog for web reasons anyway:
-    F-147 (HEIC — a certainty on iOS, where phones shoot HEIC by default) and F-140 (video
-    promised, absent; scoped 2026-08-07 and deferred, and note the migration must land before the
-    deploy). This list said four until 2026-08-07: **F-151 and F-127 are fixed** (indexes
+  - **Both of the mobile-blocking findings closed on 2026-08-10**: F-147 (HEIC) and F-140 (video).
+    HEIC's client half had in fact been fixed since 2026-08-04 as a side effect of F-164 and was
+    never credited — a fix arriving inside other work is the kind no round closes. What replaces
+    them is **F-265**: an uploader-side decode gate cannot prove a viewer-side decode, so an iPhone
+    HEVC `.mov` can upload cleanly and be a dead player for part of the group. This list said four until 2026-08-07: **F-151 and F-127 are fixed** (indexes
     2026-08-04 — `grep -c '^create index' supabase/schema.sql` returns 19, applied to both
     projects; session-storage hygiene 2026-08-03), and leaving them here made the two real items
     read as part of a backlog nobody had touched (F-202).
@@ -202,6 +203,35 @@ question. `scripts/asset-weight.test.mjs` (in `test:scripts`) therefore walks th
 the reference graph: a 64 kB per-file ceiling, a 128 kB non-exempt total, and a check that the
 master has not reappeared under `src/assets`. The 1024px master lives in `docs/brand/`;
 regenerate with `scripts/brand-mark-sizes.ps1`. Now **693 specs / 50 script tests**.
+
+**Video shipped the same day (F-140), and dev is now two migrations ahead of production.**
+`20260810154907_media_video` is a bucket ROW update, not a table change — `media_type` had allowed
+`'video'` since it was designed. `video/mp4` and `video/quicktime` in, **`image/heic` out** (which
+closes F-147's server half), `file_size_limit` 15 MB → **25 MB**. The number is a storage decision:
+free tier is 1 GB and a downscaled photo costs ~194 kB, so **25 MB × 40 videos is the entire
+tier** — and egress bites first, at 5 GB/month = one 25 MB video watched 200 times.
+
+Four things about this area that are cheaper to read than to rediscover:
+
+- **The poster extractor is the decodability gate** (`src/app/experiences/video-poster.ts`). A
+  video that cannot yield a frame cannot play, so it is refused before a byte uploads. It proves
+  the file plays *here* and nothing more — Safari decodes HEVC `.mov` and Chrome largely does not,
+  which is **F-265**, open, mitigated by warning the uploader.
+- **The CSP needed `blob:` on `media-src`** — not for playback (both Supabase origins were already
+  listed) but because the poster comes from `createObjectURL` on the local file. `ng serve` sends
+  no CSP, so this could only fail in production. Run `verify:deploy`.
+- **`npm run typecheck` does not check templates.** It passed while the production build failed on
+  a template referencing a property `PhotoDetail` did not have. `tsc` green is not "the templates
+  compile"; only a build says that.
+- **`scripts/promised-capabilities.test.mjs` is a biconditional** — the media bucket accepts video
+  *iff* the welcome screen promises it, plus the picker offers what the bucket takes and no query
+  filters the stream. It exists because `social-meta.test.mjs` had forbidden the word "video" while
+  video was unbuilt, and so inverted into a guard against telling the truth the moment it shipped.
+
+Probed on dev: `audit:probe:media` **7/7** (fail-first at 5), baseline **41/41**, `db:check-live`
+**158 columns, 67 policies, 22 indexes**. **710 specs / 54 script tests.** The bucket's allow-list
+is a row in `storage.buckets`, so `db:check-live` cannot see it — that scope gap is why the probe
+suite exists.
 
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner

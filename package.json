@@ -22,6 +22,7 @@
     "audit:probe:security": "node scripts/audit-probe.mjs --file audit/probes/suites/security-fixes.mjs",
     "audit:probe:names": "node scripts/audit-probe.mjs --file audit/probes/suites/profile-names.mjs",
     "audit:probe:shopping": "node scripts/audit-probe.mjs --file audit/probes/suites/shopping.mjs",
+    "audit:probe:media": "node scripts/audit-probe.mjs --file audit/probes/suites/media-video.mjs",
     "audit:probe:edit": "node scripts/audit-probe.mjs --file audit/probes/suites/experience-edit.mjs",
     "audit:probe:itinerary-edit": "node scripts/audit-probe.mjs --file audit/probes/suites/itinerary-edit.mjs",
     "audit:e2e:edit-permissions": "node audit/probes/suites/edit-permissions-e2e.mjs",

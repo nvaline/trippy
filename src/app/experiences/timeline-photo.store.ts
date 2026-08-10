@@ -6,6 +6,8 @@ import { RefreshGate } from './refresh-gate';
 import { fetchPage } from './page-query';
 import { SignedUrlCache } from './signed-url-cache';
 import { FULL_IMAGE, THUMBNAIL, downscaleImage } from './image-downscale';
+import { extractVideoPoster } from './video-poster';
+import { toMediaType } from '../core/db-enums';
 import { mapWithConcurrency } from './concurrent-map';
 
 export interface TimelinePhoto {
@@ -23,6 +25,12 @@ export interface TimelinePhoto {
   uploadedBy: string;
   /** Raw DB `created_at`, kept as the cursor for paging older (F-163). */
   createdAt: string;
+  /**
+   * Photo or video. The timeline is one chronological stream of both — that
+   * is what MVP item 2 promises, and a separate video tab would be a different
+   * feature. The grid distinguishes them with a badge, not a section.
+   */
+  mediaType: 'photo' | 'video';
 }
 
 interface MediaRow {
@@ -32,9 +40,45 @@ interface MediaRow {
   caption: string | null;
   uploaded_by: string;
   created_at: string;
+  media_type: string;
 }
 
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
+
+/**
+ * 25 MB — about 22 seconds of iPhone 1080p at ~1.1 MB/s.
+ *
+ * A storage decision, not a comfort one: free tier is 1 GB and a downscaled
+ * photo costs ~194 kB (F-164), so 25 MB x 40 videos IS the whole tier, and
+ * egress bites first at 5 GB/month. The bucket enforces the same number — this
+ * one exists so the refusal happens before 25 MB goes over the wire.
+ *
+ * Separate from MAX_PHOTO_BYTES deliberately. The bucket's limit is per bucket
+ * rather than per MIME type, so raising it for video nominally raised it for
+ * images too; keeping the image cap at 15 MB here is what stops that widening
+ * from reaching the normal path.
+ */
+const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
+
+/** What the bucket accepts, mirrored so the client refuses before uploading. */
+const VIDEO_TYPES = ['video/mp4', 'video/quicktime'];
+
+function isVideo(file: File): boolean {
+  return VIDEO_TYPES.includes(file.type);
+}
+
+/**
+ * Whether this file is one we will attempt at all — and at what size.
+ *
+ * Videos and images have different ceilings, so "is it small enough" cannot be
+ * asked without first asking "what is it".
+ */
+function isAcceptable(file: File): boolean {
+  if (isVideo(file)) {
+    return file.size <= MAX_VIDEO_BYTES;
+  }
+  return file.type.startsWith('image/') && file.size <= MAX_PHOTO_BYTES;
+}
 
 /**
  * How many files are processed at once.
@@ -49,8 +93,18 @@ const UPLOAD_CONCURRENCY = 3;
 
 /** What became of one file in an upload batch. */
 type UploadOutcome =
-  | { readonly kind: 'prepared'; readonly storagePath: string; readonly thumbPath: string | null }
-  /** The browser could not decode it — HEIC outside Safari, or a corrupt file. */
+  | {
+      readonly kind: 'prepared';
+      readonly storagePath: string;
+      readonly thumbPath: string | null;
+      readonly mediaType: 'photo' | 'video';
+    }
+  /**
+   * The browser could not decode it — HEIC outside Safari, a corrupt file, or
+   * a video in a codec this browser does not carry. Refused rather than
+   * uploaded, because storing it would "succeed" and then render as a broken
+   * image or a dead player for every viewer (F-147).
+   */
   | { readonly kind: 'unreadable' }
   /** Reached storage and failed there, or failed on the database write. */
   | { readonly kind: 'failed' };
@@ -66,10 +120,10 @@ export function describeUploadOutcome(counts: { skipped: number; unreadable: num
   const parts: string[] = [];
 
   if (counts.skipped > 0) {
-    parts.push(`${counts.skipped} skipped (not an image, or over 15MB)`);
+    parts.push(`${counts.skipped} skipped (photos must be under 15MB, videos under 25MB)`);
   }
   if (counts.unreadable > 0) {
-    parts.push(`${counts.unreadable} couldn't be opened (HEIC isn't supported on this browser)`);
+    parts.push(`${counts.unreadable} couldn't be opened by this browser`);
   }
   if (counts.failed > 0) {
     parts.push(`${counts.failed} failed to upload`);
@@ -113,12 +167,18 @@ export class TimelinePhotoStore {
   /** Label for the upload button — counts only once there is more than one file. */
   readonly uploadLabel = computed(() => {
     if (!this.uploadingPhotos()) {
-      return 'Add Photos';
+      return 'Add Media';
     }
     const progress = this.uploadProgress();
     return progress && progress.total > 1 ? `Uploading ${progress.done} / ${progress.total}…` : 'Uploading…';
   });
   readonly photoError = signal<string | null>(null);
+
+  /**
+   * Set after a SUCCESSFUL `.mov` upload — advice, not a failure, which is why
+   * it is not folded into photoError. See uploadPhotos for why it exists.
+   */
+  readonly movWarning = signal<string | null>(null);
   /**
    * Set when the fetch itself failed, so the timeline can say "couldn't load"
    * instead of rendering its "No photos yet" empty state — which tells the user
@@ -134,7 +194,9 @@ export class TimelinePhotoStore {
   /** Raw DB `created_at` of the oldest loaded photo — the paging cursor. */
   private oldestCreatedAt: string | null = null;
 
-  private readonly MEDIA_SELECT = 'id, storage_path, thumb_path, caption, uploaded_by, created_at';
+  // media_type joins the select, and NO query filters on it any more: the
+  // timeline is one chronological stream of photos and videos (F-140).
+  private readonly MEDIA_SELECT = 'id, storage_path, thumb_path, caption, uploaded_by, created_at, media_type';
 
   private readonly refreshGate = new RefreshGate(() => void this.loadPhotos());
 
@@ -177,7 +239,6 @@ export class TimelinePhotoStore {
         .from('media')
         .select(this.MEDIA_SELECT)
         .eq('experience_id', experience.id)
-        .eq('media_type', 'photo')
         .order('created_at', { ascending: false })
         .limit(limit),
     );
@@ -218,8 +279,7 @@ export class TimelinePhotoStore {
           .from('media')
           .select(this.MEDIA_SELECT)
           .eq('experience_id', experience.id)
-          .eq('media_type', 'photo')
-          .lt('created_at', cursor)
+            .lt('created_at', cursor)
           .order('created_at', { ascending: false })
           .limit(limit),
       );
@@ -277,18 +337,24 @@ export class TimelinePhotoStore {
     return rows
       .map((row) => {
         const url = byPath.get(row.storage_path) ?? '';
+        const mediaType = toMediaType(row.media_type);
         return {
           id: row.id,
           url,
           // Falls back to the full image when the row predates thumbnails, or
           // when the thumbnail object could not be signed — a missing thumb
           // should cost bytes, never a blank grid cell.
-          thumbUrl: (row.thumb_path ? byPath.get(row.thumb_path) : null) ?? url,
+          // Falling back to `url` is right for a PHOTO and wrong for a video:
+          // the grid renders this in an <img>, so a poster-less video would
+          // hand it an mp4 and paint a broken tile. Video with no poster gets
+          // an empty string, and the template shows a placeholder instead.
+          thumbUrl: (row.thumb_path ? byPath.get(row.thumb_path) : null) ?? (mediaType === 'video' ? '' : url),
           caption: row.caption,
           storagePath: row.storage_path,
           thumbPath: row.thumb_path,
           uploadedBy: row.uploaded_by,
           createdAt: row.created_at,
+          mediaType,
         };
       })
       .filter((photo): photo is TimelinePhoto => !!photo.url);
@@ -301,11 +367,12 @@ export class TimelinePhotoStore {
       return;
     }
 
-    const accepted = files.filter((file) => file.type.startsWith('image/') && file.size <= MAX_PHOTO_BYTES);
+    const accepted = files.filter(isAcceptable);
     const skipped = files.length - accepted.length;
 
     this.uploadingPhotos.set(true);
     this.photoError.set(null);
+    this.movWarning.set(null);
     this.uploadProgress.set({ done: 0, total: accepted.length });
 
     try {
@@ -328,7 +395,7 @@ export class TimelinePhotoStore {
             uploaded_by: userId,
             storage_path: outcome.storagePath,
             thumb_path: outcome.thumbPath,
-            media_type: 'photo',
+            media_type: outcome.mediaType,
           })),
         );
 
@@ -338,6 +405,18 @@ export class TimelinePhotoStore {
       }
 
       this.photoError.set(describeUploadOutcome({ skipped, unreadable, failed }));
+
+      // Separate from the error string, because it is not an error: the upload
+      // worked. The decode gate proves the file plays HERE, and nothing
+      // client-side can prove it plays for an Android viewer — so the person
+      // who can still do something about it gets told.
+      if (accepted.some((file) => file.type === 'video/quicktime') && prepared.length > 0) {
+        this.movWarning.set(
+          'That video was recorded on an iPhone, and some viewers may not be able to play it. ' +
+            'Camera \u203a Formats \u203a Most Compatible records a more widely playable file.',
+        );
+      }
+
       await this.loadPhotos();
     } catch {
       this.photoError.set("Couldn't upload one or more photos. Try again.");
@@ -353,6 +432,9 @@ export class TimelinePhotoStore {
    * storage.
    */
   private async uploadOne(file: File, experienceId: string): Promise<UploadOutcome> {
+    if (isVideo(file)) {
+      return this.uploadOneVideo(file, experienceId);
+    }
     try {
       // Re-encode before upload: a phone photo stored at full resolution is
       // ~17× the bytes of the 1600px variant, and the timeline paints it into
@@ -403,7 +485,59 @@ export class TimelinePhotoStore {
         }
       }
 
-      return { kind: 'prepared', storagePath, thumbPath };
+      return { kind: 'prepared', storagePath, thumbPath, mediaType: 'photo' };
+    } catch {
+      return { kind: 'failed' };
+    } finally {
+      this.uploadProgress.update((progress) => (progress ? { ...progress, done: progress.done + 1 } : progress));
+    }
+  }
+
+  /**
+   * Video, which differs from the photo path in one structural way: there is
+   * no re-encode. ffmpeg.wasm is tens of megabytes and WebCodecs is not
+   * universal, so the file is stored exactly as recorded and MAX_VIDEO_BYTES
+   * does the work a transcode would have done.
+   *
+   * The poster comes FIRST, and not only because the grid needs one: extracting
+   * a frame is the same operation as proving the browser can decode the file,
+   * so it is also the gate. A video we cannot decode is refused before a single
+   * byte goes over the wire — 25 MB of upload saved, and the user told at the
+   * only moment they can still pick a different file.
+   */
+  private async uploadOneVideo(file: File, experienceId: string): Promise<UploadOutcome> {
+    try {
+      const poster = await extractVideoPoster(file, THUMBNAIL);
+      if (poster.kind === 'undecodable') {
+        return { kind: 'unreadable' };
+      }
+
+      const id = crypto.randomUUID();
+      const ext = file.type === 'video/quicktime' ? 'mov' : 'mp4';
+      const storagePath = `${experienceId}/${id}.${ext}`;
+
+      const { error: uploadError } = await this.supabase.client.storage
+        .from('media')
+        .upload(storagePath, file, { contentType: file.type });
+
+      if (uploadError) {
+        return { kind: 'failed' };
+      }
+
+      let thumbPath: string | null = null;
+      if (poster.kind === 'encoded') {
+        const candidate = `${experienceId}/${id}.thumb.jpg`;
+        const { error: thumbError } = await this.supabase.client.storage
+          .from('media')
+          .upload(candidate, poster.blob, { contentType: 'image/jpeg' });
+        // A failed poster is not a failed upload, exactly as for photos — the
+        // grid falls back to a placeholder tile rather than losing the video.
+        if (!thumbError) {
+          thumbPath = candidate;
+        }
+      }
+
+      return { kind: 'prepared', storagePath, thumbPath, mediaType: 'video' };
     } catch {
       return { kind: 'failed' };
     } finally {

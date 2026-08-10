@@ -84,10 +84,16 @@ test('og:url and canonical stay ABSENT — a static one breaks every deep link',
 test('the copy does not promise what the app does not do', () => {
   // F-094: the welcome screen promised documents that had been cut from scope.
   // This file is read by strangers before they ever see the app, so it is the
-  // worst place to overclaim. Video is F-140 — designed for, absent at three
-  // layers — and AI/receipt-scanning are deferred post-MVP.
+  // worst place to overclaim. AI and receipt-scanning are deferred post-MVP.
+  //
+  // `video` came OFF this list on 2026-08-10, when F-140 landed and the media
+  // bucket began accepting it. Worth noting as a shape: a guard written
+  // against an absent capability turns into a guard against telling the truth
+  // the moment that capability arrives. What keeps the pair honest now is the
+  // biconditional in promised-capabilities.test.mjs, which fails whichever
+  // side drifts.
   const claims = [meta('description'), meta('og:description'), meta('twitter:description')].join(' ');
-  for (const forbidden of [/\bvideos?\b/i, /\bAI\b/, /receipt/i]) {
+  for (const forbidden of [/\bAI\b/, /receipt/i]) {
     assert.doesNotMatch(claims, forbidden, `unfurl copy claims something unbuilt: ${forbidden}`);
   }
 });

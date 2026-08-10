@@ -82,7 +82,21 @@
     }
 
     <div class="relative shrink-0 bg-black/5 dark:bg-black/40 flex items-center justify-center max-h-[45vh] overflow-hidden">
-      <img [src]="photo.url" alt="" class="max-w-full max-h-[45vh] object-contain" />
+      @if (photo.mediaType === 'video') {
+        <!-- playsinline so iOS plays it here rather than taking over the
+             screen; preload="metadata" so opening the page does not pull the
+             whole file down for someone who only came to read the comments. -->
+        <video
+          [src]="photo.url"
+          [poster]="photo.thumbUrl || null"
+          controls
+          playsinline
+          preload="metadata"
+          class="max-w-full max-h-[45vh] object-contain"
+        ></video>
+      } @else {
+        <img [src]="photo.url" alt="" class="max-w-full max-h-[45vh] object-contain" />
+      }
 
       @if (prevPhotoId(); as prevId) {
         <a

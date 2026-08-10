@@ -19,6 +19,7 @@ import type { Subscription } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { describeWriteError } from '../core/supabase-error';
+import { toMediaType } from '../core/db-enums';
 import { ExperienceService } from '../dashboard/experience.service';
 import { Experience, ExperienceMember } from '../dashboard/experience';
 // Shared with the timeline grid so the two signed-URL paths can't drift apart —
@@ -34,7 +35,11 @@ interface PhotoDetail {
   storagePath: string;
   /** Null for photos predating thumbnails; deleting must remove it when present. */
   thumbPath: string | null;
+  /** The signed thumbnail — a video's poster frame, shown before it plays. */
+  thumbUrl: string | null;
   uploadedBy: string;
+  /** Photo or video (F-140): decides `<img>` against `<video controls>`. */
+  mediaType: 'photo' | 'video';
 }
 
 interface PhotoComment {
@@ -260,7 +265,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     // comment insert carry a mismatched experience_id/media_id pair.
     const { data, error } = await this.supabase.client
       .from('media')
-      .select('id, storage_path, thumb_path, caption, uploaded_by')
+      .select('id, storage_path, thumb_path, caption, uploaded_by, media_type')
       .eq('id', this.photoId)
       .eq('experience_id', this.experienceId)
       .single();
@@ -287,13 +292,20 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       return;
     }
 
+    // The poster is signed too, but its absence is not fatal the way the media
+    // URL's is: a video without a poster still plays, it just opens on a black
+    // frame instead of a still.
+    const thumbUrl = data.thumb_path ? await this.signedUrls.sign(data.thumb_path) : null;
+
     this.photo.set({
       id: data.id,
       url,
       caption: data.caption,
       storagePath: data.storage_path,
       thumbPath: data.thumb_path,
+      thumbUrl: thumbUrl || null,
       uploadedBy: data.uploaded_by,
+      mediaType: toMediaType(data.media_type),
     });
   }
 
@@ -304,7 +316,9 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       .from('media')
       .select('id')
       .eq('experience_id', this.experienceId)
-      .eq('media_type', 'photo')
+      // No media_type filter (F-140): the arrows walk the same stream the grid
+      // shows, and skipping videos would make next/prev jump over tiles the
+      // user can see.
       .order('created_at', { ascending: false });
 
     if (error || !data) {

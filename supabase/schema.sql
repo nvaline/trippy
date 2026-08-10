@@ -2239,8 +2239,29 @@ create policy "users can delete their own avatar"
 -- members, not the world, so the app reads them via signed URLs
 -- rather than public ones.
 -- ============================================================
+--
+-- Video (F-140) landed 2026-08-10. Two things about this row are decisions:
+--
+--   video/quicktime as well as video/mp4, because Safari reports every iPhone
+--   recording as quicktime whatever the codec inside it — accepting only mp4
+--   would refuse the primary upload path on the primary device.
+--
+--   image/heic is deliberately ABSENT. It was here, and since F-164 the client
+--   re-encodes anything it can decode and refuses anything it cannot, so the
+--   only remaining route to a stored HEIC was downscaleImage's `failed`
+--   fallback uploading the original untouched. Removing it closes F-147 at the
+--   server. Do not add it back to "support iPhone photos" — iPhone photos
+--   arrive as re-encoded JPEG and always did.
+--
+-- 25 MB, not 15: about 22 seconds of iPhone 1080p. Free tier is 1 GB and a
+-- downscaled photo costs ~194 kB, so 25 MB x 40 videos is the entire tier;
+-- egress bites first, at 5 GB/month. The limit is per BUCKET, not per MIME
+-- type, so the client keeps its own separate 15 MB image cap.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('media', 'media', false, 15728640, array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/gif'])
+values (
+  'media', 'media', false, 26214400,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/quicktime']
+)
 on conflict (id) do nothing;
 
 create policy "members can view experience media files"

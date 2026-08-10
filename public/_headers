@@ -29,11 +29,18 @@
 # picsum.photos + fastly.picsum.photos (302 target): the F-086 placeholder
 # covers. Remove both when F-086 replaces them.
 #
-# media-src: no video today (F-140), but the origin is pre-listed so the fix
-# isn't blocked on a headers change when the bucket starts accepting video.
+# media-src: video landed 2026-08-10 (F-140), and the pre-listed origins meant
+# playback needed no change here — which was the point of listing them early.
+#
+# `blob:` is what DID need adding, and it is not for playback: the poster frame
+# is extracted by feeding the local File to a <video> through
+# URL.createObjectURL, and media-src governs that too. Worth knowing because it
+# cannot fail locally — `ng serve` sends no CSP at all, so this directive is
+# only ever exercised by a real build (F-182's blind spot). Run
+# `npm run verify:deploy` after touching it.
 
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-L5ZnCHqv9WMUQQ9LMBnNvXy99c20lWnOTCxloV0ezyE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://mbbgexgpxcljjukjkgav.supabase.co https://iyajwrexifaeqqnkepvy.supabase.co https://*.tile.openstreetmap.org https://picsum.photos https://fastly.picsum.photos; connect-src 'self' https://mbbgexgpxcljjukjkgav.supabase.co wss://mbbgexgpxcljjukjkgav.supabase.co https://iyajwrexifaeqqnkepvy.supabase.co wss://iyajwrexifaeqqnkepvy.supabase.co https://nominatim.openstreetmap.org; media-src 'self' https://mbbgexgpxcljjukjkgav.supabase.co https://iyajwrexifaeqqnkepvy.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; manifest-src 'self'; worker-src 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-L5ZnCHqv9WMUQQ9LMBnNvXy99c20lWnOTCxloV0ezyE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://mbbgexgpxcljjukjkgav.supabase.co https://iyajwrexifaeqqnkepvy.supabase.co https://*.tile.openstreetmap.org https://picsum.photos https://fastly.picsum.photos; connect-src 'self' https://mbbgexgpxcljjukjkgav.supabase.co wss://mbbgexgpxcljjukjkgav.supabase.co https://iyajwrexifaeqqnkepvy.supabase.co wss://iyajwrexifaeqqnkepvy.supabase.co https://nominatim.openstreetmap.org; media-src 'self' blob: https://mbbgexgpxcljjukjkgav.supabase.co https://iyajwrexifaeqqnkepvy.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; manifest-src 'self'; worker-src 'self'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin

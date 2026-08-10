@@ -20,6 +20,7 @@ describe('timeline grouping', () => {
       thumbPath: null,
       uploadedBy: 'me',
       createdAt,
+      mediaType: 'photo',
     };
   }
 
