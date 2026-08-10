@@ -308,6 +308,34 @@ this stuck. `scripts/signed-url-ttl.test.mjs` pins the value with F-189 in the f
 Repairs allow **one attempt per path**: an expired URL and a revoked one are the same failure from
 the client, and the revoked case must settle rather than loop. **733 specs / 64 script tests.**
 
+## Edge Functions (added 2026-08-10)
+
+There is now a **third deploy target** beside Netlify and migrations:
+`supabase functions deploy <name> --use-api`. **`--use-api` bundles server-side and needs no
+Docker**, which is what makes it usable here at all — Docker is not installed and already blocks
+`db pull`/`db diff`. It follows the same global link as `db:push`, so check `db:which` first.
+
+The first one is `supabase/functions/storage-sweep` (F-266). Four things it established that any
+later function inherits:
+
+- **The service-role key is injected by the platform** (`SUPABASE_SERVICE_ROLE_KEY`), so it never
+  enters git, CI or a bundle. That was the deciding argument against a GitHub Actions cron, given
+  F-191 (CI hands a repo-write token to dependency install scripts) and F-175 (`main` cannot be
+  protected).
+- **JWT verification is not authorization.** It only proves a token is *valid*, and every signed-in
+  member holds one — measured, an ordinary user reached the function body. A function that must not
+  be user-triggerable needs its own caller check.
+- **A migration runs on every project**, so anything project-specific inside one is a bug waiting
+  for the second project. The cron schedule reads both its URL and its key from `vault`; a
+  hard-coded ref would have had production calling dev's function.
+- **`storage.objects` cannot be deleted from SQL** — the platform raises *"Use the Storage API
+  instead"* — and an orphaned object is undeletable by any *client*, because the delete policy
+  needs a `media` row the orphan lacks. Only the service role can remove one.
+
+**The sweep has not actually run**: this machine has no dev service-role key, so the function
+cannot be invoked from here. Detection is verified against a real orphan; deletion is not, and
+F-266 stays open until it is. **733 specs / 71 script tests.**
+
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
 reads their own through `own_profile_names()`. And returning `search_users` to an email match
