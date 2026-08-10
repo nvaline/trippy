@@ -380,6 +380,20 @@ STABLE function cannot write, and that marker had to go for it to count at all. 
 counters without the disclosure is a policy that lies, the disclosure without counters is a policy
 that over-claims, and the table gaining a `user_id` fails CI. **77 script tests.**
 
+**The uptime workflow's checks can now fail (F-171, reduced) — and one correction: the UptimeRobot
+monitors already existed**, all three, at a 300s interval, alerting the owner. The cadence half was
+never the open part. What was broken: three of five steps were green whenever the origin resolved.
+`<app-root>` is in `index.html` whether or not the app boots; the CSP step grepped the header's
+*name*; the deep route asserted a 200 that every path returns.
+
+The app check now pulls the hashed `main-*.js` and `styles-*.css` out of the served `index.html` and
+fetches them — **an index referencing assets that do not exist is a broken deploy**, and it is the
+only browser-free proxy that would have caught both real outages. It keys on status and
+**content type, not size**: the SPA 404 body is 4,330 bytes, *larger* than the real `main-*.js` at
+6,861 compressed. The CSP step byte-compares against `public/_headers`, which is why this workflow
+now carries its first `actions/checkout`. Every check was run against a broken input before being
+written in. **82 script tests.**
+
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
 reads their own through `own_profile_names()`. And returning `search_users` to an email match

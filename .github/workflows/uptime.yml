@@ -14,6 +14,20 @@ name: Uptime
 # observed blind window was over two and a half hours. Tightening the cron does
 # not help — the schedule is already 4x what gets delivered.
 #
+# **This file is no longer the outage detector, and that changes what it is
+# for (2026-08-10).** UptimeRobot now polls the origin, the deep route and
+# Supabase every 5 minutes from outside GitHub — see
+# scripts/setup-uptimerobot.mjs. So the unreliable cadence above matters far
+# less: this became the DEEPER, SLOWER check, and it does the things a
+# third-party pinger cannot.
+#
+# It also stopped consisting of checks that cannot fail. Until today three of
+# these steps were green whenever the origin resolved at all: `<app-root>` is
+# in index.html whether or not the app boots, the CSP step grepped for the
+# header's NAME, and the deep-route step asserted a 200 that every path
+# returned. Each is now a content check, and each was run by hand against a
+# deliberately broken input before being written here (F-171).
+#
 # GitHub also disables scheduled workflows after 60 days without repo activity
 # — fine while the repo is worked on, wrong the day it goes quiet. If trippy
 # ever has users who would notice an outage before a commit does, replace this
@@ -38,19 +52,77 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # Needed only by the CSP step, which compares the served header against
+      # public/_headers. Every other step here is pure curl against public
+      # endpoints — this workflow ran without a checkout until the CSP check
+      # started reading the repo, and would have failed on every run without it.
+      - uses: actions/checkout@v4
+
       # One flaky network hop shouldn't page anyone: curl retries twice
       # before a check is allowed to fail.
-      - name: itrippy.net serves the app
+      #
+      # THE CHECK THAT REPLACED `grep <app-root>`, which was green whenever the
+      # origin resolved. Neither Actions nor UptimeRobot runs JavaScript, so
+      # "the app boots" cannot be asserted literally — but an index.html
+      # REFERENCING ASSETS THAT DO NOT EXIST is a broken deploy, and that is
+      # two more curls.
+      #
+      # This is the check that would have caught both of this project's real
+      # outages: a missing main-*.js is F-181's stale-chunk failure and what a
+      # half-finished deploy looks like; a missing styles-*.css is the
+      # hour-long unstyled outage that this whole workflow exists because of.
+      #
+      # Discriminating on STATUS and CONTENT-TYPE, not size: measured, the SPA
+      # 404 body is 4,330 bytes while the real main-*.js is 6,861 compressed —
+      # so a size floor alone would happily pass a 404.
+      - name: the app's own assets exist
         run: |
           body=$(curl -sf --retry 2 --retry-delay 5 https://itrippy.net/)
-          echo "$body" | grep -q '<app-root>' || { echo "::error::index.html served but no <app-root> — wrong content at the apex"; exit 1; }
+          main=$(echo "$body" | grep -oE 'main-[A-Z0-9]+\.js' | head -1)
+          css=$(echo "$body" | grep -oE 'styles-[A-Z0-9]+\.css' | head -1)
+          [ -n "$main" ] && [ -n "$css" ] \
+            || { echo "::error::index.html references no main-*.js / styles-*.css — wrong content at the apex"; exit 1; }
+          echo "referenced: $main / $css"
 
-      # The CSP is the app's main injection defence and lives in a file the
-      # host must honour — its absence is an incident even with the site up.
-      - name: security headers still served
+          for asset in "$main:javascript" "$css:css"; do
+            path="${asset%%:*}"
+            want="${asset##*:}"
+            read -r code type < <(curl -s --retry 2 --retry-delay 5 -o /dev/null \
+              -w '%{http_code} %{content_type}' "https://itrippy.net/$path")
+            echo "  $path -> $code $type"
+            [ "$code" = "200" ] \
+              || { echo "::error::$path is referenced by index.html but returns $code — broken deploy"; exit 1; }
+            case "$type" in
+              *"$want"*) ;;
+              *) echo "::error::$path served as '$type', not $want — the SPA fallback is answering for a missing asset"; exit 1 ;;
+            esac
+          done
+
+      # The CSP is the app's main injection defence and lives in a file the host
+      # must honour — its absence is an incident even with the site up.
+      #
+      # Compares CONTENT against public/_headers, not just presence. A header
+      # that lost its script-src hash, or a host that started serving a
+      # different one, passed the old grep. Verified 2026-08-10: the served
+      # value matches the repo's byte for byte, so no normalisation is needed —
+      # and a deliberately wrong expectation was checked to confirm the
+      # comparison actually discriminates.
+      #
+      # Drift in EITHER direction is worth knowing about: the host no longer
+      # honouring the file, or the file changing without anyone noticing the
+      # live effect.
+      - name: the served CSP matches the repo
         run: |
-          curl -sfI --retry 2 --retry-delay 5 https://itrippy.net/ | grep -qi '^content-security-policy:' \
-            || { echo "::error::CSP header missing from https://itrippy.net/"; exit 1; }
+          served=$(curl -sfI --retry 2 --retry-delay 5 https://itrippy.net/ \
+            | grep -i '^content-security-policy:' | sed 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: *//' | tr -d '\r')
+          [ -n "$served" ] || { echo "::error::CSP header missing from https://itrippy.net/"; exit 1; }
+          expected=$(grep -oE 'Content-Security-Policy: .*' public/_headers | sed 's/^Content-Security-Policy: *//')
+          [ "$served" = "$expected" ] || {
+            echo "::error::the served CSP does not match public/_headers"
+            echo "served:   $served"
+            echo "expected: $expected"
+            exit 1
+          }
 
       # GoTrue's health endpoint. It DOES need the publishable key — without
       # an apikey header it answers 401 and `curl -sf` exits 22, so the
@@ -71,13 +143,34 @@ jobs:
             https://mbbgexgpxcljjukjkgav.supabase.co/auth/v1/health >/dev/null \
             || { echo "::error::production Supabase auth health check failed (down or paused)"; exit 1; }
 
-      # Deep route through the SPA fallback: proves the _redirects rule is
-      # still doing its job, not just that a file server answers.
-      - name: SPA fallback serves deep routes
+      # The redirect rules, tested in BOTH directions.
+      #
+      # A deep route must serve the app (the permissive half, which was all this
+      # step used to check — and a 200 that every path returned, so it could not
+      # fail). A missing asset must 404 (F-267, shipped 2026-08-10): before that
+      # rule, /assets/<anything> answered 200 with the app shell, which would
+      # hand a crawler HTML in place of an og:image and silently break every
+      # unfurled invite.
+      #
+      # Together they prove the rules are ORDERED correctly, which neither
+      # assertion shows alone.
+      - name: redirects serve routes and refuse missing assets
         run: |
           code=$(curl -s --retry 2 --retry-delay 5 -o /dev/null -w "%{http_code}" https://itrippy.net/dashboard)
           [ "$code" = "200" ] || { echo "::error::deep route returned $code — SPA fallback broken"; exit 1; }
 
+          code=$(curl -s --retry 2 --retry-delay 5 -o /dev/null -w "%{http_code}" \
+            https://itrippy.net/assets/images/uptime-probe-should-404.png)
+          [ "$code" = "404" ] || {
+            echo "::error::a missing asset returned $code, not 404 — the /assets/* rule is gone (F-267)"
+            exit 1
+          }
+
+      # Also the DATABASE check, which is easy to miss: this is a PostgREST RPC,
+      # so a green step proves Postgres is reachable and not merely that GoTrue
+      # is. F-171 notes /auth/v1/health never touches Postgres — this is why no
+      # separate database probe is needed.
+      #
       # F-180's alert half. The app reports browser errors and CSP violations
       # into the write-only client_reports table; this reads the 24h count via
       # a definer RPC that returns a bare integer to anon — the one deliberate
