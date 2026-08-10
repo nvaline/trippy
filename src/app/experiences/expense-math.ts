@@ -160,6 +160,24 @@ export function balanceParticipants(
   return [...memberIds, ...departed];
 }
 
+/**
+ * The balances worth rendering: the ones that are not zero.
+ *
+ * Separate from `balanceParticipants` above, which answers "who belongs in this
+ * ledger" — including a departed participant who still owes something. This
+ * answers the narrower question the summary card asks: who currently owes or is
+ * owed anything at all.
+ *
+ * Safe in a way that dropping a *participant* is not. `netBalances` always sums
+ * to zero, and removing entries worth zero cannot change a sum — so the rendered
+ * rows still balance, which is the property `balanceParticipants` exists to
+ * protect. It also means the result is never a single row: one non-zero balance
+ * could not sum to zero by itself.
+ */
+export function outstandingOnly<T extends { cents: number }>(balances: readonly T[]): T[] {
+  return balances.filter((balance) => balance.cents !== 0);
+}
+
 export function netBalances(expenses: readonly ExpenseForBalance[]): Map<string, number> {
   const balances = new Map<string, number>();
   const add = (userId: string, cents: number) => balances.set(userId, (balances.get(userId) ?? 0) + cents);

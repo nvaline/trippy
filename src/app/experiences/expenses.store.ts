@@ -5,7 +5,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { ExperienceMember } from '../dashboard/experience';
 import { ExperienceContext } from './experience-context';
 import { toSplitMethod } from '../core/db-enums';
-import { Share, SplitMethod, balanceParticipants, netBalances, toCents } from './expense-math';
+import { Share, SplitMethod, balanceParticipants, netBalances, outstandingOnly, toCents } from './expense-math';
 import { PaymentHandles } from './payment-links';
 import { RefreshGate } from './refresh-gate';
 
@@ -189,6 +189,27 @@ export class ExpensesStore {
       cents: byUser.get(id) ?? 0,
     }));
   });
+
+  /**
+   * The balance list as it is rendered: only people who actually owe or are
+   * owed something.
+   *
+   * A settled member contributed one row reading "settled" — on a five-person
+   * trip where two people have a debt between them, that is three rows of
+   * nothing between the reader and the two that matter, and the card is a
+   * summary.
+   *
+   * Filtering zeros is safe in the way that dropping *members* would not be:
+   * `netBalances` always sums to zero, and removing entries worth nothing
+   * cannot change that sum — so the rendered rows still balance. The departed
+   * participants `balanceParticipants` deliberately keeps are unaffected, since
+   * they are only kept when they still carry a balance, which is to say a
+   * non-zero one.
+   *
+   * Length is therefore 0 or at least 2, never 1: a single non-zero entry could
+   * not sum to zero on its own.
+   */
+  readonly outstandingBalances = computed(() => outstandingOnly(this.balances()));
 
   /** The signed-in user's id, so callers can ask for their own handles too. */
   readonly myUserId = computed(() => this.authService.userId());

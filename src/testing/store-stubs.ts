@@ -176,6 +176,9 @@ export function expensesStoreStub(
     expenses: signal([]),
     balances: signal([]),
     myBalanceCents: signal(0),
+    // Empty by default so a spec that does not care about balances renders no
+    // list, the same as a settled trip.
+    outstandingBalances: signal([]),
     // Defaults chosen so the settle-up nudge stays hidden unless a spec opts
     // in: an unprompted 'add your payment details' is worse when wrong.
     myUserId: signal(null),

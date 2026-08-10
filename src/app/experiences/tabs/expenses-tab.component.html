@@ -37,9 +37,15 @@
       <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 text-center mb-1">Everyone's settled up</p>
     }
 
-    @if (!expenses.loading() && !expenses.loadFailed() && expenses.balances().length > 1) {
-      <ul class="mt-4 space-y-2">
-        @for (balance of expenses.balances(); track balance.member.id) {
+    <!-- Only people who owe or are owed. A settled member used to contribute a
+         row reading "settled", so a five-person trip with one debt between two
+         of them showed three rows of nothing — and this card is a summary. -->
+    @if (!expenses.loading() && !expenses.loadFailed() && expenses.outstandingBalances().length > 0) {
+      <!-- Named, because a bare list of people and amounts is announced as
+           "list, 2 items" with no indication of what it is a list of — and the
+           expense list further down is another. -->
+      <ul aria-label="Outstanding balances" class="mt-4 space-y-2">
+        @for (balance of expenses.outstandingBalances(); track balance.member.id) {
           <li class="flex items-center gap-2.5">
             <span
               class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ balance.member.color }}"
@@ -53,12 +59,12 @@
               <span class="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
                 +{{ formatCents(balance.cents) }}
               </span>
-            } @else if (balance.cents < 0) {
+            } @else {
+              <!-- Negative by elimination: a zero balance is filtered out
+                   upstream, so there is no third case left to render. -->
               <span class="text-sm font-semibold text-rose-600 dark:text-rose-400">
                 &minus;{{ formatCents(-balance.cents) }}
               </span>
-            } @else {
-              <span class="text-sm text-gray-500 dark:text-gray-400">settled</span>
             }
           </li>
         }

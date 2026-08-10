@@ -3,6 +3,7 @@ import {
   balanceParticipants,
   formatCents,
   netBalances,
+  outstandingOnly,
   sharesFromAmounts,
   sharesFromPercentages,
   splitEvenly,
@@ -204,5 +205,47 @@ describe('formatting', () => {
     expect(toCents(0.1 + 0.2)).toBe(30);
     expect(toCents(45.99)).toBe(4599);
     expect(toCents(19.99)).toBe(1999);
+  });
+});
+
+/**
+ * Which balances the summary card renders.
+ *
+ * The card used to list every member, so a settled one contributed a row
+ * reading "settled" — three rows of nothing on a five-person trip where two
+ * people have a debt between them.
+ */
+describe('outstandingOnly', () => {
+  const row = (id: string, cents: number) => ({ id, cents });
+
+  it('drops the balances worth nothing', () => {
+    expect(outstandingOnly([row('a', 2500), row('b', -2500), row('c', 0)])).toEqual([
+      row('a', 2500),
+      row('b', -2500),
+    ]);
+  });
+
+  it('keeps both sides, so what is rendered still sums to zero', () => {
+    // The property `balanceParticipants` exists to protect. Removing entries
+    // worth zero cannot change a sum, which is why this filter is safe where
+    // dropping a *participant* would not be.
+    const shown = outstandingOnly([row('a', 2500), row('b', -1000), row('c', -1500), row('d', 0)]);
+    expect(shown.reduce((total, balance) => total + balance.cents, 0)).toBe(0);
+  });
+
+  it('returns nothing at all when everyone is settled', () => {
+    expect(outstandingOnly([row('a', 0), row('b', 0)])).toEqual([]);
+  });
+
+  it('never returns a single row, because one balance cannot sum to zero', () => {
+    // Not a rule it enforces — a rule it inherits. Worth pinning: the template
+    // renders the list whenever this is non-empty, and a lone row would be a
+    // ledger showing one side of a debt.
+    const shown = outstandingOnly([row('a', 2500), row('b', -2500), row('c', 0)]);
+    expect(shown.length).not.toBe(1);
+  });
+
+  it('keeps a departed participant, who is non-zero by definition', () => {
+    expect(outstandingOnly([row('me', 2500), row('gone', -2500)]).map((b) => b.id)).toEqual(['me', 'gone']);
   });
 });

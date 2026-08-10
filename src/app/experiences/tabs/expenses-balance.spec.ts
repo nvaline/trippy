@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { ExpensesTabComponent } from './expenses-tab.component';
 import { ExpensesStore, MemberBalance } from '../expenses.store';
 import { ExperienceContext } from '../experience-context';
@@ -71,6 +71,10 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
             loadFailed,
             myBalanceCents: myBalanceCents.asReadonly(),
             balances: balances.asReadonly(),
+            // The list renders from this now — zero balances are filtered out
+            // upstream. Mirrors the store rather than reusing `balances`, so a
+            // fixture carrying a settled member would exercise the filter.
+            outstandingBalances: computed(() => balances().filter((b) => b.cents !== 0)),
           }),
         },
         {
@@ -89,6 +93,12 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
   }
 
   const text = () => fixture.nativeElement.textContent as string;
+
+  /** The per-member balance rows, scoped so assertions cannot match the expense list. */
+  function balanceRows(): HTMLElement[] {
+    const list = fixture.nativeElement.querySelector('ul[aria-label="Outstanding balances"]') as HTMLUListElement | null;
+    return list ? Array.from(list.querySelectorAll('li')) : [];
+  }
 
   it('renders the balance normally when the load succeeded', async () => {
     await setup({ loadFailed: false, balanceCents: 2500 });
@@ -145,19 +155,24 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
     expect(text()).not.toContain("Everyone's settled up");
   });
 
-  it('hides the per-member list while loading rather than showing everyone as settled', async () => {
+  it('hides the per-member list while loading', async () => {
+    // This used to assert the absence of the word "settled", which the list no
+    // longer renders at all — a proxy that could never fail again. The list's
+    // own absence is the property, so it is asserted directly.
     await setup({ loadFailed: false, loading: true, balanceCents: 2500 });
     expect(text()).toContain('Loading balances…');
-    expect(text()).not.toContain('settled');
-    expect(text()).not.toContain('Ada Lovelace');
+    expect(balanceRows().length).toBe(0);
   });
 
   // F-228: the per-member balance row rendered `.initials` in the slot where a
   // name belongs, so two members called "Dev 4" and "Dev 5" both read "DE" —
   // on the surface that says who owes money.
   it('names the other member in the balance list rather than initialling them', async () => {
+    // Scoped to the list. "Ada Lovelace" also appears in the expense below it,
+    // so an unscoped assertion passed whether or not the balance row named
+    // anyone — which is what it was written to catch.
     await setup({ loadFailed: false, balanceCents: 2500 });
-    expect(text()).toContain('Ada Lovelace');
+    expect(balanceRows().map((row) => row.textContent)).toContain(jasmine.stringContaining('Ada Lovelace'));
   });
 
   it('shows the balance once loading finishes', async () => {
