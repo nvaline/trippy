@@ -821,3 +821,35 @@ app-owned key surviving a sign-out — F-127 established that rule and this is i
 **Revisit when:** re-decided per the note above; or if theme preference ever stops being purely
 cosmetic (a high-contrast or reduced-motion setting stored the same way would carry an accessibility
 signal about the previous user, which is a different trade).
+
+## An invite link tells a stranger what they were invited to
+
+**What:** `preview_experience_invite(p_token)` is executable by `anon`. Given a valid invite token
+it returns the experience name, the inviter's `display_name`, and how many members the experience
+has — to a caller with no account and no session.
+
+**Why:** the invite link is the app's only growth loop, and the alternative was the state F-245
+described: a stranger following one was bounced to a sign-in screen that named nothing, and was
+asked to sign in to an account they by definition did not have. Naming the trip and the person who
+sent it is the difference between an invitation and a login wall.
+
+**Why it is not a leak.** The token is `encode(gen_random_bytes(16), 'hex')` — **128 bits** — so
+guessing is not a threat model. And anyone holding a valid token can already call
+`join_experience_by_token` and read the *entire* experience: every photo, every expense, every
+message. A trip name and a display name are therefore **strictly less than the capability the link
+already grants**. This is a smaller version of an existing power, not a new one.
+
+**Scope:** covers disclosing *those three fields for a valid, unexpired token*. It does **not**
+accept disclosing anything else, and the probe pins that: the function returns exactly four columns
+and no ids. It does not accept disclosure on a dead token either — an **expired** token returns its
+status and nulls for everything else, deliberately, so a link that no longer works stops answering
+questions about the trip. The friendlier "your invite to Tahoe Trip 2026 has expired" was
+considered and rejected on that basis.
+
+Real names are never returned. `first_name`/`last_name` are outside the `profiles` select grant by
+decision (F-235), and a `security definer` function is precisely how that decision would get
+quietly undone.
+
+**Revisit when:** invite tokens ever become short, guessable, or user-chosen — the whole argument
+rests on 128 bits; or if the preview is ever asked to return more than these four fields, at which
+point "strictly less than a join" stops being true and this entry stops covering it.

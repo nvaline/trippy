@@ -6,8 +6,73 @@
       &larr; Back to dashboard
     </a>
   </div>
+} @else if (signedOut()) {
+  <!-- The stranger's view, and the reason this route is unguarded. Everything
+       here comes from preview_experience_invite, which an anon caller may run. -->
+  <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center px-8 py-12">
+    <div class="w-full max-w-sm text-center">
+      <app-brand-mark size="md" [stacked]="true" class="mb-6" />
+
+      @if (preview(); as invite) {
+        @if (invite.status === 'valid') {
+          <p class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mb-1">
+            {{ invite.inviterName }} invited you to
+          </p>
+          <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-2">{{ invite.experienceName }}</h1>
+
+          @if (invite.memberCount; as count) {
+            <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
+              {{ count === 1 ? '1 person is' : count + ' people are' }} already in.
+            </p>
+          }
+
+          <a
+            [routerLink]="['/signup']"
+            [queryParams]="{ returnUrl: returnUrl() }"
+            class="block w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors mb-3"
+          >
+            Create an account to join
+          </a>
+          <a
+            [routerLink]="['/login']"
+            [queryParams]="{ returnUrl: returnUrl() }"
+            class="block text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2"
+          >
+            Already have an account? Sign in
+          </a>
+        } @else if (invite.status === 'expired') {
+          <!-- Deliberately does not name the trip: an expired token stops
+               answering questions about it. -->
+          <h1 class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">This invite has expired</h1>
+          <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
+            Invite links last seven days. Ask whoever sent it for a fresh one.
+          </p>
+          <a routerLink="/" class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700">
+            Go to trippy
+          </a>
+        } @else {
+          <h1 class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">This invite link isn't valid</h1>
+          <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
+            Check you copied the whole link, or ask whoever sent it for a new one.
+          </p>
+          <a routerLink="/" class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700">
+            Go to trippy
+          </a>
+        }
+      } @else {
+        <p class="text-gray-500 dark:text-gray-400">Looking up your invitation…</p>
+      }
+    </div>
+  </div>
 } @else {
   <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center px-8 text-center">
-    <p class="text-gray-500 dark:text-gray-400">Joining experience…</p>
+    @if (preview()?.experienceName; as name) {
+      <!-- Named rather than generic: the preview is already loaded, and
+           "Joining Tahoe Trip 2026…" is the difference between a spinner and a
+           confirmation that the right link was followed. -->
+      <p class="text-gray-500 dark:text-gray-400">Joining {{ name }}…</p>
+    } @else {
+      <p class="text-gray-500 dark:text-gray-400">Joining experience…</p>
+    }
   </div>
 }

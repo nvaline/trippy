@@ -344,7 +344,18 @@ reading the **`role` claim**: the platform verifies the signature, so an unsigne
 arrives and the payload can be trusted, and no secret is needed at all. `.env.audit` now holds
 `SUPABASE_SERVICE_ROLE_DEV`, so the sweep can be run from here.
 
-**733 specs / 71 script tests.**
+**The invite link names what it invites you to (F-245 closed).** `/join/:token` is
+**deliberately unguarded** — that one line of routing config *was* the finding, since `authGuard`
+rewrote every stranger to `/login` before the page rendered. `scripts/invite-route.test.mjs` fails
+if a guard returns, and exists because re-adding it breaks nothing any other test would notice: the
+app keeps working for everyone who already has an account.
+
+`preview_experience_invite` is the **fifth anon-executable RPC** (F-195's set), and it is safe for
+a reason worth not re-deriving: the token is 128 bits, and anyone holding a valid one can already
+join and read everything — so a trip name and an inviter's display name are *strictly less* than
+the link already grants. Expired tokens return status and nulls only. See `ACCEPTED.md`.
+
+**740 specs / 74 script tests.**
 
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner

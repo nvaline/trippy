@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard } from './auth/auth.guard';
 import { loginTitle } from './auth/login-title';
+import { joinTitle } from './join/join-title';
 import { experiencesLoaded } from './experiences/experiences-loaded.resolver';
 
 // Every top-level route is lazy. Eagerly importing them put all seven page
@@ -59,9 +60,16 @@ export const routes: Routes = [
     loadComponent: () => import('./profile/profile.component').then((m) => m.ProfileComponent),
   },
   {
+    // DELIBERATELY UNGUARDED (F-245). With authGuard here every stranger a
+    // share link delivered was rewritten to /login before JoinComponent
+    // rendered a character — so the app's only growth loop asked people to
+    // sign in to an account they did not have, without ever saying what they
+    // had been invited to. The component branches on the session instead, and
+    // previews the invitation through an anon-executable RPC.
+    //
+    // `scripts/invite-route.test.mjs` fails if a guard comes back.
     path: 'join/:token',
-    title: 'Joining · trippy',
-    canActivate: [authGuard],
+    title: joinTitle,
     loadComponent: () => import('./join/join.component').then((m) => m.JoinComponent),
   },
   {

@@ -1065,6 +1065,33 @@ export type Database = {
           },
         ]
       }
+      storage_sweep_runs: {
+        Row: {
+          bucket: string
+          candidates: number
+          deleted: number
+          id: string
+          ran_at: string
+          refused_reason: string | null
+        }
+        Insert: {
+          bucket: string
+          candidates: number
+          deleted: number
+          id?: string
+          ran_at?: string
+          refused_reason?: string | null
+        }
+        Update: {
+          bucket?: string
+          candidates?: number
+          deleted?: number
+          id?: string
+          ran_at?: string
+          refused_reason?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -1117,6 +1144,12 @@ export type Database = {
       }
       mark_split_paid: { Args: { p_split_id: string }; Returns: undefined }
       normalize_search_email: { Args: { email: string }; Returns: string }
+      orphaned_media_objects: {
+        Args: { p_grace_hours: number }
+        Returns: {
+          name: string
+        }[]
+      }
       own_profile_names: {
         Args: never
         Returns: {
@@ -1131,6 +1164,15 @@ export type Database = {
           id: string
           paypal_handle: string
           venmo_handle: string
+        }[]
+      }
+      preview_experience_invite: {
+        Args: { p_token: string }
+        Returns: {
+          experience_name: string
+          inviter_name: string
+          member_count: number
+          status: string
         }[]
       }
       recent_client_report_count: {
