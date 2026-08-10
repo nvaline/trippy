@@ -968,6 +968,8 @@ export type Database = {
           id: string
           list_id: string
           name: string
+          quantity: number | null
+          unit: string | null
         }
         Insert: {
           added_by: string
@@ -978,6 +980,8 @@ export type Database = {
           id?: string
           list_id: string
           name: string
+          quantity?: number | null
+          unit?: string | null
         }
         Update: {
           added_by?: string
@@ -988,6 +992,8 @@ export type Database = {
           id?: string
           list_id?: string
           name?: string
+          quantity?: number | null
+          unit?: string | null
         }
         Relationships: [
           {

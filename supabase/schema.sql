@@ -668,11 +668,37 @@ create table shopping_items (
   added_by uuid not null references profiles (id),
   assigned_to uuid references profiles (id),
   name text not null,
+  -- Both optional: most items are just a name, and the feature must not tax
+  -- the common add. numeric rather than the cents-integer pattern expenses
+  -- use, because nothing here is ever summed into a balance — Postgres
+  -- numeric is exact decimal, so "2.5 lb" round trips without the precision
+  -- argument that shaped `cents` applying at all.
+  quantity numeric(8,2),
+  unit text,
   checked_at timestamptz,
   checked_by uuid references profiles (id),
   created_at timestamptz not null default now(),
   constraint shopping_items_name_length check (char_length(name) <= 120),
-  constraint shopping_items_name_not_blank check (btrim(name) <> '')
+  constraint shopping_items_name_not_blank check (btrim(name) <> ''),
+  constraint shopping_items_quantity_positive
+    check (quantity is null or (quantity > 0 and quantity <= 9999)),
+  -- The unit vocabulary lives here, in the only place that can enforce it.
+  -- The client's db-enums.ts narrows what it will RENDER; that is
+  -- presentation, and presentation is never enforcement.
+  constraint shopping_items_unit_known
+    check (
+      unit is null
+      or unit in (
+        'lb', 'oz', 'kg', 'g',
+        'gal', 'qt', 'l', 'ml',
+        'pack', 'box', 'bag', 'can', 'bottle', 'bunch', 'dozen'
+      )
+    ),
+  -- One-way dependency: a bare number is meaningful ("12 eggs"), a bare unit
+  -- is not ("lb of chicken"). Not expressible as NOT NULL on either column,
+  -- and the reason the client must clear both together.
+  constraint shopping_items_unit_needs_quantity
+    check (unit is null or quantity is not null)
 );
 
 alter table shopping_lists enable row level security;
@@ -747,6 +773,10 @@ create policy "adder can delete their shopping item"
 --    checked pair belongs to the RPC.
 revoke update on table public.shopping_items from anon, authenticated;
 grant update (name, assigned_to) on table public.shopping_items to authenticated;
+-- Added with the quantity columns. A column added after the blanket revoke
+-- inherits it and gets NO grant of its own, so this line is what makes a
+-- quantity editable at all — its absence reads as an RLS bug at the client.
+grant update (quantity, unit) on table public.shopping_items to authenticated;
 
 -- Checking off. The rule in one place: the assignee, or the adder while
 --    the item is unassigned. Definer, because the caller's role has no UPDATE

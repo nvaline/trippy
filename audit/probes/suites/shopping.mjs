@@ -91,6 +91,139 @@ export default [
     },
   },
   {
+    name: 'member-can-set-a-quantity-and-unit',
+    expect: 'allow',
+    // The quantity pair rides the same column grant as name/assigned_to. New
+    // columns land under the blanket `revoke update` with no grant of their
+    // own, so this fails with a permission error until the migration grants
+    // them — which is the whole reason it is written before the migration.
+    run: async ({ authed, state }) => {
+      if (!state.itemId) return 'skip';
+      const result = await authed
+        .from('shopping_items')
+        .update({ quantity: 2.5, unit: 'lb' })
+        .eq('id', state.itemId)
+        .select('quantity, unit')
+        .single();
+      if (result.error) return { verdict: 'deny', detail: result.error.message };
+      // Re-read rather than trust the 204: RLS filtering to zero rows looks
+      // identical to a successful write from the status code alone.
+      return Number(result.data.quantity) === 2.5 && result.data.unit === 'lb'
+        ? 'allow'
+        : { verdict: 'empty', detail: `update did not land: ${JSON.stringify(result.data)}` };
+    },
+  },
+  {
+    name: 'a-unit-without-a-quantity-is-refused',
+    expect: 'deny',
+    // "lb of chicken" is not a thing. The dependency runs one way only — a
+    // bare count is legal — so this cannot be a NOT NULL on either column.
+    run: async ({ authed, state }) => {
+      if (!state.itemId) return 'skip';
+      const result = await authed
+        .from('shopping_items')
+        .update({ quantity: null, unit: 'lb' })
+        .eq('id', state.itemId);
+      if (!result.error) return { verdict: 'allow', detail: 'a dangling unit was accepted' };
+      // WHY it was refused decides whether this probe means anything: a
+      // missing column grant would deny this too, and would deny it while the
+      // constraint did not exist at all.
+      return /shopping_items_unit_needs_quantity/.test(result.error.message)
+        ? { verdict: 'deny', detail: result.error.message }
+        : { verdict: 'allow', detail: `refused, but not by the constraint: ${result.error.message}` };
+    },
+  },
+  {
+    name: 'an-unknown-unit-is-refused',
+    expect: 'deny',
+    // The vocabulary is a check constraint, not a convention: `db-enums.ts`
+    // narrows what the client renders, and nothing client-side is enforcement.
+    run: async ({ authed, state }) => {
+      if (!state.itemId) return 'skip';
+      const result = await authed
+        .from('shopping_items')
+        .update({ quantity: 3, unit: 'furlongs' })
+        .eq('id', state.itemId);
+      if (!result.error) return { verdict: 'allow', detail: 'an unknown unit was accepted' };
+      return /shopping_items_unit_known/.test(result.error.message)
+        ? { verdict: 'deny', detail: result.error.message }
+        : { verdict: 'allow', detail: `refused, but not by the constraint: ${result.error.message}` };
+    },
+  },
+  {
+    name: 'a-zero-quantity-is-refused',
+    expect: 'deny',
+    // Zero is not a quantity; an item you need none of is an item you delete.
+    run: async ({ authed, state }) => {
+      if (!state.itemId) return 'skip';
+      const result = await authed.from('shopping_items').update({ quantity: 0 }).eq('id', state.itemId);
+      if (!result.error) return { verdict: 'allow', detail: 'zero was accepted' };
+      return /shopping_items_quantity_positive/.test(result.error.message)
+        ? { verdict: 'deny', detail: result.error.message }
+        : { verdict: 'allow', detail: `refused, but not by the constraint: ${result.error.message}` };
+    },
+  },
+  {
+    name: 'an-absurd-quantity-is-refused',
+    expect: 'deny',
+    // The upper bound exists so a fat-fingered 2000000 cannot render as a wall
+    // of digits across every member's row.
+    run: async ({ authed, state }) => {
+      if (!state.itemId) return 'skip';
+      const result = await authed.from('shopping_items').update({ quantity: 2000000 }).eq('id', state.itemId);
+      if (!result.error) return { verdict: 'allow', detail: 'an unbounded quantity was accepted' };
+      // numeric(8,2) refuses this by overflow before the check is reached;
+      // either refusal is the bound doing its job, and both are named here so
+      // a later widening of the column cannot silently remove the ceiling.
+      return /shopping_items_quantity_positive|numeric field overflow/i.test(result.error.message)
+        ? { verdict: 'deny', detail: result.error.message }
+        : { verdict: 'allow', detail: `refused, but not by the bound: ${result.error.message}` };
+    },
+  },
+  {
+    name: 'the-quantity-grant-did-not-widen-the-checked-pin',
+    expect: 'deny',
+    // The grant statement is the thing this migration edits, and
+    // `checked_at`'s inaccessibility is a property of that same statement. Its
+    // neighbour gets re-proved rather than assumed — the probe above proves
+    // the columns became writable, this one proves nothing ELSE did.
+    run: async ({ authed, state }) => {
+      if (!state.itemId) return 'skip';
+      const result = await authed
+        .from('shopping_items')
+        .update({ quantity: 1, checked_by: null, checked_at: new Date().toISOString() })
+        .eq('id', state.itemId);
+      if (!result.error) return { verdict: 'allow', detail: 'the checked pair rode in on the quantity grant' };
+      // `permission denied` only, deliberately narrower than its neighbour
+      // above: while the quantity columns did not exist, a `column`
+      // alternative matched "Could not find the 'quantity' column" and this
+      // probe reported a green pin it had not tested.
+      return /permission denied/i.test(result.error.message)
+        ? { verdict: 'deny', detail: result.error.message }
+        : { verdict: 'allow', detail: `refused, but not by the grant: ${result.error.message}` };
+    },
+  },
+  {
+    name: 'a-quantity-can-be-cleared-again',
+    expect: 'allow',
+    // Clearing sends null for BOTH, which is the only order that satisfies
+    // unit_needs_quantity — and the store must send them together for the
+    // same reason.
+    run: async ({ authed, state }) => {
+      if (!state.itemId) return 'skip';
+      const result = await authed
+        .from('shopping_items')
+        .update({ quantity: null, unit: null })
+        .eq('id', state.itemId)
+        .select('quantity, unit')
+        .single();
+      if (result.error) return { verdict: 'deny', detail: result.error.message };
+      return result.data.quantity === null && result.data.unit === null
+        ? 'allow'
+        : { verdict: 'empty', detail: 'the clear did not land' };
+    },
+  },
+  {
     name: 'rpc-checks-my-own-assigned-item',
     expect: 'allow',
     run: async ({ authed, state }) => {

@@ -26,6 +26,8 @@ describe('ShoppingTabComponent', () => {
     name: 'charcoal',
     addedBy: 'me',
     assignedTo: null,
+    quantity: null,
+    unit: null,
     checkedAt: null,
     checkedBy: null,
     ...overrides,
@@ -35,7 +37,14 @@ describe('ShoppingTabComponent', () => {
     lists: ShoppingList[],
     myItems: ReturnType<ShoppingStore['myItems']> = [],
     addList: (name: string) => Promise<string | null> = () => Promise.resolve(null),
-    addItem: (listId: string, name: string) => Promise<boolean> = () => Promise.resolve(true),
+    addItem: (
+      listId: string,
+      name: string,
+      quantity?: number | null,
+      unit?: string | null,
+    ) => Promise<boolean> = () => Promise.resolve(true),
+    setQuantity: (itemId: string, quantity: number | null, unit: string | null) => Promise<boolean> = () =>
+      Promise.resolve(true),
   ): Promise<void> {
     await TestBed.configureTestingModule({
       imports: [ShoppingTabComponent],
@@ -52,6 +61,7 @@ describe('ShoppingTabComponent', () => {
               candidate.assignedTo === 'me' || (candidate.assignedTo === null && candidate.addedBy === 'me'),
             addList,
             addItem,
+            setQuantity,
             refresh: () => undefined,
           }),
         },
@@ -76,6 +86,32 @@ describe('ShoppingTabComponent', () => {
   }
 
   /** Click a list's header toggle by its name. Lists land collapsed. */
+  /**
+   * Expand AND settle. NgForm registers its controls in a microtask after the
+   * expanded body first renders, and a keystroke dispatched before that lands
+   * on an unregistered ngModel and is lost. The first version of the
+   * suggestion specs hit exactly that — and one of them passed anyway,
+   * because its throwaway first keystroke was the one being swallowed.
+   *
+   * NOT named `open`. It was, while it lived inside one describe block, and
+   * the quantity specs in the block above then resolved `open` to
+   * **window.open** — which exists, navigates, returns a truthy Window and
+   * never throws, so six specs failed with "expected null not to be null" and
+   * a 404 for /General as the only clue. A helper whose name collides with a
+   * global fails silently when it goes out of scope; this one cannot.
+   */
+  async function openList(name: string): Promise<void> {
+    expand(name);
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  /** One change-detection cycle, awaited — the unit of settling in this file. */
+  async function settle(): Promise<void> {
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
   function expand(name: string): void {
     const sections = Array.from(fixture.nativeElement.querySelectorAll('section')) as HTMLElement[];
     const section = sections.find((candidate) => candidate.querySelector('h3')?.textContent?.trim() === name)!;
@@ -222,6 +258,173 @@ describe('ShoppingTabComponent', () => {
     expect(header.getAttribute('aria-expanded')).toBe('true');
   });
 
+  describe('quantities', () => {
+    function item(overrides: Partial<ShoppingItem> = {}): ShoppingItem {
+      return {
+        id: 'i1',
+        listId: 'l1',
+        name: 'chicken breasts',
+        addedBy: 'me',
+        assignedTo: null,
+        quantity: null,
+        unit: null,
+        checkedAt: null,
+        checkedBy: null,
+        ...overrides,
+      };
+    }
+
+    function listWith(...items: ShoppingItem[]): ShoppingList {
+      return { id: 'l1', name: 'General', createdBy: 'me', items };
+    }
+
+    function badge(label: string): HTMLButtonElement | null {
+      // nativeElement is `any`, so querySelectorAll cannot take a type
+      // argument here — the annotation goes on the array, as elsewhere in
+      // this file.
+      const badges: HTMLButtonElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll('button[aria-label^="Change quantity of"]'),
+      );
+      return badges.find((button) => button.textContent!.trim() === label) ?? null;
+    }
+
+    /** The editor's Save / Clear, which carry text rather than a label. */
+    function actionButton(text: string): HTMLButtonElement {
+      const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+      return buttons.find((button) => button.textContent!.trim() === text)!;
+    }
+
+    function ghost(name: string): HTMLButtonElement | null {
+      return fixture.nativeElement.querySelector(`button[aria-label="Add a quantity to ${name}"]`);
+    }
+
+    it('renders the quantity as a badge, in each shape it can take', async () => {
+      await setup([
+        listWith(
+          item({ id: 'i1', name: 'chicken breasts', quantity: 2.5, unit: 'lb' }),
+          item({ id: 'i2', name: 'eggs', quantity: 12 }),
+          item({ id: 'i3', name: 'ice', quantity: 3, unit: 'bag' }),
+        ),
+      ]);
+      await openList('General');
+
+      expect(badge('2.5 lb')).withContext('measured').not.toBeNull();
+      expect(badge('12×')).withContext('bare count').not.toBeNull();
+      expect(badge('3 bags')).withContext('pluralised packaging').not.toBeNull();
+    });
+
+    it('offers a ghost affordance only where there is no quantity', async () => {
+      // Without it, the only items you could give a quantity are the ones
+      // that already have one.
+      await setup([
+        listWith(item({ id: 'i1', name: 'bread' }), item({ id: 'i2', name: 'eggs', quantity: 12 })),
+      ]);
+      await openList('General');
+
+      expect(ghost('bread')).not.toBeNull();
+      expect(ghost('eggs')).toBeNull();
+    });
+
+    it('opens the editor for that row only', async () => {
+      await setup([
+        listWith(item({ id: 'i1', name: 'bread' }), item({ id: 'i2', name: 'eggs', quantity: 12 })),
+      ]);
+      await openList('General');
+
+      ghost('bread')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('input[aria-label="Quantity of bread"]')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('input[aria-label="Quantity of eggs"]'))
+        .withContext('the other row is untouched')
+        .toBeNull();
+      // The row's own controls step aside rather than crowding in beside the
+      // editor — five controls is what makes a 390px row wrap into nonsense.
+      expect(fixture.nativeElement.querySelector('select[aria-label="Assign bread"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('select[aria-label="Assign eggs"]')).not.toBeNull();
+    });
+
+    it('saves the parsed pair', async () => {
+      const saved: [string, number | null, string | null][] = [];
+      await setup(
+        [listWith(item({ id: 'i1', name: 'bread' }))],
+        [],
+        () => Promise.resolve(null),
+        () => Promise.resolve(true),
+        (itemId, quantity, unit) => {
+          saved.push([itemId, quantity, unit]);
+          return Promise.resolve(true);
+        },
+      );
+      await openList('General');
+
+      ghost('bread')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const qty = fixture.nativeElement.querySelector('input[aria-label="Quantity of bread"]') as HTMLInputElement;
+      qty.value = '2';
+      qty.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const unit = fixture.nativeElement.querySelector('select[aria-label="Unit for bread"]') as HTMLSelectElement;
+      unit.value = 'lb';
+      unit.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      actionButton('Save').click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(saved).toEqual([['i1', 2, 'lb']]);
+      expect(fixture.nativeElement.querySelector('input[aria-label="Quantity of bread"]'))
+        .withContext('a successful save closes the editor')
+        .toBeNull();
+    });
+
+    it('clears both columns together', async () => {
+      // shopping_items_unit_needs_quantity refuses a dangling unit, so Clear
+      // cannot send only the number.
+      const saved: [string, number | null, string | null][] = [];
+      await setup(
+        [listWith(item({ id: 'i1', name: 'chicken breasts', quantity: 2, unit: 'lb' }))],
+        [],
+        () => Promise.resolve(null),
+        () => Promise.resolve(true),
+        (itemId, quantity, unit) => {
+          saved.push([itemId, quantity, unit]);
+          return Promise.resolve(true);
+        },
+      );
+      await openList('General');
+
+      badge('2 lb')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      actionButton('Clear').click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(saved).toEqual([['i1', null, null]]);
+    });
+
+    it('renders an unknown unit verbatim rather than dropping it', async () => {
+      // A newer migration meeting an older bundle. "2 furlong" is honest;
+      // "2×" would silently change the instruction.
+      await setup([listWith(item({ id: 'i1', name: 'rope', quantity: 2, unit: 'furlong' }))]);
+      await openList('General');
+
+      expect(badge('2 furlong')).not.toBeNull();
+    });
+  });
+
   describe('grocery suggestions', () => {
     function itemInput(): HTMLInputElement {
       return fixture.nativeElement.querySelector('input[aria-label="Add an item to General"]');
@@ -252,22 +455,9 @@ describe('ShoppingTabComponent', () => {
       );
     }
 
-    /**
-     * Expand AND settle. NgForm registers its controls in a microtask after
-     * the expanded body first renders, and a keystroke dispatched before that
-     * lands on an unregistered ngModel and is lost. The first version of these
-     * specs hit exactly that — and one of them passed anyway, because its
-     * throwaway first keystroke was the one being swallowed.
-     */
-    async function open(name: string): Promise<void> {
-      expand(name);
-      await fixture.whenStable();
-      fixture.detectChanges();
-    }
-
     it('surfaces matching terms once two characters are typed', async () => {
       await setup([{ id: 'l1', name: 'General', createdBy: 'me', items: [] }]);
-      await open('General');
+      await openList('General');
 
       await typeDraft('m');
       expect(pills().length).withContext('one keystroke is noise, not help').toBe(0);
@@ -287,7 +477,7 @@ describe('ShoppingTabComponent', () => {
           return Promise.resolve(true);
         },
       );
-      await open('General');
+      await openList('General');
       await typeDraft('mil');
 
       pills().find((pill) => pill.textContent!.trim() === '+ milk')!.click();
@@ -313,7 +503,7 @@ describe('ShoppingTabComponent', () => {
         () => Promise.resolve(null),
         () => Promise.resolve(false),
       );
-      await open('General');
+      await openList('General');
       await typeDraft('mil');
 
       pills()[0].click();
@@ -340,13 +530,15 @@ describe('ShoppingTabComponent', () => {
               name: 'milk',
               assignedTo: null,
               addedBy: 'me',
+              quantity: null,
+              unit: null,
               checkedAt: null,
               checkedBy: null,
             },
           ],
         },
       ]);
-      await open('General');
+      await openList('General');
       await typeDraft('mil');
 
       const already = allPills().find((pill) => pill.textContent!.includes('milk'))!;
@@ -374,6 +566,8 @@ describe('ShoppingTabComponent', () => {
                 name: 'Milk',
                 assignedTo: null,
                 addedBy: 'me',
+                quantity: null,
+                unit: null,
                 checkedAt: null,
                 checkedBy: null,
               },
@@ -387,7 +581,7 @@ describe('ShoppingTabComponent', () => {
           return Promise.resolve(true);
         },
       );
-      await open('General');
+      await openList('General');
       await typeDraft('mil');
 
       allPills().find((pill) => pill.disabled)!.click();
@@ -397,9 +591,57 @@ describe('ShoppingTabComponent', () => {
       expect(added).toEqual([]);
     });
 
+    it('carries the form quantity onto a tapped suggestion', async () => {
+      // The pill is a name-completion for the SAME form: typing 2, picking
+      // lb, then tapping "+ milk" has to mean what it looks like.
+      const added: [string, string, number | null | undefined, string | null | undefined][] = [];
+      await setup(
+        [{ id: 'l1', name: 'General', createdBy: 'me', items: [] }],
+        [],
+        () => Promise.resolve(null),
+        (listId, name, quantity, unit) => {
+          added.push([listId, name, quantity, unit]);
+          return Promise.resolve(true);
+        },
+      );
+      await openList('General');
+
+      const qty = fixture.nativeElement.querySelector(
+        'input[aria-label="Quantity for the next item on General"]',
+      ) as HTMLInputElement;
+      qty.value = '2';
+      qty.dispatchEvent(new Event('input'));
+      // TWO cycles, not one, and this is the third distinct way that pipeline
+      // has bitten in this file: the first settle commits the model, and the
+      // detectChanges that follows is what CREATES the unit select — so its
+      // ngModel has not registered yet. A change event dispatched here lands
+      // on an unregistered control and is silently dropped.
+      await settle();
+      await settle();
+
+      // The unit select exists only once a quantity is typed.
+      const unit = fixture.nativeElement.querySelector(
+        'select[aria-label="Unit for the next item on General"]',
+      ) as HTMLSelectElement;
+      expect(unit).withContext('the unit picker appears with the quantity').not.toBeNull();
+      unit.value = 'lb';
+      unit.dispatchEvent(new Event('change'));
+      await settle();
+
+      await typeDraft('mil');
+      pills().find((pill) => pill.textContent!.trim() === '+ milk')!.click();
+      await settle();
+      // And once more for the model-to-view write, which is its own microtask
+      // after the model itself has been cleared.
+      await settle();
+
+      expect(added).toEqual([['l1', 'milk', 2, 'lb']]);
+      expect(qty.value).withContext('a successful add clears the whole form').toBe('');
+    });
+
     it('shows nothing for a term the vocabulary does not know', async () => {
       await setup([{ id: 'l1', name: 'General', createdBy: 'me', items: [] }]);
-      await open('General');
+      await openList('General');
       await typeDraft('xylophone');
 
       expect(pills().length).toBe(0);

@@ -177,6 +177,22 @@ rows — up from 40 that morning, so real users are active), then the push. Both
 **156 columns, 67 policies, 22 indexes**, `db:status` 42/42 identical. The database went first
 again, and the client can now deploy whenever the owner says so.
 
+**Then dev moved ahead once more**: `20260810021416_shopping_item_quantities` — `quantity`
+numeric(8,2) and `unit` on `shopping_items`, three named check constraints, and
+`grant update (quantity, unit)`. That grant is the whole reason this could not be a client-only
+change: a column added after `revoke update … / grant update (name, assigned_to)` inherits the
+revoke and gets **no** grant of its own, so without it every quantity edit fails with a permission
+error that reads exactly like an RLS bug. `audit:probe:shopping` is **18/18** on dev (7 new,
+fail-first verified — 6 failed on the missing columns before the migration), and each refusal is
+asserted to name its own constraint, because "denied" alone would also be satisfied by a missing
+grant. Dev measured at **158 columns, 67 policies, 22 indexes**; `db:check-sync` green.
+**Production is NOT updated** — dev is one migration ahead as of this entry, and the client is not
+deployed either, so the two stay in step.
+
+Client numbers at that point: **691 specs** (`test:ci`), 46 script tests, `lint`, both typechecks,
+`check-ledger` at **264 findings**, `verify:deploy` green. The jump from 563 covers the day's
+client-only work as well — collapsible lists, the grocery suggestion strip, and quantities.
+
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
 reads their own through `own_profile_names()`. And returning `search_users` to an email match

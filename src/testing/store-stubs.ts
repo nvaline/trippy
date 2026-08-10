@@ -238,6 +238,7 @@ export function shoppingStoreStub(overrides: Partial<PublicSurface<ShoppingStore
     addItem: unused('addItem'),
     deleteItem: unused('deleteItem'),
     assignItem: unused('assignItem'),
+    setQuantity: unused('setQuantity'),
     setChecked: unused('setChecked'),
     ...overrides,
   };

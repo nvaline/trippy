@@ -10,6 +10,16 @@ export interface ShoppingItem {
   name: string;
   addedBy: string;
   assignedTo: string | null;
+  /** numeric(8,2) in the database, so 2 arrives as 2 and 2.5 as 2.5. */
+  quantity: number | null;
+  /**
+   * The database's string, NOT narrowed — a unit this bundle does not know
+   * must still render verbatim, since dropping it turns "2 lb chicken" into
+   * "2x chicken", which is a different instruction rather than a degraded
+   * one. `toShoppingUnit` narrows only where the editor needs an option it
+   * can offer.
+   */
+  unit: string | null;
   checkedAt: Date | null;
   checkedBy: string | null;
 }
@@ -35,6 +45,8 @@ interface ShoppingListRow {
     name: string;
     added_by: string;
     assigned_to: string | null;
+    quantity: number | null;
+    unit: string | null;
     checked_at: string | null;
     checked_by: string | null;
     created_at: string;
@@ -126,7 +138,9 @@ export class ShoppingStore {
     this.loading.set(true);
     const { data, error } = await this.supabase.client
       .from('shopping_lists')
-      .select('id, name, created_by, shopping_items ( id, name, added_by, assigned_to, checked_at, checked_by, created_at )')
+      .select(
+        'id, name, created_by, shopping_items ( id, name, added_by, assigned_to, quantity, unit, checked_at, checked_by, created_at )',
+      )
       .eq('experience_id', experience.id)
       .order('created_at', { ascending: true });
     this.loading.set(false);
@@ -152,6 +166,12 @@ export class ShoppingStore {
             name: item.name,
             addedBy: item.added_by,
             assignedTo: item.assigned_to,
+            // Number() rather than a cast: PostgREST serialises numeric to a
+            // JSON number, but the generated type is the contract, not the
+            // wire, and a numeric arriving as a string would otherwise reach
+            // formatQuantity and render "2.00".
+            quantity: item.quantity === null ? null : Number(item.quantity),
+            unit: item.unit,
             checkedAt: item.checked_at ? new Date(item.checked_at) : null,
             checkedBy: item.checked_by,
           })),
@@ -196,7 +216,17 @@ export class ShoppingStore {
     this.lists.update((lists) => lists.filter((list) => list.id !== listId));
   }
 
-  async addItem(listId: string, name: string): Promise<boolean> {
+  /**
+   * The quantity pair is optional and travels TOGETHER — a unit without a
+   * quantity is refused by `shopping_items_unit_needs_quantity`, so the
+   * caller cannot be trusted to have supplied only one.
+   */
+  async addItem(
+    listId: string,
+    name: string,
+    quantity: number | null = null,
+    unit: string | null = null,
+  ): Promise<boolean> {
     const me = this.authService.userId();
     const trimmed = name.trim();
     if (!me || !trimmed) {
@@ -206,7 +236,15 @@ export class ShoppingStore {
     this.actionError.set(null);
     const { error } = await this.supabase.client
       .from('shopping_items')
-      .insert({ list_id: listId, added_by: me, name: trimmed });
+      .insert({
+        list_id: listId,
+        added_by: me,
+        name: trimmed,
+        quantity,
+        // A dangling unit is a constraint violation, so it is dropped here
+        // rather than sent to be refused.
+        unit: quantity === null ? null : unit,
+      });
     if (error) {
       this.actionError.set("Couldn't add that item. Try again.");
       return false;
@@ -244,6 +282,37 @@ export class ShoppingStore {
         items: list.items.map((item) => (item.id === itemId ? { ...item, assignedTo: userId } : item)),
       })),
     );
+  }
+
+  /**
+   * Set or clear an item's quantity. A plain update, like `assignItem`,
+   * because these two columns carry a column-level UPDATE grant — the
+   * `checked` pair does not, which is why that one is an RPC and this is not.
+   *
+   * Clearing sends null for both, the only combination
+   * `shopping_items_unit_needs_quantity` accepts.
+   */
+  async setQuantity(itemId: string, quantity: number | null, unit: string | null): Promise<boolean> {
+    const resolvedUnit = quantity === null ? null : unit;
+
+    this.actionError.set(null);
+    const { error } = await this.supabase.client
+      .from('shopping_items')
+      .update({ quantity, unit: resolvedUnit })
+      .eq('id', itemId);
+    if (error) {
+      this.actionError.set("Couldn't update that quantity. Try again.");
+      return false;
+    }
+    this.lists.update((lists) =>
+      lists.map((list) => ({
+        ...list,
+        items: list.items.map((item) =>
+          item.id === itemId ? { ...item, quantity, unit: resolvedUnit } : item,
+        ),
+      })),
+    );
+    return true;
   }
 
   async setChecked(itemId: string, checked: boolean): Promise<void> {

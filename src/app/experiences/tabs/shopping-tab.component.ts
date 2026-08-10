@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { ExperienceContext } from '../experience-context';
 import { ShoppingItem, ShoppingList, ShoppingStore } from '../shopping.store';
 import { GrocerySuggestion, markExisting, suggestGroceries } from '../grocery-suggestions';
+import { SHOPPING_UNIT_GROUPS, formatQuantity, parseQuantity } from '../shopping-quantity';
+import { toShoppingUnit } from '../../core/db-enums';
 
 /**
  * Shared shopping lists, and the Shop view.
@@ -82,12 +84,85 @@ export class ShoppingTabComponent {
   protected readonly drafts = signal<Readonly<Record<string, string>>>({});
   protected readonly confirmingDeleteListId = signal<string | null>(null);
 
+  /**
+   * The add form's quantity, per list and kept as TEXT: an in-progress "2."
+   * is a legal thing to have typed, and coercing every keystroke to a number
+   * would fight the user's fingers. `parseQuantity` decides at submit.
+   */
+  protected readonly qtyDrafts = signal<Readonly<Record<string, string>>>({});
+  protected readonly unitDrafts = signal<Readonly<Record<string, string>>>({});
+
+  /** Which row has its quantity editor open — the confirmingDeleteListId idiom. */
+  protected readonly editingQuantityItemId = signal<string | null>(null);
+  protected editQty = '';
+  protected editUnit = '';
+
+  protected readonly unitGroups = SHOPPING_UNIT_GROUPS;
+
   protected draft(listId: string): string {
     return this.drafts()[listId] ?? '';
   }
 
   protected setDraft(listId: string, value: string): void {
     this.drafts.update((drafts) => ({ ...drafts, [listId]: value }));
+  }
+
+  protected qtyDraft(listId: string): string {
+    return this.qtyDrafts()[listId] ?? '';
+  }
+
+  protected setQtyDraft(listId: string, value: string): void {
+    this.qtyDrafts.update((drafts) => ({ ...drafts, [listId]: value }));
+  }
+
+  protected unitDraft(listId: string): string {
+    return this.unitDrafts()[listId] ?? '';
+  }
+
+  protected setUnitDraft(listId: string, value: string): void {
+    this.unitDrafts.update((drafts) => ({ ...drafts, [listId]: value }));
+  }
+
+  /**
+   * The unit select appears only once a quantity is typed, so the common
+   * no-quantity add is exactly the form it was before this feature.
+   */
+  protected unitPickerVisible(listId: string): boolean {
+    return this.qtyDraft(listId).trim().length > 0;
+  }
+
+  /** How an item's quantity reads, or null when it has none. */
+  protected quantityLabel(item: ShoppingItem): string | null {
+    return formatQuantity(item.quantity, item.unit);
+  }
+
+  protected openQuantityEditor(item: ShoppingItem): void {
+    this.editingQuantityItemId.set(item.id);
+    this.editQty = item.quantity === null ? '' : String(item.quantity);
+    // Narrowed HERE and only here: a unit this bundle does not know cannot be
+    // a select option, so the editor falls back to none — while the badge
+    // that is being replaced rendered it verbatim. See toShoppingUnit.
+    this.editUnit = toShoppingUnit(item.unit) ?? '';
+  }
+
+  protected closeQuantityEditor(): void {
+    this.editingQuantityItemId.set(null);
+  }
+
+  protected async saveQuantity(itemId: string): Promise<void> {
+    const quantity = parseQuantity(this.editQty);
+    // An unparseable or out-of-range entry clears rather than errors: the
+    // field is optional, empty is a legal value, and there is nothing for the
+    // user to fix in a state they can simply leave.
+    if (await this.shopping.setQuantity(itemId, quantity, quantity === null ? null : this.editUnit || null)) {
+      this.closeQuantityEditor();
+    }
+  }
+
+  protected async clearQuantity(itemId: string): Promise<void> {
+    if (await this.shopping.setQuantity(itemId, null, null)) {
+      this.closeQuantityEditor();
+    }
   }
 
   protected async addList(): Promise<void> {
@@ -133,15 +208,30 @@ export class ShoppingTabComponent {
     if (suggestion.onList) {
       return;
     }
-    if (await this.shopping.addItem(listId, suggestion.term)) {
-      this.setDraft(listId, '');
+    // The pill is a name-completion for the SAME form, so it carries that
+    // form's quantity: typing 2, picking lb, then tapping "+ chicken breasts"
+    // has to mean what it looks like.
+    if (await this.shopping.addItem(listId, suggestion.term, ...this.pendingQuantity(listId))) {
+      this.clearAddForm(listId);
     }
   }
 
   protected async addItem(listId: string): Promise<void> {
-    if (await this.shopping.addItem(listId, this.draft(listId))) {
-      this.setDraft(listId, '');
+    if (await this.shopping.addItem(listId, this.draft(listId), ...this.pendingQuantity(listId))) {
+      this.clearAddForm(listId);
     }
+  }
+
+  /** The add form's quantity pair, parsed — [quantity, unit]. */
+  private pendingQuantity(listId: string): [number | null, string | null] {
+    const quantity = parseQuantity(this.qtyDraft(listId));
+    return [quantity, quantity === null ? null : this.unitDraft(listId) || null];
+  }
+
+  private clearAddForm(listId: string): void {
+    this.setDraft(listId, '');
+    this.setQtyDraft(listId, '');
+    this.setUnitDraft(listId, '');
   }
 
   /** The select hands over '' for "unassigned"; the store wants null. */

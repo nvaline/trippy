@@ -69,8 +69,8 @@ describe('ShoppingStore', () => {
         name: 'General',
         created_by: 'me',
         shopping_items: [
-          { id: 'i1', name: 'paper towels', added_by: 'me', assigned_to: 'me', checked_at: null, checked_by: null, created_at: '2026-08-10T01:00:00Z' },
-          { id: 'i2', name: 'charcoal', added_by: 'other', assigned_to: 'other', checked_at: null, checked_by: null, created_at: '2026-08-10T02:00:00Z' },
+          { id: 'i1', name: 'paper towels', added_by: 'me', assigned_to: 'me', quantity: 2, unit: 'pack', checked_at: null, checked_by: null, created_at: '2026-08-10T01:00:00Z' },
+          { id: 'i2', name: 'charcoal', added_by: 'other', assigned_to: 'other', quantity: null, unit: null, checked_at: null, checked_by: null, created_at: '2026-08-10T02:00:00Z' },
         ],
       },
       {
@@ -78,8 +78,8 @@ describe('ShoppingStore', () => {
         name: 'Saturday dinner',
         created_by: 'other',
         shopping_items: [
-          { id: 'i3', name: 'chicken', added_by: 'other', assigned_to: 'me', checked_at: '2026-08-10T03:00:00Z', checked_by: 'me', created_at: '2026-08-10T03:00:00Z' },
-          { id: 'i4', name: 'apples', added_by: 'other', assigned_to: 'me', checked_at: null, checked_by: null, created_at: '2026-08-10T04:00:00Z' },
+          { id: 'i3', name: 'chicken', added_by: 'other', assigned_to: 'me', quantity: 2.5, unit: 'lb', checked_at: '2026-08-10T03:00:00Z', checked_by: 'me', created_at: '2026-08-10T03:00:00Z' },
+          { id: 'i4', name: 'apples', added_by: 'other', assigned_to: 'me', quantity: null, unit: null, checked_at: null, checked_by: null, created_at: '2026-08-10T04:00:00Z' },
         ],
       },
     ];
@@ -138,6 +138,40 @@ describe('ShoppingStore', () => {
     expect(rpcCalls).toEqual([{ fn: 'set_shopping_item_checked', args: { p_item_id: 'i1', p_checked: true } }]);
     expect(store.lists()[0].items[0].checkedAt).not.toBeNull();
     expect(store.lists()[0].items[0].checkedBy).toBe('me');
+  });
+
+  it('maps the quantity pair through, keeping the unit unnarrowed', async () => {
+    const store = build();
+    await settle();
+
+    const [towels, charcoal] = store.lists()[0].items;
+    expect(towels.quantity).toBe(2);
+    expect(towels.unit).toBe('pack');
+    expect(charcoal.quantity).toBeNull();
+    expect(charcoal.unit).toBeNull();
+  });
+
+  it('sends both columns on a clear, because the constraint demands it', async () => {
+    // shopping_items_unit_needs_quantity refuses a dangling unit, so clearing
+    // the number without the unit is a write the database would reject.
+    const store = build();
+    await settle();
+
+    await store.setQuantity('i1', null, null);
+
+    expect(store.lists()[0].items[0].quantity).toBeNull();
+    expect(store.lists()[0].items[0].unit).toBeNull();
+  });
+
+  it('drops a unit that arrives without a quantity', async () => {
+    // Same constraint from the other side: the store refuses to send the
+    // impossible pair rather than letting the database refuse it.
+    const store = build();
+    await settle();
+
+    await store.setQuantity('i1', null, 'lb');
+
+    expect(store.lists()[0].items[0].unit).toBeNull();
   });
 
   it('reports a failed load rather than rendering it as emptiness', async () => {

@@ -108,7 +108,9 @@ describe('shopping forms — what happens when the entry is refused', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(addItem).toHaveBeenCalledWith('l1', 'charcoal');
+    // The quantity pair always travels, null when the form has none — the
+    // store's defaults exist for other callers, not to make this call shorter.
+    expect(addItem).toHaveBeenCalledWith('l1', 'charcoal', null, null);
     expect(input('Add an item to General').value).toBe('charcoal');
   });
 });

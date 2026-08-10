@@ -1,4 +1,5 @@
 import type { SplitMethod } from '../experiences/expense-math';
+import { SHOPPING_UNITS, type ShoppingUnit } from '../experiences/shopping-quantity';
 
 /**
  * Narrowing for columns the database constrains but does not type.
@@ -49,4 +50,29 @@ export type ReactionEmoji = (typeof REACTION_EMOJI)[number];
 /** Whether a stored value is still one the client knows how to render. */
 export function isReactionEmoji(value: string): value is ReactionEmoji {
   return (REACTION_EMOJI as readonly string[]).includes(value);
+}
+
+/**
+ * `shopping_items.unit` — check (lb oz kg g · gal qt l ml · pack box bag can
+ * bottle bunch dozen), **no default**, and nullable: no unit means a bare
+ * count ("12× eggs"), which is a legal state rather than a missing one. So
+ * this is the one narrowing here that returns null instead of a default —
+ * there is no default, and inventing one would put a unit on an item nobody
+ * measured.
+ *
+ * **This narrows for the `<select>`, not for display**, and the distinction
+ * is the point. A unit an older bundle does not recognise must still RENDER
+ * verbatim — `formatQuantity` does that — because turning "2 lb chicken" into
+ * "2× chicken" does not degrade the meaning, it changes it. Only the editor's
+ * option list needs a value it can actually offer, so only the editor calls
+ * this; the store keeps the database's string as it came.
+ *
+ * The vocabulary itself lives with the formatter in `shopping-quantity.ts`,
+ * the way `SplitMethod` lives with the money it describes.
+ */
+export function toShoppingUnit(value: string | null): ShoppingUnit | null {
+  if (!value) {
+    return null;
+  }
+  return SHOPPING_UNITS.some((unit) => unit.value === value) ? value : null;
 }
