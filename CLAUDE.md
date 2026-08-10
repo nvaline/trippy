@@ -249,6 +249,35 @@ the `admin` role is still unreachable, so two policies naming it remain dead cod
 
 **718 specs / 55 script tests.**
 
+**Account deletion shipped the same day (F-243), and dev is now four migrations ahead of
+production.** `delete_my_account()` plus the one constraint that made it possible: **`profiles` no
+longer has a foreign key to `auth.users`**. That absence IS the mechanism — deletion destroys the
+auth user and leaves the profile as a scrubbed shell (`display_name = 'Deleted user'`, no avatar,
+no handles, no real name), so the ~26 other FKs to `profiles(id)` that carry no `on delete` clause
+never come into play. Do not restore that FK; `promised-capabilities.test.mjs` fails if anyone
+does.
+
+**Anonymise, not cascade**, and the reason is arithmetic: deleting an expense the departing user
+paid rewrites what every other member owes with nothing left to explain it. So the e2e suite's
+load-bearing assertion is *"the survivor still owes exactly what they owed"*, not "the account is
+gone". Owned experiences pass to the earliest-joined member (**both** `created_by` and the `owner`
+role — `isCreator` and `is_experience_admin` read different ones); one with nobody left to inherit
+is deleted.
+
+Three things worth knowing before touching this:
+
+- **Storage is cleared by the CLIENT, before the RPC.** SQL cannot see storage objects, so
+  `AccountDeletionService` empties solo-owned experiences via `deleteExperience` first. The gap
+  between the two steps is **F-266**, open.
+- **A `postgres`-owned definer function CAN delete from `auth.users`** — verified against dev
+  before the feature was written, because if it could not, this was an Edge Function instead.
+- **The `deleted_comments` archive now OUTLIVES the account.** The profile is scrubbed rather than
+  removed, so nothing cascades it away. `ACCEPTED.md` was revisited and the privacy policy's
+  claim to the contrary was corrected — it had become false.
+
+`audit:e2e:account-deletion` is **12/12** against a throwaway account it signs up itself, since the
+run destroys its subject. **728 specs / 57 script tests.**
+
 Two things about that reversal are worth knowing before touching this area. **Real names are not in
 the `profiles` select grant** — F-186's pattern, so other members see `display_name` and the owner
 reads their own through `own_profile_names()`. And returning `search_users` to an email match
@@ -602,6 +631,7 @@ their rows carry `auditor` in the `Lane` column rather than a specific lane.
 
 ```
 npm run audit:probe            # baseline RLS suite — dev only, always
+npm run audit:e2e:account-deletion  # account deletion, on an account it creates and destroys (F-243)
 npm run audit:probe:security   # the 2026-08-05 security fixes (F-185/186/187)
 npm run audit:probe:edit       # update_experience — the edit-experience RPC (F-142)
 npm run audit:probe:itinerary-edit  # itinerary item edit: pinned columns + chat rewrite (F-145)

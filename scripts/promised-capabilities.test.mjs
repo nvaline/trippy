@@ -134,3 +134,77 @@ test('remove_experience_member lets a member remove themselves, and only themsel
     'a voluntary departure would now be recorded as a removal (F-190)',
   );
 });
+
+/**
+ * What `delete_my_account` must still be doing (F-243).
+ *
+ * This is the most destructive function in the schema and the one whose bugs
+ * are least visible: a scrub that silently stops covering a column added later
+ * leaves personal data in a row everyone can read, and nothing fails. The e2e
+ * suite proves the behaviour against a real database but cannot run in CI (it
+ * needs credentials), and `db:check-sync` compares function *names* — a
+ * rewritten body passes it untouched.
+ */
+test('delete_my_account scrubs every identifying column and ends the auth user', () => {
+  const schema = read('supabase/schema.sql');
+  const body = schema.match(/create function public\.delete_my_account\(\)[\s\S]*?\n\$\$;/);
+  assert.ok(body, 'could not find delete_my_account in supabase/schema.sql');
+  const sql = body[0];
+
+  // Every column on `profiles` that carries identity. Adding one to the table
+  // and not to the scrub is the failure this pins.
+  for (const column of [
+    'display_name',
+    'first_name',
+    'last_name',
+    'avatar_url',
+    'venmo_handle',
+    'cashapp_handle',
+    'paypal_handle',
+  ]) {
+    // String.raw, because a plain template literal turns `\s` into `s` — the
+    // first version of this line asserted /display_names*=/ and failed against
+    // a function that scrubs display_name perfectly well.
+    assert.match(sql, new RegExp(String.raw`${column}\s*=`), `delete_my_account no longer scrubs ${column}`);
+  }
+
+  assert.match(
+    sql,
+    /delete from auth\.users where id = v_user/,
+    'the account itself is no longer deleted — the email and password would survive',
+  );
+
+  // The profile row must NOT be deleted: it is what every surviving expense,
+  // photo and message points at, and dropping it would break them all.
+  assert.doesNotMatch(
+    sql,
+    /delete from profiles/,
+    'delete_my_account deletes the profile row — every anonymised FK just broke (F-243)',
+  );
+
+  // Anonymise, not cascade. These four tables are the group's shared record and
+  // deleting any of them rewrites other people's money or history.
+  for (const table of ['expenses', 'expense_splits', 'media', 'chat_messages']) {
+    assert.doesNotMatch(
+      sql,
+      // String.raw again, and this one mattered more: `\b` in a plain template
+      // literal is a BACKSPACE character, so the pattern could never match and
+      // a doesNotMatch assertion would have passed forever, silently.
+      new RegExp(String.raw`delete from ${table}\b`),
+      `delete_my_account deletes from ${table} — that changes other members' records`,
+    );
+  }
+});
+
+test('profiles no longer has a foreign key to auth.users', () => {
+  // The tombstone mechanism in one line: without this, deleting the auth user
+  // cascades the profile away and every anonymised reference dies with it.
+  const schema = read('supabase/schema.sql');
+  const table = schema.match(/create table profiles \([\s\S]*?\n\);/);
+  assert.ok(table, 'could not find the profiles table');
+  assert.doesNotMatch(
+    table[0],
+    /references auth\.users/,
+    'profiles references auth.users again — account deletion would take the shell with it (F-243)',
+  );
+});

@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, computed, effect, inject, signal } from '@angular/core';
 import {
   AbstractControl,
   FormBuilder,
+  FormsModule,
   ReactiveFormsModule,
   ValidationErrors,
   ValidatorFn,
@@ -13,6 +14,8 @@ import { describeAuthError } from '../core/auth-error';
 import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 import { nonBlankValidator } from '../auth/non-blank.validator';
 import { describeWriteError } from '../core/supabase-error';
+import { ModalDirective } from '../shared/modal.directive';
+import { AccountDeletionService } from './account-deletion.service';
 import { ThemeService, type ThemePreference } from '../core/theme.service';
 import { initialsForName } from '../dashboard/experience';
 import { handleProblem, profileUrl, type PaymentProvider } from '../experiences/payment-links';
@@ -31,13 +34,28 @@ function handleValidator(provider: PaymentProvider): ValidatorFn {
 @Component({
   selector: 'app-profile',
   templateUrl: './profile.component.html',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, FormsModule, ModalDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProfileComponent {
   private readonly fb = inject(FormBuilder);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+
+  /**
+   * Resolved on first use, not on construction.
+   *
+   * `AccountDeletionService` reaches ExperienceService, which reaches
+   * SignedUrlCache, which builds a real Supabase client — so injecting it as a
+   * field made merely *rendering the profile page* construct the photo-URL
+   * cache, and broke nineteen specs that have nothing to do with experiences.
+   * A page should not pay for a dependency it needs only when someone presses
+   * Delete; the specs that do exercise deletion construct it, which is right.
+   */
+  private get accountDeletion(): AccountDeletionService {
+    return this.injector.get(AccountDeletionService);
+  }
   protected readonly themeService = inject(ThemeService);
 
   protected readonly themeOptions: { value: ThemePreference; label: string }[] = [
@@ -280,5 +298,71 @@ export class ProfileComponent {
     this.signingOut.set(true);
     await this.authService.signOut();
     this.router.navigate(['/']);
+  }
+
+  // ---- deleting the account (F-243) ---------------------------------------
+  //
+  // The two-step shape is the one built for experience deletion: a warning that
+  // names what happens, then typing the word, then a separate final press. The
+  // stakes here are higher — this is the only action in the app that ends a
+  // person's access to everything at once — so the same gate is reused rather
+  // than a lighter one invented.
+
+  protected readonly deleteOpen = signal(false);
+  protected readonly deleteStep = signal<'warn' | 'confirm'>('warn');
+  protected readonly deleteTyped = signal('');
+  protected readonly deleting = signal(false);
+  protected readonly deleteError = signal<string | null>(null);
+
+  protected readonly deleteWordMatches = computed(() => this.deleteTyped().trim().toLowerCase() === 'delete');
+
+  /**
+   * The trips that will be destroyed rather than handed on, listed BY NAME in
+   * the warning. "Your account is deleted" does not tell someone their solo
+   * trip's photos go with it, and that is the part that cannot be undone.
+   */
+  protected readonly soloExperiences = computed(() => this.accountDeletion.soloOwnedExperiences());
+
+  protected openDelete(): void {
+    this.deleteOpen.set(true);
+    this.deleteStep.set('warn');
+    this.deleteTyped.set('');
+    this.deleteError.set(null);
+  }
+
+  protected closeDelete(): void {
+    this.deleteOpen.set(false);
+    this.deleteStep.set('warn');
+    this.deleteTyped.set('');
+  }
+
+  protected proceedToFinalConfirmation(): void {
+    if (this.deleteWordMatches()) {
+      this.deleteStep.set('confirm');
+    }
+  }
+
+  async deleteAccount(): Promise<void> {
+    // Both gates re-checked here rather than trusted from the template: this is
+    // the call that cannot be taken back, and a disabled button is a UI state
+    // rather than a guarantee.
+    if (this.deleting() || !this.deleteWordMatches() || this.deleteStep() !== 'confirm') {
+      return;
+    }
+
+    this.deleting.set(true);
+    this.deleteError.set(null);
+
+    try {
+      await this.accountDeletion.deleteAccount();
+      this.router.navigate(['/']);
+    } catch {
+      // Deliberately one message. The failure modes (a storage sweep that could
+      // not finish, a refused RPC) are not distinguishable to the user and are
+      // not separately actionable — and nothing has been deleted that would
+      // make retrying unsafe.
+      this.deleteError.set("Couldn't delete your account. Nothing was changed — check your connection and try again.");
+      this.deleting.set(false);
+    }
   }
 }

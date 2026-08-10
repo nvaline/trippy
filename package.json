@@ -28,6 +28,7 @@
     "audit:e2e:edit-permissions": "node audit/probes/suites/edit-permissions-e2e.mjs",
     "audit:e2e:notifications": "node audit/probes/suites/notifications-e2e.mjs",
     "audit:e2e:member-removal": "node audit/probes/suites/member-removal-e2e.mjs",
+    "audit:e2e:account-deletion": "node audit/probes/suites/account-deletion-e2e.mjs",
     "audit:e2e:expense-shares": "node audit/probes/suites/expense-shares-e2e.mjs",
     "monitors:setup": "node scripts/setup-uptimerobot.mjs",
     "monitors:setup:dry": "node scripts/setup-uptimerobot.mjs --dry-run",

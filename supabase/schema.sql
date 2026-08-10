@@ -19,7 +19,22 @@ create extension if not exists pgcrypto with schema extensions;
 -- profiles (mirrors auth.users, holds app-specific profile data)
 -- ============================================================
 create table profiles (
-  id uuid primary key references auth.users (id) on delete cascade,
+  -- NO foreign key to auth.users since 2026-08-10 (F-243), and that absence is
+  -- the whole account-deletion mechanism. Deleting an account destroys the auth
+  -- user and leaves THIS row behind as a scrubbed shell — "Deleted user", no
+  -- avatar, no handles, no real name — so every expense, split, photo, message
+  -- and comment keeps resolving against the same id.
+  --
+  -- The alternative was repointing ~26 references at a sentinel profile, which
+  -- would itself have needed a fake auth.users row to satisfy the constraint
+  -- being removed here. Scrubbing in place needs none of that, and the FKs that
+  -- the 2026-08-03 deleted_comments migration called "blocked-by-rows-nobody-
+  -- can-touch" simply never come into play.
+  --
+  -- What this costs: nothing guarantees a profile has an auth user any more.
+  -- `handle_new_user` still creates one per signup, and a shell without a live
+  -- account is now a legal, expected state rather than corruption.
+  id uuid primary key,
   display_name text not null,
   -- Real names, and NOT display-facing — which is the exact revisit condition
   -- the ACCEPTED.md `profiles` entry names. They are excluded from the select
@@ -2348,6 +2363,94 @@ create policy "uploader can delete their media file"
         and is_experience_member(media.experience_id)
     )
   );
+
+-- delete_my_account (F-243): close an account without taking the group's
+-- records with it.
+--
+-- ANONYMISE, not cascade. Cascading would delete an expense the departing user
+-- paid and silently rewrite what every other member owes, with nothing left to
+-- explain why the numbers moved. So the auth user is destroyed, the profile
+-- survives as a shell (see the profiles table above), and only rows that are
+-- meaningless without the person are removed.
+--
+-- Storage is NOT reachable from here. The client empties the folders of any
+-- experience this deletes before calling — the same ordering deleteExperience
+-- already requires.
+create function public.delete_my_account()
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_experience record;
+  v_heir uuid;
+begin
+  if v_user is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  -- Owned experiences: transfer to the earliest-joined remaining member, or
+  -- delete when nobody is left to inherit.
+  for v_experience in
+    select e.id
+    from experiences e
+    join experience_members em on em.experience_id = e.id and em.user_id = v_user
+    where em.role = 'owner'
+  loop
+    select em.user_id into v_heir
+    from experience_members em
+    where em.experience_id = v_experience.id
+      and em.user_id <> v_user
+    order by em.joined_at asc, em.user_id asc
+    limit 1;
+
+    if v_heir is null then
+      delete from experiences where id = v_experience.id;
+    else
+      -- Both: created_by and the owner role are read by different code paths
+      -- (isCreator vs is_experience_admin).
+      update experience_members
+      set role = 'owner'
+      where experience_id = v_experience.id and user_id = v_heir;
+
+      update experiences
+      set created_by = v_heir
+      where id = v_experience.id;
+    end if;
+  end loop;
+
+  -- Attributions that would render as ghosts.
+  update shopping_items set assigned_to = null where assigned_to = v_user;
+  delete from itinerary_item_attendees where user_id = v_user;
+
+  -- Purely theirs. experience_member_removals and deleted_comments are NOT
+  -- here: both cascade off profiles, the profile survives, and a removal record
+  -- naming this account still has to block the invite token it holds.
+  delete from experience_member_invites where invitee_id = v_user or invited_by = v_user;
+  delete from experience_invites where created_by = v_user;
+  delete from notifications where recipient_id = v_user;
+  delete from friendships where user_id_1 = v_user or user_id_2 = v_user;
+  delete from experience_members where user_id = v_user;
+
+  -- The shell. first_name/last_name are NOT NULL, so emptied rather than
+  -- nulled; last_name's missing non-blank check is what makes '' legal.
+  update profiles
+  set display_name = 'Deleted user',
+      first_name = 'Deleted',
+      last_name = '',
+      avatar_url = null,
+      venmo_handle = null,
+      cashapp_handle = null,
+      paypal_handle = null
+  where id = v_user;
+
+  delete from auth.users where id = v_user;
+end;
+$$;
+
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
 
 -- ============================================================================
 -- Indexes

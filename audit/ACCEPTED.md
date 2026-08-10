@@ -530,7 +530,22 @@ should not re-report it as a gap.
 
 **Revisit when:** the app gains a privacy policy (which may impose the TTL this entry declines), or
 when account deletion is actually built — the cascade is designed for it but has never been
-exercised. Also if moderation lands, since `deleted_by` starts differing from `author_id` at that
+exercised.
+
+**Both triggers have now fired, and the entry survives both (2026-08-10).** The privacy policy
+shipped (F-172) and imposes no TTL, so the decision above stands rather than being overridden.
+Account deletion shipped (F-243), and the cascade **has finally been exercised** — but note what
+changed underneath it: `profiles` no longer has a foreign key to `auth.users`, and deletion now
+*scrubs* the profile rather than removing it. So `deleted_comments` rows are **not** cascaded away
+by a deletion any more; they stay pointed at the anonymous shell. The archived text outlives the
+account it came from.
+
+That is a real change to what this entry accepts, and it is accepted knowingly: the table has RLS
+with zero policies, so no client role can read it in any case, and the alternative — deleting the
+archive when its author leaves — would remove the only record of what a moderated or disputed
+comment said. The retention promise in the privacy policy is worded as "an archive of deleted
+comments is kept until the author's account is deleted", which is now **wrong**, and that wording
+is the thing to fix rather than the design. Also if moderation lands, since `deleted_by` starts differing from `author_id` at that
 point.
 
 > **FIRED — the privacy policy shipped (F-172), recorded 2026-08-07. The acceptance survives; the

@@ -307,6 +307,14 @@
         {{ signingOut() ? 'Signing out…' : 'Sign out' }}
       </button>
 
+      <button
+        type="button"
+        (click)="openDelete()"
+        class="w-full text-xs font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 py-2 mt-2"
+      >
+        Delete account
+      </button>
+
       <p class="text-center text-xs text-gray-500 dark:text-gray-400 mt-4">
         <a routerLink="/privacy" class="hover:text-gray-600 dark:hover:text-gray-300">Privacy</a>
         &middot;
@@ -315,3 +323,115 @@
     </div>
   </main>
 </div>
+
+@if (deleteOpen()) {
+  <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+    <button
+      type="button"
+      class="absolute inset-0 bg-black/40 cursor-default"
+      aria-label="Close"
+      (click)="closeDelete()"
+    ></button>
+    <div
+      appModal
+      (dismiss)="closeDelete()"
+      class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-md p-5 max-h-[85vh] overflow-y-auto"
+    >
+      @if (deleteStep() === 'warn') {
+        <h3 class="text-lg font-bold text-rose-600 dark:text-rose-400 mb-3">Delete your account</h3>
+
+        <p class="text-sm text-gray-700 dark:text-gray-300 mb-3">
+          Your account, your name, your avatar and your payment handles are deleted. You will be signed
+          out and will not be able to sign back in.
+        </p>
+
+        <p class="text-sm text-gray-700 dark:text-gray-300 mb-3">
+          <strong>What stays with the group.</strong> Expenses you paid, your share of everyone else's,
+          your photos and your messages remain in the trips they belong to, shown as
+          <strong>&ldquo;Deleted user&rdquo;</strong>. This is deliberate — removing them would change
+          what other people owe each other, with nothing left to explain why the numbers moved.
+        </p>
+
+        @if (soloExperiences().length > 0) {
+          <div class="text-sm text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/30 rounded-lg px-3 py-2 mb-3">
+            <p class="font-semibold mb-1">
+              {{ soloExperiences().length === 1 ? 'This trip is deleted with you' : 'These trips are deleted with you' }},
+              along with every photo in
+              {{ soloExperiences().length === 1 ? 'it' : 'them' }}:
+            </p>
+            <ul class="list-disc list-inside">
+              @for (experience of soloExperiences(); track experience.id) {
+                <li>{{ experience.name }}</li>
+              }
+            </ul>
+            <p class="mt-1">You are the only member, so there is nobody to hand them to.</p>
+          </div>
+        }
+
+        <p class="text-sm text-gray-700 dark:text-gray-300 mb-4">
+          Trips you own that <em>do</em> have other members are handed to whoever joined first, so the
+          group keeps them.
+        </p>
+
+        <label class="block text-sm text-gray-700 dark:text-gray-300 mb-1.5" for="delete-confirm">
+          Type <strong>delete</strong> to continue.
+        </label>
+        <input
+          id="delete-confirm"
+          type="text"
+          [ngModel]="deleteTyped()"
+          (ngModelChange)="deleteTyped.set($event)"
+          name="deleteConfirm"
+          autocomplete="off"
+          class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-rose-500 mb-4"
+        />
+
+        <div class="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            (click)="closeDelete()"
+            class="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 py-2 px-3"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            (click)="proceedToFinalConfirmation()"
+            [disabled]="!deleteWordMatches()"
+            class="text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg py-2 px-4 disabled:opacity-40"
+          >
+            Continue
+          </button>
+        </div>
+      } @else {
+        <h3 class="text-lg font-bold text-rose-600 dark:text-rose-400 mb-3">Last chance</h3>
+        <p class="text-sm text-gray-700 dark:text-gray-300 mb-4">
+          This deletes your account permanently. It cannot be undone, and support cannot restore it.
+        </p>
+
+        @if (deleteError(); as error) {
+          <p role="alert" class="text-sm text-rose-600 dark:text-rose-400 mb-3">{{ error }}</p>
+        }
+
+        <div class="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            (click)="closeDelete()"
+            [disabled]="deleting()"
+            class="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 py-2 px-3 disabled:opacity-60"
+          >
+            Keep my account
+          </button>
+          <button
+            type="button"
+            (click)="deleteAccount()"
+            [disabled]="deleting()"
+            class="text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg py-2 px-4 disabled:opacity-60"
+          >
+            {{ deleting() ? 'Deleting…' : 'Delete my account' }}
+          </button>
+        </div>
+      }
+    </div>
+  </div>
+}
