@@ -87,8 +87,14 @@ jobs:
           for asset in "$main:javascript" "$css:css"; do
             path="${asset%%:*}"
             want="${asset##*:}"
-            read -r code type < <(curl -s --retry 2 --retry-delay 5 -o /dev/null \
-              -w '%{http_code} %{content_type}' "https://itrippy.net/$path")
+            # A here-string, NOT process substitution. `curl -w` emits no
+            # trailing newline, so `read` hits EOF, assigns both variables and
+            # still returns 1 — which `bash -e` treats as fatal. This step
+            # therefore aborted on its SUCCESS path the first time it ran for
+            # real (2026-08-10), with the site perfectly healthy. `<<<` appends
+            # the newline and `read` returns 0.
+            read -r code type <<< "$(curl -s --retry 2 --retry-delay 5 -o /dev/null \
+              -w '%{http_code} %{content_type}' "https://itrippy.net/$path")"
             echo "  $path -> $code $type"
             [ "$code" = "200" ] \
               || { echo "::error::$path is referenced by index.html but returns $code — broken deploy"; exit 1; }
