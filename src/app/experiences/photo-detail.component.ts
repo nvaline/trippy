@@ -27,6 +27,7 @@ import { Experience, ExperienceMember } from '../dashboard/experience';
 // this page had its own copy still set to one hour after the grid's was raised.
 import { SIGNED_URL_TTL_SECONDS, SignedUrlCache } from './signed-url-cache';
 import { ReportSheetComponent } from '../shared/report-sheet.component';
+import { browserDecodesHevc, isQuickTimePath } from './video-codecs';
 import { ReactionTally, summarizeReactions } from './reaction-summary';
 
 
@@ -102,6 +103,17 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
   protected readonly loading = signal(true);
   protected readonly photo = signal<PhotoDetail | null>(null);
+  /**
+   * This browser could not play the video (F-265). Set only after a repair has
+   * already been spent, so it means "not the URL" rather than "first failure".
+   */
+  protected readonly videoUnplayable = signal(false);
+  /**
+   * One repair per media row, per visit. See `repairMediaUrl` — the cache's own
+   * guard covers signing failures and nothing else, which left the retry
+   * unbounded for every other cause.
+   */
+  private repairAttempted = false;
   /**
    * The photo fetch (row or signed URL) failed — as opposed to the row
    * genuinely not existing. Without this split, a dropped connection rendered
@@ -230,6 +242,10 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.loading.set(true);
     this.photo.set(null);
     this.photoLoadFailed.set(false);
+    // Per-photo, not per-page: prev/next navigate without re-creating the
+    // component, so a stale verdict would follow the viewer to the next video.
+    this.repairAttempted = false;
+    this.videoUnplayable.set(false);
     this.comments.set([]);
     this.prevPhotoId.set(null);
     this.nextPhotoId.set(null);
@@ -318,12 +334,31 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
    * inject the timeline store — but it shares the cache, so the one-attempt
    * guard is shared too: a viewer who is no longer a member gets one refused
    * repair here and not a request per re-render.
+   *
+   * **That shared guard is not enough, and the gap is this method's own.**
+   * `SignedUrlCache.refresh` gives up on a path only when *signing* fails.
+   * Every other reason a media element can fail — a codec this browser has no
+   * decoder for, an object deleted out from under a perfectly valid signature —
+   * signs successfully, rebinds `[src]`, reloads, fails again, and asks for
+   * another signature. Measured before this guard existed: ten `error` events,
+   * ten signed-URL requests, and a real page keeps going for as long as it is
+   * open. So the bound lives here, per media row, keyed on "we already tried"
+   * rather than on why.
    */
   protected async repairMediaUrl(): Promise<void> {
     const photo = this.photo();
-    if (!photo) {
+    if (!photo || this.repairAttempted) {
+      // A second failure on a URL we just re-signed was never about the URL.
+      // For a video that is the only signal available that this browser cannot
+      // play the file: MediaError.code reports SRC_NOT_SUPPORTED both for a
+      // missing decoder and for a source that would not load, so the codes
+      // cannot separate them and the sequence can.
+      if (photo?.mediaType === 'video') {
+        this.videoUnplayable.set(true);
+      }
       return;
     }
+    this.repairAttempted = true;
 
     const url = await this.signedUrls.refresh(photo.storagePath);
     const thumbUrl = photo.thumbPath ? await this.signedUrls.refresh(photo.thumbPath) : null;
@@ -333,6 +368,17 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
     this.photo.set({ ...photo, url: url ?? photo.url, thumbUrl: thumbUrl ?? photo.thumbUrl });
   }
+
+  /**
+   * Whether this browser is missing the decoder, as opposed to something else
+   * having gone wrong — used to word the message, never to raise it. `.mov`
+   * alone would be a false alarm: iOS "Most Compatible" records H.264 in a
+   * `.mov` and that plays everywhere.
+   */
+  protected readonly videoNeedsHevc = computed(() => {
+    const photo = this.photo();
+    return !!photo && isQuickTimePath(photo.storagePath) && !browserDecodesHevc();
+  });
 
   // ---- set as cover (F-086) ------------------------------------------------
   //

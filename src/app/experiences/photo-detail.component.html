@@ -83,18 +83,52 @@
 
     <div class="relative shrink-0 bg-black/5 dark:bg-black/40 flex items-center justify-center max-h-[45vh] overflow-hidden">
       @if (photo.mediaType === 'video') {
-        <!-- playsinline so iOS plays it here rather than taking over the
-             screen; preload="metadata" so opening the page does not pull the
-             whole file down for someone who only came to read the comments. -->
-        <video
-          [src]="photo.url"
-          [poster]="photo.thumbUrl || null"
-          (error)="repairMediaUrl()"
-          controls
-          playsinline
-          preload="metadata"
-          class="max-w-full max-h-[45vh] object-contain"
-        ></video>
+        @if (videoUnplayable()) {
+          <!-- F-265. The uploader's browser proved the file decodes THERE; this
+               one has just proved it does not decode HERE, which no check at
+               upload could have known. The poster stays: it is the one frame
+               the app does have, and dropping it would make the failure look
+               total when it is not.
+
+               Says only what is true. There is no transcode — that needs a
+               server-side tier trippy does not have — so the two actions named
+               are the two anyone actually has. -->
+          <div class="relative w-full flex items-center justify-center">
+            @if (photo.thumbUrl) {
+              <img [src]="photo.thumbUrl" alt="" class="max-w-full max-h-[45vh] object-contain opacity-40" />
+            }
+            <div class="absolute inset-0 flex items-center justify-center p-4">
+              <div role="alert" class="max-w-sm text-center bg-white/95 dark:bg-gray-900/95 rounded-xl px-4 py-3 shadow-lg">
+                <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                  Your browser can't play this video
+                </p>
+                @if (videoNeedsHevc()) {
+                  <p class="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                    It was recorded in HEVC, which this browser doesn't decode. Safari plays it. To avoid
+                    it next time, the person filming can set Camera › Formats › Most Compatible.
+                  </p>
+                } @else {
+                  <p class="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                    The format isn't one this browser supports. Another browser may play it.
+                  </p>
+                }
+              </div>
+            </div>
+          </div>
+        } @else {
+          <!-- playsinline so iOS plays it here rather than taking over the
+               screen; preload="metadata" so opening the page does not pull the
+               whole file down for someone who only came to read the comments. -->
+          <video
+            [src]="photo.url"
+            [poster]="photo.thumbUrl || null"
+            (error)="repairMediaUrl()"
+            controls
+            playsinline
+            preload="metadata"
+            class="max-w-full max-h-[45vh] object-contain"
+          ></video>
+        }
       } @else {
         <!-- (error) repairs an expired signed URL (F-189); an Angular binding
              rather than an inline onerror, which the CSP forbids. -->
