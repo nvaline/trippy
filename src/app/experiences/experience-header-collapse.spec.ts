@@ -282,12 +282,35 @@ describe('the experience header collapses without stranding you', () => {
       .toBeLessThanOrEqual(cover.bottom);
   });
 
+  /** The grid wrapper whose column animates from the content's width to zero. */
+  function editSpacer(): HTMLElement {
+    return el('button[aria-label="Edit experience"]').parentElement!.parentElement!;
+  }
+
+  it('closes the space smoothly rather than snapping it shut', async () => {
+    // The pill jumping 44px was the first complaint about this fix. Pinning the
+    // transition here so a later "simplification" to `hidden` — which produces
+    // exactly the right end state — cannot silently take the motion away.
+    const duration = style(editSpacer()).transitionDuration;
+
+    expect(duration).withContext(`transition-duration was ${duration}`).not.toBe('0s');
+  });
+
   it('lets Invite sit flush right once the faded Edit stops holding space', async () => {
     // The faded Edit kept its layout box, so Invite stayed parked ~44px inboard
     // of an invisible button. Asserting the GAP rather than a coordinate: the
     // pill's right edge should end up as close to the cover's as the back
     // button's left edge is to the other side, since both are `-4` insets.
     await collapse();
+
+    // The space now closes over 200ms, so geometry read immediately after the
+    // gesture is mid-flight — measured, this returned the *pre*-transition 60px
+    // and failed. Settling the transition is the honest fix: the assertion is
+    // about where the pill comes to rest, and waiting on a wall-clock timer to
+    // find that out would make the spec slow and flaky at once.
+    const spacer = editSpacer();
+    spacer.style.transition = 'none';
+    void spacer.offsetWidth; // force the style change to take effect
 
     const invite = inviteButton().getBoundingClientRect();
     const cover = backLink().parentElement!.getBoundingClientRect();
