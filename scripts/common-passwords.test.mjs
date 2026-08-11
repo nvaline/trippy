@@ -42,13 +42,26 @@ function regenerate() {
   }
 }
 
+/**
+ * Line endings normalised before comparing.
+ *
+ * Without this the check is environment-dependent in the worst direction: git
+ * checks the file out with CRLF on Windows (measured: 5,743 of them) while the
+ * generator writes LF, so it **failed locally and passed in CI**. A guard that
+ * is red on the developer's machine and green on the server is worse than no
+ * guard — it teaches people that its red means nothing.
+ *
+ * The subject here is the list's *content*, and content is what gets compared.
+ */
+const sameText = (value) => value.replace(/\r\n/g, '\n');
+
 test('the committed list matches what the generator produces', () => {
   const committed = readFileSync(GENERATED, 'utf8');
   const fresh = regenerate();
 
   assert.equal(
-    fresh,
-    committed,
+    sameText(fresh),
+    sameText(committed),
     'src/app/core/common-passwords.ts differs from what scripts/generate-common-passwords.mjs\n' +
       '    produces. Edit the GENERATOR and re-run `npm run gen:passwords` — hand edits to the\n' +
       '    output are silently reverted by the next regeneration.',

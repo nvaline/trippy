@@ -32,6 +32,27 @@ export const FULL_IMAGE: DownscaleSpec = { maxEdge: 1600, quality: 0.8 };
  */
 export const THUMBNAIL: DownscaleSpec = { maxEdge: 400, quality: 0.75 };
 
+/**
+ * A profile avatar.
+ *
+ * Added 2026-08-11, and the measurement that prompted it is worth keeping: the
+ * single avatar in production was **1,655,807 bytes** — 3.7× the size of every
+ * photo in the product combined — because `uploadAvatar` stored whatever the
+ * user picked, raw. Photos went through the two specs above from the day F-164
+ * landed; avatars were never wired to them.
+ *
+ * 256px against a largest render of `w-16`, i.e. **64 CSS pixels**, which covers
+ * a 3× display with room left over. Deliberately not smaller: this is also what
+ * a future larger profile header would draw from, and 256px costs ~18 KB.
+ *
+ * The cost that matters is not storage. `avatars` is a PUBLIC bucket, so every
+ * render is egress at full size, and the free tier's 5 GB/month divided by
+ * 1.58 MB is about 3,160 avatar fetches — roughly 260 loads of a dashboard
+ * showing a twelve-person trip. That ceiling arrives long before the storage
+ * one, and this spec removes ~99% of it.
+ */
+export const AVATAR: DownscaleSpec = { maxEdge: 256, quality: 0.8 };
+
 export type DownscaleResult =
   /** Re-encoded successfully. */
   | { readonly kind: 'encoded'; readonly blob: Blob; readonly width: number; readonly height: number }

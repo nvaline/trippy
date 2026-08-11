@@ -601,6 +601,44 @@ that added twenty — and then at **209 for 30 commits** while the real number r
 418, which is what F-199 was filed for. The numbers above are cheap to re-measure and worthless
 once stale; if you cannot re-run them, delete them rather than leaving them to be believed.
 
+## What trippy costs
+
+Measured 2026-08-11, prices fetched the same day. Both rot, so both are dated — that is the whole
+subject of F-256, which was filed because a recommendation had been priced against a 15.8× stale
+number.
+
+**Per unit, measured:**
+
+| | size | note |
+|---|---|---|
+| a photo | **~194 KB** | 175 KB at 1600px + 19 KB thumbnail, both from `image-downscale.ts` |
+| an avatar | **~18 KB** | since 2026-08-11. It was **1.58 MB** — see below |
+| the whole database | **~360 kB** | production dump, 51 rows across 27 tables |
+
+**The plans, fetched 2026-08-11:**
+
+| | free | paid |
+|---|---|---|
+| **Netlify** | "0 forever", **300 credits** | Personal **$9/mo**, 1,000 credits |
+| **Supabase** | 500 MB db, **1 GB storage**, **5 GB egress** | Pro **$25/mo**, 8 GB db, 100 GB storage, 250 GB egress, daily backups, leaked-password protection |
+
+At ~15 credits a deploy that is ~20 free deploys a month against ~66 — and the deploy ceiling is the
+only one this project has ever actually hit (the 2026-08-05 freeze).
+
+**Which resource binds first, and it is not the obvious one.** 1 GB of storage is ~5,400 photos,
+which is a long way off. **Egress is the real ceiling**: 5 GB/month against ~194 KB a photo is
+~27,000 photo views, and the `avatars` bucket is **public**, so avatars are served at full size on
+every render with no signed URL in the way.
+
+That is what made the avatar defect expensive rather than untidy. At the measured 1.58 MB, 5 GB of
+egress was **~3,160 avatar fetches** — about **260 loads** of a dashboard showing a twelve-person
+trip. Downscaling them moved that ceiling by ~99%.
+
+**What the $25 would buy, since three open findings point at the same line item:** Supabase Pro
+is simultaneously F-139's leaked-password toggle (which we built ourselves instead), F-169's daily
+backups, and 250 GB of egress. Netlify's $9 buys deploy headroom. Neither is needed at current
+volume; both are recorded so the decision is arithmetic rather than a feeling.
+
 ## Supabase projects
 
 Two projects. `ng serve` uses the dev one via `fileReplacements` in `angular.json`; a production

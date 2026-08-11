@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { assertPasswordAcceptable } from './pwned-password';
+import { AVATAR, downscaleImage } from '../experiences/image-downscale';
 import { Router } from '@angular/router';
 import type { Session } from '@supabase/supabase-js';
 import { safeReturnUrl } from '../auth/return-url';
@@ -342,10 +343,31 @@ export class AuthService {
       throw new Error('Image is too large (max 5MB).');
     }
 
+    // Re-encode before upload, the same way every media upload has since F-164.
+    // Avatars were never wired to it, and the cost of that was measured on
+    // 2026-08-11: the one avatar in production was 1,655,807 bytes — 3.7× every
+    // photo in the product combined — for something that renders at 64 CSS
+    // pixels. `avatars` is a PUBLIC bucket, so that size was paid again on
+    // every render, against a 5 GB/month egress allowance.
+    const downscaled = await downscaleImage(file, AVATAR);
+
+    if (downscaled.kind === 'undecodable') {
+      // The browser could not decode it, so no browser will render it. Storing
+      // it would "succeed" and leave a broken image — F-147's shape, and the
+      // same refusal the media path makes.
+      throw new Error('That image could not be read. Try a different file.');
+    }
+
+    // An encoder failure must not cost the user their avatar: fall back to the
+    // original, which is exactly the behaviour that existed before this.
+    const encoded = downscaled.kind === 'encoded';
+    const body = encoded ? downscaled.blob : file;
+    const contentType = encoded ? 'image/jpeg' : file.type;
+
     const path = `${userId}/avatar`;
     const { error: uploadError } = await this.supabase.client.storage
       .from('avatars')
-      .upload(path, file, { upsert: true, contentType: file.type });
+      .upload(path, body, { upsert: true, contentType });
 
     if (uploadError) {
       throw uploadError;
