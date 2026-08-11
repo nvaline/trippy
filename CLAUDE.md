@@ -533,8 +533,11 @@ Four things worth not rediscovering:
 Full gate green by exit code: **796 specs, 103 script tests**, lint, both typechecks, `check:deploy`,
 and `verify:deploy` against a real build. Proven in a real browser against that build — manifest 200
 `application/manifest+json`, all three icons decoded at their declared sizes, no Chrome manifest
-warning. **Not yet verified on the live origin**, which is the only place the `_headers` content-type
-rule is real. `check-ledger` **273 findings**. No database or dashboard state touched or measured.
+warning. **Verified on the live origin the same day**, which is the only place the `_headers`
+content-type rule is real: `/manifest.webmanifest` answers **200 `application/manifest+json`, 915
+bytes** where it used to return the 1,666-byte app shell, and all three icons serve as `image/png` at
+their exact byte sizes. `check-ledger` **273 findings**. No database or dashboard state touched or
+measured.
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
