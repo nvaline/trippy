@@ -37,6 +37,7 @@
     "monitors:setup:dry": "node scripts/setup-uptimerobot.mjs --dry-run",
     "audit:check-ledger": "node scripts/check-ledger.mjs",
     "check:auth": "node scripts/check-auth-config.mjs",
+    "check:dns": "node scripts/check-dns.mjs",
     "db:new": "supabase migration new",
     "db:which": "node -e \"console.log('linked to: ' + require('fs').readFileSync('supabase/.temp/project-ref','utf8').trim())\"",
     "db:status": "npm run db:which && supabase migration list --linked",

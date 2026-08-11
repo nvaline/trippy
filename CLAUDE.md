@@ -805,6 +805,33 @@ bare wildcard, and never a wildcard in the host. A too-broad entry is what would
 `safeReturnUrl` (`src/app/auth/return-url.ts`) the only thing standing between a crafted
 `/login?returnUrl=…` link and a leaked auth token.
 
+## DNS and deliverability (registrar-only)
+
+Three TXT records at Squarespace decide whether a confirmation email reaches an inbox, and they
+appear in no file here. Same category as the two tables below and above this one — measured
+2026-08-11, asserted daily by **`npm run check:dns`** (public DNS, no credentials, so it runs in CI
+beside `check:auth`).
+
+| record | host | value | why |
+|---|---|---|---|
+| DKIM | `resend._domainkey` | Resend's public key | **The load-bearing one.** It signs `d=itrippy.net`, which is what makes DMARC pass by *alignment* |
+| SPF (return path) | `send` | `v=spf1 include:amazonses.com ~all` | Resend's envelope sender, via SES — this is the SPF receivers actually check |
+| SPF (apex) | `@` | `v=spf1 include:amazonses.com ~all` | Defensive; nothing sends with an `@itrippy.net` envelope today |
+| DMARC | `_dmarc` | `v=DMARC1; p=none; rua=…; fo=1` | The missing piece until 2026-08-11 |
+
+**`p=none` is deliberate, not laziness.** It changes no receiver's handling while aggregate reports
+accumulate. Tighten to `quarantine` only on evidence that no legitimate sender is failing —
+tightening blind risks quarantining the confirmation emails this whole exercise is about.
+
+**The trap worth not rediscovering:** a `rua=` address at a domain you do not control is **refused**
+by compliant reporters unless *that* domain publishes `itrippy.net._report._dmarc.<their-domain>`.
+So `rua=mailto:you@gmail.com` looks correct, passes every syntax validator, and receives nothing
+forever — verified: `itrippy.net._report._dmarc.gmail.com` is NXDOMAIN. A reporting address that
+collects nothing is worse than none, because it reads as evidence of a healthy domain. `check:dns`
+resolves that authorization record rather than trusting the address, and both directions were tested
+against real domains (netlify.com's dmarcian `rua` is authorized; the same domain pointed at
+gmail.com is not).
+
 ## GitHub Actions configuration (settings-only)
 
 The same class of thing as the Supabase auth table above: it governs what CI may do, it lives in
