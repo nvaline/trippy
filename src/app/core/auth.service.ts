@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { assertPasswordNotBreached } from './pwned-password';
 import { Router } from '@angular/router';
 import type { Session } from '@supabase/supabase-js';
 import { safeReturnUrl } from '../auth/return-url';
@@ -420,6 +421,12 @@ export class AuthService {
     names: { firstName: string; lastName: string },
     redirectPath = '/dashboard',
   ): Promise<boolean> {
+    // F-139, and the reason it lives here rather than in the three components:
+    // there are three ways to set a password and a component is free to forget.
+    // Throws a GoTrue-shaped weak_password/pwned error, which every caller
+    // already renders correctly through describeAuthError.
+    await assertPasswordNotBreached(password);
+
     const { data, error } = await this.supabase.client.auth.signUp({
       email,
       password,
@@ -511,6 +518,7 @@ export class AuthService {
    * offering it otherwise (F-130).
    */
   async setPasswordFromRecovery(newPassword: string): Promise<void> {
+    await assertPasswordNotBreached(newPassword);
     const { error } = await this.supabase.client.auth.updateUser({ password: newPassword });
     if (error) {
       throw error;
@@ -548,6 +556,13 @@ export class AuthService {
     if (verifyError) {
       throw verifyError;
     }
+
+    // AFTER the current-password check, deliberately. Checking the new password
+    // first would let an unauthenticated caller use this endpoint as a breach
+    // oracle: submit any current password and a candidate new one, and the
+    // response distinguishes "breached" from "wrong current password" without
+    // ever proving account ownership.
+    await assertPasswordNotBreached(newPassword);
 
     const { error } = await this.supabase.client.auth.updateUser({ password: newPassword });
     if (error) {
