@@ -786,6 +786,37 @@ bare wildcard, and never a wildcard in the host. A too-broad entry is what would
 `safeReturnUrl` (`src/app/auth/return-url.ts`) the only thing standing between a crafted
 `/login?returnUrl=…` link and a leaked auth token.
 
+## GitHub Actions configuration (settings-only)
+
+The same class of thing as the Supabase auth table above: it governs what CI may do, it lives in
+GitHub's settings rather than any file here, and it can drift with nothing noticing. Measured
+2026-08-10 with the command beside each row.
+
+| setting | value | how to read it |
+|---|---|---|
+| `default_workflow_permissions` | **read** | `gh api repos/nvaline/trippy/actions/permissions/workflow` |
+| `can_approve_pull_request_reviews` | false | same call |
+| `allowed_actions` | **all** | `gh api repos/nvaline/trippy/actions/permissions` |
+| `sha_pinning_required` | false | same call |
+| branch protection on `main` | **unavailable** (403, F-175) | `gh api repos/nvaline/trippy/branches/main/protection` |
+
+**The workflows no longer depend on the first row**, which is the point of F-191's fix: each
+declares `permissions: contents: read` itself, sets `persist-credentials: false` on every checkout,
+pins every action to a SHA, and runs `npm ci --ignore-scripts` so no dependency install script
+executes in a job holding a credential. `scripts/workflow-permissions.test.mjs` fails if any of
+those five properties is dropped.
+
+The live token grant is visible in any run — this is the check worth re-running rather than
+trusting the table:
+
+```
+gh run view <id> --log | grep -A 6 "GITHUB_TOKEN Permissions"
+```
+
+**CI is still advisory**, and no setting here changes that: Netlify builds and publishes `main` on
+push without consulting Actions, and `main` cannot be protected on this plan. A red CI run does not
+stop a deploy.
+
 ## Auditing
 
 Twelve read-only audit agents in `.claude/agents/`, each owning one lane. Invoke the one that

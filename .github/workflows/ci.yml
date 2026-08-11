@@ -5,19 +5,78 @@ on:
     branches: ['**']
   pull_request:
 
+# F-191. Declared here rather than inherited, and that is the whole point.
+#
+# The token was ALREADY read-only when this was written — but only because the
+# repository setting `default_workflow_permissions` says so, and that setting
+# exists in no file. It is one click from write, with every local check still
+# green. This project has been bitten by exactly that shape three times: F-118
+# (a Site URL in a dashboard WAS the vulnerability), F-134 (Supabase changed
+# behaviour server-side between two audits) and F-176/F-177 (schema objects no
+# migration declared).
+#
+# Nothing in this workflow writes anything. Declaring the grant makes it
+# reviewable in a diff instead of discoverable only by asking the API.
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Do not leave the token in .git/config for the rest of the job.
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      # --ignore-scripts is the root fix for F-191's title. The finding is that CI
+      # "hands a token to every dependency install script"; the cheapest answer
+      # is that no install script runs. Four of them do otherwise —
+      # @parcel/watcher, esbuild, lmdb and msgpackr-extract — and each is
+      # arbitrary code from a transitive dev dependency, executing in a job that
+      # holds a credential for a private repo.
+      #
+      # Measured before adopting, in a throwaway clone so the working tree was
+      # never at risk: with --ignore-scripts, lint, typecheck, test:scripts,
+      # build, check:deploy, db:check-sync, audit:check-ledger and all 754 specs
+      # pass, and the bundle is byte-for-byte the same size (568.13 kB raw /
+      # 141.60 kB transfer). The native packages have JS fallbacks and esbuild
+      # ships its platform binary as an optional dependency, so nothing here
+      # needed the scripts at all.
+      #
+      # If a future dependency genuinely needs its install script, this fails at
+      # build time rather than silently — which is the right direction to fail.
+      - run: npm ci --ignore-scripts
+
+      # Supply chain, in two steps because one number cannot answer both
+      # questions (F-191). Until 2026-08-10 CI ran NO dependency audit at all —
+      # `npm audit --omit=dev` was an instruction to the audit agents, and the
+      # finding's own text called it "the only supply-chain signal CI runs",
+      # which flattered us by one signal.
+      #
+      # What ships. Genuinely at zero today, so it is a real gate rather than a
+      # tolerated number, and moderate is the right floor for code users run.
+      - run: npm audit --omit=dev --audit-level=moderate
+
+      # Everything, dev dependencies included — the tree that actually executes
+      # here, holding a token, running four install scripts.
+      #
+      # `critical` rather than `moderate`, and the reason is recorded so the
+      # next reader can tell a tolerated advisory from an ignored one: as of
+      # 2026-08-10 this tree has FIVE advisories (4 moderate + 1 high), every
+      # one of them dev-only and rooted in `@angular/cli`, and npm's only full
+      # fix is `@angular/cli@21` — a semver-major framework upgrade. Failing at
+      # moderate would mean a permanently red pipeline whose only remedy is an
+      # Angular major, and a permanently red check is one nobody reads.
+      # Re-measure with `npm audit --json` before assuming this comment is
+      # still true.
+      - run: npm audit --audit-level=critical
 
       # Lint before build: it is the fastest of the three and the most likely to
       # fail, so a broken push reports back sooner.
@@ -70,13 +129,17 @@ jobs:
       TZ: Asia/Tokyo
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Do not leave the token in .git/config for the rest of the job.
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      # See the note on the verify job: no dependency install script runs here.
+      - run: npm ci --ignore-scripts
 
       - run: npm run test:ci
