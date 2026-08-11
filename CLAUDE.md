@@ -153,7 +153,7 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
   reporting (**F-180**) shipped 2026-08-07 and is closed; **F-171 (uptime) is still open** —
   `.github/workflows/uptime.yml` runs a 15-minute cron, which is why this line used to read
   "shipped", but the row stays open because that workflow would have stayed green right through the
-  unstyled-CSS outage it was written to catch. Also open: F-168's deliverability outcome. Cite the
+  unstyled-CSS outage it was written to catch. (F-168's deliverability outcome closed 2026-08-11.) Cite the
   ledger's status, not the existence of a file (F-209). **2026-08-09: the deploy freeze is
   lifted** — production publishes from `main` again; the credit arithmetic that caused the
   2026-08-05 freeze (15 credits/deploy, 300/month) still applies, so see the tripwires below
@@ -763,10 +763,16 @@ the Redirect URLs list was entered by the owner. Note the dashboard change took 
 reach GoTrue: the first probe after saving still measured the old Site URL, so probe after a delay
 before concluding anything. Dev row unchanged, verified 2026-08-03. Production runs custom SMTP
 through Resend (`itrippy.net` verified), which lifted the built-in 2-emails/hour cap (F-166).
-F-168 (confirmation emails landing in spam) got its first live data point 2026-08-04: the first
-real production signup's confirmation arrived in the **inbox** (Gmail). One recipient at one
-provider — encouraging, not closing; F-168 should stay open until a couple more providers
-(Outlook is the usual offender) have been seen, but the DMARC/SPF work is no longer urgent.
+**F-168 is closed as of 2026-08-11: confirmation emails land in the inbox at both Gmail and
+Outlook**, verified by the owner against real sends. That is the bar the row itself set — its first
+data point (2026-08-04, one Gmail inbox) was explicitly recorded as "encouraging, not closing", and
+Outlook is the provider that usually decides these things.
+
+Worth separating the two halves, because they closed for different reasons and by different
+evidence. The **measurable** half — SPF, DKIM and DMARC present, aligned, and the `rua` destination
+actually authorized — is asserted daily by `npm run check:dns`. The **outcome** half is inbox
+placement, which no check here can ever observe: it took a human sending real mail to two providers.
+No amount of green DNS would have told you.
 
 **The rule GoTrue actually applies**, measured rather than assumed:
 
