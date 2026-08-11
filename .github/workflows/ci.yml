@@ -76,18 +76,23 @@ jobs:
       - run: npm audit --omit=dev --audit-level=moderate
 
       # Everything, dev dependencies included — the tree that actually executes
-      # here, holding a token, running four install scripts.
+      # here, holding a token.
       #
-      # `critical` rather than `moderate`, and the reason is recorded so the
-      # next reader can tell a tolerated advisory from an ignored one: as of
-      # 2026-08-10 this tree has FIVE advisories (4 moderate + 1 high), every
-      # one of them dev-only and rooted in `@angular/cli`, and npm's only full
-      # fix is `@angular/cli@21` — a semver-major framework upgrade. Failing at
-      # moderate would mean a permanently red pipeline whose only remedy is an
-      # Angular major, and a permanently red check is one nobody reads.
-      # Re-measure with `npm audit --json` before assuming this comment is
-      # still true.
-      - run: npm audit --audit-level=critical
+      # `moderate` rather than `critical`, tightened 2026-08-11 when the tree
+      # reached **zero advisories**. It was critical for exactly one day, because
+      # five dev-only advisories then had no fix that did not involve a framework
+      # major, and a permanently red check is one nobody reads.
+      #
+      # They turned out not to need one. Four were PATCH bumps inside ranges
+      # already declared (hono <4.12.34, nanoid <3.3.17), and the fifth needed an
+      # `overrides` entry in package.json — see the dependency note in CLAUDE.md
+      # for why that override exists and when it can go. Upgrading Angular would
+      # have fixed none of them: the CLI pins @modelcontextprotocol/sdk exactly,
+      # and every version it pins wants the vulnerable @hono/node-server range.
+      #
+      # Zero is the number that makes this gate worth having. If it stops being
+      # zero, fix the tree rather than raising this threshold.
+      - run: npm audit --audit-level=moderate
 
       # Lint before build: it is the fastest of the three and the most likely to
       # fail, so a broken push reports back sooner.
