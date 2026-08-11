@@ -43,6 +43,44 @@ describe('avatar upload', () => {
     return new File([blob], 'avatar.jpg', { type: 'image/jpeg' });
   }
 
+  /**
+   * Uploads, and on failure says WHY rather than leaving a bare TypeError.
+   *
+   * This spec flaked once on 2026-08-11 (F-269) on a change touching neither
+   * avatars nor uploads, and the report was useless: `uploadAvatar` had thrown,
+   * `uploaded` stayed null, and the assertion died dereferencing it. The message
+   * named a null property, not a cause.
+   *
+   * So a failure now carries the three facts that would separate the candidates:
+   * what was thrown, whether the browser could decode the fixture's own JPEG at
+   * all, and how big that JPEG was. If the source decodes here but the upload
+   * refused it, the suspect is `downscaleImage`; if the source does not decode
+   * either, the fixture never produced a valid image and the product is
+   * blameless. One occurrence with this in place should be enough to tell them
+   * apart — which is the point, since one occurrence without it was not.
+   */
+  async function uploadOrExplain(file: File): Promise<void> {
+    try {
+      await auth.uploadAvatar(file);
+    } catch (error) {
+      let sourceDecodes: string;
+      try {
+        const bitmap = await createImageBitmap(file);
+        sourceDecodes = `yes (${bitmap.width}x${bitmap.height})`;
+        bitmap.close();
+      } catch (decodeError) {
+        sourceDecodes = `NO — ${decodeError}`;
+      }
+      fail(
+        `uploadAvatar threw: ${error}
+` +
+          `  source ${file.size} bytes, type ${file.type}
+` +
+          `  does the source decode in this browser? ${sourceDecodes}`,
+      );
+    }
+  }
+
   const SESSION = { user: { id: 'user-1', email: 'a@b.test' } } as never;
 
   beforeEach(async () => {
@@ -114,7 +152,7 @@ describe('avatar upload', () => {
   it('stores far fewer bytes than the user chose', async () => {
     const original = await bigPhoto();
 
-    await auth.uploadAvatar(original);
+    await uploadOrExplain(original);
 
     expect(uploaded).not.toBeNull();
     // The claim that matters. The measured production avatar was 1.6 MB; this
@@ -125,13 +163,13 @@ describe('avatar upload', () => {
   });
 
   it('stores a JPEG regardless of what was uploaded', async () => {
-    await auth.uploadAvatar(await bigPhoto());
+    await uploadOrExplain(await bigPhoto());
 
     expect(uploaded!.contentType).toBe('image/jpeg');
   });
 
   it('produces an image within the avatar cap', async () => {
-    await auth.uploadAvatar(await bigPhoto(2400, 1800));
+    await uploadOrExplain(await bigPhoto(2400, 1800));
 
     const bitmap = await createImageBitmap(uploaded!.body);
     expect(Math.max(bitmap.width, bitmap.height)).toBe(AVATAR.maxEdge);
