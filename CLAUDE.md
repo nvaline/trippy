@@ -336,13 +336,40 @@ later function inherits:
 `candidates=1, deleted=1`, bucket 7 → 6, run recorded, with an ordinary signed-in user and the
 publishable key both refused 403.
 
-**The caller check took three attempts, and the failures are the useful part.** Comparing against
-`SUPABASE_SERVICE_ROLE_KEY` refused the dashboard's own service_role JWT — *the injected key is not
-the same string as the legacy JWT*. A random secret in the `Authorization` header was refused by the
-platform before our code ran, because with `verify_jwt` on that header must be a JWT. What works is
-reading the **`role` claim**: the platform verifies the signature, so an unsigned token never
-arrives and the payload can be trusted, and no secret is needed at all. `.env.audit` now holds
-`SUPABASE_SERVICE_ROLE_DEV`, so the sweep can be run from here.
+**The caller check took FOUR attempts, and the failures are the useful part.** Comparing against
+`SUPABASE_SERVICE_ROLE_KEY` refused the dashboard's own service_role JWT — *the injected key is
+never the string you are holding*. A random secret in the `Authorization` header was refused by the
+platform before our code ran, because with `verify_jwt` on that header must be a credential the
+gateway recognises. Reading the **`role` claim** then worked for exactly as long as the keys were
+JWTs — and stopped on 2026-08-10, below.
+
+**Both projects moved off legacy JWT keys to revocable `sb_secret_` keys the same day**, after one
+leaked into a transcript. Four things worth knowing before touching credentials here:
+
+- **The client is unaffected by any of it.** Both `src/environments/` files ship
+  `sb_publishable_…`, which is not derived from the JWT secret — no rebuild, no redeploy. Rotating
+  the *JWT secret* is the heavy option the dashboard warns about (it drops every session); rotating
+  a *secret key* is a revocation and drops nothing. Prefer the latter, and on production treat the
+  former as an incident.
+- **The sweeper 403'd on its own credentials afterwards.** An `sb_secret_` key is opaque — no
+  payload, no claims — so a claim-reading check refuses the one caller it exists to admit. The
+  check is now **membership in `SUPABASE_SECRET_KEYS`**, which the platform injects as a JSON
+  object mapping key *name* to value. Admin credentials by definition, so publishable keys and user
+  tokens are excluded by construction rather than by enumeration; it fails closed if the variable
+  is missing, and revocation stays the gateway's job.
+- **`SUPABASE_SERVICE_ROLE_KEY` is now itself an `sb_secret_` key**, swapped by the platform, still
+  good against the storage API — and still not equal to the key in `.env.audit`. A project has
+  several.
+- **`db:backup`'s storage mirror authenticates with `SUPABASE_SERVICE_ROLE_PROD`** and is the only
+  copy of users' photos, since Supabase's own backups exclude storage on every plan. Verify it
+  first after any credential change, before anything else.
+
+`.env.audit` holds `SUPABASE_SERVICE_ROLE_DEV` and `SUPABASE_SERVICE_ROLE_PROD`, so the sweep can
+be run from here. **Verify the cron path, not just the function**: fire the migration's own
+`net.http_post` body from SQL so it reads `storage_sweep_key` out of `vault.decrypted_secrets`, then
+read `net._http_response`. Calling the function with a key from `.env.audit` proves the function;
+only the vault version proves the thing that runs at 04:23, and the vault secret is what silently
+rotted.
 
 **The invite link names what it invites you to (F-245 closed).** `/join/:token` is
 **deliberately unguarded** — that one line of routing config *was* the finding, since `authGuard`
