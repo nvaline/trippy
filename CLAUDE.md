@@ -320,8 +320,8 @@ later function inherits:
 
 - **The service-role key is injected by the platform** (`SUPABASE_SERVICE_ROLE_KEY`), so it never
   enters git, CI or a bundle. That was the deciding argument against a GitHub Actions cron, given
-  F-191 (CI hands a repo-write token to dependency install scripts) and F-175 (`main` cannot be
-  protected).
+  F-191 (CI handed a token to dependency install scripts; both closed 2026-08-10/11) and F-175
+  (`main` was unprotectable until the Pro upgrade).
 - **JWT verification is not authorization.** It only proves a token is *valid*, and every signed-in
   member holds one — measured, an ordinary user reached the function body. A function that must not
   be user-triggerable needs its own caller check.
@@ -798,7 +798,7 @@ GitHub's settings rather than any file here, and it can drift with nothing notic
 | `can_approve_pull_request_reviews` | false | same call |
 | `allowed_actions` | **all** | `gh api repos/nvaline/trippy/actions/permissions` |
 | `sha_pinning_required` | false | same call |
-| branch protection on `main` | **unavailable** (403, F-175) | `gh api repos/nvaline/trippy/branches/main/protection` |
+| branch protection on `main` | **on** (2026-08-11, F-175) | `gh api repos/nvaline/trippy/branches/main/protection` |
 
 **The workflows no longer depend on the first row**, which is the point of F-191's fix: each
 declares `permissions: contents: read` itself, sets `persist-credentials: false` on every checkout,
@@ -813,9 +813,27 @@ trusting the table:
 gh run view <id> --log | grep -A 6 "GITHUB_TOKEN Permissions"
 ```
 
-**CI is still advisory**, and no setting here changes that: Netlify builds and publishes `main` on
-push without consulting Actions, and `main` cannot be protected on this plan. A red CI run does not
-stop a deploy.
+**`main` is protected as of 2026-08-11, and CI is no longer advisory** — the GitHub Pro upgrade
+removed the blocker this line described for weeks. The shape, and why each part is what it is:
+
+- **Required checks: `verify` and `timezone-check`** — CI's two jobs, and *only* those. `check`
+  (auth-config) and `probe` (uptime) are scheduled workflows that do not run on pull requests, so
+  requiring them would leave every PR waiting forever on a check that never arrives.
+- **`required_approving_review_count: 0`**, deliberately, not an oversight. GitHub does not let you
+  approve your own pull request, so on a solo repo any non-zero count is a deadlock rather than a
+  safeguard. The gate here is CI, not a second person.
+- **`enforce_admins: true`** — it applies to the owner. That is the point, and it is also the
+  failure mode to know about: if CI is broken or GitHub Actions is down, **nothing merges**, and the
+  escape hatch is to turn that flag off deliberately rather than to discover it during an incident.
+- **`strict: true`** (branch must be current) and **linear history**, so "green separately, broken
+  together" cannot land. Force-pushes and deletion are off.
+
+Verified by attempting it: a direct push to `main` is refused with *"protected branch hook
+declined — 2 of 2 required status checks are expected"*.
+
+**What this does NOT close:** Netlify still builds whatever reaches `main` without consulting
+Actions. The gate now works because a red CI run stops the *merge* that would put the commit there —
+not because Netlify learned to care. A commit that reaches `main` by any other route still deploys.
 
 ## Auditing
 
