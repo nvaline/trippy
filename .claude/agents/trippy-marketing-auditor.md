@@ -61,10 +61,12 @@ arriving. Audit that path first and hardest, end to end, at phone width.
   Open Graph or Twitter tags, no `robots.txt`, no sitemap, and no analytics of any kind (the CSP's
   `connect-src` names only Supabase and Nominatim). Re-measure rather than cite this; it is exactly
   the kind of fact a fix invalidates.
-- **The mobile goal is a sequence** (`docs/mobile-evaluation.md`): PWA, then Capacitor when store
-  presence is wanted. Store-listing readiness is therefore a *future* channel — audit its
-  prerequisites (F-243 account deletion is already filed as store-blocking; don't re-file it), but
-  grade store-facing gaps as `INFO` until that road is taken.
+- **Store submission is `trippy-playstore-auditor`'s lane** (added 2026-08-11). The mobile goal is
+  still a sequence (`docs/mobile-evaluation.md`): PWA, then Capacitor when store presence is wanted.
+  What remains yours is the store as a *channel* — listing copy, positioning, discoverability — and
+  whether anyone would want the thing. Whether Google will **accept** it, and what artifacts a
+  submission needs, is that lane's. Hand off rather than filing, and keep grading store-facing
+  discovery gaps as `INFO` until the road is taken.
 - **Email is a channel with a filed deliverability question** (F-168, spam placement). Sender
   reputation belongs to `trippy-production-auditor`; what belongs to you is whether email is being
   *used* for anything beyond confirmations — and whether it should be.
@@ -146,6 +148,11 @@ the surfaces that exist *because* strangers exist; they own whether the machiner
 - **vs `trippy-monetization-auditor`** — you own how users arrive; it owns how revenue does. The
   comparator research is shared ground: you read competitors' pages for positioning, it reads the
   same pages for pricing and business model.
+- **vs `trippy-playstore-auditor`** — it owns the submission gate: packaging, manifest as a build
+  prerequisite, Play policy, review risk. You own the listing as a piece of writing and the store as
+  a route to strangers. F-249 (no web app manifest) stays **your** row — it is a discovery and
+  install-experience gap as much as a build one — but that lane cites it as a prerequisite, so keep
+  its status current.
 
 ## Mandatory artifact
 
