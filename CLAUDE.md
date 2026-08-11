@@ -669,6 +669,22 @@ is exactly what F-118 was.
 | production `mbbgexgpxcljjukjkgav` | `https://itrippy.net` | `https://itrippy.net/**` | **on** | on | **Resend** (`no-reply@itrippy.net`) | on (2026-08-03, **not re-verified**) | 3600s (assumed) |
 | dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200` | `http://localhost:4200/` | on | **off** | built-in (shared) | **on** (dashboard, 2026-08-07) | **3600s** (probed) |
 
+**Password quality and rate limiting are NOT in that table, because neither is a setting here
+(F-139, 2026-08-11).** Two things worth knowing before touching either:
+
+- **Leaked-password protection is Supabase Pro-only.** The free tier accepts `Password123!` —
+  demonstrated, not assumed, by `npm run audit:probe:password-policy`, whose first probe asserts
+  exactly that and would *fail* if the server ever started refusing. So the check is **ours**:
+  `src/app/core/pwned-password.ts` queries HaveIBeenPwned's free range API — the same k-anonymity
+  mechanism Supabase's paid feature wraps — from all three password paths in `AuthService`, and
+  throws a **GoTrue-shaped** `weak_password`/`pwned` error so the copy already in
+  `describeAuthError` renders it unchanged. It **fails open**: an unreachable HIBP must not stop
+  people creating accounts. `api.pwnedpasswords.com` is in the CSP's `connect-src` for this.
+- **The per-IP auth rate limit is 33 attempts — in 5.7 seconds** (measured 2026-08-11 with
+  `npm run audit:rate-limit`, reproducing the original figure and adding the timing the finding
+  never recorded). That script deliberately exhausts the budget, so nothing else should be
+  authenticating against dev while it runs, and it is excluded from the default probe suite.
+
 The last two columns were added 2026-08-07 and neither is covered by `check:auth`, for the same
 reason: `/auth/v1/settings` does not expose them. **JWT expiry** is asserted for dev by
 `password-change.mjs` (`jwt-expiry-matches-the-documented-window`), which needs a real token and so
