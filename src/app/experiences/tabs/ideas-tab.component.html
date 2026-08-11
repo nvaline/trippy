@@ -35,6 +35,16 @@
           <p class="text-xs text-gray-500 dark:text-gray-400">Suggested by {{ idea.suggestedBy.displayName }}</p>
         </div>
 
+        @if (!context.isMe(idea.suggestedBy)) {
+          <button
+            (click)="reportingIdeaId.set(idea.id)"
+            [attr.aria-label]="'Report this idea'"
+            class="text-xs font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 shrink-0 px-1 py-2"
+          >
+            Report
+          </button>
+        }
+
         @if (context.isMe(idea.suggestedBy)) {
           @if (confirmingDeleteIdeaId() === idea.id) {
             <div class="flex items-center gap-2 shrink-0">
@@ -171,3 +181,13 @@
     </button>
   </form>
 </div>
+
+@if (reportingIdeaId(); as ideaId) {
+  <app-report-sheet
+    [experienceId]="context.experienceId"
+    kind="idea"
+    [targetId]="ideaId"
+    label="this idea"
+    (closed)="reportingIdeaId.set(null)"
+  />
+}

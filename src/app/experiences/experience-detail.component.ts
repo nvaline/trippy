@@ -32,6 +32,7 @@ import { ItineraryStore, PendingConflict } from './itinerary.store';
 import { ModalDirective } from '../shared/modal.directive';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ShoppingStore } from './shopping.store';
+import { ReportSheetComponent } from '../shared/report-sheet.component';
 
 // How much of a wheel/touch scroll's delta (in px) it takes to fully
 // collapse the header — tunable "animation distance," not a real
@@ -98,7 +99,7 @@ function naturalHeightOf(element: HTMLElement): number {
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule, FormsModule, ExperienceCoverComponent],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule, FormsModule, ExperienceCoverComponent, ReportSheetComponent],
   // ExperienceContext must be listed before the stores that inject it.
   providers: [
     ExperienceContext,
@@ -343,6 +344,9 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   // does the content itself start scrolling (and only once the content
   // is scrolled back to its own top does further upward scroll intent
   // start re-expanding the header).
+  /** F-271: which member the report sheet is open for. */
+  protected readonly reportingMemberId = signal<string | null>(null);
+
   protected readonly headerShrink = signal(0);
   private readonly naturalCoverHeight = signal(0);
   /** The title block's rendered height — one line or two, plus the date row. */
