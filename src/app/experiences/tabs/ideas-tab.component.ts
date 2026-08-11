@@ -3,13 +3,14 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Idea, formatDayHeader, timeToMinutes } from '../../dashboard/experience';
 import { ExperienceContext } from '../experience-context';
+import { ReportSheetComponent } from '../../shared/report-sheet.component';
 import { IdeasStore } from '../ideas.store';
 import { ItineraryStore } from '../itinerary.store';
 
 @Component({
   selector: 'app-ideas-tab',
   templateUrl: './ideas-tab.component.html',
-  imports: [FormsModule],
+  imports: [FormsModule, ReportSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IdeasTabComponent {
@@ -20,6 +21,9 @@ export class IdeasTabComponent {
     this.ideas.refresh();
   }
   protected readonly context = inject(ExperienceContext);
+
+  /** F-271: which idea the report sheet is open for. */
+  protected readonly reportingIdeaId = signal<string | null>(null);
   // Only to open a scheduled idea's itinerary item; the component mediates so
   // neither store reaches into the other's UI state.
   private readonly itineraryStore = inject(ItineraryStore);

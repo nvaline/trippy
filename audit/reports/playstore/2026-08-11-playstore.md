@@ -264,3 +264,9 @@ cited from the ledger, not re-executed.
 
 First report in this lane. Filed F-270 (HIGH), F-271 (MEDIUM), F-272 (INFO), F-273 (INFO). Nothing
 regressed; nothing was inherited.
+
+---
+
+## Update, 2026-08-11 (same day)
+
+**The UGC gate moved `unmet` → `met`.** F-271 shipped: `content_reports`, a report sheet, and five call sites (photo/video, comment, chat message, idea, member). Blocking remains deliberately unbuilt — Play requires it only for public UGC, and leaving a trip is the member's own immediate remedy. Gate tally is now **met 4, partial 1, unmet 9, unknown 1**.

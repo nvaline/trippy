@@ -57,8 +57,23 @@
             </div>
           </div>
           @if (row.endsGroup) {
-            <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-1" [class]="isMe(author) ? 'mr-9' : 'ml-9'">
+            <!-- Report lives on the timestamp row, which already renders once
+                 per group and sits outside the bubble. A per-message control
+                 inside the bubble would put a button on every line of a
+                 conversation; this is one discreet affordance per run of
+                 messages, and only on other people's (F-271). -->
+            <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-2" [class]="isMe(author) ? 'mr-9' : 'ml-9'">
               {{ message.createdAt | date: 'shortTime' }}
+              @if (!isMe(author)) {
+                <button
+                  type="button"
+                  (click)="reportingMessageId.set(message.id)"
+                  [attr.aria-label]="'Report a message from ' + author.displayName"
+                  class="font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400"
+                >
+                  Report
+                </button>
+              }
             </p>
           }
         </div>
@@ -158,4 +173,14 @@
       </button>
     </div>
   </div>
+}
+
+@if (reportingMessageId(); as messageId) {
+  <app-report-sheet
+    [experienceId]="context.experienceId"
+    kind="message"
+    [targetId]="messageId"
+    label="this message"
+    (closed)="reportingMessageId.set(null)"
+  />
 }

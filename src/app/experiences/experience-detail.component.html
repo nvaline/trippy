@@ -1118,6 +1118,21 @@
                     </button>
                   }
                 }
+              } @else if (!store.canRemoveOthers()) {
+                <!-- A member who cannot remove anyone still needs recourse
+                     against a person, which is the whole point of F-271: until
+                     now the only options were leaving or emailing a mailbox
+                     that bounced. The creator gets Remove instead, below —
+                     they can act directly, so reporting to themselves would be
+                     a detour. -->
+                <button
+                  type="button"
+                  (click)="reportingMemberId.set(m.id)"
+                  [attr.aria-label]="'Report ' + m.displayName"
+                  class="shrink-0 text-xs font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 px-2 py-2 -my-2"
+                >
+                  Report
+                </button>
               } @else if (store.canRemoveOthers() && m.role !== 'owner') {
                 @if (store.confirmingRemovalId() === m.id) {
                   <span class="flex items-center gap-1 shrink-0 text-xs">
@@ -1188,4 +1203,14 @@
       </div>
     </div>
   }
+}
+
+@if (reportingMemberId(); as memberId) {
+  <app-report-sheet
+    [experienceId]="context.experienceId"
+    kind="member"
+    [targetId]="memberId"
+    label="this member"
+    (closed)="reportingMemberId.set(null)"
+  />
 }

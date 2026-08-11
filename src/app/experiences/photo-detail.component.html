@@ -189,6 +189,18 @@
           {{ downloadLoading() ? 'Preparing…' : 'Download' }}
         </button>
 
+        <!-- Report sits with the other item actions rather than behind an
+             overflow menu the app does not otherwise have. Offered to everyone
+             INCLUDING the uploader: a member who is not the creator has no other
+             recourse against content in a trip they are in, and hiding it from
+             the uploader would only mean testing it requires a second account. -->
+        <button
+          (click)="reportingPhoto.set(true)"
+          class="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 px-3 py-3 shrink-0"
+        >
+          Report
+        </button>
+
         @if (canSetCover()) {
           <button
             (click)="setAsCover()"
@@ -327,6 +339,12 @@
                         </button>
                       }
                     }
+                    <button
+                      (click)="reportingCommentId.set(comment.id)"
+                      class="font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 py-2 -my-2"
+                    >
+                      Report
+                    </button>
                   </p>
                 }
               </div>
@@ -395,4 +413,27 @@
       &larr; Back to timeline
     </a>
   </div>
+}
+
+@if (photo(); as current) {
+  @if (experience(); as exp) {
+    @if (reportingPhoto()) {
+      <app-report-sheet
+        [experienceId]="exp.id"
+        kind="media"
+        [targetId]="current.id"
+        [label]="current.mediaType === 'video' ? 'this video' : 'this photo'"
+        (closed)="reportingPhoto.set(false)"
+      />
+    }
+    @if (reportingCommentId(); as commentId) {
+      <app-report-sheet
+        [experienceId]="exp.id"
+        kind="comment"
+        [targetId]="commentId"
+        label="this comment"
+        (closed)="reportingCommentId.set(null)"
+      />
+    }
+  }
 }

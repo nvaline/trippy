@@ -183,6 +183,54 @@ export type Database = {
           },
         ]
       }
+      content_reports: {
+        Row: {
+          created_at: string
+          experience_id: string
+          id: string
+          note: string | null
+          reason: string
+          reporter_id: string
+          target_id: string
+          target_kind: string
+        }
+        Insert: {
+          created_at?: string
+          experience_id: string
+          id?: string
+          note?: string | null
+          reason: string
+          reporter_id?: string
+          target_id: string
+          target_kind: string
+        }
+        Update: {
+          created_at?: string
+          experience_id?: string
+          id?: string
+          note?: string | null
+          reason?: string
+          reporter_id?: string
+          target_id?: string
+          target_kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_reports_experience_id_fkey"
+            columns: ["experience_id"]
+            isOneToOne: false
+            referencedRelation: "experiences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_reports_reporter_id_fkey"
+            columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       deleted_comments: {
         Row: {
           author_id: string
@@ -1211,6 +1259,14 @@ export type Database = {
       remove_experience_member: {
         Args: { p_experience_id: string; p_user_id: string }
         Returns: undefined
+      }
+      report_target_belongs_to: {
+        Args: {
+          p_experience_id: string
+          p_target_id: string
+          p_target_kind: string
+        }
+        Returns: boolean
       }
       search_users: {
         Args: { p_query: string }

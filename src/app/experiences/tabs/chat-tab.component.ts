@@ -17,19 +17,23 @@ import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
 import { chatRows } from './chat-grouping';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
+import { ReportSheetComponent } from '../../shared/report-sheet.component';
 import { ItineraryStore } from '../itinerary.store';
 import { ModalDirective } from '../../shared/modal.directive';
 
 @Component({
   selector: 'app-chat-tab',
   templateUrl: './chat-tab.component.html',
-  imports: [FormsModule, DatePipe, ModalDirective],
+  imports: [FormsModule, DatePipe, ModalDirective, ReportSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block h-full min-h-0' },
 })
 export class ChatTabComponent {
   protected readonly chat = inject(ExperienceChatStore);
-  private readonly context = inject(ExperienceContext);
+  protected readonly context = inject(ExperienceContext);
+
+  /** F-271: which message the report sheet is open for. */
+  protected readonly reportingMessageId = signal<string | null>(null);
   // Only for selectItineraryItem below. The component mediates the chat ->
   // itinerary click-through so neither store has to know the other exists.
   private readonly itineraryStore = inject(ItineraryStore);

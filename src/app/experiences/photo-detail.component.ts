@@ -26,6 +26,7 @@ import { Experience, ExperienceMember } from '../dashboard/experience';
 // Shared with the timeline grid so the two signed-URL paths can't drift apart —
 // this page had its own copy still set to one hour after the grid's was raised.
 import { SIGNED_URL_TTL_SECONDS, SignedUrlCache } from './signed-url-cache';
+import { ReportSheetComponent } from '../shared/report-sheet.component';
 import { ReactionTally, summarizeReactions } from './reaction-summary';
 
 
@@ -57,7 +58,7 @@ interface PhotoComment {
 @Component({
   selector: 'app-photo-detail',
   templateUrl: './photo-detail.component.html',
-  imports: [RouterLink, FormsModule, DatePipe],
+  imports: [RouterLink, FormsModule, DatePipe, ReportSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PhotoDetailComponent implements OnInit, OnDestroy {
@@ -347,6 +348,10 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   );
 
   protected readonly coverError = signal<string | null>(null);
+  /** F-271: which thing, if any, the report sheet is open for. */
+  protected readonly reportingPhoto = signal(false);
+  protected readonly reportingCommentId = signal<string | null>(null);
+
   protected readonly settingCover = signal(false);
   protected readonly coverSet = signal(false);
 

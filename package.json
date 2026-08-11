@@ -52,6 +52,7 @@
     "audit:probe:client-reports": "node scripts/audit-probe.mjs --file audit/probes/suites/client-reports.mjs",
     "audit:probe:ceiling": "node scripts/audit-probe.mjs --file audit/probes/suites/client-reports-ceiling.mjs",
     "audit:probe:password-policy": "node scripts/audit-probe.mjs --file audit/probes/suites/password-policy.mjs",
+    "audit:probe:reports": "node scripts/audit-probe.mjs --file audit/probes/suites/content-reports.mjs",
     "audit:rate-limit": "node audit/probes/suites/rate-limit-ceiling.mjs"
   },
   "dependencies": {
