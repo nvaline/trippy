@@ -75,6 +75,16 @@ list failing at its one job. The full `db:*`, `audit:*` and `monitors:*` familie
   repo, so no CI check can see it drift), and `node --version` inside an already-running shell
   reflects the `PATH` that shell started with — verify a version change with a *new* login shell,
   not the current one.
+- **`package.json` carries one `overrides` entry**, and it needs the explanation JSON cannot hold:
+  `"@hono/node-server": "^2.0.5"`. Without it the tree carries a moderate path-traversal advisory
+  (`<2.0.5`, Windows, `serve-static`) reachable only through the Angular CLI's MCP server, which
+  nothing here runs. It is an override rather than an upgrade because **`@angular/cli` pins
+  `@modelcontextprotocol/sdk` exactly** — `1.26.0` on CLI 20 and 21, `1.29.0` on CLI 22 — and every
+  one of those requires `@hono/node-server: ^1.19.9`. Only sdk **1.30.0** widened the range, so no
+  Angular version available today clears it. Forcing a major into a package declaring `^1` is the
+  risk being taken; it was accepted only after lint, both typechecks, 92 script tests, 754 specs and
+  `verify:deploy` all passed with it. **Drop the override** once a CLI ships pinning sdk ≥ 1.30.0,
+  and confirm `npm audit` stays at 0 when you do.
 - Angular CLI 20.3.x as a **devDependency**, so every `npm run` script and CI use the local copy;
   a global `npm install -g @angular/cli` is optional convenience. `npx ng version` → CLI 20.3.32,
   Angular 20.3.27. There is **no** global `ng`, which is why `~/.zshrc` guards its
