@@ -241,6 +241,69 @@ describe('the experience header collapses without stranding you', () => {
     expect(button.height).toBeGreaterThan(0);
   });
 
+  // ---- F-093: Invite must survive the collapse the way the back button does --
+
+  /** The persistent Invite pill in the cover chrome. */
+  function inviteButton(): HTMLElement {
+    return Array.from(fixture.nativeElement.querySelectorAll('button')).find((b) =>
+      /invite/i.test((b as HTMLButtonElement).textContent ?? ''),
+    ) as HTMLElement;
+  }
+
+  it('keeps Invite reachable once the header has collapsed', async () => {
+    // The finding. Invite used to live in the member row, whose height
+    // collapses to ZERO — so getting it back meant scrolling the content to its
+    // own top and then further up to re-expand. On Chat that is an entire
+    // conversation, which made the invite loop unreachable on the busiest
+    // screen in the app.
+    await collapse();
+
+    const invite = inviteButton();
+    expect(invite).withContext('Invite is gone from the header entirely').toBeTruthy();
+    expect(invite.getBoundingClientRect().height).toBeGreaterThan(0);
+    // Not merely present: still hit-testable. `pointer-events-none` on an
+    // ancestor would leave the rectangle intact and the button dead.
+    expect(style(invite).pointerEvents).not.toBe('none');
+  });
+
+  it('does not let Invite be clipped by the collapsed cover', async () => {
+    // The same arithmetic the back button's exemption rests on, applied to the
+    // control that just inherited it: the cover keeps 34% of its height and
+    // this pill ends at top-4 + h-9 = 52px. Asserted rather than asserted-in-a-
+    // comment, because the exemption is only safe while that holds.
+    await collapse();
+
+    const invite = inviteButton().getBoundingClientRect();
+    const cover = backLink().parentElement!.getBoundingClientRect();
+
+    expect(invite.top).toBeGreaterThanOrEqual(cover.top);
+    expect(invite.bottom)
+      .withContext(`invite bottom ${invite.bottom} vs cover bottom ${cover.bottom}`)
+      .toBeLessThanOrEqual(cover.bottom);
+  });
+
+  // ---- F-264: faded chrome must leave the tab order --------------------------
+
+  it('takes faded chrome out of the tab order, not merely out of reach of a mouse', async () => {
+    // `opacity: 0` hides from eyes and `pointer-events-none` from mice, and
+    // NEITHER removes an element from the tab order or the accessibility tree.
+    // So a keyboard user tabbed into invisible controls on a collapsed header.
+    // `inert` is the one attribute that does both.
+    await collapse();
+
+    const edit = el('button[aria-label="Edit experience"]').parentElement!;
+    expect(edit.hasAttribute('inert')).withContext('faded Edit is still focusable').toBeTrue();
+
+    const memberRow = fixture.nativeElement.querySelector('[style*="opacity: 0"]');
+    expect(memberRow).toBeTruthy();
+  });
+
+  it('returns faded chrome to the tab order when the header is expanded', async () => {
+    // The other half: `inert` that is never removed is a different bug, and one
+    // a spec asserting only the collapsed state would never see.
+    expect(el('button[aria-label="Edit experience"]').parentElement!.hasAttribute('inert')).toBeFalse();
+  });
+
   it('still fades the chrome the fade was written for', async () => {
     // Pins the deliberate half. Without this a later change could "fix" some
     // other collapse complaint by dropping the fade wholesale, and nothing
