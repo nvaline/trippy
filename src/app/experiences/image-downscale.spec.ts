@@ -29,7 +29,13 @@ describe('image downscale', () => {
    * Orientation 6 means "rotate 90° clockwise to display", which is how a
    * portrait iPhone photo is stored: landscape pixels plus a rotation tag.
    */
-  function withExifOrientation(jpeg: Uint8Array, orientation: number): Uint8Array {
+  // `Uint8Array<ArrayBuffer>` rather than a bare `Uint8Array`, which TypeScript
+  // 5.9 (arriving with Angular 21) no longer accepts as a `BlobPart`. The type
+  // is generic over its backing store now, and a `SharedArrayBuffer`-backed
+  // view cannot go into a Blob — so the bare form is too wide. Everything here
+  // is built from `new Uint8Array(length)`, which IS ArrayBuffer-backed, so
+  // this narrows the signature to the truth rather than casting past the check.
+  function withExifOrientation(jpeg: Uint8Array, orientation: number): Uint8Array<ArrayBuffer> {
     const tiff = new Uint8Array(26);
     const view = new DataView(tiff.buffer);
     tiff[0] = 0x49;
@@ -59,7 +65,7 @@ describe('image downscale', () => {
     return out;
   }
 
-  async function bytesOf(blob: Blob): Promise<Uint8Array> {
+  async function bytesOf(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
     return new Uint8Array(await blob.arrayBuffer());
   }
 
