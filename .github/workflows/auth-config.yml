@@ -1,4 +1,4 @@
-name: Auth config
+name: External config
 
 # F-179: the Supabase auth configuration, asserted.
 #
@@ -39,6 +39,7 @@ on:
   push:
     paths:
       - 'scripts/check-auth-config.mjs'
+      - 'scripts/check-dns.mjs'
       - 'src/environments/**'
       - '.github/workflows/auth-config.yml'
 
@@ -73,3 +74,18 @@ jobs:
       # capable of drifting — dev is where the one observed drift event happened.
       - name: auth configuration matches CLAUDE.md
         run: npm run check:auth
+
+      # F-168. Same argument as the step above, applied to a different pile of
+      # configuration that lives outside this repository: SPF, DKIM and DMARC
+      # sit at the registrar, and deleting one is invisible to every other check
+      # here. The difference is what it costs to find out — an auth setting
+      # drifting breaks sign-in loudly, while a DKIM record going missing just
+      # moves confirmation emails to spam, and nobody reports the email they
+      # never saw.
+      #
+      # `if: always()` so this runs even when the auth check above fails. They
+      # are independent subjects, and the first one failing must not hide the
+      # second.
+      - name: email authentication DNS is intact
+        if: always()
+        run: npm run check:dns
