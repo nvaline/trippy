@@ -1,4 +1,4 @@
-import { BreachedPasswordError, assertPasswordNotBreached, breachCount } from './pwned-password';
+import { BreachedPasswordError, assertPasswordAcceptable, breachCount } from './pwned-password';
 
 /**
  * The breach check (F-139).
@@ -11,6 +11,19 @@ import { BreachedPasswordError, assertPasswordNotBreached, breachCount } from '.
  */
 describe('pwned-password', () => {
   let requests: { url: string; headers: Record<string, string> }[];
+
+  /**
+   * A password the LOCAL list does not contain, for the specs that exercise the
+   * HIBP path end to end.
+   *
+   * These used `hunter2` until the local common-password list landed, and it
+   * started failing them — correctly. `hunter` is a perennial, the matcher
+   * strips the trailing digit, and `assertPasswordAcceptable` now refuses it
+   * locally before HIBP is ever called. That is the local check working, not a
+   * regression, but it means the HIBP specs need a candidate that only HIBP
+   * could object to.
+   */
+  const ONLY_HIBP_WOULD_KNOW = 'zq7-vx92-mple-4821-unlisted';
 
   /** Responds with the given body; `null` means the request fails. */
   function stubFetch(body: string | null, ok = true) {
@@ -106,21 +119,21 @@ describe('pwned-password', () => {
       // being defended against.
       stubFetch(null);
 
-      await expectAsync(assertPasswordNotBreached('hunter2')).toBeResolved();
+      await expectAsync(assertPasswordAcceptable(ONLY_HIBP_WOULD_KNOW)).toBeResolved();
     });
   });
 
-  describe('assertPasswordNotBreached', () => {
+  describe('assertPasswordAcceptable', () => {
     it('throws a GoTrue-shaped error, so existing copy renders it', async () => {
       // The error deliberately mimics GoTrue's own weak_password/pwned refusal,
       // because describeAuthError already maps that shape to real user-facing
       // copy written for the server-side feature this replaces.
-      const { suffix } = await hashOf('hunter2');
+      const { suffix } = await hashOf(ONLY_HIBP_WOULD_KNOW);
       stubFetch(`${suffix}:29387`);
 
-      await expectAsync(assertPasswordNotBreached('hunter2')).toBeRejected();
+      await expectAsync(assertPasswordAcceptable(ONLY_HIBP_WOULD_KNOW)).toBeRejected();
       try {
-        await assertPasswordNotBreached('hunter2');
+        await assertPasswordAcceptable(ONLY_HIBP_WOULD_KNOW);
         fail('expected a rejection');
       } catch (error) {
         expect(error instanceof BreachedPasswordError).toBeTrue();
@@ -133,7 +146,7 @@ describe('pwned-password', () => {
     it('resolves for a password that is not in the corpus', async () => {
       stubFetch('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA:3');
 
-      await expectAsync(assertPasswordNotBreached('a-password-nobody-has-used')).toBeResolved();
+      await expectAsync(assertPasswordAcceptable('a-password-nobody-has-used')).toBeResolved();
     });
   });
 });

@@ -688,6 +688,16 @@ is exactly what F-118 was.
   group in its first five minutes. 360/hour cracks nothing with a HIBP-clean password, and spraying
   is what the breach check above starves.
   
+  **Beneath HIBP sits a local list of 5,727 common passwords** (`src/app/core/common-passwords.ts`,
+  rebuilt by `npm run gen:passwords`). It exists because the HIBP check **fails open**: without it a
+  network failure means no password check at all. It also catches what no downloaded list would —
+  `trippy`, `itrippy`, `trip2026` — and answers instantly with no round trip. Checked **first**, and
+  it throws `reasons: ['common']` rather than `['pwned']`, since a pattern match is not evidence of a
+  breach. **It is dynamically imported and must stay that way**: ~85 kB of source becomes a 68 kB
+  lazy chunk against ~23 kB of budget headroom, so a static import would blow the budget with a
+  warning nobody would connect to this file. `scripts/common-passwords.test.mjs` fails if the import
+  goes static, and regenerates the list to prove the committed artifact was not hand-edited.
+  
   **The limit more likely to bite first is "sending emails": 30 per hour, PROJECT-WIDE, not per IP.**
   Every confirmation and reset comes out of it, so twelve people joining a trip is twelve emails.
   When it is hit, signups stop completing silently — invisible to us, and indistinguishable to the
