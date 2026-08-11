@@ -54,3 +54,10 @@
 # Android's assetlinks.json already carries .json and needs no override.
 /.well-known/apple-app-site-association
   Content-Type: application/json
+
+# The manifest (F-249). Stated rather than left to Netlify's default MIME table:
+# an unrecognised extension falls back to a type browsers refuse to parse as a
+# manifest, and the failure is silent — the app still loads, it simply is not
+# installable. `charset` is not part of the registered type.
+/manifest.webmanifest
+  Content-Type: application/manifest+json

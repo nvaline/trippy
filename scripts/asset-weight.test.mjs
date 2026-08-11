@@ -47,10 +47,31 @@ const EXEMPT = new Map([
     'The 1200x630 social card (F-246). Fetched by crawlers unfurling a shared ' +
       'link, never by the app itself — no user waits on it.',
   ],
+  ...['icon-192.png', 'icon-512.png', 'icon-maskable-512.png'].map((name) => [
+    `src/assets/images/pwa/${name}`,
+    'A PWA install icon (F-249). Fetched by the browser when someone installs ' +
+      'trippy and drawn by the OS afterwards; never referenced by a template ' +
+      'and never on the path to first paint. Chrome requires 192 and 512, so ' +
+      'the size is the specification rather than a choice.',
+  ]),
 ]);
 
-/** Total for everything NOT exempt — a ceiling per file cannot catch ten of them. */
+/**
+ * Two budgets, because they answer different questions and one of them was
+ * missing.
+ *
+ * MAX_TOTAL_BYTES is the **render path**: what a first-time visitor pays before
+ * anything appears. That is what F-263 was about, and exempting install-time
+ * assets is what keeps this number meaning it.
+ *
+ * MAX_SHIPPED_BYTES is **everything a deploy carries**, exemptions included.
+ * Without it "exempt" meant unbounded — true of og-card.png since the day it
+ * was added — so an exemption was a way to leave the budget rather than a
+ * decision someone would have to make again. Set just above measured reality
+ * (637,442 bytes on 2026-08-11) so the next large asset trips it.
+ */
 const MAX_TOTAL_BYTES = 128 * 1024;
+const MAX_SHIPPED_BYTES = 768 * 1024;
 
 function shippedFiles() {
   const found = [];
@@ -96,6 +117,24 @@ test('the shipped assets add up to less than the total budget', () => {
     total <= MAX_TOTAL_BYTES,
     `Shipped assets total ${total.toLocaleString()} bytes, over the ${MAX_TOTAL_BYTES.toLocaleString()} budget:\n  ` +
       counted
+        .sort((a, b) => b.bytes - a.bytes)
+        .map((file) => `${file.bytes.toLocaleString().padStart(9)}  ${file.path}`)
+        .join('\n  '),
+  );
+});
+
+test('everything a deploy carries fits the shipped budget', () => {
+  // Exemptions included. An exempt asset costs no user a render, but it still
+  // costs bandwidth, a build and a cache — nothing should be able to grow
+  // without a number saying no.
+  const all = shippedFiles();
+  const total = all.reduce((sum, file) => sum + file.bytes, 0);
+
+  assert.ok(
+    total <= MAX_SHIPPED_BYTES,
+    `Shipped assets total ${total.toLocaleString()} bytes including exemptions, over the ` +
+      `${MAX_SHIPPED_BYTES.toLocaleString()} budget:\n  ` +
+      all
         .sort((a, b) => b.bytes - a.bytes)
         .map((file) => `${file.bytes.toLocaleString().padStart(9)}  ${file.path}`)
         .join('\n  '),

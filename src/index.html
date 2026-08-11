@@ -45,6 +45,24 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="assets/images/favicon-64.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/images/favicon-180.png">
+
+  <!-- Installable to a home screen (F-249). Chrome dropped the service-worker
+       requirement for menu installation in v108/v112, so this file alone earns
+       "Install app" / "Add to Home screen"; what a worker would additionally buy
+       is the automatic install prompt and offline, and it has to be reconciled
+       with stale-chunk-recovery.ts (F-181) rather than layered on top of it.
+       Deliberately a separate change. scripts/manifest.test.mjs is where the
+       reasoning lives that JSON cannot hold. -->
+  <link rel="manifest" href="manifest.webmanifest">
+
+  <!-- The browser's own chrome, matched to the colour `html` actually paints.
+       Both values are the ones src/styles.css declares as load-bearing (white /
+       gray-950) — the manifest carries the light one, since that is what Android
+       draws behind a standalone title bar. A media-query pair rather than one
+       tag because the app has a dark theme and a single value is wrong half the
+       time; the `trippy` theme is dark and rides the dark entry. -->
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#030712">
   <script>
     // Applied synchronously, before first paint, so there's no flash of the
     // wrong theme while Angular bootstraps. Kept in sync with ThemeService's

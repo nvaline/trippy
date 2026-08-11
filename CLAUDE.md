@@ -498,6 +498,44 @@ reads their own through `own_profile_names()`. And returning `search_users` to a
 **reopened** `ACCEPTED.md`'s oracle residual; that entry records the whole round trip rather than
 just the current state.
 
+**trippy is installable (F-249), and the service worker is deliberately NOT part of it.**
+`public/manifest.webmanifest` plus a `<link rel="manifest">` and a light/dark `theme-color` pair in
+`src/index.html`. The criterion that decided the scope, measured rather than recalled: **Chrome
+dropped the service-worker requirement for *menu* installation** in v108 mobile / v112 desktop, so a
+manifest alone earns "Add to Home screen" and Bubblewrap needs no worker. What a worker still gates
+is the **automatic** install prompt and offline — and `ngsw` would put its own versioned app-shell
+cache on top of **F-181**'s stale-chunk recovery, two mechanisms deciding independently what to do
+about a chunk that no longer exists. Separate change, on purpose.
+
+Four things worth not rediscovering:
+
+- **The master is not edge-to-edge art.** Measured by alpha bounding box, the pin occupies x 24-76%,
+  y 13.5-79% and sits high, so insetting the canvas to the maskable safe zone stacks margin on margin
+  and parks a small mark above centre. `scripts/brand-mark-sizes.ps1` locates the art on each run,
+  crops to it, and scales so its **diagonal** is 80% of the canvas — fitting the longest side leaves
+  the corners outside the safe circle. The ground is opaque (A=255, read from a pixel; a preview
+  renders transparency as white and would look identical either way).
+- **Exempt used to mean unbounded.** The three icons are EXEMPT from `asset-weight.test.mjs` with
+  og-card's reason — install-time, never on the render path — so `MAX_TOTAL_BYTES` keeps meaning
+  "first-paint weight". That left the exempt set with no ceiling at all, which had been true since
+  og-card landed, so there is now a second budget: **`MAX_SHIPPED_BYTES` (768 kB) covers everything
+  including exemptions**, set just above the measured 637,442. F-273's alternative — a home outside
+  the walked directories — was rejected: it ships an asset while hiding it from the only thing that
+  measures it.
+- **`scripts/manifest.test.mjs` compares the manifest's `sizes` to the PNG IHDR.** A 512 entry
+  pointing at a 256 file installs a blurred icon with every other check green, and nothing else here
+  compares a number in a JSON file to the pixels in an image. It also pins `theme_color` to
+  `styles.css`'s `html` background, since a mismatch is a visible seam nobody developing the app
+  would ever see. All 12 assertions mutation-verified red first.
+- **A manifest is JSON, so it holds no reasoning** — that is why the test file carries it, and why
+  `index.html`'s link is commented.
+
+Full gate green by exit code: **796 specs, 103 script tests**, lint, both typechecks, `check:deploy`,
+and `verify:deploy` against a real build. Proven in a real browser against that build — manifest 200
+`application/manifest+json`, all three icons decoded at their declared sizes, no Chrome manifest
+warning. **Not yet verified on the live origin**, which is the only place the `_headers` content-type
+rule is real. `check-ledger` **273 findings**. No database or dashboard state touched or measured.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
