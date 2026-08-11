@@ -680,21 +680,23 @@ is exactly what F-118 was.
   throws a **GoTrue-shaped** `weak_password`/`pwned` error so the copy already in
   `describeAuthError` renders it unchanged. It **fails open**: an unreachable HIBP must not stop
   people creating accounts. `api.pwnedpasswords.com` is in the CSP's `connect-src` for this.
-- **The per-IP auth limit is a TOKEN BUCKET: ~30 burst, refilling ~1 per 2 seconds** — so roughly
-  30/minute, **~1,800/hour** sustained (measured 2026-08-11; `npm run audit:rate-limit` reports the
-  burst, and the refill was measured by exhausting it four times in a row). The finding's "33
-  attempts" describes only the burst, which is the least interesting half: **recovery takes about
-  two seconds**, so the ceiling that matters is the refill rate, not the burst.
+- **"Rate limit for sign-ups and sign-ins" is 30 per 5 minutes per IP (360/hour)** — the dashboard
+  value, and `npm run audit:rate-limit` measures a burst of exactly 30 against it, which is how we
+  know it is the field that governs the login form. Recovery is fast: a few seconds, not minutes.
+  **Deliberately left at 30.** trippy's users are groups in one room sharing an IP by construction,
+  so a trip onboarding together is a clump of 12-20 requests; lowering this risks locking out a real
+  group in its first five minutes. 360/hour cracks nothing with a HIBP-clean password, and spraying
+  is what the breach check above starves.
   
-  That shape decides the tuning. The **burst** is what legitimate users need — trippy's users are
-  groups in one room sharing one IP by construction, so a trip onboarding together is a clump of
-  ~12-20 requests — while the **refill** is what an attacker lives on. Protect the burst (≥20),
-  lower the sustained rate. And keep it in proportion: 1,800 guesses/hour cracks nothing with a
-  HIBP-clean password, and the spraying attack this rate enables is what the breach check above
-  removes the fuel for.
+  **The limit more likely to bite first is "sending emails": 30 per hour, PROJECT-WIDE, not per IP.**
+  Every confirmation and reset comes out of it, so twelve people joining a trip is twelve emails.
+  When it is hit, signups stop completing silently — invisible to us, and indistinguishable to the
+  user from F-168's spam problem.
   
   `audit:rate-limit` deliberately exhausts the budget, so nothing else should be authenticating
-  against dev while it runs; it is excluded from the default probe suite for that reason.
+  against dev while it runs; it is excluded from the default probe suite for that reason. Note its
+  printed "N/hour" summary is a naive extrapolation and has been wrong — trust the burst it counts
+  and the dashboard value, not its arithmetic.
 
 The last two columns were added 2026-08-07 and neither is covered by `check:auth`, for the same
 reason: `/auth/v1/settings` does not expose them. **JWT expiry** is asserted for dev by
