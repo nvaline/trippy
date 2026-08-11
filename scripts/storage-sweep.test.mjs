@@ -65,12 +65,56 @@ test('the caller is checked, not merely authenticated', () => {
   // The platform's JWT verification only proves a token is VALID — every
   // signed-in user holds one. Measured on dev: without this check an ordinary
   // member's token reached the function body.
-  // It reads the ROLE CLAIM. Two other approaches failed and are recorded in
-  // the function: comparing against SUPABASE_SERVICE_ROLE_KEY (the injected key
-  // is not the dashboard's JWT) and a shared secret in the Authorization header
-  // (with verify_jwt on, that header must be a JWT).
-  assert.match(fn, /claims\.role === 'service_role'/, 'the caller check no longer inspects the role claim');
-  assert.match(fn, /status: 403/, 'the caller check no longer refuses');
+  // The test is membership in the project's SECRET keys, which are admin
+  // credentials by definition. That excludes publishable keys and user tokens
+  // by construction rather than by enumeration.
+  //
+  // This assertion used to pin `claims.role === 'service_role'`, which was
+  // correct until 2026-08-10 and then silently wasn't: the projects moved to
+  // revocable `sb_secret_` keys, which are opaque and carry no claims, so the
+  // check refused the one caller it exists to admit. Both nightly sweeps 403'd
+  // on their own credentials.
+  assert.match(
+    fnCode,
+    /SUPABASE_SECRET_KEYS/,
+    'the caller check no longer tests membership in the project\'s secret keys',
+  );
+  assert.match(fnCode, /status: 403/, 'the caller check no longer refuses');
+
+  // Authorizing against the PUBLISHABLE keys would admit every visitor, and the
+  // two variable names differ by one word.
+  assert.doesNotMatch(
+    fnCode,
+    /SUPABASE_PUBLISHABLE_KEYS/,
+    'the caller check reads the publishable keys — those are held by everyone',
+  );
+});
+
+test('the caller check fails closed', () => {
+  // "Cannot tell who this is" must never mean "let them sweep". A missing or
+  // malformed SUPABASE_SECRET_KEYS is exactly the state a platform change or a
+  // botched rotation would produce, and it is the state in which this function
+  // deletes user files.
+  const check = fnCode.match(/function isServiceRole[\s\S]*?\n}/);
+  assert.ok(check, 'isServiceRole is gone — find where authorization moved before deleting this');
+
+  const body = check[0];
+  assert.match(body, /catch\s*{\s*\n?\s*return false;/, 'a malformed secrets variable no longer refuses');
+  assert.doesNotMatch(body, /return true;\s*\n\s*}/, 'the caller check has an unconditional true branch');
+});
+
+test('authorization does not compare against the injected service-role key', () => {
+  // Wrong turn #1, and it is worth a guard because it is the *obvious* thing to
+  // reach for. SUPABASE_SERVICE_ROLE_KEY is injected by the platform and is
+  // never the string the caller holds — it refused the dashboard's own key in
+  // 2026-08-10's first attempt, and after the rotation it is still a different
+  // secret key from the one in .env.audit. A project has several.
+  const check = fnCode.match(/function isServiceRole[\s\S]*?\n}/);
+  assert.doesNotMatch(
+    check[0],
+    /SUPABASE_SERVICE_ROLE_KEY/,
+    'the caller check compares against the injected key, which is never the caller\'s',
+  );
 });
 
 test('it never deletes storage rows directly', () => {
