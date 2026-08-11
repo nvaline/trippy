@@ -61,8 +61,17 @@ list failing at its one job. The full `db:*`, `audit:*` and `monitors:*` familie
 
 ## Dependencies
 
-- **Node v22.12.0, npm 10.9.0** (measured 2026-08-04). This file previously said v22.16.0 / npm
-  11.4.2; that version is not installed on this machine and nothing depended on the difference.
+- **Node v22.16.0, npm 11.4.2** (measured 2026-08-11 by `node --version`, and independently by the
+  Angular CLI, which prints the version it detects). This line said **v22.12.0 / npm 10.9.0** and
+  asserted that 22.16.0 "is not installed on this machine" — that correction was itself wrong, and
+  it stood from 2026-08-04 until the Angular 21 upgrade made the CLI announce the real number. Note
+  **`.nvmrc` pins `22.12.0` and this shell is not honouring it**; `nvm use` is not automatic, so the
+  pin describes an intention rather than a measurement.
+- **Angular 22 is blocked on that number.** It requires Node `^22.22.3 || ^24.15.0 || >=26.0.0` plus
+  TypeScript `>=6.0`, where **Angular 21 requires only `^20.19.0 || ^22.12.0 || >=24.0.0`** and runs
+  here unchanged. So the next major is not a free hop: it drags a Node upgrade through `.nvmrc`,
+  nvm's `default` alias (outside the repo, where no CI check can see it), `setup-node` in two
+  workflows, and whatever Netlify reads. Decide it on its own terms.
 - **Node version is managed by nvm, and the version floor is a real tripwire.** The Angular CLI
   refuses to run below `v20.19` or `v22.12` — it exits with a "Please update your Node.js version"
   message *instead of* the usual CLI output, so `npm start` fails with nothing that looks like a
