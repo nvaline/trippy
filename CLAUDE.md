@@ -539,6 +539,34 @@ bytes** where it used to return the 1,666-byte app shell, and all three icons se
 their exact byte sizes. `check-ledger` **273 findings**. No database or dashboard state touched or
 measured.
 
+**A video this browser can't play now says so — and the repair underneath it was looping (F-265,
+F-274).** The finding asked for a viewer-side warning; building it found that `(error)` on a media
+element re-signed the URL, rebound `[src]`, reloaded, failed and re-signed again, **unbounded**.
+`SignedUrlCache.refresh` guards only the case where *signing* fails, and an unplayable codec signs
+perfectly. Measured before changing anything: **ten `error` events, ten signed-URL requests**
+(`Expected 10 to be 1`). `timeline-photo.store.ts` documented the opposite guarantee, which held for
+a revoked URL and nothing else.
+
+Four things worth not rediscovering:
+
+- **The bound goes where the retry is triggered**, per media row, keyed on *we already tried* rather
+  than on *why* — so it covers a dead codec, an object deleted under a valid signature (F-174), and
+  whatever fails next. It is reset on navigating to another photo and when the grid reloads.
+- **The bound IS the detection.** `MediaError.code` reports `SRC_NOT_SUPPORTED` both for a missing
+  decoder and for a source that would not load, so the codes cannot separate them — but the sequence
+  can: an error that survives a freshly re-signed URL was never about the URL.
+- **The codec string matters more than the API, measured in Chrome 151:** `hvc1.1.6.L93.B0` answers
+  `true`/"probably" while the bare `hvc1` answers `false`/"". A probe written the obvious way reports
+  "no HEVC" on a browser that has it. The same run showed **this Chrome decodes HEVC**, so "Chrome
+  can't play HEVC" is per-device (hardware-dependent), not general — which is why the app asks the
+  browser in front of it rather than inferring from a user agent.
+- **`MediaSource.isTypeSupported` words the message, it never raises it.** `.mov` alone would be a
+  false alarm: iOS "Most Compatible" records H.264 in a `.mov` that plays everywhere. The poster
+  stays on screen under the message, and nothing promises a retry or a conversion — there is no
+  transcode until a server-side tier exists.
+
+**809 specs**, 103 script tests, full gate green by exit code.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`

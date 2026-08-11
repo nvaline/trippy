@@ -154,6 +154,12 @@ export class TimelinePhotoStore {
   private readonly signedUrls = inject(SignedUrlCache);
 
   readonly photos = signal<TimelinePhoto[]>([]);
+  /**
+   * Photos already given their one repair attempt. See `repairPhotoUrl` — this
+   * is the bound the signed-URL cache's own guard does not provide, because
+   * that one only fires when signing itself fails.
+   */
+  private readonly repairedPhotoIds = new Set<string>();
   readonly photosLoading = signal(false);
   readonly uploadingPhotos = signal(false);
 
@@ -194,16 +200,25 @@ export class TimelinePhotoStore {
    * (F-189): an expired URL used to mean a broken thumbnail until a full
    * reload, so the TTL had to outlive any plausible sitting-on-the-page.
    *
-   * `SignedUrlCache.refresh` allows one attempt per path, so a URL that fails
-   * because the viewer is no longer a member settles into a broken image
-   * rather than looping. Both the full URL and the thumbnail are repaired
-   * together, since the grid and the detail page read different ones.
+   * **One attempt per photo, and that bound lives here** — which is a
+   * correction to what this comment used to say. It claimed
+   * `SignedUrlCache.refresh`'s own guard was enough, and that guard fires only
+   * when *signing* fails: a viewer who has lost access, and nothing else. Every
+   * other reason an element can fail to load — an object deleted out from under
+   * a valid signature, a codec this browser has no decoder for — signs
+   * perfectly, rebinds `[src]`, reloads, fails, and asks for another signature.
+   * Measured on the detail page before this was added: ten `error` events, ten
+   * signed-URL requests, unbounded for as long as the page stayed open (F-265).
+   *
+   * Both the full URL and the thumbnail are repaired together, since the grid
+   * and the detail page read different ones.
    */
   async repairPhotoUrl(photoId: string): Promise<void> {
     const photo = this.photos().find((candidate) => candidate.id === photoId);
-    if (!photo) {
+    if (!photo || this.repairedPhotoIds.has(photoId)) {
       return;
     }
+    this.repairedPhotoIds.add(photoId);
 
     const [url, thumbUrl] = await Promise.all([
       this.signedUrls.refresh(photo.storagePath),
@@ -276,6 +291,10 @@ export class TimelinePhotoStore {
 
     this.photosLoading.set(true);
     this.photosLoadFailed.set(false);
+    // A reload is a fresh chance for every row: the objects are re-signed, so a
+    // photo that failed last time deserves one more attempt rather than being
+    // banned for the life of the store.
+    this.repairedPhotoIds.clear();
 
     const page = await fetchPage<MediaRow>((limit) =>
       this.supabase.client

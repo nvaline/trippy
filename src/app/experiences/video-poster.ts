@@ -13,10 +13,15 @@ import { DownscaleSpec, fittedSize } from './image-downscale';
  *
  * - **A poster proves the file plays HERE, not everywhere.** Safari decodes
  *   HEVC in a `.mov`; Chrome on most machines does not. So an iPhone upload can
- *   pass this gate and still be a dead player for an Android viewer. There is
- *   no client-side check for that — the uploader's browser is the only decoder
- *   in the room — which is why the store warns on `.mov` rather than pretending
+ *   pass this gate and still be a dead player for an Android viewer. Nothing on
+ *   the uploader's side can know that — their browser is the only decoder in
+ *   the room — which is why the store warns on `.mov` rather than pretending
  *   the gate is stronger than it is.
+ *
+ *   **The viewer's side now covers the other half** (F-265): `photo-detail`
+ *   treats a playback failure that survives a re-signed URL as proof this
+ *   browser cannot decode the file, and says so. Two checks on two machines,
+ *   and neither can do the other's job — which is why both exist.
  * - **No transcode.** ffmpeg.wasm is tens of megabytes and WebCodecs is not
  *   universal, so the file is stored as recorded and the size cap does the work
  *   a transcode would have done.
