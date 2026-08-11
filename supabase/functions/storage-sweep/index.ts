@@ -54,39 +54,95 @@ const BUCKET = 'media';
  *
  * Layered on purpose, and the layers do different jobs:
  *
- *   The PLATFORM verifies the JWT's signature (verify_jwt is on, which is the
- *   default and is deliberately not disabled). Anything unsigned or malformed
- *   never reaches this code — measured: a random hex string gets
- *   UNAUTHORIZED_INVALID_JWT_FORMAT, no credential gets 401.
+ *   The PLATFORM verifies the credential (verify_jwt is on, which is the
+ *   default and is deliberately not disabled). Anything unsigned, malformed or
+ *   revoked never reaches this code — measured: a random hex string gets
+ *   UNAUTHORIZED_INVALID_JWT_FORMAT, and another project's publishable key gets
+ *   401 "Invalid API key". Revocation is handled entirely there, which is what
+ *   lets the check below be a plain membership test.
  *
- *   THIS checks *which* identity it is. The platform's check only proves a
- *   token is valid, and every signed-in member of the app holds a valid one —
- *   measured, an ordinary user's token reached this function body before this
- *   existed. So a signature check is authentication, not authorization.
+ *   THIS checks *which* identity it is. The gateway admits three different
+ *   credentials — user JWTs, publishable keys and secret keys — and every
+ *   signed-in member of the app holds the first two. Measured before this
+ *   existed: an ordinary user's token reached the function body. So the
+ *   platform's check is authentication, and authorization has to live here.
  *
- * Reading the claim rather than comparing against a shared secret, after two
- * wrong turns worth recording. Comparing to `SUPABASE_SERVICE_ROLE_KEY`
- * refused the dashboard's own service_role JWT — **the key the platform
- * injects is not the same string as the legacy JWT**. Then a dedicated random
- * secret in the Authorization header was refused by the platform before our
- * code ran, because with verify_jwt on that header must be a JWT. The claim is
- * the thing that was actually being asked about all along.
+ * The test is "is this bearer one of the project's SECRET keys". Secret keys
+ * are admin credentials by definition, so that is exactly the question, and it
+ * excludes publishable keys and user tokens by construction rather than by
+ * enumeration.
  *
- * Safe to trust the payload without re-verifying: an unsigned token cannot get
- * here.
+ * `SUPABASE_SECRET_KEYS` is injected by the platform as a JSON object mapping
+ * key NAME to key value — measured 2026-08-10, not documented here from memory:
+ * on dev it held { default, service_role_dev }, and the publishable equivalent
+ * held only { default } and did not contain the caller's key.
+ *
+ * ---
+ *
+ * Four wrong turns are recorded here rather than in a commit message, because
+ * every one of them looked correct while being written:
+ *
+ *   1. Comparing to `SUPABASE_SERVICE_ROLE_KEY` refused the dashboard's own
+ *      service_role JWT — the injected key is never the string you are holding.
+ *      Still true after the rotation: the injected value is now itself an
+ *      `sb_secret_` key, and it is a *different* secret key from the one in
+ *      .env.audit. A project can have several.
+ *   2. A dedicated random secret in the Authorization header was refused by the
+ *      platform before our code ran, because with verify_jwt on that header
+ *      must be a credential the gateway recognises.
+ *   3. Reading the `role` claim worked, and then stopped working on
+ *      2026-08-10 when the legacy JWT keys were retired for revocable secret
+ *      keys. An `sb_secret_` key is opaque — no payload, no claims — so the
+ *      check returned false for the one caller it was meant to admit, and both
+ *      projects' nightly sweeps 403'd on their own credentials.
+ *   4. The claim-reading version was written *because* a shared-secret compare
+ *      had failed, which made "no secret needed at all" read as the durable
+ *      answer. It was durable against attackers and not against the platform.
+ *
+ * The legacy `role === 'service_role'` path is deliberately NOT kept as a
+ * fallback. Both projects' legacy keys are revoked, so it could only ever admit
+ * a credential the gateway now rejects anyway — dead code that reads like a
+ * live second door.
  */
 function isServiceRole(authorization: string | null): boolean {
   const token = (authorization ?? '').replace(/^Bearer\s+/i, '');
-  const payload = token.split('.')[1];
-  if (!payload) {
+  if (!token) {
     return false;
   }
+
+  let secrets: unknown;
   try {
-    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
-    return claims.role === 'service_role';
+    secrets = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
   } catch {
+    // Fail closed. A malformed or absent var means we cannot tell who this is,
+    // and "cannot tell" must never mean "let them sweep".
     return false;
   }
+  if (typeof secrets !== 'object' || secrets === null) {
+    return false;
+  }
+
+  return Object.values(secrets as Record<string, unknown>).some(
+    (value) => typeof value === 'string' && constantTimeEquals(value, token),
+  );
+}
+
+/**
+ * Constant-time string compare.
+ *
+ * Belt and braces: the gateway only forwards credentials it already recognises,
+ * so an attacker cannot get a guess in front of this to time it. Cheap enough
+ * that the argument is not worth having.
+ */
+function constantTimeEquals(a: string, b: string): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
 }
 
 Deno.serve(async (request) => {
