@@ -1,8 +1,19 @@
 name: CI
 
 on:
+  # `main` only, plus every pull request — deliberately not `['**']`, which is
+  # what this said until 2026-08-11.
+  #
+  # It was harmless while branches were incidental. Once branch protection made
+  # every change arrive through a pull request, a PR branch matched BOTH
+  # triggers and CI ran twice for the same commit: four check runs where two
+  # do the work. Measured on PR #17, which is what made it visible.
+  #
+  # The trade is that a branch with no pull request no longer runs CI. That is
+  # acceptable precisely because of the protection: nothing reaches `main`
+  # except through a PR, and a PR runs the full suite before it can merge.
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
 
 # F-191. Declared here rather than inherited, and that is the whole point.
