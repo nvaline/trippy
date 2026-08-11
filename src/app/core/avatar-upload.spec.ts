@@ -63,7 +63,7 @@ describe('avatar upload', () => {
                 // constructor's getSession() resolves on a later microtask and
                 // would overwrite anything set synchronously here.
                 getSession: () => Promise.resolve({ data: { session: SESSION } }),
-                onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+                onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
               },
               // PostgREST-shaped: uploadAvatar writes the public URL back with
               // .update().eq().select().single(), and syncProfile reads with
