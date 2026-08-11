@@ -826,7 +826,7 @@ tightening blind risks quarantining the confirmation emails this whole exercise 
 **The trap worth not rediscovering:** a `rua=` address at a domain you do not control is **refused**
 by compliant reporters unless *that* domain publishes `itrippy.net._report._dmarc.<their-domain>`.
 So `rua=mailto:you@gmail.com` looks correct, passes every syntax validator, and receives nothing
-forever — verified: `itrippy.net._report._dmarc.gmail.com` is NXDOMAIN. A reporting address that
+forever — verified: `itrippy.net._report._dmarc.gmail.com` is NXDOMAIN, while `itrippy.net._report._dmarc.dmarc.postmarkapp.com` returns `v=DMARC1;`. A reporting address that
 collects nothing is worse than none, because it reads as evidence of a healthy domain. `check:dns`
 resolves that authorization record rather than trusting the address, and both directions were tested
 against real domains (netlify.com's dmarcian `rua` is authorized; the same domain pointed at

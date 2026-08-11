@@ -209,9 +209,28 @@ const spfOf = (records) => records?.find((r) => r.toLowerCase().startsWith('v=sp
       );
     } else {
       for (const uri of rua.split(',').map((u) => u.trim())) {
-        const host = uri.replace(/^mailto:/i, '').split('@')[1]?.toLowerCase();
+        const address = uri.replace(/^mailto:/i, '');
+        const host = address.split('@')[1]?.toLowerCase();
         if (!host) {
           problems.push(`DMARC rua is not a usable mailto URI: ${uri}`);
+          continue;
+        }
+
+        // An unsubstituted template, which is a real thing that happened here
+        // on 2026-08-11: the published record read
+        // `rua=mailto:YOUR-POSTMARK-ADDRESS@inbound.postmarkapp.com`, copied
+        // verbatim from a set of instructions. It is syntactically perfect, the
+        // destination domain authorizes it, and it collects nothing — the
+        // failure this whole section exists to prevent, arriving by a route the
+        // authorization lookup could not see. Worth its own message, because
+        // "the domain does not authorize you" sends the reader somewhere else
+        // entirely.
+        if (/^(your|my|<|\[)|placeholder|example|xxx|token-here/i.test(address)) {
+          problems.push(
+            `DMARC rua still contains an unsubstituted placeholder: ${address}\n` +
+              `    Replace it with the real reporting address, then re-run this check.\n` +
+              `    Reports go nowhere until you do, and nothing else will tell you.`,
+          );
           continue;
         }
         if (host === DOMAIN || host.endsWith(`.${DOMAIN}`)) {
@@ -221,8 +240,29 @@ const spfOf = (records) => records?.find((r) => r.toLowerCase().startsWith('v=sp
 
         const authHost = `${DOMAIN}._report._dmarc.${host}`;
         const auth = await txt(authHost);
-        if (auth && auth.some((r) => r.toLowerCase().startsWith('v=dmarc1'))) {
-          checked.push(`DMARC rua at ${host} is authorized (${authHost})`);
+        if (auth && auth.length > 0) {
+          // PRESENCE, not content, and the calibration is deliberate.
+          //
+          // RFC 7489 §7.1 says this should be a DMARC record (`v=DMARC1`), and
+          // every reporting service actually in use publishes exactly that —
+          // measured 2026-08-11: dmarcian, Cloudflare and Postmark's real
+          // reporting domain `dmarc.postmarkapp.com` all return `v=DMARC1;`.
+          // (A sibling, `inbound.postmarkapp.com`, returns an opaque token
+          // instead — which briefly looked like non-compliance until the real
+          // address turned out to be on the other domain.)
+          //
+          // Presence is still the right test, because it is what separates a
+          // reporting service from a mailbox provider that will silently bin
+          // your reports: **gmail.com publishes nothing here at all**, and that
+          // is the case this exists to catch. Requiring exact content would
+          // additionally reject any future provider that uses a token, and a
+          // guard that cries wolf gets deleted — so non-conforming content is
+          // reported as a caveat rather than a failure.
+          const shaped = auth.some((r) => r.toLowerCase().startsWith('v=dmarc1'));
+          checked.push(
+            `DMARC rua at ${host} is authorized (${authHost})` +
+              (shaped ? '' : ` — note: the record is not v=DMARC1, so strict reporters may still decline`),
+          );
         } else {
           problems.push(
             `DMARC rua points at ${host}, which does NOT authorize reports for ${DOMAIN}.\n` +
