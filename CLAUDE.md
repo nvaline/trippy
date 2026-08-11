@@ -966,16 +966,27 @@ not because Netlify learned to care. A commit that reaches `main` by any other r
 
 ## Auditing
 
-Twelve read-only audit agents in `.claude/agents/`, each owning one lane. Invoke the one that
+Thirteen read-only audit agents in `.claude/agents/`, each owning one lane. Invoke the one that
 matches the question; `trippy-security-auditor` and `trippy-auditor` together are the closest thing
-to "the audit", since they own the probe-backed core between them. The last two
-(`trippy-marketing-auditor` and `trippy-monetization-auditor`, both added 2026-08-08) are the only
-ones whose subject is outside the code — how users arrive for one, how revenue does for the other —
-and the only two directed to use web research; both still bind to the conventions file and the
-shared ledger (lanes `marketing` and `monetization`) like the rest.
+to "the audit", since they own the probe-backed core between them. **Three** have a subject outside
+the code and are the three directed to use web research — `trippy-marketing-auditor` (how users
+arrive) and `trippy-monetization-auditor` (how revenue does), both added 2026-08-08, and
+`trippy-playstore-auditor` (what Google Play would demand), added 2026-08-11. All three still bind
+to the conventions file and the shared ledger (lanes `marketing`, `monetization`, `playstore`) like
+the rest.
+
+**`trippy-playstore-auditor` audits a channel that does not exist yet**, which is the whole
+difficulty of its lane: there is no Android project, no manifest and no decision on record that
+trippy is going to a store. So its agent file spends its severity section insisting that a missing
+store artifact is **not** a defect in a working web app — grading one HIGH would corrupt a severity
+scale twelve other lanes share. Most of its output is `INFO` by design. It also inherits
+`docs/mobile-evaluation.md` as prior art and is told, in as many words, that the document's *status*
+claims are stale (it lists F-243, F-140 and F-147 as blocking; all three are fixed) while its
+reasoning is still sound.
 
 All run on Opus except **`trippy-security-auditor`, which is pinned to Fable 5** (`model: fable` in
-its frontmatter) — deliberate, because that lane is the deepest and most adversarial of the twelve.
+its frontmatter) — deliberate, because that lane is the deepest and most adversarial of the thirteen.
+**`trippy-playstore-auditor` is pinned to Fable 5 too**, at the owner's instruction.
 Don't "fix" that line to match the others.
 
 Each agent's lane is its `description:` frontmatter in `.claude/agents/` — the session is handed
@@ -989,12 +1000,12 @@ and maps the rest:
   *how*, so a convention changes in one place.
 - **`audit/ACCEPTED.md`** — deliberate tradeoffs no auditor may re-report. Each entry's `Scope:` line
   matters: an entry can accept an *omission* without accepting its *consequence*.
-- **`audit/FINDINGS.md`** — the cross-round ledger, shared by all ten with one `F-nnn` space. Every
+- **`audit/FINDINGS.md`** — the cross-round ledger, shared by all thirteen with one `F-nnn` space. Every
   finding ever reported, with a stable id and a status. Reports are snapshots; this is the memory,
   and every run updates it. Since **2026-08-07 it is an index and nothing else**: one table, one row
   per finding. The narrative moved to `audit/rounds/<date>.md` (what a round concluded) and
   `audit/fixes/<date>.md` (how a fix went), because the file had reached 4,687 lines / ~111k tokens —
-  of which 3,149 were prose — and `AUDITOR-CONVENTIONS.md` rule 6 tells all ten lanes to read it
+  of which 3,149 were prose — and `AUDITOR-CONVENTIONS.md` rule 6 tells every lane to read it
   before starting. That instruction was no longer possible to follow, which meant duplicate detection
   was degrading silently. **Status may appear only in the index**; `check-ledger.mjs` fails if a
   canonical row shows up in a narrative file, and that invariant is what made moving the prose safe.

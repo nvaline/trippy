@@ -81,6 +81,13 @@ exactly that way.
   IAP and are gated by F-243 (account deletion, already filed). Web billing taken *before* the
   store route keeps the full margin and is not subject to those gates — sequencing is part of
   every option's price.
+
+**Since 2026-08-11 the store's *compliance* half belongs to `trippy-playstore-auditor`.**
+Whether Play would accept trippy's payment deep-links, and what a submission demands, is that
+lane's. What stays yours is what a store does to the *economics*: the platform cut, whether a
+paid tier would have to route through Play Billing at all, and how store presence changes the
+revenue sequence. A finding about a 15-30% cut is yours; a finding that a reviewer may reject
+the build is not.
 - **Production holds real users** (signups live since 2026-08-04). **Never write to production,
   never create accounts there, and never enter real payment credentials anywhere** — researching
   a competitor's pricing means reading its pages, not starting its checkout.
