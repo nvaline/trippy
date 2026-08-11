@@ -64,7 +64,7 @@
            swipe past. It now lives at the bottom of the edit dialog behind a
            typed confirmation — the action destroys everything in the trip for
            everyone, and a mis-tap should not be able to start it. -->
-      <div class="absolute top-4 right-4 flex items-center gap-2">
+      <div class="absolute top-4 right-4 flex items-center">
         <!-- Invite is EXEMPT from `chromeOpacity`, on the back button's
              argument above and for a stronger reason.
 
@@ -91,34 +91,54 @@
         </button>
 
       @if (isCreator()) {
-        <!-- `hidden` once the fade completes, so the faded Edit stops holding a
-             44px hole open and Invite sits flush against `right-4`. Opacity
-             alone left the pill parked inboard of an invisible button.
+        <!-- The faded Edit must stop holding its 44px of space, or Invite sits
+             parked inboard of an invisible button instead of against `right-4`.
+             Opacity alone does not do that: an `opacity: 0` element keeps its
+             layout box.
 
-             It lands at the END of the fade, when this element is already at
-             opacity 0, so the only visible motion is Invite settling right —
-             nothing pops out of view.
+             Collapsed with a GRID rather than `display: none` or a width, so the
+             space closes smoothly and Invite glides right instead of jumping.
+             `1fr -> 0fr` on a grid column animates from the content's own width
+             to zero **without anyone having to hardcode what that width is** —
+             which matters here because a second control has lived in this group
+             before (Delete, until it moved into the edit dialog) and could
+             again. The inset lives on the inner element as `pl-2`, so the gap
+             is clipped away with everything else rather than surviving at zero
+             width.
 
-             `inert` is kept alongside it rather than relying on `display: none`
-             to do both jobs. F-264 is a statement about the TAB ORDER, and it
-             should not quietly become a side effect of a layout class that a
-             later change might swap for something else. -->
+             Where `grid-template-columns` cannot be animated, it snaps instead —
+             which is exactly the behaviour this replaces, so it degrades to no
+             worse than before.
+
+             `inert` is kept alongside rather than letting the clipping do the
+             job. F-264 is a statement about the TAB ORDER, and it should not
+             quietly become a side effect of a layout technique someone later
+             swaps out. -->
         <div
-          class="flex items-center gap-2 transition-opacity"
-          [style.opacity]="chromeOpacity()"
-          [class.hidden]="chromeOpacity() === 0"
-          [class.pointer-events-none]="chromeOpacity() === 0"
-          [attr.inert]="chromeOpacity() === 0 ? '' : null"
+          class="grid transition-[grid-template-columns] duration-200 motion-reduce:transition-none"
+          [style.grid-template-columns]="chromeOpacity() === 0 ? '0fr' : '1fr'"
         >
+          <div
+            class="overflow-hidden min-w-0 flex items-center gap-2 transition-opacity"
+            [style.opacity]="chromeOpacity()"
+            [class.pointer-events-none]="chromeOpacity() === 0"
+            [attr.inert]="chromeOpacity() === 0 ? '' : null"
+          >
+          <!-- `ml-2` here rather than padding on the clipped parent: with
+               border-box sizing, padding cannot compress below itself, so a
+               `pl-2` left 8px of the gap behind at zero width — measured, the
+               inset came to rest at 24px instead of 16px. A margin on the child
+               is inside the clipped area and goes with it. -->
           <button
             (click)="openEditExperience()"
-            class="h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
+            class="ml-2 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
             aria-label="Edit experience"
           >
             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
             </svg>
           </button>
+          </div>
         </div>
       }
       </div>
