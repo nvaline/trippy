@@ -122,8 +122,74 @@ export class BreachedPasswordError extends Error {
   }
 }
 
-/** Throws {@link BreachedPasswordError} if the password is known-breached. */
-export async function assertPasswordNotBreached(password: string): Promise<void> {
+/**
+ * Thrown for a password on the local common-password list.
+ *
+ * A DIFFERENT reason from `pwned`, deliberately. A pattern match is not evidence
+ * the password appeared in a breach, and telling a user it did would be a claim
+ * they cannot check and we cannot support.
+ */
+export class CommonPasswordError extends Error {
+  readonly code = 'weak_password';
+  readonly reasons = ['common'];
+
+  constructor() {
+    super('That password is one of the most commonly used.');
+    this.name = 'CommonPasswordError';
+  }
+}
+
+/**
+ * Is this one of the ~5,700 passwords spraying actually sends?
+ *
+ * The list is **dynamically imported** so its ~85 kB lands in its own chunk
+ * rather than the initial bundle, which has ~23 kB of budget headroom and could
+ * not absorb it. The cost is paid only by sessions that set a password.
+ *
+ * Returns `false` if the chunk cannot load — fail open, for the same reason the
+ * HIBP check does, and with an extra one specific to lazy loading: after a
+ * deploy an open tab may request a chunk that no longer exists (F-181). A stale
+ * chunk must not make signing up impossible.
+ */
+async function isCommonPassword(password: string): Promise<boolean> {
+  let common: ReadonlySet<string>;
+  try {
+    ({ COMMON_PASSWORDS: common } = await import('./common-passwords'));
+  } catch {
+    return false;
+  }
+
+  const lower = password.toLowerCase();
+  if (common.has(lower)) {
+    return true;
+  }
+
+  // One normalisation, and it carries most of the value: `Password2024!` is the
+  // dominant real-world shape, and it is the base that makes it guessable
+  // rather than the decoration. Trailing punctuation first, then trailing
+  // digits, so `summer2025!` reduces to `summer`.
+  const base = lower.replace(/[!@#$%^&*.?_-]+$/, '').replace(/\d+$/, '');
+
+  // The length floor is what keeps this from over-reaching: without it `1234`
+  // reduces to the empty string, and a long passphrase that happens to end in a
+  // year must NOT be judged by whatever prefix survives stripping. Rejecting a
+  // good password with a message the user cannot act on is worse than letting a
+  // mediocre one through.
+  return base.length >= 4 && base !== lower && common.has(base);
+}
+
+/**
+ * Throws if the password is one anyone would guess — locally first, then
+ * against the breach corpus.
+ *
+ * Order matters: the local list is free, instant, and works offline, so there is
+ * no reason to spend a network round trip to learn something already known here.
+ */
+export async function assertPasswordAcceptable(password: string): Promise<void> {
+  if (await isCommonPassword(password)) {
+    throw new CommonPasswordError();
+  }
+
   const count = await breachCount(password);
   // `null` — the check could not run — passes. See the fail-open note above.
   if (count !== null && count > 0) {

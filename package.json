@@ -21,6 +21,7 @@
     "db:restore:rehearse": "node scripts/db-restore-rehearse.mjs",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "db:gen-types": "node scripts/gen-types.mjs",
+    "gen:passwords": "node scripts/generate-common-passwords.mjs",
     "audit:probe": "node scripts/audit-probe.mjs",
     "audit:probe:security": "node scripts/audit-probe.mjs --file audit/probes/suites/security-fixes.mjs",
     "audit:probe:names": "node scripts/audit-probe.mjs --file audit/probes/suites/profile-names.mjs",

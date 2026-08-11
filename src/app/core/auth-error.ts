@@ -49,6 +49,10 @@ const BY_WEAK_PASSWORD_REASON: Record<string, string> = {
   length: `That password is too weak — use at least ${MIN_PASSWORD_LENGTH} characters.`,
   characters: 'That password needs a wider mix of characters — try adding numbers or symbols.',
   pwned: 'That password has appeared in a data breach. Choose a different one.',
+  // Not a GoTrue reason — ours, from the local common-password list. Worded
+  // apart from `pwned` on purpose: a pattern match is not evidence of a
+  // breach, and saying otherwise is a claim the user cannot check.
+  common: 'That password is too common. Choose something harder to guess.',
 };
 
 const WEAK_PASSWORD_FALLBACK = 'That password was rejected. Try a longer, less common one.';

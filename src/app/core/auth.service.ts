@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { assertPasswordNotBreached } from './pwned-password';
+import { assertPasswordAcceptable } from './pwned-password';
 import { Router } from '@angular/router';
 import type { Session } from '@supabase/supabase-js';
 import { safeReturnUrl } from '../auth/return-url';
@@ -425,7 +425,7 @@ export class AuthService {
     // there are three ways to set a password and a component is free to forget.
     // Throws a GoTrue-shaped weak_password/pwned error, which every caller
     // already renders correctly through describeAuthError.
-    await assertPasswordNotBreached(password);
+    await assertPasswordAcceptable(password);
 
     const { data, error } = await this.supabase.client.auth.signUp({
       email,
@@ -518,7 +518,7 @@ export class AuthService {
    * offering it otherwise (F-130).
    */
   async setPasswordFromRecovery(newPassword: string): Promise<void> {
-    await assertPasswordNotBreached(newPassword);
+    await assertPasswordAcceptable(newPassword);
     const { error } = await this.supabase.client.auth.updateUser({ password: newPassword });
     if (error) {
       throw error;
@@ -562,7 +562,7 @@ export class AuthService {
     // oracle: submit any current password and a candidate new one, and the
     // response distinguishes "breached" from "wrong current password" without
     // ever proving account ownership.
-    await assertPasswordNotBreached(newPassword);
+    await assertPasswordAcceptable(newPassword);
 
     const { error } = await this.supabase.client.auth.updateUser({ password: newPassword });
     if (error) {
