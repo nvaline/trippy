@@ -282,6 +282,25 @@ describe('the experience header collapses without stranding you', () => {
       .toBeLessThanOrEqual(cover.bottom);
   });
 
+  it('lets Invite sit flush right once the faded Edit stops holding space', async () => {
+    // The faded Edit kept its layout box, so Invite stayed parked ~44px inboard
+    // of an invisible button. Asserting the GAP rather than a coordinate: the
+    // pill's right edge should end up as close to the cover's as the back
+    // button's left edge is to the other side, since both are `-4` insets.
+    await collapse();
+
+    const invite = inviteButton().getBoundingClientRect();
+    const cover = backLink().parentElement!.getBoundingClientRect();
+    const back = backLink().getBoundingClientRect();
+
+    const rightInset = cover.right - invite.right;
+    const leftInset = back.left - cover.left;
+
+    expect(rightInset)
+      .withContext(`invite right inset ${rightInset} vs back left inset ${leftInset}`)
+      .toBeCloseTo(leftInset, 0);
+  });
+
   // ---- F-264: faded chrome must leave the tab order --------------------------
 
   it('takes faded chrome out of the tab order, not merely out of reach of a mouse', async () => {

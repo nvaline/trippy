@@ -91,9 +91,22 @@
         </button>
 
       @if (isCreator()) {
+        <!-- `hidden` once the fade completes, so the faded Edit stops holding a
+             44px hole open and Invite sits flush against `right-4`. Opacity
+             alone left the pill parked inboard of an invisible button.
+
+             It lands at the END of the fade, when this element is already at
+             opacity 0, so the only visible motion is Invite settling right —
+             nothing pops out of view.
+
+             `inert` is kept alongside it rather than relying on `display: none`
+             to do both jobs. F-264 is a statement about the TAB ORDER, and it
+             should not quietly become a side effect of a layout class that a
+             later change might swap for something else. -->
         <div
           class="flex items-center gap-2 transition-opacity"
           [style.opacity]="chromeOpacity()"
+          [class.hidden]="chromeOpacity() === 0"
           [class.pointer-events-none]="chromeOpacity() === 0"
           [attr.inert]="chromeOpacity() === 0 ? '' : null"
         >
