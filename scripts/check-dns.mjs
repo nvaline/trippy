@@ -91,6 +91,35 @@ async function txt(name) {
   return sawAbsence ? null : undefined;
 }
 
+/**
+ * MX hosts for a name, `null` when the name exists but has none.
+ *
+ * Same two-resolver discipline as `txt` above: an absence is only an absence
+ * when both agree.
+ */
+async function mx(name) {
+  let sawAbsence = false;
+  for (const address of RESOLVERS) {
+    const resolver = new Resolver({ timeout: 5000, tries: 2 });
+    resolver.setServers([address]);
+    try {
+      const records = await resolver.resolveMx(name);
+      if (records.length > 0) {
+        return records.map((r) => `${r.priority} ${r.exchange}`);
+      }
+      sawAbsence = true;
+    } catch (error) {
+      if (error.code === 'ENOTFOUND' || error.code === 'ENODATA') {
+        sawAbsence = true;
+        continue;
+      }
+      problems.push(`${name}: MX lookup failed via ${address} (${error.code ?? error.message}).`);
+      return undefined;
+    }
+  }
+  return sawAbsence ? null : undefined;
+}
+
 /** Parses a DMARC or SPF record into its tags. */
 function tags(record) {
   return Object.fromEntries(
@@ -167,7 +196,44 @@ const spfOf = (records) => records?.find((r) => r.toLowerCase().startsWith('v=sp
   }
 }
 
-// --- 4. DMARC, and the trap that makes reports vanish -----------------------
+// --- 4. The domain can RECEIVE mail, because the legal pages promise it ------
+//
+// F-270. Everything above is about *sending*; this is the other direction, and
+// it was missing entirely. `privacy@itrippy.net` is named four times across the
+// live privacy policy and terms — as the data-export path, as the deletion path
+// for someone who cannot sign in, and as general contact — and the domain had
+// **no MX record at all**, so every one of those messages bounced.
+//
+// With no MX, delivery falls back to the apex A record, which is Netlify's web
+// edge. It speaks HTTP and not SMTP, so the failure is total rather than
+// degraded.
+//
+// This asserts the *precondition*, and the distinction is worth keeping: an MX
+// record proves someone is willing to accept mail for the domain, not that a
+// mailbox exists behind it or that anyone reads it. DNS presence is not
+// delivery. Closing F-270 needs a real test message, seen to arrive.
+{
+  const hosts = await mx(DOMAIN);
+  if (hosts === null) {
+    problems.push(
+      `${DOMAIN} has NO MX record, so it cannot receive mail (F-270).
+` +
+        `    The live privacy policy and terms name privacy@${DOMAIN} as the data-export path
+` +
+        `    and as the deletion path for a user who cannot sign in. Both bounce today.
+` +
+        `    Squarespace offers free forwarding, which writes MX for you — after which
+` +
+        `    re-run this check, because it also writes SPF and DMARC and could overwrite
+` +
+        `    the records asserted above.`,
+    );
+  } else if (hosts) {
+    checked.push(`${DOMAIN} accepts mail (MX: ${hosts.join(', ')}) — presence, not delivery`);
+  }
+}
+
+// --- 5. DMARC, and the trap that makes reports vanish -----------------------
 {
   const records = await txt(EXPECTED.dmarcHost);
   const dmarc = records?.find((r) => r.toLowerCase().startsWith('v=dmarc1'));
