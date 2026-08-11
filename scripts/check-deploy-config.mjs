@@ -197,6 +197,64 @@ for (const host of [...origins].sort()) {
 }
 checked.push(`${origins.size} external origin(s) reconciled against the CSP`);
 
+// --- 6. The build-skip rule cannot exclude anything that reaches the site ----
+//
+// `netlify.toml`'s `ignore` command skips a build when a commit range changed
+// nothing that matters. The failure mode is silent and expensive: exclude a
+// path that CAN reach the served site and that change simply never deploys,
+// while every local check stays green and the symptom — "the live site does not
+// match the repo" — looks exactly like Netlify ignoring public/_headers, which
+// is a real defect this project has already spent a day on.
+//
+// So the paths that produce the deploy are named here, and excluding any of
+// them fails. Note the check runs against the source of the rule rather than
+// its effect; the effect is only observable on Netlify.
+const toml = existsSync('netlify.toml') ? readFileSync('netlify.toml', 'utf8') : '';
+const ignoreLine = /^\s*ignore\s*=\s*"(.*)"\s*$/m.exec(
+  // Comments first — this file explains the rule at length directly above it,
+  // and a raw scan reads the explanation as the rule. House rule by now.
+  toml
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .join('\n'),
+);
+
+if (ignoreLine) {
+  const rule = ignoreLine[1];
+  const MUST_BUILD = ['src', 'public', 'angular.json', 'package.json', 'package-lock.json', 'netlify.toml'];
+  const wronglyExcluded = MUST_BUILD.filter((path) =>
+    new RegExp(`':\\(exclude\\)${path.replace('.', '\\.')}`).test(rule),
+  );
+
+  if (wronglyExcluded.length > 0) {
+    problems.push(
+      `netlify.toml's ignore rule excludes ${wronglyExcluded.join(', ')}, which the deploy is built from.\n` +
+        `    A change there would silently never reach the live site, and the symptom is\n` +
+        `    indistinguishable from Netlify not honouring the config at all.`,
+    );
+  }
+
+  // Netlify's contract is exit 0 = skip. `git diff --quiet` also exits non-zero
+  // when it ERRORS — a missing $CACHED_COMMIT_REF on a first or shallow build —
+  // so the rule must be built on it rather than on anything that swallows a
+  // failure into a 0. "Could not tell" has to mean "build".
+  if (!/git diff --quiet/.test(rule)) {
+    problems.push(
+      `netlify.toml's ignore rule does not use \`git diff --quiet\`.\n` +
+        `    Whatever replaces it must still exit NON-ZERO when it cannot tell, or an\n` +
+        `    error becomes a silently skipped deploy.`,
+    );
+  }
+  if (/\|\||;\s*(true|exit 0)/.test(rule)) {
+    problems.push(
+      `netlify.toml's ignore rule swallows a failure into exit 0, which turns "I could not\n` +
+        `    tell whether anything changed" into "skip the deploy".`,
+    );
+  }
+
+  checked.push('build-skip rule excludes only non-deploying paths, and fails toward building');
+}
+
 // --- Report -----------------------------------------------------------------
 if (problems.length > 0) {
   console.error('check-deploy-config: the build and the Netlify config disagree.\n');

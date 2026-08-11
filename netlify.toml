@@ -16,6 +16,29 @@
   command = "npm run build"
   publish = "dist/trippy/browser"
 
+  # Skip the build when a commit range changed nothing that can reach the
+  # served site. Netlify's contract: exit 0 = skip, non-zero = build.
+  #
+  # Worth having because this repository writes a lot of prose — audit
+  # narratives, ledger rows, CLAUDE.md — and since 2026-08-11 every change
+  # arrives through a pull request, so a docs-only change would otherwise cost
+  # a preview build AND a merge build at ~15 credits each against 300/month.
+  # That arithmetic is what caused the 2026-08-05 deploy freeze.
+  #
+  # It is an ALLOW-LIST INVERTED, and that is the safety property: the excluded
+  # paths are named, so anything not named — src/, public/, angular.json,
+  # package.json, this file — always builds. Excluding a path that *can* reach
+  # the site would mean a CSP or redirect change silently never deploying,
+  # which is a defect that looks exactly like Netlify ignoring the file.
+  # `scripts/check-deploy-config.mjs` fails if this line ever excludes one of
+  # them.
+  #
+  # Fails toward BUILDING, deliberately. `git diff` exits non-zero both when
+  # there are changes and when it errors — and it does error when
+  # $CACHED_COMMIT_REF is absent, which happens on a first build and can happen
+  # on a shallow clone. "I could not tell" must mean "build", never "skip".
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':(exclude)audit' ':(exclude)docs' ':(exclude)*.md'"
+
 [context.deploy-preview]
   command = "npm run build -- --configuration development"
 
