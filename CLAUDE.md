@@ -680,10 +680,21 @@ is exactly what F-118 was.
   throws a **GoTrue-shaped** `weak_password`/`pwned` error so the copy already in
   `describeAuthError` renders it unchanged. It **fails open**: an unreachable HIBP must not stop
   people creating accounts. `api.pwnedpasswords.com` is in the CSP's `connect-src` for this.
-- **The per-IP auth rate limit is 33 attempts — in 5.7 seconds** (measured 2026-08-11 with
-  `npm run audit:rate-limit`, reproducing the original figure and adding the timing the finding
-  never recorded). That script deliberately exhausts the budget, so nothing else should be
-  authenticating against dev while it runs, and it is excluded from the default probe suite.
+- **The per-IP auth limit is a TOKEN BUCKET: ~30 burst, refilling ~1 per 2 seconds** — so roughly
+  30/minute, **~1,800/hour** sustained (measured 2026-08-11; `npm run audit:rate-limit` reports the
+  burst, and the refill was measured by exhausting it four times in a row). The finding's "33
+  attempts" describes only the burst, which is the least interesting half: **recovery takes about
+  two seconds**, so the ceiling that matters is the refill rate, not the burst.
+  
+  That shape decides the tuning. The **burst** is what legitimate users need — trippy's users are
+  groups in one room sharing one IP by construction, so a trip onboarding together is a clump of
+  ~12-20 requests — while the **refill** is what an attacker lives on. Protect the burst (≥20),
+  lower the sustained rate. And keep it in proportion: 1,800 guesses/hour cracks nothing with a
+  HIBP-clean password, and the spraying attack this rate enables is what the breach check above
+  removes the fuel for.
+  
+  `audit:rate-limit` deliberately exhausts the budget, so nothing else should be authenticating
+  against dev while it runs; it is excluded from the default probe suite for that reason.
 
 The last two columns were added 2026-08-07 and neither is covered by `check:auth`, for the same
 reason: `/auth/v1/settings` does not expose them. **JWT expiry** is asserted for dev by
