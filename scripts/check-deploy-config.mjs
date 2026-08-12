@@ -248,7 +248,24 @@ const ignoreLine = /^\s*ignore\s*=\s*"(.*)"\s*$/m.exec(
 
 if (ignoreLine) {
   const rule = ignoreLine[1];
-  const MUST_BUILD = ['src', 'public', 'angular.json', 'package.json', 'package-lock.json', 'netlify.toml'];
+  // Everything the served output is a function of. `.nvmrc` picks Netlify's
+  // Node version, the tsconfigs shape compilation, tailwind.config feeds the
+  // stylesheet, and `.gitattributes` pins the LF checkout the CSP's inline
+  // hash depends on (F-216) — added 2026-08-12 when the exclusion list was
+  // widened, because the moment exclusions become routine is the moment one
+  // of these gets excluded by someone pattern-matching.
+  const MUST_BUILD = [
+    'src',
+    'public',
+    'angular.json',
+    'package.json',
+    'package-lock.json',
+    'netlify.toml',
+    '.nvmrc',
+    'tsconfig',
+    'tailwind.config',
+    '.gitattributes',
+  ];
   const wronglyExcluded = MUST_BUILD.filter((path) =>
     new RegExp(`':\\(exclude\\)${path.replace('.', '\\.')}`).test(rule),
   );
