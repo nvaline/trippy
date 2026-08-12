@@ -726,6 +726,24 @@ Five things worth not rediscovering:
 green by exit code. **The migration must reach production before the client** — the pre-flight calls
 `experience_storage_bytes`, which is the opposite ordering from F-146's.
 
+**2026-08-12: every trigger function revokes EXECUTE from the client roles (F-277), on both
+projects.** Grant-only, no client half, so no ordering constraint either way. Both projects read
+**186 columns, 68 policies, 24 indexes**; `db:check-parity` **58/58 both ways**; production rolled
+out after a verified backup (`trippy-production-20260812T180627Z.dump`, 384 kB, 753 TOC entries,
+**63 rows across 30 tables** — up from 51/27 two days earlier, so real users are active).
+
+Two things worth carrying forward from it:
+
+- **Revoking EXECUTE does not stop a trigger firing** — Postgres checks that privilege when the
+  trigger is CREATED, not each time it fires. Documented, and still verified by firing all of them,
+  because `handle_new_user` runs on `auth.users` insert and being wrong means nobody can sign up.
+  `audit:e2e:account-deletion` is the proof that matters: it signs up a throwaway account and later
+  asserts on its scrubbed profile shell, so a profile existing at all is that trigger firing.
+- **`db:check-live` cannot see grants** — its scope is columns, policies and indexes. So "the
+  migration applied" was not accepted as "the grant is gone": both projects were read directly with
+  `has_function_privilege` over `pg_proc`, 15/15 revoked on each. Any future grant work needs the
+  same direct read; nothing in the standard checks covers it.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
