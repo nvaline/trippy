@@ -372,9 +372,19 @@ create table chat_messages (
   -- null author_id means a system message (e.g. "new event added"), not
   -- attached to any user; see notify_chat_of_new_itinerary_item() below.
   author_id uuid references profiles (id),
-  body text not null,
+  -- Nullable only because a tombstone has no body (F-146); a live message must
+  -- have one, which chat_messages_body_present_unless_deleted enforces. That
+  -- makes `body is null` exactly equivalent to "deleted", so the thread renders
+  -- the tombstone off one column instead of two that could disagree.
+  body text,
+  -- deleted_by is kept separate from author_id because they are NOT always
+  -- equal here: the experience creator may delete a member's message, which is
+  -- what makes F-271's report flow have a remedy.
+  deleted_at timestamptz,
+  deleted_by uuid references profiles (id),
   created_at timestamptz not null default now(),
-  constraint chat_messages_body_length check (char_length(body) <= 2000)
+  constraint chat_messages_body_length check (char_length(body) <= 2000),
+  constraint chat_messages_body_present_unless_deleted check (deleted_at is not null or body is not null)
 );
 
 -- ============================================================
@@ -468,6 +478,7 @@ alter table chat_messages
   add column itinerary_item_id uuid,
   add column itinerary_item_deleted_by uuid references profiles (id),
   add column itinerary_item_deleted_at timestamptz;
+
 
 -- Posts a centered, author-less system message to the experience chat
 -- summarizing a newly created itinerary item. Skipped for private items,
@@ -1940,6 +1951,106 @@ create policy "members can view chat" on chat_messages for select to authenticat
 create policy "members can post chat" on chat_messages for insert to authenticated
   with check (is_experience_member(experience_id) and author_id = auth.uid());
 
+-- The archive behind delete_chat_message() (F-146), shaped exactly like
+-- deleted_comments: INSERT-ONLY for clients, with no select/update/delete
+-- policy AND no privilege. The double spelling is F-215's — a restore
+-- re-CREATEs objects and Supabase's default privileges grant ALL on them, and
+-- pg_dump's ACL output is purely additive, so only a *declared* revoke returns.
+--
+-- Archiving was a decision rather than a default, and F-271 is the reason: a
+-- member reports a message, the organiser is notified, and if the author
+-- deletes it first the organiser opens the trip and finds nothing. The privacy
+-- policy discloses this, and promised-capabilities.test.mjs holds the two
+-- together — the table exists iff the policy says so.
+create table deleted_chat_messages (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid not null,
+  -- Nullable like deleted_comments': an archive outlives its experience.
+  experience_id uuid,
+  author_id uuid not null,
+  body text not null,
+  message_created_at timestamptz not null,
+  deleted_by uuid not null,
+  deleted_at timestamptz not null default now(),
+  constraint deleted_chat_messages_author_id_fkey
+    foreign key (author_id) references profiles (id) on delete cascade,
+  constraint deleted_chat_messages_deleted_by_fkey
+    foreign key (deleted_by) references profiles (id) on delete cascade
+);
+
+alter table deleted_chat_messages enable row level security;
+
+revoke select, insert, update, delete on table public.deleted_chat_messages from anon, authenticated;
+
+-- The ONLY write path for deleting a message. No UPDATE policy is added to
+-- chat_messages: a definer function can archive and blank as one operation
+-- where a policy could authorise only half of it — the same reason
+-- delete_comment() owns comment deletion.
+--
+-- Two callers may delete, and the second is the one worth explaining. The
+-- author, obviously; and the **experience creator**, because F-271's
+-- notification tells them a message was reported and invites them to act, and
+-- until this function existed there was nothing they could do about a message
+-- they did not write.
+--
+-- SYSTEM MESSAGES RESIST BOTH (`author_id is not null`). They are the
+-- itinerary's own record rather than anyone's speech, they already tombstone
+-- themselves when their item is deleted, and nobody authored them to take back.
+--
+-- Membership is checked in both branches: authorship does not outlive
+-- membership (F-064), and a definer function never passes through the SELECT
+-- policy, so this is the only place that can say so (F-193).
+create function public.delete_chat_message(p_message_id uuid)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_message chat_messages%rowtype;
+  v_is_creator boolean;
+begin
+  select * into v_message
+  from chat_messages
+  where id = p_message_id
+    and deleted_at is null
+    and author_id is not null
+  for update;
+
+  if not found then
+    raise exception 'No such message to delete';
+  end if;
+
+  if not is_experience_member(v_message.experience_id) then
+    raise exception 'No such message to delete';
+  end if;
+
+  select created_by = auth.uid() into v_is_creator
+  from experiences
+  where id = v_message.experience_id;
+
+  if v_message.author_id <> auth.uid() and not coalesce(v_is_creator, false) then
+    raise exception 'No such message to delete';
+  end if;
+
+  insert into deleted_chat_messages (
+    message_id, experience_id, author_id, body, message_created_at, deleted_by
+  )
+  values (
+    v_message.id, v_message.experience_id, v_message.author_id,
+    v_message.body, v_message.created_at, auth.uid()
+  );
+
+  update chat_messages
+  set body = null,
+      deleted_at = now(),
+      deleted_by = auth.uid()
+  where id = p_message_id;
+end;
+$$;
+
+revoke execute on function public.delete_chat_message(uuid) from public, anon;
+grant execute on function public.delete_chat_message(uuid) to authenticated;
+
 -- enable realtime (live-updating chat) for this table. Row-level security
 -- still applies to realtime subscriptions, so this doesn't broaden access
 -- beyond the policies above.
@@ -3018,6 +3129,7 @@ declare
   v_creator uuid;
   v_experience_name text;
   v_what text;
+  v_remedy text;
 begin
   select created_by, name into v_creator, v_experience_name
   from experiences where id = new.experience_id;
@@ -3048,12 +3160,24 @@ begin
     else 'something'
   end;
 
+  -- Only what this organiser can actually do about this kind of thing. The
+  -- first version said "You can remove content or members from the trip",
+  -- and the content half was false for everything they did not write: there is
+  -- no organiser moderation right in this schema. F-146 made it true for chat
+  -- by authorising the creator in delete_chat_message(); it remains false for
+  -- media, comments and ideas, which is filed as its own finding rather than
+  -- papered over here.
+  v_remedy := case new.target_kind
+    when 'message' then 'You can delete the message, or remove members from the trip.'
+    else 'You can remove members from the trip.'
+  end;
+
   insert into public.notifications (experience_id, recipient_id, body)
   values (
     new.experience_id,
     v_creator,
     'Someone reported ' || v_what || ' in ' || coalesce(v_experience_name, 'your trip')
-      || '. You can remove content or members from the trip.'
+      || '. ' || v_remedy
   );
 
   return new;

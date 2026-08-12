@@ -8,9 +8,14 @@ import { fetchPage } from './page-query';
 
 interface ChatMessageRow {
   id: string;
-  body: string;
+  // Nullable since F-146 — a tombstone has no body. Deliberately not blanked to
+  // '' server-side: the generated types make this `string | null`, so every
+  // render site became a compile error rather than an empty bubble.
+  body: string | null;
   author_id: string | null;
   created_at: string;
+  deleted_at: string | null;
+  deleted_by: string | null;
   itinerary_item_id: string | null;
   itinerary_item_deleted_by: string | null;
   itinerary_item_deleted_at: string | null;
@@ -95,7 +100,7 @@ export class ExperienceChatStore implements OnDestroy {
   private chatChannel: RealtimeChannel | null = null;
 
   private readonly CHAT_SELECT =
-    'id, body, author_id, created_at, itinerary_item_id, itinerary_item_deleted_by, itinerary_item_deleted_at';
+    'id, body, author_id, created_at, deleted_at, deleted_by, itinerary_item_id, itinerary_item_deleted_by, itinerary_item_deleted_at';
 
   /**
    * Loads the newest page of the conversation. Runs on construction and again
@@ -203,6 +208,8 @@ export class ExperienceChatStore implements OnDestroy {
       itineraryItemId: row.itinerary_item_id,
       itineraryItemDeletedBy: this.resolveAuthorOrNull(row.itinerary_item_deleted_by),
       itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
+      deletedBy: this.resolveAuthorOrNull(row.deleted_by),
+      deletedAt: row.deleted_at ? new Date(row.deleted_at) : null,
     };
   }
 
@@ -254,16 +261,16 @@ export class ExperienceChatStore implements OnDestroy {
         },
         (payload) => {
           const row = payload.new as ChatMessageRow;
+          // Re-map the whole row rather than picking fields. This handler used
+          // to copy only the two itinerary-tombstone columns, which was correct
+          // when a trigger was the only thing that ever updated a chat message
+          // — and became a silent bug the moment deletion landed (F-146): the
+          // delete arrived over this exact channel and was dropped on the
+          // floor, so every OTHER open tab kept showing the text until reload.
+          // The failure is invisible to the person deleting, which is what
+          // makes it worth stating here.
           this.messages.update((messages) =>
-            messages.map((m) =>
-              m.id === row.id
-                ? {
-                    ...m,
-                    itineraryItemDeletedBy: this.resolveAuthorOrNull(row.itinerary_item_deleted_by),
-                    itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
-                  }
-                : m,
-            ),
+            messages.map((m) => (m.id === row.id ? this.toMessage(row) : m)),
           );
         },
       )
@@ -297,6 +304,38 @@ export class ExperienceChatStore implements OnDestroy {
 
     if (error) {
       this.chatError.set("Couldn't send your message. Try again.");
+      return false;
+    }
+
+    return true;
+  }
+
+  /**
+   * Deletes a message (F-146). Soft: the row survives as a tombstone, its body
+   * moves to an archive, and the thread renders "Message deleted".
+   *
+   * Through an RPC because there is no UPDATE or DELETE policy on the table at
+   * all — `delete_chat_message` is the only write path, and it owns the archive
+   * insert and the blanking as one operation. It authorises the author *or* the
+   * trip's creator, so this is also what the organiser uses on a reported
+   * message (F-271).
+   *
+   * No optimistic update: the realtime UPDATE this triggers comes back through
+   * the same channel every other member is on, so the local thread is updated
+   * by the same path as theirs. One code path, one behaviour to get right.
+   */
+  async deleteMessage(messageId: string): Promise<boolean> {
+    this.chatError.set(null);
+    const { error } = await this.supabase.client.rpc('delete_chat_message', {
+      p_message_id: messageId,
+    });
+
+    if (error) {
+      // The server refuses with one message for every reason — not yours, not a
+      // member any more, already deleted, a system message — deliberately, so
+      // it reveals nothing. The likeliest by far is that someone else got there
+      // first, so say the recoverable thing.
+      this.chatError.set("Couldn't delete that message. It may already be gone — try reloading.");
       return false;
     }
 

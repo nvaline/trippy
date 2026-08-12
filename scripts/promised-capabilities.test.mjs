@@ -239,6 +239,36 @@ test('the privacy policy describes counting if and only if counters exist', () =
   );
 });
 
+/**
+ * The archive disclosure and the archives themselves have to agree (F-146).
+ *
+ * Same shape as the counting biconditional above, and added for the same
+ * reason: `deleted_chat_messages` retains the text of a message its author
+ * asked to remove, indefinitely and past account deletion. A retention the
+ * policy does not mention is the kind of thing that is only ever discovered by
+ * someone who is already unhappy.
+ *
+ * Both directions matter. The table without the sentence is a policy that
+ * omits a real retention; the sentence without the table over-claims what is
+ * kept, which is a smaller sin and still a false statement about someone's
+ * data.
+ */
+test('the privacy policy names chat archiving if and only if the archive exists', () => {
+  const schema = read('supabase/schema.sql');
+  const policy = read('src/app/legal/privacy.component.html');
+
+  const archiveExists = /create table deleted_chat_messages/.test(schema);
+  const policyNamesChat = /delete a comment or a chat message, its original text is kept/i.test(policy);
+
+  assert.equal(
+    policyNamesChat,
+    archiveExists,
+    archiveExists
+      ? 'deleted_chat_messages exists but the privacy policy still names comments only (F-146)'
+      : 'the privacy policy describes a chat archive that does not exist',
+  );
+});
+
 test('the policy still refuses third-party analytics and tracking', () => {
   // The part that must survive the rewrite. "No analytics" became "no
   // third-party analytics" so the sentence could stay true — that is a

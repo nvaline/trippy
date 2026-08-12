@@ -24,6 +24,8 @@ describe('chat grouping', () => {
       itineraryItemId: null,
       itineraryItemDeletedBy: null,
       itineraryItemDeletedAt: null,
+      deletedBy: null,
+      deletedAt: null,
     };
   }
 

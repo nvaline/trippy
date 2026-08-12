@@ -34,6 +34,8 @@ export class ChatTabComponent {
 
   /** F-271: which message the report sheet is open for. */
   protected readonly reportingMessageId = signal<string | null>(null);
+  /** F-146: which message the delete confirmation is open for. */
+  protected readonly confirmingDeleteId = signal<string | null>(null);
   // Only for selectItineraryItem below. The component mediates the chat ->
   // itinerary click-through so neither store has to know the other exists.
   private readonly itineraryStore = inject(ItineraryStore);
@@ -119,6 +121,34 @@ export class ChatTabComponent {
       },
       { injector: this.injector },
     );
+  }
+
+  /**
+   * Whether this viewer may delete this message (F-146).
+   *
+   * Three conditions, and the server enforces all three independently in
+   * `delete_chat_message` — this only decides whether to *offer* the control,
+   * because an affordance that fails on click is worse than an absent one.
+   *
+   *   * Not already deleted. A tombstone has nothing left to remove.
+   *   * Not a system message. `author === null` marks one: they are the
+   *     itinerary's own record rather than anyone's speech, and they tombstone
+   *     themselves when their item goes.
+   *   * Yours, or you created the trip. The second is what gives F-271's report
+   *     flow a remedy — before it, the organiser was told a message had been
+   *     reported and could do nothing about it.
+   */
+  protected canDelete(message: ChatMessage): boolean {
+    if (message.text === null || !message.author) {
+      return false;
+    }
+    const createdBy = this.context.experience?.createdBy;
+    return this.isMe(message.author) || (!!createdBy && this.isMe({ id: createdBy }));
+  }
+
+  protected async deleteMessage(messageId: string): Promise<void> {
+    this.confirmingDeleteId.set(null);
+    await this.chat.deleteMessage(messageId);
   }
 
   protected isMe(member: { id: string }): boolean {

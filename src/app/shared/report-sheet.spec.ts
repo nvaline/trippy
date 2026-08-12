@@ -104,6 +104,27 @@ describe('report sheet', () => {
     }
   });
 
+  it('claims only the remedy the organiser actually has for this kind', async () => {
+    // F-271 shipped "who can remove content and members". The content half was
+    // false for everything the organiser did not write — the schema has no
+    // organiser moderation right at all. F-146 made it true for chat only, by
+    // authorising the trip's creator in delete_chat_message().
+    //
+    // The fixture is pointed at a `message`, so the specific remedy is correct
+    // here; the generic branch is asserted below.
+    expect(text()).toMatch(/delete the message/i);
+    expect(text()).withContext('no unqualified claim about "content"').not.toMatch(/remove content/i);
+  });
+
+  it('drops the delete claim for the kinds nobody can delete', async () => {
+    fixture.componentRef.setInput('kind', 'media');
+    fixture.componentRef.setInput('label', 'this photo');
+    fixture.detectChanges();
+
+    expect(text()).not.toMatch(/delete the (message|photo)/i);
+    expect(text()).toMatch(/remove members/i);
+  });
+
   it('says the reporter is not named, because that is what makes it usable', async () => {
     // In a group of friends, attribution is what stops people reporting at all.
     // The database honours this — the notification body never includes

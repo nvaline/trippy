@@ -64,8 +64,29 @@ function modalsIn(source) {
   return found;
 }
 
+/**
+ * Comments are stripped before anything is scanned.
+ *
+ * This file read prose as code until 2026-08-12: a template comment *explaining*
+ * that `appModal` supplies the focus trap was counted as a modal, and then
+ * failed for having no `class="relative"` — pointing at a line number inside a
+ * paragraph of English. The reported defect was in the comment; the real one
+ * was here.
+ *
+ * It is the sixth script in this repository to need exactly this change (the
+ * others landed 2026-08-10, when `check:deploy` demanded a CSP entry for an
+ * origin five files were explaining the removal of). House rule, worth keeping
+ * in one sentence: **a guard that reads source must strip prose first.**
+ *
+ * Deliberately replaced with a newline per line rather than deleted, so the
+ * line numbers in every failure message still point where a reader expects.
+ */
+function withoutComments(source) {
+  return source.replace(/<!--[\s\S]*?-->/g, (block) => block.replace(/[^\n]/g, ''));
+}
+
 const modals = templates(SRC).flatMap((file) =>
-  modalsIn(readFileSync(file, 'utf8')).map((modal) => ({ ...modal, file })),
+  modalsIn(withoutComments(readFileSync(file, 'utf8'))).map((modal) => ({ ...modal, file })),
 );
 
 test('the app still has the modals this file exists to check', () => {
