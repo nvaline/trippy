@@ -7,16 +7,20 @@ import {
   computed,
   effect,
   inject,
+  signal,
   viewChild,
 } from '@angular/core';
 import * as L from 'leaflet';
+import { FormsModule } from '@angular/forms';
 import { ExperienceCoverComponent } from '../dashboard/experience-cover.component';
 import { tooltipLabel } from './tooltip-label';
 import { Router, RouterLink } from '@angular/router';
-import { Experience, isCompleted } from '../dashboard/experience';
+import { Experience } from '../dashboard/experience';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceLoadStateComponent } from '../shared/experience-load-state.component';
 import { GeocodingService } from './geocoding.service';
+import { MAP_DATE_FILTERS, MapDateFilter, filterForMap, mapFilterCounts } from './map-filter';
+import { pinPopup, trippyPinIcon } from './trippy-pin';
 
 const NOMINATIM_DELAY_MS = 1100;
 const DEFAULT_CENTER: L.LatLngTuple = [39.8, -98.6];
@@ -29,10 +33,12 @@ const SINGLE_PIN_ZOOM = 10;
   // Leaflet's stylesheet is scoped to this component rather than listed in
   // angular.json's global styles, so it isn't render-blocking on every other
   // route. Angular's default emulated encapsulation would rewrite these
-  // selectors and break the plugin's own markup, hence None.
-  styleUrls: ['../../../node_modules/leaflet/dist/leaflet.css'],
+  // selectors and break the plugin's own markup, hence None — which also
+  // means map.component.css is global once loaded; everything in it is
+  // namespaced accordingly.
+  styleUrls: ['../../../node_modules/leaflet/dist/leaflet.css', './map.component.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [RouterLink, ExperienceLoadStateComponent, ExperienceCoverComponent],
+  imports: [RouterLink, FormsModule, ExperienceLoadStateComponent, ExperienceCoverComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MapComponent implements OnDestroy {
@@ -42,51 +48,102 @@ export class MapComponent implements OnDestroy {
 
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapContainer');
 
-  protected readonly completed = computed(() => this.experienceService.experiences().filter(isCompleted));
+  protected readonly dateFilters = MAP_DATE_FILTERS;
+  protected readonly dateFilter = signal<MapDateFilter>('all');
+  protected query = '';
+  /** Mirrors `query` as a signal so the marker reconcile effect tracks it. */
+  protected readonly querySignal = signal('');
+
+  protected readonly all = computed(() => this.experienceService.experiences());
+  protected readonly filtered = computed(() => filterForMap(this.all(), this.dateFilter(), this.querySignal()));
+  protected readonly counts = computed(() => mapFilterCounts(this.all()));
 
   private map: L.Map | null = null;
+  /**
+   * Mirrors `map` for the reconcile effect. Effects wake only on SIGNAL
+   * reads, and `map` is a plain field — without this, the reconcile effect
+   * runs once before the map exists, returns, and never runs again: zero
+   * pins, forever, found by the page spec before it could ship.
+   */
+  private readonly mapReady = signal(false);
   private readonly markers = new Map<string, L.Marker>();
   private initialized = false;
 
   /**
-   * Set by ngOnDestroy so the geocoding loop stops (F-157).
-   *
-   * populateMarkers walks every experience without coordinates, one per 1.1s
-   * to respect Nominatim's rate limit — so it routinely outlives the screen
-   * that started it. Without this it kept geocoding, kept writing coordinates,
-   * and kept calling addMarker against a map that had already been removed,
-   * for as long as the list was.
+   * True once the person has panned or zoomed themselves. Until then the map
+   * may re-fit as geocoding results land; afterwards it must not — a view the
+   * user chose being yanked away by a background loop is the single most
+   * jarring thing the old map did, once per geocoded trip, 1.1s apart. A
+   * filter change is an explicit act and always re-fits.
    */
+  private userInteracted = false;
+
+  /** Detects filter-driven reconciles, which re-fit even after interaction. */
+  private lastFilterKey = 'all|';
+
+  /** Set by ngOnDestroy so the geocoding loop stops (F-157). */
   private destroyed = false;
 
   /** Lets ngOnDestroy cut the in-flight rate-limit wait short. */
   private pendingDelay: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | null = null;
 
   constructor() {
-    // ExperienceService loads its data asynchronously, so `completed()` is
-    // still empty on the very first render — a one-time ngAfterViewInit
-    // pass would run before that data (and the #mapContainer div, which is
-    // only in the DOM once completed().length > 0) actually exist. This
-    // effect re-runs whenever either completed() or the view-child element
-    // changes, so it naturally waits for both to be ready instead of racing
-    // the async load.
+    // ExperienceService loads asynchronously, so the list is empty on the
+    // very first render and #mapContainer (rendered only once any trips
+    // exist) with it. This effect re-runs as either changes and initializes
+    // exactly once, when both are ready.
     effect(() => {
       if (this.initialized) {
         return;
       }
-
-      const experiences = this.completed();
-      if (experiences.length === 0) {
+      if (this.all().length === 0) {
         return;
       }
-
       const el = this.mapContainer()?.nativeElement;
       if (!el) {
         return;
       }
 
       this.initialized = true;
-      this.initializeMap(el, experiences);
+      this.initializeMap(el);
+      void this.geocodeMissing();
+    });
+
+    // Markers RECONCILE with the filtered list rather than being added once:
+    // a chip press must remove pins, a search must narrow them, and a
+    // geocoding result must surface one — all through the same path, so the
+    // pins can never disagree with the cards below them.
+    effect(() => {
+      const visible = this.filtered();
+      const filterKey = `${this.dateFilter()}|${this.querySignal()}`;
+      if (!this.mapReady() || !this.map) {
+        return;
+      }
+
+      const wanted = new Map(
+        visible.filter((e) => e.latitude != null && e.longitude != null).map((e) => [e.id, e] as const),
+      );
+
+      let changed = false;
+      for (const [id, marker] of this.markers) {
+        if (!wanted.has(id)) {
+          marker.remove();
+          this.markers.delete(id);
+          changed = true;
+        }
+      }
+      for (const experience of wanted.values()) {
+        if (!this.markers.has(experience.id)) {
+          this.addMarker(experience);
+          changed = true;
+        }
+      }
+
+      const filterChanged = filterKey !== this.lastFilterKey;
+      this.lastFilterKey = filterKey;
+      if (changed && (filterChanged || !this.userInteracted)) {
+        this.fitToMarkers();
+      }
     });
   }
 
@@ -110,33 +167,41 @@ export class MapComponent implements OnDestroy {
     this.markers.clear();
   }
 
-  private initializeMap(el: HTMLDivElement, experiences: Experience[]): void {
+  protected onQueryChange(value: string): void {
+    this.query = value;
+    this.querySignal.set(value);
+  }
+
+  private initializeMap(el: HTMLDivElement): void {
     this.map = L.map(el).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 18,
     }).addTo(this.map);
 
-    void this.populateMarkers(experiences);
+    // User gestures only — Leaflet's own 'zoomstart'/'movestart' also fire for
+    // programmatic fitBounds, which would mark the map as touched the moment
+    // this code fit it.
+    el.addEventListener('pointerdown', () => (this.userInteracted = true), { capture: true });
+    el.addEventListener('wheel', () => (this.userInteracted = true), { capture: true, passive: true });
+
+    this.mapReady.set(true);
   }
 
-  private async populateMarkers(experiences: Experience[]): Promise<void> {
-    const withCoords = experiences.filter((e) => e.latitude != null && e.longitude != null);
-    const withoutCoords = experiences.filter((e) => e.latitude == null || e.longitude == null);
+  /**
+   * Geocodes EVERY trip missing coordinates, not just the visible ones — a
+   * pin should already be there when a chip reveals its trip. One request per
+   * 1.1s (Nominatim's rate limit, see ACCEPTED.md), checked against
+   * `destroyed` before and after every await because the loop routinely
+   * outlives the page (F-157).
+   */
+  private async geocodeMissing(): Promise<void> {
+    const missing = this.all().filter((e) => e.latitude == null || e.longitude == null);
 
-    for (const experience of withCoords) {
-      this.addMarker(experience);
-    }
-    this.fitToMarkers();
-
-    // Checked before every await and after every one: each iteration spans at
-    // least one network call plus a 1.1s wait, so the component can be
-    // destroyed at any of them (F-157).
-    for (const experience of withoutCoords) {
+    for (const experience of missing) {
       if (this.destroyed) {
         return;
       }
-
       if (!experience.location.trim()) {
         continue;
       }
@@ -145,7 +210,6 @@ export class MapComponent implements OnDestroy {
       if (this.destroyed) {
         return;
       }
-
       if (!result) {
         await this.delay();
         continue;
@@ -157,14 +221,14 @@ export class MapComponent implements OnDestroy {
         await this.delay();
         continue;
       }
-
       if (this.destroyed) {
         return;
       }
 
+      // No direct addMarker: updating the service's signal re-runs the
+      // reconcile effect, which adds the pin only if the current filter shows
+      // it. One write path for pins, whatever caused the change.
       this.experienceService.updateExperienceCoordinates(experience.id, result.lat, result.lng);
-      this.addMarker({ ...experience, latitude: result.lat, longitude: result.lng });
-      this.fitToMarkers();
 
       await this.delay();
     }
@@ -185,12 +249,14 @@ export class MapComponent implements OnDestroy {
       return;
     }
 
-    // A node, never a string — see tooltipLabel (F-188). Passing
-    // `experience.name` directly reached Leaflet's `innerHTML` assignment.
-    const marker = L.marker([experience.latitude, experience.longitude])
+    // The brand pin, not L.Icon.Default — whose bundler-broken image URLs are
+    // why every pin on this map was INVISIBLE (tooltips anchored to nothing).
+    // Tooltip and popup content are nodes, never strings — see tooltipLabel
+    // (F-188): a string here reaches Leaflet's innerHTML assignment.
+    const marker = L.marker([experience.latitude, experience.longitude], { icon: trippyPinIcon() })
       .addTo(this.map)
-      .bindTooltip(tooltipLabel(experience.name));
-    marker.on('click', () => this.router.navigate(['/experiences', experience.id]));
+      .bindTooltip(tooltipLabel(experience.name))
+      .bindPopup(pinPopup(experience, () => this.router.navigate(['/experiences', experience.id])));
     this.markers.set(experience.id, marker);
   }
 
