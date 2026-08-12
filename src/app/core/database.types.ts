@@ -1261,6 +1261,19 @@ export type Database = {
       delete_comment: { Args: { p_comment_id: string }; Returns: undefined }
       delete_my_account: { Args: never; Returns: undefined }
       display_name_from: { Args: { candidate: string }; Returns: string }
+      experience_storage_bytes: {
+        Args: { p_experience_id: string }
+        Returns: number
+      }
+      experience_storage_report: {
+        Args: never
+        Returns: {
+          bytes: number
+          experience_id: string
+          experience_name: string
+          objects: number
+        }[]
+      }
       is_experience_admin: {
         Args: { target_experience_id: string }
         Returns: boolean
@@ -1323,6 +1336,14 @@ export type Database = {
           inviter_name: string
           member_count: number
           status: string
+        }[]
+      }
+      project_storage_bytes: {
+        Args: never
+        Returns: {
+          bucket: string
+          bytes: number
+          objects: number
         }[]
       }
       recent_client_report_count: {

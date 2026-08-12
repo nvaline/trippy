@@ -116,6 +116,37 @@ type UploadOutcome =
  * looks: before this, any single failure threw and the user was told "couldn't
  * upload one or more photos" even when most of them had in fact uploaded.
  */
+/**
+ * The per-experience storage ceiling (F-173), mirrored from SQL.
+ *
+ * The database is the boundary — `media_enforce_storage_cap` refuses the insert
+ * whatever the client believes. This copy exists so the refusal can happen
+ * *before* half a gigabyte goes over the wire, because the trigger fires after
+ * the objects are already uploaded: `uploadPhotos` writes storage first and
+ * inserts rows in one batch at the end (F-167), so a server-side refusal costs
+ * the user their entire upload and leaves orphans for the sweeper.
+ *
+ * Two copies of a number is a drift risk, and it is accepted deliberately here
+ * because the alternative — asking the server what the limit is — is a round
+ * trip to learn a constant. `scripts/storage-cap.test.mjs` pins them together.
+ */
+export const MAX_EXPERIENCE_STORAGE_BYTES = 524_288_000;
+
+/**
+ * What to say when a batch will not fit. Named rather than inlined so the spec
+ * asserts the copy rather than a substring of it.
+ */
+export function describeStorageCap(usedBytes: number, incomingBytes: number): string {
+  const mb = (bytes: number) => Math.round(bytes / 1_048_576);
+  const remaining = Math.max(0, MAX_EXPERIENCE_STORAGE_BYTES - usedBytes);
+  // Says what is true and what to do about it. There is no way to raise the
+  // limit from inside the app, so offering one would be a dead end; deleting
+  // photos is the lever a member actually has.
+  return remaining === 0
+    ? `This trip has used all ${mb(MAX_EXPERIENCE_STORAGE_BYTES)} MB of its storage. Delete some photos or videos to add more.`
+    : `That would put this trip over its ${mb(MAX_EXPERIENCE_STORAGE_BYTES)} MB storage limit — ${mb(remaining)} MB free, ${mb(incomingBytes)} MB selected.`;
+}
+
 export function describeUploadOutcome(counts: { skipped: number; unreadable: number; failed: number }): string | null {
   const parts: string[] = [];
 
@@ -431,6 +462,23 @@ export class TimelinePhotoStore {
 
     const accepted = files.filter(isAcceptable);
     const skipped = files.length - accepted.length;
+
+    // Ask before spending the bandwidth (F-173). The trigger is the boundary
+    // and this is the courtesy: it fires after every object is already in
+    // storage, so without this check a member over their limit uploads a whole
+    // batch, loses all of it, and leaves orphans for the sweeper to collect.
+    //
+    // A failed check does NOT block the upload. This is an optimisation on the
+    // server's answer, not a second boundary, and letting an unrelated network
+    // blip stop someone posting their holiday photos would be the worse bug.
+    const incoming = accepted.reduce((sum, file) => sum + file.size, 0);
+    const { data: used, error: usageError } = await this.supabase.client.rpc('experience_storage_bytes', {
+      p_experience_id: experience.id,
+    });
+    if (!usageError && typeof used === 'number' && used + incoming > MAX_EXPERIENCE_STORAGE_BYTES) {
+      this.photoError.set(describeStorageCap(used, incoming));
+      return;
+    }
 
     this.uploadingPhotos.set(true);
     this.photoError.set(null);

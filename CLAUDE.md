@@ -696,6 +696,34 @@ a restore re-grants ALL and only a *declared* revoke comes back.
 
 820 specs, **115 script tests**, full gate green by exit code.
 
+**Stored bytes are counted and bounded (F-258, F-173), and dev is one migration ahead of
+production.** Three definer functions over `storage.objects` plus a 500 MB per-experience ceiling.
+Five things worth not rediscovering:
+
+- **Production was 2.1 MB, and 1.58 MB of it was one avatar** predating the 2026-08-11 downscale.
+  78% of everything stored, in a file nobody knew was there — the argument for counting, measured.
+- **The trip-level counter checks membership inside itself.** A definer function never passes
+  through an RLS policy, so that predicate is the entire boundary (F-193); without it any signed-in
+  user could size any trip. The two functions that list across experiences are `service_role` only.
+- **The cap fires after the bytes are spent, and that is a compromise, not an oversight.**
+  `uploadPhotos` writes storage first and inserts rows in one batch at the end (F-167), so a refusal
+  aborts the statement and orphans the batch — acceptable only because the sweeper (F-266) collects
+  aged orphans daily. A check inside a `storage.objects` INSERT policy would stop the bytes earlier
+  and was rejected: once per object rather than once per batch, on the most bug-prone surface here.
+  The client checks first and **fails open**; `scripts/storage-cap.test.mjs` pins the two copies of
+  the number, since a client limit *above* the server's is the silent direction.
+- **Testing a 500 MB cap does not need 500 MB.** The probe inserts a `storage.objects` row
+  *declaring* a large size — the trigger's actual input. Two platform facts found by hitting them:
+  such a row can be inserted from SQL but **not deleted** from SQL (`storage.protect_delete()` raises
+  42501), and a `Blob` with no `type` is refused as `application/octet-stream` whatever
+  `contentType` says.
+- **The project-wide total is measured and nothing acts on it**, deliberately: a global ceiling would
+  deny honest users because of someone else's usage, unattended.
+
+`audit:e2e:storage-metering` **13/13**, baseline 41/41. **828 specs, 117 script tests**, full gate
+green by exit code. **The migration must reach production before the client** — the pre-flight calls
+`experience_storage_bytes`, which is the opposite ordering from F-146's.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
