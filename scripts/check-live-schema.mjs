@@ -69,7 +69,7 @@ function databasePassword(ref) {
  * to the whole table — otherwise the check reports Supabase's own policies as
  * undeclared drift on every run.
  */
-const DECLARED_STORAGE_POLICY_PREFIXES = ['avatar', 'users can', 'members can view experience', 'members can upload experience', 'experience creator can delete', 'uploader can delete their media file'];
+const DECLARED_STORAGE_POLICY_PREFIXES = ['avatar', 'users can', 'members can view experience', 'members can upload experience', 'experience organiser can delete', 'uploader can delete their media file'];
 
 // ---------------------------------------------------------------- parsing
 
@@ -349,7 +349,9 @@ const POLICIES_SQL = `
  * RETURNING is emitted.
  */
 const POLICY_BODY_REQUIREMENTS = [
-  ['creator can delete their own idea', 'is_experience_member'],
+  // Renamed by F-275, which added the organiser branch; the membership clause
+  // it pins is unchanged and still the load-bearing half.
+  ['creator or organiser can delete an idea', 'is_experience_member'],
   ['payer can delete their expense', 'is_experience_member'],
   ['creator can delete their itinerary item', 'is_experience_member'],
   ['members can remove their own vote', 'is_idea_experience_member'],
