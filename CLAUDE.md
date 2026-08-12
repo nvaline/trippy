@@ -1116,10 +1116,10 @@ bare wildcard, and never a wildcard in the host. A too-broad entry is what would
 
 ## DNS and deliverability (registrar-only)
 
-Three TXT records at Squarespace decide whether a confirmation email reaches an inbox, and they
-appear in no file here. Same category as the two tables below and above this one — measured
-2026-08-11, asserted daily by **`npm run check:dns`** (public DNS, no credentials, so it runs in CI
-beside `check:auth`).
+Records at Squarespace decide whether a confirmation email reaches an inbox **and whether the domain
+can receive mail at all**, and they appear in no file here. Same category as the two tables below and
+above this one — measured 2026-08-12, asserted daily by **`npm run check:dns`** (public DNS, no
+credentials, so it runs in CI beside `check:auth`).
 
 | record | host | value | why |
 |---|---|---|---|
@@ -1127,6 +1127,26 @@ beside `check:auth`).
 | SPF (return path) | `send` | `v=spf1 include:amazonses.com ~all` | Resend's envelope sender, via SES — this is the SPF receivers actually check |
 | SPF (apex) | `@` | `v=spf1 include:amazonses.com ~all` | Defensive; nothing sends with an `@itrippy.net` envelope today |
 | DMARC | `_dmarc` | `v=DMARC1; p=none; rua=…; fo=1` | The missing piece until 2026-08-11 |
+| MX | `@` | `10 mx1.improvmx.com`, `20 mx2.improvmx.com` | **Receiving** (F-270, 2026-08-12). The privacy policy and terms name `privacy@itrippy.net` four times; with no MX, delivery falls back to the apex A record — Netlify's web edge, which speaks no SMTP — so all of it bounced |
+
+**The receiving half is ImprovMX, and two of its decisions must not be undone.**
+
+- **Add no SPF record for it.** SPF authorizes *sending*; forwarding here is receive-only, so the
+  include buys nothing — and a domain may publish exactly **one** SPF record, so a second `v=spf1`
+  TXT at the apex is a PermError that breaks SPF for everything, the Resend/SES path included. If an
+  include were ever needed it goes *inside* the existing string, never beside it.
+- **No wildcard alias.** Setup creates `*@itrippy.net`; it was removed in favour of named aliases
+  (`privacy@`, `support@`, `legal@`, all to one inbox). The free tier forwards **500/day** and a
+  catch-all collects every scraped-address guess aimed at the domain — exhausting the quota stops
+  forwarding, which breaks the legal contact address silently.
+
+Squarespace's own forwarding was tried first and **never provisioned**: the rule wrote nothing into
+the zone. Judge that class of failure on the **authoritative** nameservers (`nsc1`/`nsc2.squarespacedns.com`) — an authoritative zero is a provisioning failure at the provider, not
+propagation lag, and waiting never fixes it.
+
+**DNS presence is not delivery**, which is why F-270 stayed open for a day after MX resolved and was
+closed only by a real message seen to arrive. An SMTP `RCPT TO` probe cannot substitute from here:
+outbound port 25 has no TCP handshake on this machine (Gmail's MX included), a local block.
 
 **`p=none` is deliberate, not laziness.** It changes no receiver's handling while aggregate reports
 accumulate. Tighten to `quarantine` only on evidence that no legitimate sender is failing —
@@ -1140,6 +1160,25 @@ collects nothing is worse than none, because it reads as evidence of a healthy d
 resolves that authorization record rather than trusting the address, and both directions were tested
 against real domains (netlify.com's dmarcian `rua` is authorized; the same domain pointed at
 gmail.com is not).
+
+**And the trap that got through that one (F-278, 2026-08-12).** The published record read
+`rua=mailto:rua=mailto:re+…@dmarc.postmarkapp.com` — the scheme duplicated — so reporters addressed a
+mailbox literally named `rua=mailto:re+…`, and **zero reports were collected for a day while the daily
+check printed `✓ … is authorized` and exited 0**. The old parse stripped the *first* `mailto:` and
+took the field after the *first* `@`, which recovers the real, genuinely-authorizing host out of a
+broken address — so the authorization lookup passed on its merits and the placeholder guard passed
+too. Both watch the host; the defect was entirely in front of the `@`.
+
+Two things follow, both now asserted by `scripts/check-dns.test.mjs`:
+
+- **Validate the shape before trusting the host** — one scheme, one `@`, non-empty local part, dotted
+  host, while still accepting RFC 7489 §6.2 size limits (`!10m`) so the guard cannot cry wolf on a
+  conforming record.
+- **A record at the wrong NAME is invisible to a check that queries the right one.** The correct
+  DMARC value was simultaneously live at `_dmarc.itrippy.net.itrippy.net`, because Squarespace's Name
+  field is relative to the zone and a fully-qualified entry doubles the suffix. The config was split
+  in two, each half broken in the way the other would have fixed, with everything green. `check:dns`
+  now asserts nothing is stranded at a double-suffixed twin of any host it expects.
 
 ## GitHub Actions configuration (settings-only)
 
