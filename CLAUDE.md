@@ -595,7 +595,19 @@ does". Four things worth not rediscovering:
   `check-deploy-config.mjs` requires both a `_redirects` 404 rule and an immutable cache rule for
   every prefix `dist/` actually emits.
 
-**809 specs, 112 script tests**, full gate green by exit code. Ten mutations red first.
+**809 specs, 112 script tests**, full gate green by exit code. Ten mutations red first, and
+**verified on the live origin**: `robots.txt` `text/plain` 1,484 bytes, `sitemap.xml`
+`application/xml`, all three `.well-known` paths 404, `immutable` on the hashed bundles and
+`max-age=0` on `index.html`, the manifest and `/assets/`. One measured fact worth keeping:
+**`_headers` applies regardless of status** — the AASA path answers `404 application/json`,
+since the rule matches by path and a `_redirects` status does not suppress it.
+
+A process note from the same run: the first verification measured the **old** deploy and
+reported the pre-fix state as the result. The detector waited for the served `main-*.js` to
+match a local build, and a `public/`-only change never moves the bundle hash, so it matched
+instantly. **A deploy detector keyed on a bundle hash silently succeeds for exactly the class
+of change whose only verification is live.** Poll for something only the new deploy can
+produce.
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
