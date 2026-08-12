@@ -609,6 +609,37 @@ instantly. **A deploy detector keyed on a bundle hash silently succeeds for exac
 of change whose only verification is live.** Poll for something only the new deploy can
 produce.
 
+**The write boundaries stopped leaning on PostgREST (F-237, F-193), and dev is one migration ahead
+of production.** `20260812011407_write_boundaries` — a column grant plus five DELETE policies and two
+definer helpers. Four things worth not rediscovering:
+
+- **F-237 was reproducible and is now refused for the right reason.** `itinerary_item_attendees` was
+  the one updatable table with no column-level UPDATE grant, and its policy requires only
+  `invited_by <> auth.uid()` — which anyone but the caller satisfies. The forge moved `invited_by` to
+  a member who had done nothing; it now fails with **42501**, asserted specifically, because a
+  *policy* denial would satisfy a naive test while leaving the grant absent.
+- **A `revoke` breaking the feature is the likelier failure than the hole staying open.** Two
+  assertions cover it: accepting an invitation normally still works, and still leaves `invited_by`
+  pointing at the real inviter. Same shape as the five positive "a current member CAN still delete
+  their own row" assertions added for F-193.
+- **F-193's suite cannot prove F-193's fix, and its header says so.** The five DELETE assertions
+  passed before and pass after — a removed member was refused only because PostgREST emits
+  `RETURNING`, and no client can choose that. The fix's real evidence is a new **policy-body** check
+  in `db:check-live`: five named policies and the predicate each USING clause must contain,
+  deliberately not a general body diff (Postgres reformats expressions; a noisy check gets ignored).
+  Reason it mattered: dev runs PostgREST 14.15 and production 14.5, so a dev measurement never
+  transferred.
+- **A subquery inside a policy is subject to the referenced table's RLS**, so `exists (select 1 from
+  ideas …)` would rebuild the dependency being removed, one level down. `idea_votes` and
+  `itinerary_item_attendees` get security-definer helpers shaped after `is_list_experience_member`.
+
+**`ACCEPTED.md` was missing an entry F-064's migration claimed it had made** — *"Recorded in
+audit/ACCEPTED.md"*, and it was not, for nine days, in the one file ten lanes are told to read before
+reporting. Now covers all nine objects.
+
+`audit:e2e:write-boundaries` **23/23** (4 failing first), baseline 41/41, dev at **176 columns / 68
+policies / 24 indexes**. 809 specs, 112 script tests, full gate green by exit code.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
