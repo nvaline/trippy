@@ -325,9 +325,53 @@ const COLUMNS_SQL = `
   order by table_name, ordinal_position`;
 
 const POLICIES_SQL = `
-  select schemaname, tablename, policyname
+  select schemaname, tablename, policyname, qual
   from pg_policies
   where schemaname = 'public' or (schemaname = 'storage' and tablename = 'objects')`;
+
+/**
+ * A handful of policies whose BODY, not just whose name, is load-bearing —
+ * with the substring that must appear in the USING clause.
+ *
+ * Deliberately a short explicit list rather than a general body diff. Postgres
+ * rewrites and reformats policy expressions, so comparing them wholesale is
+ * noisy, and a noisy check gets ignored — which is worse than no check. This
+ * asks one narrow question per entry instead.
+ *
+ * All five are F-193: DELETE policies that keyed on authorship alone. A removed
+ * member was stopped only because PostgREST's statement carries RETURNING,
+ * which makes Postgres consult the SELECT policy — a fact about a dependency's
+ * query shape, not a boundary, and one that never transferred between two
+ * projects running different PostgREST versions.
+ *
+ * This is the ONLY check that can see that fix. The probe suite asserts the
+ * same rows survive before and after, because no client can choose whether
+ * RETURNING is emitted.
+ */
+const POLICY_BODY_REQUIREMENTS = [
+  ['creator can delete their own idea', 'is_experience_member'],
+  ['payer can delete their expense', 'is_experience_member'],
+  ['creator can delete their itinerary item', 'is_experience_member'],
+  ['members can remove their own vote', 'is_idea_experience_member'],
+  ['members can leave itinerary items', 'is_itinerary_item_experience_member'],
+];
+
+function diffPolicyBodies(rows) {
+  const byName = new Map(rows.map((row) => [row.policyname.toLowerCase(), row.qual ?? '']));
+  const problems = [];
+  for (const [name, required] of POLICY_BODY_REQUIREMENTS) {
+    const qual = byName.get(name.toLowerCase());
+    if (qual === undefined) {
+      problems.push(`  policy "${name}" is missing entirely — its body cannot be checked (F-193)`);
+    } else if (!qual.includes(required)) {
+      problems.push(
+        `  policy "${name}" no longer requires ${required}() (F-193) — its USING clause is:
+      ${qual}`,
+      );
+    }
+  }
+  return problems;
+}
 
 // Constraint-backed indexes (primary keys, unique constraints) are created by
 // Postgres from the constraint, not declared by name in schema.sql, so they
@@ -435,6 +479,7 @@ async function main() {
       ...diffColumns(declaredColumns(reference), liveColumns),
       ...diffNames('policy', declaredNames(reference, POLICY_PATTERN), livePolicies),
       ...diffNames('index', declaredNames(reference, INDEX_PATTERN), liveIndexes),
+      ...diffPolicyBodies(policyRows.rows),
     ];
 
     if (problems.length > 0) {

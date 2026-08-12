@@ -1204,6 +1204,14 @@ export type Database = {
         Args: { target_experience_id: string }
         Returns: boolean
       }
+      is_idea_experience_member: {
+        Args: { target_idea_id: string; target_user_id: string }
+        Returns: boolean
+      }
+      is_itinerary_item_experience_member: {
+        Args: { target_item_id: string; target_user_id: string }
+        Returns: boolean
+      }
       is_list_experience_member: {
         Args: { target_list_id: string; target_user_id: string }
         Returns: boolean

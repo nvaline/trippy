@@ -369,6 +369,38 @@ its own modal state, or if attendee management grows past what the item modal co
 
 ---
 
+## Being removed from an experience revokes writes to content you authored
+
+**What:** A member removed from an experience can no longer edit or delete their own rows in it —
+comments and media (F-064, 2026-08-03), and ideas, idea votes, expenses, itinerary items and their
+own itinerary attendance (F-193, 2026-08-12). Authorship stops conferring rights the moment
+membership ends. The rows themselves stay: nothing is deleted on removal, and a removed member's
+photo, expense and comment history remain visible to the group.
+
+**Why:** The alternative is worse in both directions. Letting authorship outlive membership means
+someone removed from a trip can still reach into it — F-064 measured exactly that, an owner removed
+a member and that member's `delete_comment` call still succeeded from outside the experience. And
+cascading their content out on removal would rewrite what everyone else owes, with nothing left to
+explain it; that is the same arithmetic that made account deletion anonymise rather than cascade
+(F-243).
+
+**This entry was owed since 2026-08-03 and was not written.** F-064's migration says in as many
+words *"Recorded in `audit/ACCEPTED.md`"*, and it was not — found while adding the F-193 half. The
+consequence was real: for nine days ten audit lanes were told to read this file before reporting,
+and the deliberate half of a deliberate decision was not in it.
+
+**Scope:** covers the *write* revocation on removal, for the nine objects named above. It does not
+accept a removed member losing *read* access to anything they are still entitled to see elsewhere,
+and it does not accept content being destroyed on removal — that would be a separate decision
+nobody has made.
+
+**Revisit when:** a "your content stays, you keep managing it" model is ever wanted — most plausibly
+if someone leaves a trip voluntarily (F-236) and wants to withdraw an expense they entered by
+mistake. Today they must ask a remaining member, which is a real rough edge and the strongest
+argument against this entry.
+
+---
+
 ## `expense_splits` has no INSERT policy
 
 **What:** The audit's M8 fix dropped the dangerous unpinned UPDATE policy but deliberately did not add

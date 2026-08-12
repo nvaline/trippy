@@ -1030,6 +1030,48 @@ as $$
   );
 $$;
 
+-- The same question for two tables that reach their experience through a
+-- parent (F-193). security definer for the reason is_experience_member is: a
+-- subquery inside a policy is itself subject to the referenced table's RLS, so
+-- a plain `select ... from ideas` in a policy would rebuild the very
+-- dependency F-193 removes, one level down. Shaped after
+-- is_list_experience_member() above, which solved this for shopping lists.
+create function public.is_idea_experience_member(target_idea_id uuid, target_user_id uuid)
+returns boolean
+language sql
+security definer set search_path = public
+stable
+as $$
+  select exists (
+    select 1
+    from ideas i
+    join experience_members em on em.experience_id = i.experience_id
+    where i.id = target_idea_id
+      and em.user_id = target_user_id
+  );
+$$;
+
+revoke execute on function public.is_idea_experience_member(uuid, uuid) from public, anon;
+grant execute on function public.is_idea_experience_member(uuid, uuid) to authenticated;
+
+create function public.is_itinerary_item_experience_member(target_item_id uuid, target_user_id uuid)
+returns boolean
+language sql
+security definer set search_path = public
+stable
+as $$
+  select exists (
+    select 1
+    from itinerary_items it
+    join experience_members em on em.experience_id = it.experience_id
+    where it.id = target_item_id
+      and em.user_id = target_user_id
+  );
+$$;
+
+revoke execute on function public.is_itinerary_item_experience_member(uuid, uuid) from public, anon;
+grant execute on function public.is_itinerary_item_experience_member(uuid, uuid) to authenticated;
+
 -- security definer (like is_experience_member above) so this can be used
 -- inside an experience_members policy without the policy's own USING
 -- clause re-querying experience_members and triggering RLS recursion.
@@ -1771,8 +1813,14 @@ create policy "members can view splits" on expense_splits for select to authenti
 -- policy, deliberately, matching itinerary_items: correcting an expense is
 -- delete-and-re-add. A row-level update on the money table would also let
 -- share_amount drift out of agreement with the total create_expense enforces.
+-- Authorship AND current membership (F-193). Authorship alone was refused
+-- only because PostgREST emits RETURNING, which makes Postgres consult the
+-- SELECT policy — a fact about a dependency's query shape, not a boundary,
+-- and one that never transferred between two projects on different
+-- PostgREST versions. Consequence, deliberate and shared with F-064: a
+-- removed member can no longer delete their own row here.
 create policy "payer can delete their expense" on expenses for delete to authenticated
-  using (paid_by = auth.uid());
+  using (paid_by = auth.uid() and is_experience_member(experience_id));
 
 -- expense_splits has NO insert or update policy, and needs none: both writes go
 -- through the security-definer functions below. An earlier UPDATE policy here
@@ -1907,8 +1955,14 @@ create policy "members can view ideas" on ideas for select to authenticated
   using (is_experience_member(experience_id));
 create policy "members can suggest ideas" on ideas for insert to authenticated
   with check (is_experience_member(experience_id) and suggested_by = auth.uid());
+-- Authorship AND current membership (F-193). Authorship alone was refused
+-- only because PostgREST emits RETURNING, which makes Postgres consult the
+-- SELECT policy — a fact about a dependency's query shape, not a boundary,
+-- and one that never transferred between two projects on different
+-- PostgREST versions. Consequence, deliberate and shared with F-064: a
+-- removed member can no longer delete their own row here.
 create policy "creator can delete their own idea" on ideas for delete to authenticated
-  using (suggested_by = auth.uid());
+  using (suggested_by = auth.uid() and is_experience_member(experience_id));
 
 create policy "members can view idea votes" on idea_votes for select to authenticated
   using (exists (
@@ -1920,8 +1974,14 @@ create policy "members can cast their own vote" on idea_votes for insert to auth
     select 1 from ideas where ideas.id = idea_votes.idea_id
     and is_experience_member(ideas.experience_id)
   ));
+-- Authorship AND current membership (F-193). Authorship alone was refused
+-- only because PostgREST emits RETURNING, which makes Postgres consult the
+-- SELECT policy — a fact about a dependency's query shape, not a boundary,
+-- and one that never transferred between two projects on different
+-- PostgREST versions. Consequence, deliberate and shared with F-064: a
+-- removed member can no longer delete their own row here.
 create policy "members can remove their own vote" on idea_votes for delete to authenticated
-  using (user_id = auth.uid());
+  using (user_id = auth.uid() and is_idea_experience_member(idea_id, auth.uid()));
 
 -- itinerary_items: members can view public items; private items are
 -- only visible to their creator. Only the creator can delete their item.
@@ -1929,8 +1989,14 @@ create policy "members can view visible itinerary items" on itinerary_items for 
   using (is_experience_member(experience_id) and (not is_private or created_by = auth.uid()));
 create policy "members can create itinerary items" on itinerary_items for insert to authenticated
   with check (is_experience_member(experience_id) and created_by = auth.uid());
+-- Authorship AND current membership (F-193). Authorship alone was refused
+-- only because PostgREST emits RETURNING, which makes Postgres consult the
+-- SELECT policy — a fact about a dependency's query shape, not a boundary,
+-- and one that never transferred between two projects on different
+-- PostgREST versions. Consequence, deliberate and shared with F-064: a
+-- removed member can no longer delete their own row here.
 create policy "creator can delete their itinerary item" on itinerary_items for delete to authenticated
-  using (created_by = auth.uid());
+  using (created_by = auth.uid() and is_experience_member(experience_id));
 
 -- Editing an item (F-145). Column grants below pin which columns may move;
 -- this policy pins who may move them. RLS WITH CHECK sees only the new row and
@@ -2018,8 +2084,24 @@ create policy "invitee can accept their own pending invite" on itinerary_item_at
     )
   );
 
+-- Authorship AND current membership (F-193). Authorship alone was refused
+-- only because PostgREST emits RETURNING, which makes Postgres consult the
+-- SELECT policy — a fact about a dependency's query shape, not a boundary,
+-- and one that never transferred between two projects on different
+-- PostgREST versions. Consequence, deliberate and shared with F-064: a
+-- removed member can no longer delete their own row here.
 create policy "members can leave itinerary items" on itinerary_item_attendees for delete to authenticated
-  using (user_id = auth.uid());
+  using (user_id = auth.uid() and is_itinerary_item_experience_member(itinerary_item_id, auth.uid()));
+
+-- The column grant this table went without (F-237). Without it the invitee's
+-- update policy pins user_id and status but not invited_by — and its
+-- `invited_by <> auth.uid()` clause is satisfied by ANYONE but the caller, so
+-- accepting an invitation was a licence to name any third party as the
+-- inviter. Measured forgeable before this landed. The sixth updatable table to
+-- take the idiom; a column added later inherits the revoke and needs its own
+-- grant, or every edit fails with a permission error that reads like RLS.
+revoke update on table public.itinerary_item_attendees from anon, authenticated;
+grant update (status) on table public.itinerary_item_attendees to authenticated;
 
 -- notifications: strictly per-recipient; no direct client insert policy
 -- is defined, since rows should be written by a trusted server-side
