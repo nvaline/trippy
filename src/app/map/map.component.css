@@ -1,0 +1,96 @@
+/*
+ * Map chrome: the brand pin, its popup, and the dark-theme tile treatment.
+ *
+ * ViewEncapsulation is None on this component (Leaflet's own markup needs
+ * unscoped selectors), so everything here is deliberately namespaced under
+ * .trippy-pin* / .leaflet-* — these rules are global once the map has loaded.
+ */
+
+.trippy-pin {
+  /* Leaflet positions the icon box; the pin is drawn by the children. */
+  background: transparent;
+  border: none;
+}
+
+.trippy-pin__chip {
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid #4f46e5; /* indigo-600, the app accent */
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.trippy-pin__chip img {
+  border-radius: 9999px;
+  display: block;
+}
+
+.trippy-pin__tail {
+  width: 0;
+  height: 0;
+  margin: -1px auto 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 8px solid #4f46e5;
+}
+
+.dark .trippy-pin__chip {
+  background: #111827; /* gray-900 */
+  border-color: #818cf8; /* indigo-400 */
+}
+
+.dark .trippy-pin__tail {
+  border-top-color: #818cf8;
+}
+
+/* ---- popup ---------------------------------------------------------------- */
+
+.trippy-pin-popup__name {
+  font-weight: 700;
+  margin: 0 0 2px;
+}
+
+.trippy-pin-popup__meta {
+  margin: 0 0 8px;
+  color: #6b7280; /* gray-500 */
+  font-size: 12px;
+}
+
+.trippy-pin-popup__open {
+  font-weight: 600;
+  color: #4f46e5;
+  font-size: 13px;
+}
+
+.dark .leaflet-popup-content-wrapper,
+.dark .leaflet-popup-tip {
+  background: #111827;
+  color: #f3f4f6;
+}
+
+.dark .trippy-pin-popup__open {
+  color: #818cf8;
+}
+
+/* ---- tiles in dark themes -------------------------------------------------
+ *
+ * OSM raster tiles only come in light. The standard treatment — invert, then
+ * hue-rotate so water reads blue again rather than orange — keeps labels
+ * legible while the map stops glaring out of a dark page. Scoped to the tile
+ * pane so pins, popups and attribution keep their real colors.
+ */
+.dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
+}
+
+/* The filter reaches only the tiles. At world zoom the container letterboxes
+ * above/below them, and Leaflet's default #ddd glared as two gray bands
+ * across a dark page — seen in the first live screenshot, not in any spec. */
+.dark .leaflet-container {
+  background: #16323d;
+}
