@@ -1704,6 +1704,60 @@ create policy "uploader can delete their media" on media for delete to authentic
 revoke update on table public.media from anon, authenticated;
 grant update (caption) on table public.media to authenticated;
 
+-- The per-experience storage ceiling (F-173). 500 MB, with the arithmetic:
+--
+--   a photo        ~194 KB (175 KB at 1600px + a 19 KB thumbnail)
+--   a video        up to 25 MB (the bucket's own file_size_limit)
+--   500 MB        ~2,600 photos, or 20 videos
+--   a heavy trip   ~280 MB (12 people, a week, ~800 photos + five videos)
+--   the free tier  1 GB total
+--
+-- So an honest group never meets it, while a runaway retry loop stops at half
+-- the tier rather than all of it.
+--
+-- WHERE IT FIRES is a compromise worth stating. uploadPhotos writes every
+-- object to storage first and inserts rows in ONE batch at the end (F-167), so
+-- by the time this runs the bytes are already spent: raising aborts the
+-- statement, the batch fails, and its objects become orphans. That is
+-- acceptable only because the sweeper (F-266) collects aged orphans daily, so
+-- the waste is bounded and self-healing. A usage check inside a
+-- storage.objects INSERT policy would stop the bytes before they land, and was
+-- rejected: it runs once per object rather than once per batch, and storage
+-- policies are the most bug-prone surface in this schema's history.
+--
+-- The client checks first (MAX_EXPERIENCE_STORAGE_BYTES in
+-- timeline-photo.store.ts, pinned to this number by a script test), so honest
+-- users never reach here. That is courtesy; this is the boundary.
+create function public.enforce_experience_storage_cap()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  max_bytes constant bigint := 524288000;
+  used bigint;
+begin
+  select coalesce(sum((o.metadata->>'size')::bigint), 0) into used
+  from storage.objects o
+  where o.bucket_id = 'media'
+    and (storage.foldername(o.name))[1] = new.experience_id::text;
+
+  if used > max_bytes then
+    raise exception 'This trip has reached its % MB storage limit', max_bytes / 1048576
+      using errcode = 'disk_full';
+  end if;
+
+  return new;
+end;
+$$;
+
+-- Row-level BEFORE INSERT: the first row that finds the trip over the cap
+-- raises and Postgres aborts the whole statement, which is what a batch insert
+-- wants — half-accepting an upload is worse than refusing it.
+create trigger media_enforce_storage_cap
+  before insert on media
+  for each row execute function public.enforce_experience_storage_cap();
+
 create policy "uploader can edit their media caption" on media for update to authenticated
   using (uploaded_by = auth.uid() and is_experience_member(experience_id))
   with check (uploaded_by = auth.uid() and is_experience_member(experience_id));
@@ -2823,6 +2877,92 @@ $$;
 -- authenticated are refused, and service_role is the only grantee.
 revoke execute on function public.orphaned_media_objects(int) from public, anon, authenticated;
 grant execute on function public.orphaned_media_objects(int) to service_role;
+
+-- ============================================================
+-- Storage metering (F-258)
+-- ============================================================
+--
+-- Nothing counted stored bytes at any grain before this: no byte column on any
+-- table, nothing aggregating storage.objects, no RPC reporting usage. You
+-- cannot price, cap, warn about or enforce what you cannot count.
+--
+-- All three are security definer for orphaned_media_objects' reason — clients
+-- cannot read storage.objects at all — and EVERY column is qualified. The one
+-- time this repo left `name` unqualified in a storage-related policy it
+-- resolved to experiences.name and the policy silently granted nothing.
+
+-- One trip's usage. The bucket names objects `<experience_id>/<uuid>.<ext>`,
+-- so the first path segment IS the experience id — the same fact the storage
+-- policies authorise on, not an assumption about layout.
+--
+-- Membership is checked INSIDE the function: a definer function never passes
+-- through an RLS policy, so this predicate is the entire boundary (F-193).
+-- Without it any signed-in user could size any trip in the app.
+create function public.experience_storage_bytes(p_experience_id uuid)
+returns bigint
+language plpgsql
+security definer set search_path = public
+stable
+as $$
+begin
+  if not is_experience_member(p_experience_id) then
+    raise exception 'Not a member of that experience';
+  end if;
+
+  return coalesce((
+    select sum((o.metadata->>'size')::bigint)
+    from storage.objects o
+    where o.bucket_id = 'media'
+      and (storage.foldername(o.name))[1] = p_experience_id::text
+  ), 0);
+end;
+$$;
+
+revoke execute on function public.experience_storage_bytes(uuid) from public, anon;
+grant execute on function public.experience_storage_bytes(uuid) to authenticated;
+
+-- The project total. A listing no member is entitled to — the operator's view
+-- of the quota — so service_role only, exactly like orphaned_media_objects.
+create function public.project_storage_bytes()
+returns table (bucket text, objects bigint, bytes bigint)
+language sql
+security definer set search_path = public
+stable
+as $$
+  select o.bucket_id::text,
+         count(*)::bigint,
+         coalesce(sum((o.metadata->>'size')::bigint), 0)::bigint
+  from storage.objects o
+  group by o.bucket_id
+  order by o.bucket_id;
+$$;
+
+revoke execute on function public.project_storage_bytes() from public, anon, authenticated;
+grant execute on function public.project_storage_bytes() to service_role;
+
+-- Which trip the quota is going to — the question that follows the total.
+create function public.experience_storage_report()
+returns table (experience_id uuid, experience_name text, objects bigint, bytes bigint)
+language sql
+security definer set search_path = public
+stable
+as $$
+  select (storage.foldername(o.name))[1]::uuid,
+         e.name,
+         count(*)::bigint,
+         coalesce(sum((o.metadata->>'size')::bigint), 0)::bigint
+  from storage.objects o
+  -- left join, not inner: a folder whose experience is gone is exactly the
+  -- case worth seeing in a usage report, and an inner join would hide it.
+  left join public.experiences e
+    on e.id = (storage.foldername(o.name))[1]::uuid
+  where o.bucket_id = 'media'
+  group by 1, 2
+  order by 4 desc;
+$$;
+
+revoke execute on function public.experience_storage_report() from public, anon, authenticated;
+grant execute on function public.experience_storage_report() to service_role;
 
 -- preview_experience_invite (F-245): what an invite link tells a stranger
 -- before they have an account.

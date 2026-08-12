@@ -36,6 +36,7 @@
     "audit:e2e:expense-shares": "node audit/probes/suites/expense-shares-e2e.mjs",
     "audit:e2e:write-boundaries": "node audit/probes/suites/write-boundaries.mjs",
     "audit:e2e:chat-deletion": "node audit/probes/suites/chat-deletion.mjs",
+    "audit:e2e:storage-metering": "node audit/probes/suites/storage-metering.mjs",
     "monitors:setup": "node scripts/setup-uptimerobot.mjs",
     "monitors:setup:dry": "node scripts/setup-uptimerobot.mjs --dry-run",
     "audit:check-ledger": "node scripts/check-ledger.mjs",

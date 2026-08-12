@@ -108,6 +108,11 @@ describe('timeline video upload', () => {
 
     return {
       from: () => query,
+      // The storage pre-flight (F-173). uploadPhotos asks how many bytes the
+      // trip is already using before spending any bandwidth; an empty trip
+      // answers 0 and every fixture here fits comfortably under the cap.
+      rpc: (name: string) =>
+        Promise.resolve(name === 'experience_storage_bytes' ? { data: 0, error: null } : { data: null, error: null }),
       storage: {
         from: () => ({
           upload: (path: string, _body: Blob, options?: { contentType?: string }) => {
