@@ -112,6 +112,33 @@ for (const prefix of prefixes) {
 }
 checked.push(`${prefixes.length} hashed prefix(es) covered: ${prefixes.join(', ')}`);
 
+// --- 3b. …and an immutable cache rule for the same prefixes (F-183) ---------
+//
+// Derived from the build rather than from a list, for the same reason as the
+// rule above: the two files must name the same set, and a fifth prefix that
+// gets one rule and not the other is the silent case. The redirect makes a
+// stale chunk legible; the cache header is why it is not re-fetched in the
+// first place. Losing either is invisible without measuring a live response.
+//
+// Comments are stripped first — the block above this list EXPLAINS which paths
+// are deliberately excluded, and naming them there must not read as declaring
+// them. House rule since 2026-08-10: a guard that reads source strips prose.
+const headerRules = headers
+  .split('\n')
+  .filter((line) => !line.trimStart().startsWith('#'))
+  .join('\n');
+
+for (const prefix of prefixes) {
+  const rule = new RegExp(`^\\s*/${prefix}-\\*\\s*$\\n(?:\\s+\\S.*$\\n?)*?\\s+Cache-Control:.*immutable`, 'm');
+  if (!rule.test(headerRules)) {
+    problems.push(
+      `${prefix}-*.js/css is content-hashed but ${HEADERS} does not cache it immutably.\n` +
+        `    add:  /${prefix}-*\\n      Cache-Control: public, max-age=31536000, immutable`,
+    );
+  }
+}
+checked.push(`${prefixes.length} hashed prefix(es) cached immutably`);
+
 for (const bad of redirects.match(/^\s*\/\*\.\S+/gm) ?? []) {
   problems.push(`${REDIRECTS} has \`${bad.trim()}\` — Netlify's splat only matches at the end, so this rule matches nothing`);
 }

@@ -1,0 +1,35 @@
+# What crawlers may fetch (F-250).
+#
+# This file existed as a 200 with 5,603 bytes of app shell until 2026-08-11 —
+# the SPA catch-all in _redirects answering a path with no real file. A crawler
+# parsing HTML as a robots file finds no directives, so the site was "allow
+# everything" BY ACCIDENT rather than by decision. A real file shadows the
+# catch-all with no redirect change; _redirects' own comment states the rule.
+
+User-agent: *
+
+# The security line, and the reason this file is not merely an SEO chore.
+# An invite token is a BEARER CAPABILITY: anyone holding /join/<token> can join
+# the trip and read everything in it. Those links are pasted into group chats,
+# and some clients follow them. Nothing here should ever be crawled or indexed.
+Disallow: /join/
+
+# Signed-in surfaces. Nothing behind them is reachable without a session, so
+# this is about not wasting a crawl budget on redirects rather than about
+# secrecy — with one exception below.
+Disallow: /dashboard
+Disallow: /profile
+Disallow: /experiences/
+Disallow: /calendar
+Disallow: /map
+Disallow: /friends
+
+# These carry single-use tokens from an email. Same class as /join/.
+Disallow: /reset-password
+Disallow: /forgot-password
+
+# Everything else is deliberately crawlable: / , /login, /signup, /privacy and
+# /terms. The legal pages in particular MUST stay reachable — a store listing
+# and third-party integrations both require a publicly fetchable policy URL.
+
+Sitemap: https://itrippy.net/sitemap.xml
