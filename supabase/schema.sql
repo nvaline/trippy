@@ -204,6 +204,8 @@ begin
 end;
 $$;
 
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
@@ -219,6 +221,8 @@ begin
   return new;
 end;
 $$;
+
+revoke execute on function public.handle_new_experience() from public, anon, authenticated;
 
 create trigger on_experience_created
   after insert on public.experiences
@@ -463,6 +467,8 @@ begin
 end;
 $$;
 
+revoke execute on function public.handle_new_itinerary_item() from public, anon, authenticated;
+
 create trigger on_itinerary_item_created
   after insert on public.itinerary_items
   for each row execute procedure public.handle_new_itinerary_item();
@@ -507,6 +513,8 @@ begin
 end;
 $$;
 
+revoke execute on function public.notify_chat_of_new_itinerary_item() from public, anon, authenticated;
+
 create trigger on_itinerary_item_created_chat_message
   after insert on public.itinerary_items
   for each row execute procedure public.notify_chat_of_new_itinerary_item();
@@ -538,6 +546,8 @@ begin
   return new;
 end;
 $$;
+
+revoke execute on function public.sync_chat_with_itinerary_item() from public, anon, authenticated;
 
 create trigger on_itinerary_item_updated_chat_message
   after update on public.itinerary_items
@@ -571,6 +581,8 @@ begin
   return old;
 end;
 $$;
+
+revoke execute on function public.mark_itinerary_item_deleted_in_chat() from public, anon, authenticated;
 
 create trigger on_itinerary_item_deleted_chat_message
   before delete on public.itinerary_items
@@ -625,6 +637,8 @@ begin
 end;
 $$;
 
+revoke execute on function public.notify_attendees_of_itinerary_item_deletion() from public, anon, authenticated;
+
 create trigger on_itinerary_item_deleted_notify_attendees
   before delete on public.itinerary_items
   for each row execute procedure public.notify_attendees_of_itinerary_item_deletion();
@@ -668,6 +682,8 @@ begin
   return old;
 end;
 $$;
+
+revoke execute on function public.notify_members_of_experience_deletion() from public, anon, authenticated;
 
 create trigger on_experience_deleted
   before delete on public.experiences
@@ -892,6 +908,8 @@ begin
 end;
 $$;
 
+revoke execute on function public.notify_shopping_assignment() from public, anon, authenticated;
+
 create trigger on_shopping_item_assigned
   after insert or update on public.shopping_items
   for each row execute procedure public.notify_shopping_assignment();
@@ -951,6 +969,8 @@ begin
   return new;
 end;
 $$;
+
+revoke execute on function public.normalize_friendship_pair() from public, anon, authenticated;
 
 create trigger normalize_friendship_pair_trigger
   before insert on public.friendships
@@ -1751,6 +1771,8 @@ begin
 end;
 $$;
 
+revoke execute on function public.enforce_experience_storage_cap() from public, anon, authenticated;
+
 -- Row-level BEFORE INSERT: the first row that finds the trip over the cap
 -- raises and Postgres aborts the whole statement, which is what a batch insert
 -- wants — half-accepting an upload is worse than refusing it.
@@ -1798,6 +1820,8 @@ begin
   return new;
 end;
 $$;
+
+revoke execute on function public.set_comment_edited_at() from public, anon, authenticated;
 
 create trigger comments_set_edited_at
   before update on public.comments
@@ -3355,6 +3379,8 @@ begin
   return new;
 end;
 $$;
+
+revoke execute on function public.notify_creator_of_report() from public, anon, authenticated;
 
 create trigger content_reports_notify_creator
   after insert on content_reports
