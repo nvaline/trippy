@@ -302,8 +302,16 @@ export function defaultEndTime(startTime: string, durationMinutes: number): stri
 export interface ChatMessage {
   id: string;
   author: ExperienceMember | null; // null for system messages (e.g. "new event added"), not attached to any user
-  text: string;
+  // null once deleted (F-146). The database guarantees this means exactly
+  // "deleted" — chat_messages_body_present_unless_deleted — so the thread
+  // renders its tombstone off this one field rather than two that could
+  // disagree.
+  text: string | null;
   createdAt: Date;
+  // Who removed it, which is NOT always the author: the trip's creator may
+  // remove a member's message, which is what gives F-271's report flow a remedy.
+  deletedBy: ExperienceMember | null;
+  deletedAt: Date | null;
   itineraryItemId: string | null; // set on system messages that summarize an itinerary item, so it can be opened on click
   itineraryItemDeletedBy: ExperienceMember | null; // set once the referenced item is deleted; null if it still exists
   itineraryItemDeletedAt: Date | null;

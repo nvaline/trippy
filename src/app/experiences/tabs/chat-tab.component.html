@@ -49,12 +49,44 @@
             } @else {
               <div class="h-7 w-7 shrink-0" aria-hidden="true"></div>
             }
-            <div
-              class="rounded-2xl px-3 py-2 text-sm"
-              [class]="isMe(author) ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-sm'"
-            >
-              {{ message.text }}
-            </div>
+            @if (message.text === null) {
+              <!-- The tombstone (F-146). `text === null` means exactly
+                   "deleted" — chat_messages_body_present_unless_deleted
+                   guarantees a live message has a body — so this renders off
+                   one field rather than two that could disagree. The row stays
+                   in place so the conversation keeps its shape, matching how
+                   the comment thread renders "Comment deleted". -->
+              <div class="rounded-2xl px-3 py-2 text-sm italic text-gray-500 dark:text-gray-400 border border-dashed border-gray-300 dark:border-gray-700">
+                Message deleted
+              </div>
+            } @else {
+              <div
+                class="rounded-2xl px-3 py-2 text-sm"
+                [class]="isMe(author) ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-sm'"
+              >
+                {{ message.text }}
+              </div>
+              @if (canDelete(message)) {
+                <!-- Per-message, unlike Report on the timestamp row below, and
+                     the difference is not inconsistency. That row renders once
+                     per RUN of messages, which is a fine target for "report
+                     this person" and a broken one for delete: send three
+                     messages and you could only take back the third. This sits
+                     outside the bubble so it neither joins the text nor breaks
+                     select-to-copy, and appears only on messages you may
+                     actually remove. -->
+                <button
+                  type="button"
+                  (click)="confirmingDeleteId.set(message.id)"
+                  [attr.aria-label]="'Delete this message'"
+                  class="shrink-0 h-6 w-6 rounded-full text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center transition-colors"
+                >
+                  <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              }
+            }
           </div>
           @if (row.endsGroup) {
             <!-- Report lives on the timestamp row, which already renders once
@@ -171,6 +203,50 @@
       >
         OK
       </button>
+    </div>
+  </div>
+}
+
+@if (confirmingDeleteId(); as messageId) {
+  <!-- A sheet rather than an inline "Delete?" toggle: the control lives on a
+       bubble row that is one tap wide on a phone, and this is destructive and
+       irreversible for the person reading it. appModal supplies role="dialog",
+       the focus trap, Esc and focus restoration. -->
+  <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <button
+      type="button"
+      class="absolute inset-0 bg-black/50 cursor-default"
+      aria-label="Close"
+      (click)="confirmingDeleteId.set(null)"
+    ></button>
+    <div
+      appModal
+      (dismiss)="confirmingDeleteId.set(null)"
+      class="relative bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl w-full sm:max-w-sm p-5"
+    >
+      <h3 class="text-lg font-bold text-gray-900 dark:text-gray-100 mb-1">Delete this message?</h3>
+      <!-- Says what actually happens. The row stays as a tombstone rather than
+           vanishing, and everyone in the trip sees that — claiming otherwise
+           would be a surprise at the worst moment. -->
+      <p class="text-sm text-gray-600 dark:text-gray-400 mb-5">
+        Everyone in the trip will see &ldquo;Message deleted&rdquo; where it was. This can't be undone.
+      </p>
+      <div class="flex gap-2">
+        <button
+          type="button"
+          (click)="confirmingDeleteId.set(null)"
+          class="flex-1 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 text-sm font-semibold rounded-lg px-4 py-3"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          (click)="deleteMessage(messageId)"
+          class="flex-1 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-lg px-4 py-3"
+        >
+          Delete
+        </button>
+      </div>
     </div>
   </div>
 }

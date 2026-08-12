@@ -640,6 +640,39 @@ reporting. Now covers all nine objects.
 `audit:e2e:write-boundaries` **23/23** (4 failing first), baseline 41/41, dev at **176 columns / 68
 policies / 24 indexes**. 809 specs, 112 script tests, full gate green by exit code.
 
+**A chat message can be taken back (F-146), and dev is three migrations ahead of production.**
+`chat_messages` had no UPDATE and no DELETE policy at all — the only permanent-by-accident content in
+the app. `delete_chat_message()` is now the only write path: soft, archived, tombstoned, author **or
+trip creator**, and system messages resist both (`author_id is null`). Five things worth not
+rediscovering:
+
+- **`body` is nullable rather than blanked to `''`, as a testing decision.** `db:gen-types` turns it
+  into `string | null`, so every render site became a compile error; blanking would have compiled
+  everywhere and shipped an empty bubble. A second migration adds
+  `chat_messages_body_present_unless_deleted` so `body is null` means *exactly* "deleted" and the
+  thread renders off one column instead of two that could disagree.
+- **The client half would have shipped broken.** The store already subscribed to realtime UPDATE, but
+  its handler copied only the itinerary-tombstone columns — correct while a trigger was the only
+  thing that ever updated a chat message. A delete would have arrived on that channel and been
+  dropped: every *other* tab keeping the text until reload, invisibly to whoever deleted it.
+- **F-275, found not reported: there is no organiser moderation right anywhere in the schema.**
+  "creator can delete their own idea" means the row's author, not the trip's, and the migration whose
+  filename suggests otherwise grants delete on `storage.objects` for the deletion sweep. So F-271's
+  notification (*"You can remove content or members"*) was false for everything the organiser had not
+  written. Both it and the report sheet are kind-aware now; the capability gap for photos, comments
+  and ideas stays open as a product decision nobody has made.
+- **A sixth guard read prose.** `modal-dismiss.test.mjs` counted a comment *explaining* `appModal` as
+  a modal and failed at a line number inside an English paragraph. It strips comments now, replacing
+  them with newlines so line numbers still land. House rule, restated: **a guard that reads source
+  must strip prose first.**
+- **A probe reported a product defect that was not there.** The realtime assertion timed out on first
+  run, which reads exactly like the feature being broken for other viewers; a two-minute standalone
+  showed INSERT and UPDATE arriving fine. The probe was racing its own subscription. **Verify the
+  harness before believing what it says about the product.**
+
+`audit:e2e:chat-deletion` **16/16**, baseline 41/41, dev at **186 columns / 68 policies / 24
+indexes**. **820 specs**, 112 script tests, full gate green by exit code.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`

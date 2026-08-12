@@ -37,6 +37,8 @@ describe('chat composer', () => {
       itineraryItemId: null,
       itineraryItemDeletedBy: null,
       itineraryItemDeletedAt: null,
+      deletedBy: null,
+      deletedAt: null,
     };
   }
 

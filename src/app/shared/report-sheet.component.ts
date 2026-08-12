@@ -60,9 +60,22 @@ import { REPORT_REASONS, ReportKind, ReportReason, ReportService } from '../core
           </button>
         } @else {
           <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Report {{ label() }}</h3>
+          <!--
+            Names only what the organiser can actually do about THIS kind of
+            thing. The first version said "who can remove content and members",
+            and the content half was false for everything they did not write —
+            there is no organiser moderation right in the schema. F-146 made it
+            true for chat by authorising the trip's creator in
+            delete_chat_message(); it is still false for photos, comments and
+            ideas, which is filed rather than papered over.
+          -->
           <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
-            This goes to the trip's organiser, who can remove content and members. Your name is not
-            included.
+            @if (kind() === 'message') {
+              This goes to the trip's organiser, who can delete the message or remove members.
+            } @else {
+              This goes to the trip's organiser, who can remove members from the trip.
+            }
+            Your name is not included.
           </p>
 
           <fieldset class="mb-4">

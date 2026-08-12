@@ -1,0 +1,173 @@
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { ChatTabComponent } from './chat-tab.component';
+import { ExperienceChatStore } from '../experience-chat.store';
+import { ExperienceContext } from '../experience-context';
+import { ItineraryStore } from '../itinerary.store';
+import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
+
+/**
+ * Deleting a chat message, from the thread's side (F-146).
+ *
+ * The server decides who may delete — `delete_chat_message` checks authorship,
+ * the trip's creator, membership and system messages independently, and
+ * `audit:e2e:chat-deletion` proves all of it by attempting it. What these specs
+ * pin is narrower and is **not** a security claim: that the control is offered
+ * only where it would succeed, because an affordance that fails on click is
+ * worse than an absent one.
+ *
+ * The tombstone assertions are the other half. `text === null` means exactly
+ * "deleted" — the database guarantees it with
+ * `chat_messages_body_present_unless_deleted` — so a thread that rendered a
+ * deleted message as an empty bubble would be a bug with no error anywhere.
+ */
+describe('chat — deleting a message', () => {
+  let fixture: ComponentFixture<ChatTabComponent>;
+  let deleted: string[];
+
+  const me: ExperienceMember = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500', role: 'member' };
+  const bo: ExperienceMember = { id: 'bo', displayName: 'Bo', initials: 'BO', color: 'bg-teal-700', role: 'member' };
+
+  function message(over: Partial<ChatMessage> = {}): ChatMessage {
+    return {
+      id: 'm1',
+      author: me,
+      text: 'hello',
+      createdAt: new Date('2026-08-03T12:00:00Z'),
+      itineraryItemId: null,
+      itineraryItemDeletedBy: null,
+      itineraryItemDeletedAt: null,
+      deletedBy: null,
+      deletedAt: null,
+      ...over,
+    };
+  }
+
+  async function render(messages: ChatMessage[], createdBy = 'me'): Promise<HTMLElement> {
+    deleted = [];
+    TestBed.resetTestingModule();
+
+    await TestBed.configureTestingModule({
+      imports: [ChatTabComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ExperienceChatStore,
+          useValue: {
+            messages: signal(messages),
+            chatLoading: signal(false),
+            chatLoadFailed: signal(false),
+            chatError: signal(null),
+            hasOlder: signal(false),
+            loadingOlder: signal(false),
+            loadOlderMessages: () => Promise.resolve(),
+            sendMessage: () => Promise.resolve(true),
+            deleteMessage: (id: string) => {
+              deleted.push(id);
+              return Promise.resolve(true);
+            },
+          },
+        },
+        {
+          provide: ExperienceContext,
+          useValue: {
+            experienceId: 'exp-1',
+            experience: { id: 'exp-1', name: 'Tahoe', createdBy, members: [me, bo] },
+            isMe: (member: { id: string }) => member.id === 'me',
+          },
+        },
+        { provide: ItineraryStore, useValue: { items: signal([]), selectItem: () => undefined } },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(ChatTabComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function deleteButtons(host: HTMLElement): HTMLButtonElement[] {
+    return Array.from(host.querySelectorAll('button')).filter(
+      (b) => (b.getAttribute('aria-label') ?? '') === 'Delete this message',
+    ) as HTMLButtonElement[];
+  }
+
+  it('offers delete on your own message', async () => {
+    const host = await render([message()]);
+    expect(deleteButtons(host).length).toBe(1);
+  });
+
+  it('does not offer it on someone else\'s, when you did not create the trip', async () => {
+    const host = await render([message({ author: bo })], 'bo');
+    expect(deleteButtons(host).length).toBe(0);
+  });
+
+  it('offers it on someone else\'s when you DID create the trip', async () => {
+    // This is what gives F-271's report flow a remedy: before it, the organiser
+    // was told a message had been reported and could do nothing about it.
+    const host = await render([message({ author: bo })], 'me');
+    expect(deleteButtons(host).length).toBe(1);
+  });
+
+  it('never offers it on a system message, even to the trip\'s creator', async () => {
+    // author === null marks a trigger-written message: the itinerary's own
+    // record rather than anyone's speech, and nobody's to take back.
+    const host = await render([message({ author: null, text: 'New event added' })], 'me');
+    expect(deleteButtons(host).length).toBe(0);
+  });
+
+  it('never offers it on an already-deleted message', async () => {
+    const host = await render([message({ text: null, deletedAt: new Date(), deletedBy: me })]);
+    expect(deleteButtons(host).length).toBe(0);
+  });
+
+  it('renders a tombstone rather than an empty bubble', async () => {
+    const host = await render([message({ text: null, deletedAt: new Date(), deletedBy: me })]);
+    expect(host.textContent).toContain('Message deleted');
+    expect(host.textContent).not.toContain('hello');
+  });
+
+  it('confirms before deleting, and says the row stays visible', async () => {
+    const host = await render([message()]);
+    deleteButtons(host)[0].click();
+    fixture.detectChanges();
+
+    expect(deleted).withContext('nothing deleted on the first tap').toEqual([]);
+    // The copy has to be true: the message does not vanish, it becomes a
+    // tombstone everyone can see, and that is a surprise worth pre-empting.
+    expect(host.textContent).toMatch(/Message deleted/);
+    expect(host.textContent).toMatch(/can.?t be undone/i);
+  });
+
+  it('deletes the message the control was attached to', async () => {
+    const host = await render([message({ id: 'm-target' })]);
+    deleteButtons(host)[0].click();
+    fixture.detectChanges();
+
+    const confirm = Array.from(host.querySelectorAll('button')).find(
+      (b) => (b.textContent ?? '').trim() === 'Delete',
+    ) as HTMLButtonElement;
+    confirm.click();
+    await fixture.whenStable();
+
+    expect(deleted).toEqual(['m-target']);
+  });
+
+  it('cancelling deletes nothing', async () => {
+    const host = await render([message()]);
+    deleteButtons(host)[0].click();
+    fixture.detectChanges();
+
+    const cancel = Array.from(host.querySelectorAll('button')).find(
+      (b) => (b.textContent ?? '').trim() === 'Cancel',
+    ) as HTMLButtonElement;
+    cancel.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(deleted).toEqual([]);
+    expect(deleteButtons(host).length).withContext('back to the thread').toBe(1);
+  });
+});

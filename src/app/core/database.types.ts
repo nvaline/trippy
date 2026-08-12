@@ -25,8 +25,10 @@ export type Database = {
       chat_messages: {
         Row: {
           author_id: string | null
-          body: string
+          body: string | null
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
           experience_id: string
           id: string
           itinerary_item_deleted_at: string | null
@@ -35,8 +37,10 @@ export type Database = {
         }
         Insert: {
           author_id?: string | null
-          body: string
+          body?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           experience_id: string
           id?: string
           itinerary_item_deleted_at?: string | null
@@ -45,8 +49,10 @@ export type Database = {
         }
         Update: {
           author_id?: string | null
-          body?: string
+          body?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           experience_id?: string
           id?: string
           itinerary_item_deleted_at?: string | null
@@ -57,6 +63,13 @@ export type Database = {
           {
             foreignKeyName: "chat_messages_author_id_fkey"
             columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_deleted_by_fkey"
+            columns: ["deleted_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -225,6 +238,54 @@ export type Database = {
           {
             foreignKeyName: "content_reports_reporter_id_fkey"
             columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      deleted_chat_messages: {
+        Row: {
+          author_id: string
+          body: string
+          deleted_at: string
+          deleted_by: string
+          experience_id: string | null
+          id: string
+          message_created_at: string
+          message_id: string
+        }
+        Insert: {
+          author_id: string
+          body: string
+          deleted_at?: string
+          deleted_by: string
+          experience_id?: string | null
+          id?: string
+          message_created_at: string
+          message_id: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          deleted_at?: string
+          deleted_by?: string
+          experience_id?: string | null
+          id?: string
+          message_created_at?: string
+          message_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deleted_chat_messages_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "deleted_chat_messages_deleted_by_fkey"
+            columns: ["deleted_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -1192,6 +1253,10 @@ export type Database = {
           p_split_method: string
         }
         Returns: string
+      }
+      delete_chat_message: {
+        Args: { p_message_id: string }
+        Returns: undefined
       }
       delete_comment: { Args: { p_comment_id: string }; Returns: undefined }
       delete_my_account: { Args: never; Returns: undefined }
