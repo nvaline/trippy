@@ -6,8 +6,8 @@ import { ExperienceService } from '../dashboard/experience.service';
  * loading and failure states around it.
  *
  * Owns those two states only — each page keeps its own empty state, because
- * "No upcoming experiences yet" and "No completed trips yet" are genuinely
- * different messages while "couldn't load them" is the same everywhere.
+ * "No trips yet" and "No completed trips yet" are genuinely different
+ * messages while "couldn't load them" is the same everywhere.
  *
  * Shared rather than repeated because the bug this fixes was a repetition
  * failure: the previous round added a failed-load branch to the two detail
