@@ -175,13 +175,33 @@ function buildMonth(key: string, all: Experience[], today: string): CalendarMont
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const last = iso(year, month, daysInMonth);
 
-  // Trips touching this month, in start order. Lane = index within the month,
-  // so a trip keeps one vertical slot for the whole month (see CalendarDay).
+  // Trips touching this month, in start order.
   const trips = all.filter((e) => e.startDate <= last && e.endDate >= first);
+
+  // GREEDY lane assignment: each trip takes the lowest lane that is free by
+  // the time it starts, and keeps it for the whole month (see CalendarDay).
+  // The first draft used index-within-month as the lane, and a real account
+  // showed why that is wrong: four trips in one August, never more than two
+  // on the same day — and the fourth lost its bar to a cap that should only
+  // ever bite on days that are genuinely three trips deep. Lanes are a
+  // concurrency budget, not a monthly quota.
+  const laneOf = new Map<string, number>();
+  const laneFreeAfter: string[] = [];
+  for (const trip of trips) {
+    let lane = laneFreeAfter.findIndex((busyUntil) => busyUntil < trip.startDate);
+    if (lane === -1) {
+      lane = laneFreeAfter.length;
+    }
+    if (lane >= MAX_LANES) {
+      continue; // card still renders below; only the bar is dropped
+    }
+    laneOf.set(trip.id, lane);
+    laneFreeAfter[lane] = trip.endDate;
+  }
+  const laneCount = laneFreeAfter.length;
 
   // Column of the 1st, Monday-first: getUTCDay is 0=Sunday, so shift by 6.
   const leadingPad = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
-  const laneCount = Math.min(trips.length, MAX_LANES);
 
   const cells: CalendarDay[] = [];
   for (let i = 0; i < leadingPad; i++) {
@@ -189,19 +209,17 @@ function buildMonth(key: string, all: Experience[], today: string): CalendarMont
   }
   for (let day = 1; day <= daysInMonth; day++) {
     const date = iso(year, month, day);
-    const lanes: (TripSegment | null)[] = [];
-    for (let lane = 0; lane < laneCount; lane++) {
-      const trip = trips[lane];
-      lanes.push(
-        trip.startDate <= date && trip.endDate >= date
-          ? {
-              experienceId: trip.id,
-              color: colorForId(trip.id),
-              isStart: date === trip.startDate,
-              isEnd: date === trip.endDate,
-            }
-          : null,
-      );
+    const lanes: (TripSegment | null)[] = new Array(laneCount).fill(null);
+    for (const trip of trips) {
+      const lane = laneOf.get(trip.id);
+      if (lane !== undefined && trip.startDate <= date && trip.endDate >= date) {
+        lanes[lane] = {
+          experienceId: trip.id,
+          color: colorForId(trip.id),
+          isStart: date === trip.startDate,
+          isEnd: date === trip.endDate,
+        };
+      }
     }
     cells.push({ iso: date, day, isToday: date === today, lanes });
   }

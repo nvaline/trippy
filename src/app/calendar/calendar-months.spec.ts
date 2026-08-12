@@ -100,6 +100,48 @@ describe('buildCalendar', () => {
     expect(byDay.get(22)!.lanes[1]!.experienceId).toBe('b');
   });
 
+  it('reuses a lane once its trip has ended — the cap is a concurrency budget, not a monthly quota', () => {
+    // Found on a real account, not invented: four trips in one August, never
+    // more than two on the same day — and the fourth had no bar, because the
+    // first draft assigned lane = index-within-month. Kyoto 8–13, Lisbon 9–14,
+    // Tahoe 17–23, Festival 21–25: two lanes suffice, so all four must draw.
+    const [august] = months(
+      buildCalendar(
+        [
+          trip('kyoto', '2026-08-08', '2026-08-13'),
+          trip('lisbon', '2026-08-09', '2026-08-14'),
+          trip('tahoe', '2026-08-17', '2026-08-23'),
+          trip('festival', '2026-08-21', '2026-08-25'),
+        ],
+        TODAY,
+      ),
+    );
+    const byDay = new Map(august.weeks.flat().map((cell) => [cell.day, cell]));
+
+    // Tahoe reuses lane 0 (free after the 13th); Festival reuses lane 1.
+    expect(byDay.get(18)!.lanes[0]!.experienceId).toBe('tahoe');
+    expect(byDay.get(22)!.lanes[1]!.experienceId).toBe('festival');
+    // The failure this pins against: every trip has a bar somewhere.
+    const barred = new Set(
+      august.weeks.flat().flatMap((cell) => cell.lanes.filter((l) => l !== null).map((l) => l!.experienceId)),
+    );
+    expect([...barred].sort()).toEqual(['festival', 'kyoto', 'lisbon', 'tahoe']);
+    // And only two lanes exist, so the grid stays quiet.
+    expect(byDay.get(18)!.lanes.length).toBe(2);
+  });
+
+  it('does not share a lane between a trip ending and one starting the same day', () => {
+    // busyUntil < startDate must be strict: sharing would fuse two bars into
+    // one continuous span on the handover day, which reads as one long trip.
+    const [august] = months(
+      buildCalendar([trip('a', '2026-08-10', '2026-08-15'), trip('b', '2026-08-15', '2026-08-20')], TODAY),
+    );
+    const byDay = new Map(august.weeks.flat().map((cell) => [cell.day, cell]));
+
+    expect(byDay.get(15)!.lanes[0]!.experienceId).toBe('a');
+    expect(byDay.get(15)!.lanes[1]!.experienceId).toBe('b');
+  });
+
   it('caps the bars at MAX_LANES but never drops a trip from the cards', () => {
     const overlapping = ['a', 'b', 'c', 'd'].map((id) => trip(id, '2026-08-10', '2026-08-20'));
     const [august] = months(buildCalendar(overlapping, TODAY));
