@@ -3,7 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceService } from '../dashboard/experience.service';
-import { ExperienceMember, experienceDays } from '../dashboard/experience';
+import { ExperienceMember, experienceDays, isExperienceOrganiser } from '../dashboard/experience';
 
 /**
  * The identity of the experience currently being viewed, plus the handful of
@@ -121,6 +121,18 @@ export class ExperienceContext {
 
   isMe(member: { id: string }): boolean {
     return member.id === this.authService.userId();
+  }
+
+  /**
+   * Whether the viewer may moderate this trip's content (F-275).
+   *
+   * Lives here rather than in each tab so no component has to inject
+   * AuthService just to ask — and because every surface asking the same
+   * question must get the same answer as the server, which gates the DELETE
+   * policies on `is_experience_admin()`.
+   */
+  isOrganiser(): boolean {
+    return isExperienceOrganiser(this.experience, this.authService.userId());
   }
 
   /**

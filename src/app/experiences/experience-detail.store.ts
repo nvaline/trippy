@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { describeWriteError } from '../core/supabase-error';
 import { EditExperienceInput, ExperienceMediaDeleteError, ExperienceService } from '../dashboard/experience.service';
+import { isExperienceOrganiser } from '../dashboard/experience';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService, PendingMemberInvite } from './member-invites.service';
 import { invitableFriends } from './invitable-friends';
@@ -114,10 +115,7 @@ export class ExperienceDetailStore {
    * owner" — written against the role rather than against `createdBy` so it
    * stays correct when roles become assignable.
    */
-  readonly canRemoveOthers = computed(() => {
-    const me = this.experience?.members.find((member) => member.id === this.authService.userId());
-    return me?.role === 'owner' || me?.role === 'admin';
-  });
+  readonly canRemoveOthers = computed(() => isExperienceOrganiser(this.experience, this.authService.userId()));
 
   /** The owner cannot leave; the server refuses it and so does the sheet. */
   readonly canLeave = computed(() => {

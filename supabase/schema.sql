@@ -1705,8 +1705,25 @@ create policy "members can upload media" on media for insert to authenticated
 -- Authorship is not permanent: every one of these also requires *current*
 -- membership, so a removed member cannot reach back into an experience's
 -- content (F-064, proven reachable via the admin-removal policy).
-create policy "uploader can delete their media" on media for delete to authenticated
-  using (uploaded_by = auth.uid() and is_experience_member(experience_id));
+-- The organiser branch is F-275: five kinds are reportable and only `member`
+-- and `message` had a remedy an organiser could reach, so a bad photo could
+-- only be answered by removing the person who posted it.
+--
+-- Gated on is_experience_admin() rather than experiences.created_by — which is
+-- what delete_chat_message uses — deliberately. It is true for the `owner` role
+-- today and extends by itself if F-144's role work ever makes `admin`
+-- reachable, where a created_by check would have to be found and rewritten at
+-- every site. Safe inside a policy because it is `security definer`; F-193's
+-- trap is a subquery over an RLS-protected table, which this is not.
+--
+-- The membership clause covers BOTH branches on purpose: a removed member must
+-- not reach back into an experience's content (F-064), and an organiser who has
+-- left is no longer an organiser.
+create policy "uploader or organiser can delete media" on media for delete to authenticated
+  using (
+    (uploaded_by = auth.uid() or is_experience_admin(experience_id))
+    and is_experience_member(experience_id)
+  );
 
 -- media/comments UPDATE uses column-level grants to pin every column but the
 -- one being edited. RLS WITH CHECK sees only the new row, so a plain UPDATE
@@ -1830,10 +1847,15 @@ create trigger comments_set_edited_at
 -- Archive the original text, then clear it and stamp the tombstone. security
 -- definer because it writes deleted_comments, which no client role may touch,
 -- and because "clear the body, stamp who and when, only your own comment, only
--- once" is not expressible as a row-wise policy. Author-only, matching
--- "uploader can delete their media"; moderation (an owner removing someone
--- else's comment) is a separate decision, not made — deleted_by is already
--- stored separately so that path needs no schema change.
+-- once" is not expressible as a row-wise policy.
+--
+-- Author **or organiser** since 2026-08-12 (F-275). The note that used to sit
+-- here said moderation "is a separate decision, not made — deleted_by is
+-- already stored separately so that path needs no schema change", and both
+-- halves proved right: the decision was made, and the archive needed no change
+-- because `deleted_comments.deleted_by` already recorded WHO removed it. That
+-- column only starts earning its keep once the answer can be someone other than
+-- the author.
 create function public.delete_comment(p_comment_id uuid)
 returns void
 language plpgsql
@@ -1845,7 +1867,6 @@ begin
   select * into v_comment
   from comments
   where id = p_comment_id
-    and author_id = auth.uid()
     and deleted_at is null
     -- Current membership, not just authorship: a definer function does its own
     -- lookup and never passes through the SELECT policy, which is why this was
@@ -1854,6 +1875,14 @@ begin
   for update;
 
   if not found then
+    raise exception 'No comment of yours to delete';
+  end if;
+
+  -- The organiser branch (F-275). Split from the lookup above so the refusal
+  -- stays indistinguishable: a caller who may not delete this comment gets the
+  -- same message whether it does not exist or simply is not theirs, rather than
+  -- an oracle for which comment ids are real.
+  if v_comment.author_id <> auth.uid() and not is_experience_admin(v_comment.experience_id) then
     raise exception 'No comment of yours to delete';
   end if;
 
@@ -2166,8 +2195,12 @@ create policy "members can suggest ideas" on ideas for insert to authenticated
 -- and one that never transferred between two projects on different
 -- PostgREST versions. Consequence, deliberate and shared with F-064: a
 -- removed member can no longer delete their own row here.
-create policy "creator can delete their own idea" on ideas for delete to authenticated
-  using (suggested_by = auth.uid() and is_experience_member(experience_id));
+-- Organiser branch: F-275, same reasoning as the media policy above.
+create policy "creator or organiser can delete an idea" on ideas for delete to authenticated
+  using (
+    (suggested_by = auth.uid() or is_experience_admin(experience_id))
+    and is_experience_member(experience_id)
+  );
 
 create policy "members can view idea votes" on idea_votes for select to authenticated
   using (exists (
@@ -2672,22 +2705,34 @@ create policy "members can upload experience media files"
 -- exactly how Supabase Storage's ownership column is named/populated.
 -- The app must delete the storage object before the media row (not
 -- after), since this policy's subquery needs that row to still exist.
--- The experience's creator can delete any file in its folder, which is what
+-- The experience's organiser can delete any file in its folder, which is what
 -- lets deleting an experience sweep photos uploaded by other members. Strictly
 -- less than they already have — they can delete the whole experience.
 --
--- storage.objects.name is qualified deliberately: public.experiences has its own
--- `name` column, and an unqualified reference resolves to that inside the
--- subquery, silently making the policy match nothing.
-create policy "experience creator can delete its media files"
+-- **Row authority and object authority must agree** (F-275). The `media` DELETE
+-- policy gained an `is_experience_admin` branch so an organiser can remove a
+-- reported photo; deleting the row while the bytes stay reachable by signed URL
+-- is not moderation, it is a broken thumbnail. So this moved to the same
+-- predicate rather than staying on `created_by`. The two are equivalent today —
+-- the creator holds the `owner` role — and F-243 established they CAN diverge,
+-- which is why account deletion moves `created_by` and the role together.
+--
+-- SQL cannot delete a storage object at all (F-266: the platform raises "Use
+-- the Storage API instead"), so the client removes the bytes and this policy is
+-- only what permits it.
+--
+-- The old form read `exists (select 1 from public.experiences e where e.id =
+-- (storage.foldername(storage.objects.name))[1]::uuid and e.created_by =
+-- auth.uid())`, and it carried a trap worth keeping in mind for any future
+-- subquery here: storage.objects.name had to be qualified, because
+-- public.experiences has its own `name` column and an unqualified reference
+-- silently resolved to that, making the policy match nothing. Calling a definer
+-- function instead removes the subquery and the trap with it.
+create policy "experience organiser can delete its media files"
   on storage.objects for delete to authenticated
   using (
     bucket_id = 'media'
-    and exists (
-      select 1 from public.experiences e
-      where e.id = (storage.foldername(storage.objects.name))[1]::uuid
-        and e.created_by = auth.uid()
-    )
+    and is_experience_admin((storage.foldername(storage.objects.name))[1]::uuid)
   );
 
 -- Matches *either* stored path, because a photo is two objects: the full image
