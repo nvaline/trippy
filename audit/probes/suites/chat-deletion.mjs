@@ -241,14 +241,20 @@ async function main() {
     const { error: delErr } = await u3.client.rpc('delete_chat_message', { p_message_id: id });
     if (delErr) throw new Error(`realtime setup delete: ${delErr.message}`);
 
-    for (let i = 0; i < 60 && seen.length === 0; i++) {
+    // 30s, not 15. The first ceiling was marginal: running this suite back to
+    // back with two others timed out here and reported three failures that a
+    // re-run did not reproduce — which reads exactly like the feature being
+    // broken for other viewers. A realtime assertion that is tight enough to
+    // flake is worse than none, because its false alarm is indistinguishable
+    // from the true one it exists to catch.
+    for (let i = 0; i < 120 && seen.length === 0; i++) {
       await new Promise((r) => setTimeout(r, 250));
     }
     await u1.client.removeChannel(channel);
     const row = seen[0];
 
     check('a deletion reaches another member over realtime', !!row,
-      row ? 'UPDATE delivered' : 'NO UPDATE EVENT IN 15s');
+      row ? 'UPDATE delivered' : 'NO UPDATE EVENT IN 30s');
     check('…and the payload carries the CLEARED body, not the original text',
       row?.body === null, `body=${row?.body === null ? 'null' : JSON.stringify(row?.body)}`);
     check('…and carries who deleted it, so the thread can say so',

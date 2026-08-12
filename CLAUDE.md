@@ -673,6 +673,29 @@ rediscovering:
 `audit:e2e:chat-deletion` **16/16**, baseline 41/41, dev at **186 columns / 68 policies / 24
 indexes**. **820 specs**, 112 script tests, full gate green by exit code.
 
+**Every policyless table now revokes as well as denies (F-276), and a guard enforces the rule.**
+"RLS on, zero policies" is the design for anything only definer functions touch — and four such
+tables still carried `select/insert/update/delete` for the client roles, because no revoke was ever
+declared. As a signed-in user they answered `SUCCEEDED rows=0` where `deleted_chat_messages`,
+written hours earlier with the revoke, answered **42501**. No live exposure; the cost was **F-215** —
+a restore re-grants ALL and only a *declared* revoke comes back.
+
+- **The finding undercounted and the guard said so.** It named three tables; `storage_sweep_runs` is
+  a fourth. `scripts/policyless-tables.test.mjs` derives the set from `schema.sql` (RLS-enabled minus
+  has-policies) rather than from a list somebody remembered.
+- **Its first draft was wrong in the dangerous direction.** A single-line `create policy` pattern
+  missed every policy written with `on <table>` on the next line — most of them — and reported
+  fourteen policyless tables including `experiences`. It now carries a guard-the-guard test: the
+  parse must find policies where they obviously exist, and fewer than half the RLS tables may look
+  policyless, since a parse broken the other way demands nothing and passes forever.
+- **A revoke that over-reaches breaks things silently**, so every writer was verified `security
+  definer` first, and `npm run funnel` was checked to read `funnel_counters` as `postgres.<ref>` over
+  a direct connection rather than as `authenticated`.
+- **`audit:e2e:chat-deletion` flaked at 13/16 under load** — the realtime assertions timing out at a
+  15s ceiling, a false alarm indistinguishable from the true one it exists to catch. Raised to 30s.
+
+820 specs, **115 script tests**, full gate green by exit code.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`

@@ -1,0 +1,42 @@
+-- The second spelling, on the four tables that only ever had the first (F-276).
+--
+-- `deleted_comments`, `experience_member_removals`, `funnel_counters` and
+-- `storage_sweep_runs` each have RLS enabled with **zero policies** — the
+-- deliberate design for a table only definer functions may touch — and each
+-- still carried `select, insert, update, delete` for `anon` and `authenticated`
+-- from Supabase's default privileges, because no revoke was ever declared.
+--
+-- Measured as a signed-in user, and the distinction is the whole finding:
+--
+--   deleted_comments            SUCCEEDED rows=0
+--   experience_member_removals  SUCCEEDED rows=0
+--   funnel_counters             SUCCEEDED rows=0
+--   storage_sweep_runs          SUCCEEDED rows=0
+--   deleted_chat_messages       refused 42501     <- written with the revoke
+--
+-- A request that succeeds emptily and one that is refused are not the same
+-- claim. F-271 shipped three deny-probes that passed vacuously on exactly this
+-- confusion.
+--
+-- **No live exposure**: RLS filtered every one of them to zero rows. What the
+-- missing revoke costs is F-215's lesson — a restore re-CREATEs objects,
+-- Supabase's default privileges grant ALL on them, and pg_dump's ACL output is
+-- purely additive, so **only a declared revoke is re-applied**. A restored
+-- database comes back exactly like the four rows above, and any future narrow
+-- policy on one of these tables would find SELECT already granted and honour it.
+--
+-- Safe for every writer, verified rather than assumed: `delete_comment`,
+-- `remove_experience_member`, `bump_funnel_counter` and the storage sweeper are
+-- all `security definer`, so they execute as the owner and never consult these
+-- grants. No client code references any of the four. `npm run funnel` reads
+-- `funnel_counters` over a direct connection as `postgres.<ref>`, not as
+-- `authenticated`.
+--
+-- `scripts/policyless-tables.test.mjs` now enforces the rule generally: a table
+-- with RLS and no policies must carry a declared revoke. That check is what
+-- found `storage_sweep_runs`, which F-276 itself had missed — it named the
+-- three archives, because that is where I had looked.
+revoke select, insert, update, delete on table public.deleted_comments from anon, authenticated;
+revoke select, insert, update, delete on table public.experience_member_removals from anon, authenticated;
+revoke select, insert, update, delete on table public.funnel_counters from anon, authenticated;
+revoke select, insert, update, delete on table public.storage_sweep_runs from anon, authenticated;

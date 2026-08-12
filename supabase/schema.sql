@@ -1013,6 +1013,14 @@ alter table comments enable row level security;
 -- deleted_comments intentionally gets no policies at all: RLS on with zero
 -- policies denies every client read and write.
 alter table deleted_comments enable row level security;
+
+-- RLS with no policies is one spelling; this is the second (F-276). A restore
+-- re-CREATEs the table, Supabase's default privileges grant ALL on it to the
+-- client roles, and pg_dump's ACL output is purely additive — so only a
+-- *declared* revoke is re-applied (F-215). Without this line the table comes
+-- back from a backup readable-if-a-policy-ever-appears, and a signed-in client
+-- gets an empty success where it should get 42501.
+revoke select, insert, update, delete on table public.deleted_comments from anon, authenticated;
 alter table reactions enable row level security;
 alter table expenses enable row level security;
 alter table expense_splits enable row level security;
@@ -1027,6 +1035,14 @@ alter table experience_member_invites enable row level security;
 -- experience_member_removals: no policies, like deleted_comments — only
 -- definer functions read or write it.
 alter table experience_member_removals enable row level security;
+
+-- RLS with no policies is one spelling; this is the second (F-276). A restore
+-- re-CREATEs the table, Supabase's default privileges grant ALL on it to the
+-- client roles, and pg_dump's ACL output is purely additive — so only a
+-- *declared* revoke is re-applied (F-215). Without this line the table comes
+-- back from a backup readable-if-a-policy-ever-appears, and a signed-in client
+-- gets an empty success where it should get 42501.
+revoke select, insert, update, delete on table public.experience_member_removals from anon, authenticated;
 
 create function is_experience_member(target_experience_id uuid)
 returns boolean
@@ -2760,6 +2776,14 @@ create table public.storage_sweep_runs (
 -- neither of which the app holds.
 alter table public.storage_sweep_runs enable row level security;
 
+-- RLS with no policies is one spelling; this is the second (F-276). A restore
+-- re-CREATEs the table, Supabase's default privileges grant ALL on it to the
+-- client roles, and pg_dump's ACL output is purely additive — so only a
+-- *declared* revoke is re-applied (F-215). Without this line the table comes
+-- back from a backup readable-if-a-policy-ever-appears, and a signed-in client
+-- gets an empty success where it should get 42501.
+revoke select, insert, update, delete on table public.storage_sweep_runs from anon, authenticated;
+
 create index storage_sweep_runs_ran_at_idx on public.storage_sweep_runs (ran_at desc);
 
 -- 3. Detection.
@@ -2890,6 +2914,14 @@ create table public.funnel_counters (
 -- funnel) or the dashboard. Nothing in the app ever reads it, so nothing in the
 -- app can leak it.
 alter table public.funnel_counters enable row level security;
+
+-- RLS with no policies is one spelling; this is the second (F-276). A restore
+-- re-CREATEs the table, Supabase's default privileges grant ALL on it to the
+-- client roles, and pg_dump's ACL output is purely additive — so only a
+-- *declared* revoke is re-applied (F-215). Without this line the table comes
+-- back from a backup readable-if-a-policy-ever-appears, and a signed-in client
+-- gets an empty success where it should get 42501.
+revoke select, insert, update, delete on table public.funnel_counters from anon, authenticated;
 
 -- Called only from the definer functions below, never from a client.
 --
