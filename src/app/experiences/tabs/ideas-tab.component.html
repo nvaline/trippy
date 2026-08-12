@@ -45,7 +45,7 @@
           </button>
         }
 
-        @if (context.isMe(idea.suggestedBy)) {
+        @if (canDeleteIdea(idea)) {
           @if (confirmingDeleteIdeaId() === idea.id) {
             <div class="flex items-center gap-2 shrink-0">
               <button

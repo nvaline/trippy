@@ -56,7 +56,8 @@
     "audit:probe:ceiling": "node scripts/audit-probe.mjs --file audit/probes/suites/client-reports-ceiling.mjs",
     "audit:probe:password-policy": "node scripts/audit-probe.mjs --file audit/probes/suites/password-policy.mjs",
     "audit:probe:reports": "node scripts/audit-probe.mjs --file audit/probes/suites/content-reports.mjs",
-    "audit:rate-limit": "node audit/probes/suites/rate-limit-ceiling.mjs"
+    "audit:rate-limit": "node audit/probes/suites/rate-limit-ceiling.mjs",
+    "audit:e2e:organiser-moderation": "node audit/probes/suites/organiser-moderation-e2e.mjs"
   },
   "dependencies": {
     "@angular/common": "^21.2.19",

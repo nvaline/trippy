@@ -22,7 +22,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { describeWriteError } from '../core/supabase-error';
 import { toMediaType } from '../core/db-enums';
 import { ExperienceService } from '../dashboard/experience.service';
-import { Experience, ExperienceMember } from '../dashboard/experience';
+import { Experience, ExperienceMember, isExperienceOrganiser } from '../dashboard/experience';
 // Shared with the timeline grid so the two signed-URL paths can't drift apart —
 // this page had its own copy still set to one hour after the grid's was raised.
 import { SIGNED_URL_TTL_SECONDS, SignedUrlCache } from './signed-url-cache';
@@ -554,15 +554,34 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     }
   }
 
-  canDeletePhoto(): boolean {
-    const photo = this.photo();
-    return !!photo && photo.uploadedBy === this.authService.userId();
+  /** Mirrors `is_experience_admin()`, the predicate the DELETE policies use. */
+  protected isOrganiser(): boolean {
+    return isExperienceOrganiser(this.experience(), this.authService.userId());
   }
 
-  // RLS only lets the uploader write media.caption, so the affordance is
-  // gated the same way as delete.
+  canDeletePhoto(): boolean {
+    const photo = this.photo();
+    if (!photo) {
+      return false;
+    }
+    // Uploader OR organiser since F-275: a reported photo used to have no
+    // remedy but removing the person who posted it.
+    return photo.uploadedBy === this.authService.userId() || this.isOrganiser();
+  }
+
+  /**
+   * Uploader only — deliberately NOT `canDeletePhoto()` any more.
+   *
+   * These were the same predicate until F-275 widened delete, and leaving them
+   * joined would have handed organisers a caption box that RLS refuses: the
+   * media UPDATE grant pins every column but `caption` and the policy pins that
+   * to the uploader, so moderation is "remove it", never "rewrite what someone
+   * else said". Widening delete silently widening an unrelated affordance is
+   * exactly the kind of coupling that ships a button which always errors.
+   */
   canEditCaption(): boolean {
-    return this.canDeletePhoto();
+    const photo = this.photo();
+    return !!photo && photo.uploadedBy === this.authService.userId();
   }
 
   startCaptionEdit(): void {
@@ -606,8 +625,21 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
   // A tombstoned comment is nobody's to edit or delete any more — the policy
   // and the RPC both refuse it, so the controls come off too.
-  canModifyComment(comment: PhotoComment): boolean {
+  /**
+   * Author only. Split from delete by F-275 for the same reason as
+   * `canEditCaption`: moderation is "remove it", never "rewrite what someone
+   * else said", and the comment UPDATE policy pins the body to its author.
+   */
+  canEditComment(comment: PhotoComment): boolean {
     return comment.author.id === this.authService.userId() && !comment.deletedAt;
+  }
+
+  /** Author OR organiser — mirrors `delete_comment()`'s two branches. */
+  canDeleteComment(comment: PhotoComment): boolean {
+    if (comment.deletedAt) {
+      return false;
+    }
+    return comment.author.id === this.authService.userId() || this.isOrganiser();
   }
 
   startCommentEdit(comment: PhotoComment): void {

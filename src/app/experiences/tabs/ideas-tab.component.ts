@@ -115,6 +115,18 @@ export class IdeasTabComponent {
     await this.ideas.addIdea(text);
   }
 
+  /**
+   * Author OR organiser (F-275) — mirrors the `creator or organiser can delete
+   * an idea` policy, so the affordance never offers a press the server refuses.
+   *
+   * Note the voting affordance above it still keys on `context.isMe(...)`, and
+   * deliberately: an organiser moderating a bad suggestion is a different
+   * question from whether they may vote on their own.
+   */
+  protected canDeleteIdea(idea: Idea): boolean {
+    return this.context.isMe(idea.suggestedBy) || this.context.isOrganiser();
+  }
+
   async deleteIdea(idea: Idea): Promise<void> {
     await this.ideas.deleteIdea(idea.id);
     this.confirmingDeleteIdeaId.set(null);

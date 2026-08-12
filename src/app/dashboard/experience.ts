@@ -158,6 +158,31 @@ export interface Experience {
  * rather than nothing, so clearing the box restores the full list. Substring
  * matching rather than prefix, since "tahoe" should find "Family Tahoe 2026".
  */
+/**
+ * Whether this person may moderate the trip's content and roster (F-275).
+ *
+ * The single client-side mirror of `is_experience_admin()`, which gates the
+ * DELETE policies on `media` and `ideas`, the organiser branch of
+ * `delete_comment()`, `delete_chat_message()`'s creator check and
+ * `remove_experience_member`. Written once because it is now consulted from
+ * four surfaces, and an affordance that disagrees with the server is either a
+ * button that errors or a capability nobody can find.
+ *
+ * **Against the role, not `createdBy`.** `admin` is unreachable today (F-144),
+ * so in practice this asks "am I the owner" — but the server asks the same
+ * question of the role, and F-243 established the two can diverge, since
+ * account deletion has to move `created_by` and the `owner` role together
+ * precisely so they do not. Reading the role means this stays correct if roles
+ * ever become assignable, with no site to find and rewrite.
+ */
+export function isExperienceOrganiser(experience: Experience | undefined, userId: string | null): boolean {
+  if (!experience || !userId) {
+    return false;
+  }
+  const me = experience.members.find((member) => member.id === userId);
+  return me?.role === 'owner' || me?.role === 'admin';
+}
+
 export function filterExperiences(experiences: Experience[], query: string): Experience[] {
   const needle = query.trim().toLowerCase();
   if (!needle) {

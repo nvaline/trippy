@@ -341,7 +341,7 @@
                         <span> (edited)</span>
                       }
                     </span>
-                    @if (canModifyComment(comment)) {
+                    @if (canDeleteComment(comment)) {
                       @if (confirmingCommentDeleteId() === comment.id) {
                         <button
                           (click)="deleteComment(comment.id)"
@@ -359,12 +359,14 @@
                           Cancel
                         </button>
                       } @else {
-                        <button
-                          (click)="startCommentEdit(comment)"
-                          class="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 inline-flex items-center min-h-11 px-1 -my-3"
-                        >
-                          Edit
-                        </button>
+                        @if (canEditComment(comment)) {
+                          <button
+                            (click)="startCommentEdit(comment)"
+                            class="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 inline-flex items-center min-h-11 px-1 -my-3"
+                          >
+                            Edit
+                          </button>
+                        }
                         <button
                           (click)="confirmCommentDelete(comment.id)"
                           class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 py-2 -my-2"

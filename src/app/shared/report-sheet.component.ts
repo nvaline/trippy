@@ -62,18 +62,28 @@ import { REPORT_REASONS, ReportKind, ReportReason, ReportService } from '../core
           <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Report {{ label() }}</h3>
           <!--
             Names only what the organiser can actually do about THIS kind of
-            thing. The first version said "who can remove content and members",
-            and the content half was false for everything they did not write —
-            there is no organiser moderation right in the schema. F-146 made it
-            true for chat by authorising the trip's creator in
-            delete_chat_message(); it is still false for photos, comments and
-            ideas, which is filed rather than papered over.
+            thing, and the history is why it is worded per kind rather than once.
+            The first version said "who can remove content and members", and the
+            content half was false for everything they had not written — there
+            was no organiser moderation right in the schema at all. F-146 made it
+            true for chat; F-275 made it true for photos, comments and ideas, so
+            the claim is now true for every kind EXCEPT "member", where the
+            remedy is removal rather than deletion.
+
+            Note this comment may not use backticks: it lives inside the
+            component's own template literal, and one terminates the string.
+
+            The rule this file keeps relearning: the copy may only promise a
+            capability that exists. It was corrected downward once, to stop
+            over-claiming, and is corrected upward here — and both directions
+            are pinned by specs, because a promise that drifts from the schema
+            is the defect, in either direction.
           -->
           <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
-            @if (kind() === 'message') {
-              This goes to the trip's organiser, who can delete the message or remove members.
-            } @else {
+            @if (kind() === 'member') {
               This goes to the trip's organiser, who can remove members from the trip.
+            } @else {
+              This goes to the trip's organiser, who can delete {{ label() }} or remove members.
             }
             Your name is not included.
           </p>
