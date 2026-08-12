@@ -44,6 +44,8 @@ npm run build            # production build to dist/trippy
 npm run watch            # dev build in watch mode
 npm test                 # ng test (Karma/Jasmine) — WATCH MODE; hangs in automation
 npm run test:ci          # ng test headless, single run — use this one in a script or agent
+                         #   prints "Jasmine spec order seed: N" — the suite runs in RANDOM
+                         #   order, so replay a red run with JASMINE_SEED=N npm run test:ci
 npm run test:scripts     # node --test over scripts/*.test.mjs — the guards Karma can't reach
 npm run lint             # ng lint
 npm run typecheck        # tsc --noEmit; catches what the build tolerates
