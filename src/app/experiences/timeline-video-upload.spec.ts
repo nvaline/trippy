@@ -4,16 +4,18 @@ import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceContext } from './experience-context';
 import { SignedUrlCache } from './signed-url-cache';
+import { videoFile } from '../../testing/video-fixture';
 
 /**
  * The video half of the upload path (F-140), against a scripted client.
  *
- * The video fixtures are REAL — recorded in the browser with `MediaRecorder` —
- * and `extractVideoPoster` is deliberately not stubbed. The whole point of
- * that module is what a browser will and will not decode, so a spec that fakes
- * the decode would pass against a pipeline that stores dead players.
+ * The video fixtures are REAL — genuine decodable video, recorded once and
+ * committed as bytes (F-269) — and `extractVideoPoster` is deliberately not
+ * stubbed. The whole point of that module is what a browser will and will not
+ * decode, so a spec that fakes the decode would pass against a pipeline that
+ * stores dead players.
  *
- * The recording is webm because Chrome cannot encode mp4, and it is labelled
+ * The fixture is webm because Chrome cannot encode mp4, and it is labelled
  * `video/mp4` on the File. That is not a cheat: browsers decode by sniffing
  * content, not by trusting the declared type, so this exercises the real
  * `video/mp4` branch of the store — which is exactly the branch that decides
@@ -26,69 +28,20 @@ describe('timeline video upload', () => {
   const experience = { id: 'e1', name: 'Kyoto', members: [] };
 
   /**
-   * A real, decodable WebM — with frames emitted ON DEMAND rather than by the
-   * browser's frame scheduler.
+   * The fixture is a committed WebM, not a recording made here (F-269).
    *
-   * This used to paint inside a `requestAnimationFrame` loop for 400ms, and that
-   * made the fixture's output depend on whether the page was being composited.
-   * **rAF is not a clock**: it is tied to frame production, and it fires ZERO
-   * times when the page is not being painted — measured directly, 0 callbacks in
-   * a full second on a hidden tab.
+   * It used to be recorded per-run with MediaRecorder, which made every run
+   * depend on the machine being able to ENCODE video. Two separate failures came
+   * out of that — an rAF loop that never fired, then CI's Linux headless Chrome
+   * producing 110 bytes from 12 explicitly requested frames while the identical
+   * spec order passed locally. See src/testing/video-fixture.ts for the full
+   * story; the short version is that decoding was never the fragile half.
    *
-   * Starve it and the chain runs: few or no paints in the window, MediaRecorder
-   * emits a near-empty file (measured at **110 bytes**), `<video>` never fires
-   * `loadedmetadata` on it and sits at `readyState 0`, `seekToPoster` waits its
-   * full 15s timeout, and Jasmine gives up at 5s. The spec fails having exercised
-   * nothing, and the product behaved correctly throughout — refusing an
-   * undecodable video is exactly what the decode gate is for (F-269).
-   *
-   * `captureStream(0)` plus `requestFrame()` removes the scheduler from the
-   * picture: frames appear because this asks for them, in a loop that cannot be
-   * starved, so the file is the same on a busy CI runner as on an idle laptop.
+   * Still a genuine video: extractVideoPoster is deliberately not stubbed, so a
+   * fixture that did not really decode would prove nothing.
    */
-  async function makeVideoFile(name: string, type: string, frames = 12): Promise<File> {
-    const canvas = document.createElement('canvas');
-    canvas.width = 160;
-    canvas.height = 120;
-    const context = canvas.getContext('2d')!;
-
-    // 0 fps: the track produces a frame only when asked, never on a timer.
-    const stream = canvas.captureStream(0);
-    const [track] = stream.getVideoTracks() as (CanvasCaptureMediaStreamTrack | MediaStreamTrack)[];
-    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
-    const chunks: Blob[] = [];
-    recorder.ondataavailable = (event) => chunks.push(event.data);
-    const stopped = new Promise<void>((resolve) => {
-      recorder.onstop = () => resolve();
-    });
-    recorder.start();
-
-    for (let frame = 0; frame < frames; frame++) {
-      context.fillStyle = `hsl(${Math.round((frame / frames) * 360)}, 70%, 50%)`;
-      context.fillRect(0, 0, 160, 120);
-      (track as CanvasCaptureMediaStreamTrack).requestFrame?.();
-      // A macrotask between frames so the recorder's encoder can run. Bounded
-      // and scheduler-independent, unlike the rAF loop this replaces.
-      await new Promise<void>((resolve) => setTimeout(resolve, 8));
-    }
-
-    recorder.stop();
-    await stopped;
-    stream.getTracks().forEach((track) => track.stop());
-
-    const file = new File(chunks, name, { type });
-
-    // A starved fixture used to fail five seconds later, inside the product,
-    // with an async timeout that named nothing. Fail here instead, saying what
-    // actually went wrong: measured, an empty recording is ~110 bytes.
-    if (file.size < 1000) {
-      throw new Error(
-        `video fixture produced only ${file.size} bytes from ${frames} frames — ` +
-          'the recording is effectively empty, so any failure below is the fixture, not the product',
-      );
-    }
-
-    return file;
+  function makeVideoFile(name: string, type: string): File {
+    return videoFile(name, type);
   }
 
   function client() {

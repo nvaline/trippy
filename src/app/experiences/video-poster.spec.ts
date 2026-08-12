@@ -1,5 +1,6 @@
 import { THUMBNAIL } from './image-downscale';
 import { extractVideoPoster } from './video-poster';
+import { videoBlob } from '../../testing/video-fixture';
 
 /**
  * Karma runs a real Chrome, so these drive a real `<video>` decode rather than
@@ -7,56 +8,27 @@ import { extractVideoPoster } from './video-poster';
  * not decode is exactly the behaviour no fake reproduces, and getting it wrong
  * means storing a video that renders as a dead player (F-140/F-147's shape).
  *
- * The fixture is a genuine video recorded in the browser via `MediaRecorder`
- * over a canvas stream. It is webm/vp8 rather than mp4, because Chrome cannot
- * *encode* mp4 — which does not weaken the test: the module never inspects a
- * container, it asks the browser to decode one, and the branch under test is
- * "did a frame come out".
+ * The fixtures are genuine videos, decoded for real — but recorded ONCE and
+ * committed as bytes rather than re-recorded on every run (F-269). They are
+ * webm/vp8 rather than mp4 because Chrome cannot *encode* mp4, which does not
+ * weaken the test: the module never inspects a container, it asks the browser to
+ * decode one, and the branch under test is "did a frame come out".
  */
 describe('video poster', () => {
-  /** A real, decodable video of the given size and duration. */
-  async function makeVideo(width: number, height: number, ms = 400): Promise<Blob> {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d')!;
-    const stream = canvas.captureStream(30);
-    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
-    const chunks: Blob[] = [];
-    recorder.ondataavailable = (event) => chunks.push(event.data);
-
-    const stopped = new Promise<void>((resolve) => {
-      recorder.onstop = () => resolve();
-    });
-    recorder.start();
-
-    // Paint distinct frames: a recorder over a static canvas can produce a
-    // stream with no decodable content on some builds.
-    const started = performance.now();
-    await new Promise<void>((resolve) => {
-      const paint = () => {
-        const t = (performance.now() - started) / ms;
-        context.fillStyle = `hsl(${Math.round(t * 360)}, 70%, 50%)`;
-        context.fillRect(0, 0, width, height);
-        context.fillStyle = '#ffffff';
-        context.fillRect((t * width) % width, height / 3, width / 6, height / 3);
-        if (performance.now() - started < ms) {
-          requestAnimationFrame(paint);
-        } else {
-          resolve();
-        }
-      };
-      paint();
-    });
-
-    recorder.stop();
-    await stopped;
-    stream.getTracks().forEach((track) => track.stop());
-    return new Blob(chunks, { type: 'video/webm' });
-  }
+  /**
+   * The fixtures are committed WebM bytes, not recordings made here (F-269).
+   *
+   * This spec recorded its own video with MediaRecorder over an rAF paint loop
+   * until 2026-08-12 — the exact pattern diagnosed as *rAF is not a clock* the
+   * day before, which was fixed in the OTHER video spec and left here, because
+   * nothing had yet made this one fail. See src/testing/video-fixture.ts.
+   *
+   * These are still genuine videos and still really decoded: that is the whole
+   * point of the module, and a stub would prove nothing about it.
+   */
 
   it('produces a poster from a decodable video', async () => {
-    const result = await extractVideoPoster(await makeVideo(320, 240), THUMBNAIL);
+    const result = await extractVideoPoster(videoBlob('320x240'), THUMBNAIL);
 
     expect(result.kind).toBe('encoded');
     if (result.kind !== 'encoded') {
@@ -72,7 +44,7 @@ describe('video poster', () => {
     // 800x400 is over THUMBNAIL's 400px edge, so it must come back halved
     // rather than at source size — the poster is a grid thumbnail, and paying
     // full frame size for it would undo F-164 for every video.
-    const result = await extractVideoPoster(await makeVideo(800, 400), THUMBNAIL);
+    const result = await extractVideoPoster(videoBlob('800x400'), THUMBNAIL);
 
     expect(result.kind).toBe('encoded');
     if (result.kind !== 'encoded') {
@@ -83,7 +55,7 @@ describe('video poster', () => {
   });
 
   it('reports the duration for the grid pill', async () => {
-    const result = await extractVideoPoster(await makeVideo(160, 120, 600), THUMBNAIL);
+    const result = await extractVideoPoster(videoBlob('160x120'), THUMBNAIL);
 
     expect(result.kind).toBe('encoded');
     if (result.kind !== 'encoded') {
@@ -125,7 +97,7 @@ describe('video poster', () => {
       revoked.push(url);
     });
 
-    await extractVideoPoster(await makeVideo(160, 120), THUMBNAIL);
+    await extractVideoPoster(videoBlob('160x120'), THUMBNAIL);
     await extractVideoPoster(new Blob([new Uint8Array([1, 2, 3])], { type: 'video/mp4' }), THUMBNAIL);
 
     expect(created.length).toBe(2);
