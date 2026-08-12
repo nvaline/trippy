@@ -49,4 +49,22 @@
 # this site.
 /assets/*     /index.html  404
 
+# /.well-known/* (F-194). The same defect one prefix over, and the worst-behaved
+# instance of it: /.well-known/apple-app-site-association answered 200 with the
+# app shell, which the _headers rule below then RELABELLED as application/json.
+# A file that does not exist was being served as HTML pretending to be JSON.
+#
+# Both files this directory will eventually hold are association proofs —
+# Android's assetlinks.json and iOS's AASA — and both fail closed when absent.
+# Serving HTML at 200 instead means the platform reads a malformed document
+# rather than "no file", and the two are diagnosed very differently.
+#
+# Neither is written yet, deliberately: both must carry the SHA-256 fingerprint
+# of a real signing certificate, and no app and no signing key exist. A file
+# with a placeholder fingerprint fails EXACTLY like a missing one while looking
+# finished, so absence is the honest state — and this rule is what makes the
+# absence legible. Drop a real file in public/.well-known/ and it wins, because
+# a 200 rewrite without `!` never shadows a file that exists.
+/.well-known/*  /index.html  404
+
 /*  /index.html  200

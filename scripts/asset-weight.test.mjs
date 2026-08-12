@@ -68,7 +68,8 @@ const EXEMPT = new Map([
  * Without it "exempt" meant unbounded — true of og-card.png since the day it
  * was added — so an exemption was a way to leave the budget rather than a
  * decision someone would have to make again. Set just above measured reality
- * (637,442 bytes on 2026-08-11) so the next large asset trips it.
+ * (643,608 bytes on 2026-08-11, after robots.txt and sitemap.xml) so the next
+ * large asset trips it.
  */
 const MAX_TOTAL_BYTES = 128 * 1024;
 const MAX_SHIPPED_BYTES = 768 * 1024;

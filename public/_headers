@@ -49,8 +49,52 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
   Strict-Transport-Security: max-age=31536000
 
+# --- Caching (F-183) ---
+#
+# Every one of these was served Netlify's default — `public,max-age=0,
+# must-revalidate` — which is the correct default for a file whose name can stay
+# the same while its bytes change, and the wrong one for these. `outputHashing:
+# "all"` in angular.json puts a content hash in the filename precisely so the
+# answer can be "never ask again": different bytes are a different URL.
+#
+# The cost of the default is a round trip per file before first paint on every
+# repeat visit — including every launch of an installed PWA, since F-249.
+# Revalidations do return 304, so this was never a bandwidth problem; it is
+# latency, and it is paid on the render-blocking stylesheet.
+#
+# The prefixes are the same four _redirects names, and check-deploy-config.mjs
+# derives them from the actual build output and fails if a prefix has a rule in
+# one file and not the other.
+/main-*
+  Cache-Control: public, max-age=31536000, immutable
+/chunk-*
+  Cache-Control: public, max-age=31536000, immutable
+/polyfills-*
+  Cache-Control: public, max-age=31536000, immutable
+/styles-*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Three things deliberately NOT in that list, because "why is X missing" is the
+# next question and the answers are load-bearing:
+#
+#   index.html — it is the document that names which hashed chunks exist. A
+#     cached index pointing at chunks a later deploy deleted is F-181 rebuilt
+#     from the cache side, and stale-chunk-recovery.ts could not help: the
+#     browser would never re-fetch the index to discover it was wrong.
+#
+#   /assets/* — NOT content-hashed. og-card.png, the favicons and the PWA icons
+#     have stable filenames, so `immutable` would pin a changed icon in every
+#     visitor's cache for a year. angular.json copies these verbatim; only the
+#     bundler's own output gets a hash.
+#
+#   manifest.webmanifest — it names icon paths and the app's identity, and it is
+#     fetched once at install. Nothing is gained by freezing it.
+
 # Universal links (iOS) require this file served as JSON with NO extension and
-# no redirect. Inert until an app exists — the rule only fires if the file does.
+# no redirect. Inert until an app exists — the rule only fires if the file does,
+# which was FALSE until 2026-08-11: the SPA catch-all answered this path with
+# the app shell at 200 and this rule labelled that HTML as JSON. `_redirects`
+# now 404s anything absent under /.well-known/, so the comment is true again.
 # Android's assetlinks.json already carries .json and needs no override.
 /.well-known/apple-app-site-association
   Content-Type: application/json

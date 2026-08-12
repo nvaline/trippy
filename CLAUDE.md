@@ -567,6 +567,36 @@ Four things worth not rediscovering:
 
 **809 specs**, 103 script tests, full gate green by exit code.
 
+**The origin serves its own files now (F-194, F-250, F-183).** `robots.txt`, `sitemap.xml` and
+everything under `/.well-known/` answered **200 with 5,603 bytes of app shell** — absent and
+indistinguishable from present — and the worst instance was the one with a header rule:
+`_headers` relabelled that HTML as `application/json` for the AASA path, so a file that did not exist
+was served as HTML pretending to be JSON, under a comment claiming the rule "only fires if the file
+does". Four things worth not rediscovering:
+
+- **The fix for absence is a 404, not a placeholder.** `/.well-known/*  /index.html  404` — F-267's
+  mechanism one prefix over — works because a 200 rewrite without `!` never shadows a real file, so
+  dropping one in still wins. **`assetlinks.json` is deliberately NOT written**: it must carry a real
+  Play App Signing fingerprint, and a Digital Asset Links file with a placeholder fails *exactly*
+  like a missing one while looking finished. F-273's gate row stays unmet, with the blocker correctly
+  named as a certificate rather than a file.
+- **`Disallow: /join/` is a security line.** An invite token is a bearer capability, those links get
+  pasted into group chats, and an HTML `robots.txt` contains no directives at all — so the site was
+  "allow everything" by accident rather than by decision.
+- **`scripts/origin-contract.test.mjs` compares three files that have no reason to agree**:
+  `robots.txt` forbids paths, `sitemap.xml` advertises them, `app.routes.ts` decides which exist. A
+  sitemap URL its own robots file disallows, or one with no route behind it, is caught by nothing
+  else here.
+- **Immutable caching must not reach three things**, each recorded in `_headers`: `index.html` (a
+  cached index naming deleted chunks is **F-181 rebuilt from the cache side**, and the recovery
+  handler cannot help because the browser never re-fetches the index), `/assets/*` (not
+  content-hashed — stable filenames, so `immutable` pins a changed icon for a year), and
+  `manifest.webmanifest`. The guard is a biconditional **derived from the build**:
+  `check-deploy-config.mjs` requires both a `_redirects` 404 rule and an immutable cache rule for
+  every prefix `dist/` actually emits.
+
+**809 specs, 112 script tests**, full gate green by exit code. Ten mutations red first.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
