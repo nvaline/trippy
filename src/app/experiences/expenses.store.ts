@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../core/auth.service';
-import { describeWriteError } from '../core/supabase-error';
+import { describeRpcWriteError, describeWriteError } from '../core/supabase-error';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceMember } from '../dashboard/experience';
 import { ExperienceContext } from './experience-context';
@@ -299,15 +299,7 @@ export class ExpensesStore {
     this.saving.set(false);
 
     if (error) {
-      // P0001 is plpgsql's `raise exception` — create_expense's own validation
-      // messages ("Shares total X, but the expense is Y"), written for a person
-      // to read. Anything else is Postgres talking about its own constraints
-      // ("numeric field overflow") and must not reach the user verbatim.
-      this.error.set(
-        error.code === 'P0001'
-          ? error.message
-          : describeWriteError(error, "Couldn't add that expense. Try again."),
-      );
+      this.error.set(describeRpcWriteError(error, "Couldn't add that expense. Try again."));
       return false;
     }
 
@@ -338,7 +330,10 @@ export class ExpensesStore {
       const { error } = await this.supabase.client.rpc('mark_split_paid', { p_split_id: splitId });
 
       if (error) {
-        this.error.set("Couldn't mark that as paid. Try again.");
+        // The RPC's own P0001 text surfaces ("No unsettled share to mark
+        // paid") — F-116 observed that message being thrown away in favour of
+        // "Try again" beside a row that had just settled correctly (F-155).
+        this.error.set(describeRpcWriteError(error, "Couldn't mark that as paid. Try again."));
         return;
       }
 
@@ -365,7 +360,7 @@ export class ExpensesStore {
     this.deletingExpenseId.set(null);
 
     if (error) {
-      this.error.set("Couldn't delete that expense. Try again.");
+      this.error.set(describeWriteError(error, "Couldn't delete that expense. Try again."));
       return;
     }
 

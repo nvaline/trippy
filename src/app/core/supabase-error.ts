@@ -83,6 +83,27 @@ const UNIQUE_VIOLATION = '23505';
 /** …specifically the one a user can provoke by choosing a handle someone holds. */
 const USERNAME_UNIQUE_INDEX = 'profiles_username_key';
 
+/** plpgsql's `raise exception` — the code our own RPC validation messages arrive under. */
+const RAISED_EXCEPTION = 'P0001';
+
+/**
+ * describeWriteError, plus one rule for RPC calls: a P0001 is one of OUR
+ * functions speaking — create_expense's "Shares total X, but the expense is Y",
+ * mark_split_paid's "No unsettled share to mark paid" — written for a person to
+ * read, so it is surfaced verbatim. Anything else is Postgres talking about its
+ * own constraints ("numeric field overflow") and must not reach the user; those
+ * fall through to describeWriteError like any other write (F-155).
+ *
+ * Only for RPCs. A plain table write cannot produce a P0001 unless a trigger
+ * raises one, and none here does.
+ */
+export function describeRpcWriteError(error: unknown, fallback: string): string {
+  if (errorCode(error) === RAISED_EXCEPTION) {
+    return errorMessage(error) || fallback;
+  }
+  return describeWriteError(error, fallback);
+}
+
 export function describeWriteError(error: unknown, fallback: string): string {
   // Matched on the *constraint*, not on 23505 alone, and that distinction is
   // the whole reason this is three lines rather than one. Other unique

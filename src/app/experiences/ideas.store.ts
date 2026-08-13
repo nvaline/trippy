@@ -5,6 +5,7 @@ import { ExperienceContext } from './experience-context';
 import { ItineraryStore } from './itinerary.store';
 import { Idea } from '../dashboard/experience';
 import { RefreshGate } from './refresh-gate';
+import { describeWriteError } from '../core/supabase-error';
 
 /**
  * The suggestion board: ideas, votes, and promoting an idea into a real
@@ -128,11 +129,20 @@ export class IdeasStore {
     this.itineraryStore.planItemFromIdea(date, startTime, endTime, idea.text, isPrivate, [], idea.id);
   }
 
-  async addIdea(text: string): Promise<void> {
+  /**
+   * Returns whether the post landed, so the tab can restore the typed text on
+   * failure instead of discarding it (F-156) — the contract
+   * `ExperienceChatStore.sendMessage` has always had. One deliberate
+   * difference: the guard's early return is `true`, because a blank or
+   * signed-out submit is not a failed post — there is nothing worth restoring
+   * and no error was shown, so handing back `false` would tell the tab
+   * something went wrong when nothing happened at all.
+   */
+  async addIdea(text: string): Promise<boolean> {
     const trimmed = text.trim();
     const userId = this.authService.userId();
     if (!trimmed || !this.context.experience || !userId) {
-      return;
+      return true;
     }
 
     this.addingIdea.set(true);
@@ -147,11 +157,12 @@ export class IdeasStore {
     this.addingIdea.set(false);
 
     if (error || !inserted) {
-      this.ideasError.set("Couldn't add that idea. Try again.");
-      return;
+      this.ideasError.set(describeWriteError(error, "Couldn't add that idea. Try again."));
+      return false;
     }
 
     this.ideas.update((ideas) => [...ideas, { id: inserted.id, text: trimmed, suggestedBy: this.context.me(), votes: [] }]);
+    return true;
   }
 
   isDeletingIdea(ideaId: string): boolean {

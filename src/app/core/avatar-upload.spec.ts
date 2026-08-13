@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { AuthService } from './auth.service';
 import { SupabaseService } from './supabase.service';
 import { AVATAR, downscaleImage } from '../experiences/image-downscale';
+import { AVATAR_FIXTURE, avatarPhotoFile } from '../../testing/avatar-fixture';
 
 /**
  * Avatars go through the downscaler (F-255/F-256, and the defect found while
@@ -24,24 +25,10 @@ describe('avatar upload', () => {
   let uploaded: { path: string; body: Blob | File; contentType: string } | null;
   let auth: AuthService;
 
-  /** A real JPEG, big enough that the 256px cap must reduce it. */
-  async function bigPhoto(width = 2400, height = 1800): Promise<File> {
-    const canvas = new OffscreenCanvas(width, height);
-    const context = canvas.getContext('2d')!;
-    const gradient = context.createLinearGradient(0, 0, width, height);
-    gradient.addColorStop(0, '#f0a020');
-    gradient.addColorStop(1, '#204080');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, width, height);
-    // High-frequency detail, so the encoder cannot cheat the size down to
-    // something a flat colour would give and make this spec meaningless.
-    for (let i = 0; i < 4000; i++) {
-      context.fillStyle = i % 2 ? '#ffffff' : '#101010';
-      context.fillRect((i * 37) % width, (i * 53) % height, 3, 3);
-    }
-    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 });
-    return new File([blob], 'avatar.jpg', { type: 'image/jpeg' });
-  }
+  // The source photo is COMMITTED BYTES (src/testing/avatar-fixture.ts), not an
+  // OffscreenCanvas encode — the same F-269 medicine that fixed the video
+  // specs. Encoding at test time is the fragile half; decoding these bytes is
+  // not, and the product still really decodes and re-encodes them.
 
   /**
    * Uploads, and on failure says WHY rather than leaving a bare TypeError.
@@ -149,8 +136,22 @@ describe('avatar upload', () => {
     await auth.ready;
   });
 
+  it('the committed fixture is a genuine JPEG at its declared size', async () => {
+    // The video fixtures were verified at capture time; this one is verified
+    // on every run, which is cheaper than trusting a comment. If the base64
+    // is ever corrupted, this names the fixture rather than letting the
+    // downscale specs below fail blaming the product.
+    const file = avatarPhotoFile();
+    expect(file.size).toBe(AVATAR_FIXTURE.bytes);
+
+    const bitmap = await createImageBitmap(file);
+    expect(bitmap.width).toBe(AVATAR_FIXTURE.width);
+    expect(bitmap.height).toBe(AVATAR_FIXTURE.height);
+    bitmap.close();
+  });
+
   it('stores far fewer bytes than the user chose', async () => {
-    const original = await bigPhoto();
+    const original = avatarPhotoFile();
 
     await uploadOrExplain(original);
 
@@ -163,13 +164,13 @@ describe('avatar upload', () => {
   });
 
   it('stores a JPEG regardless of what was uploaded', async () => {
-    await uploadOrExplain(await bigPhoto());
+    await uploadOrExplain(avatarPhotoFile());
 
     expect(uploaded!.contentType).toBe('image/jpeg');
   });
 
   it('produces an image within the avatar cap', async () => {
-    await uploadOrExplain(await bigPhoto(2400, 1800));
+    await uploadOrExplain(avatarPhotoFile());
 
     const bitmap = await createImageBitmap(uploaded!.body);
     expect(Math.max(bitmap.width, bitmap.height)).toBe(AVATAR.maxEdge);
@@ -200,7 +201,7 @@ describe('avatar upload', () => {
     expect(AVATAR.maxEdge).toBeGreaterThanOrEqual(64 * 3);
 
     // And it genuinely produces something small — the whole point.
-    const result = await downscaleImage(await bigPhoto(), AVATAR);
+    const result = await downscaleImage(avatarPhotoFile(), AVATAR);
     expect(result.kind).toBe('encoded');
     if (result.kind === 'encoded') {
       expect(result.blob.size).toBeLessThan(120_000);

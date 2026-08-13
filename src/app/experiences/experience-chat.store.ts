@@ -5,6 +5,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { ChatMessage } from '../dashboard/experience';
 import { ExperienceContext } from './experience-context';
 import { fetchPage } from './page-query';
+import { describeWriteError } from '../core/supabase-error';
 
 interface ChatMessageRow {
   id: string;
@@ -303,7 +304,10 @@ export class ExperienceChatStore implements OnDestroy {
       .insert({ experience_id: this.experience.id, author_id: userId, body: trimmed });
 
     if (error) {
-      this.chatError.set("Couldn't send your message. Try again.");
+      // Through describeWriteError (F-155): a message over the length cap, a
+      // deleted experience, or an expired session each get their specific
+      // explanation instead of a "Try again" that cannot work.
+      this.chatError.set(describeWriteError(error, "Couldn't send your message. Try again."));
       return false;
     }
 
