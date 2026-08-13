@@ -66,7 +66,47 @@ the first rehearsal (2026-08-05) actually caught, which is the point of rehearsi
   rebuilds production with its hardening removed. Contrast the publication defect above: that one
   fails closed and visibly, this one fails open and silently.
 
-Still open after 2026-08-05: no offsite copy, no automation (runs when run — by decision, after
-meaningful data or schema changes), and restores log every user out (sessions are deliberately not
-restored). F-169 is reduced, not closed.
+## Automation and the dead-man's switch (2026-08-13)
+
+The backup runs itself now — a Windows Scheduled Task on the owner's desktop, daily at 03:30:
+
+```
+npm run backup:task:dry     # print what would be registered, change nothing
+npm run backup:task:setup   # register (or replace) the task, then read it back
+```
+
+`scripts/backup-task.ps1` is what the task executes: `db:backup`, then `db:backup:offsite` only
+when `BACKUP_PASSPHRASE` is present in `.env.audit` (its absence logs SKIP, not FAIL — a machine
+without the passphrase can still take the local backup). Log at
+`~\trippy-backups\logs\backup-task.log`. Three things learned registering it, each measured:
+
+- **An S4U principal needs an elevated shell to register** ("Access is denied" from a normal one),
+  so the default is Interactive — runs while logged on, and a locked screen counts. The gap (a
+  reboot nobody logged into) is exactly what the staleness alarm below catches. `-ServiceMode`
+  selects S4U from an elevated shell.
+- **An Interactive task opens its console in the user's session.** The task's first-ever run died
+  0xC000013A — console terminated — which is what a mystery PowerShell window at 03:30 invites.
+  The action carries `-WindowStyle Hidden`.
+- **gpg is not on this machine's PATH**; `gpgTool()` in `backup-common.mjs` resolves Git for
+  Windows's bundled copy (2.4.7) the way `pgTool` resolves Postgres.
+
+**Failure is visible without anyone reading that log.** Every fully-healthy `db:backup` records a
+row in `backup_runs` (direct postgres write; RLS on, zero policies, client roles revoked — F-276's
+pattern), `hours_since_last_backup()` exposes the age as a bare integer to anon — the SECOND
+deliberate anon-EXECUTE exception, `recent_client_report_count`'s footing exactly, accepted in
+`audit/ACCEPTED.md` — and `uptime.yml` fails past **48h**, which tolerates one slept night
+(`StartWhenAvailable` catches those on wake) and pages on two. An empty table reads 999999, so
+"never backed up" alarms rather than coalescing into silence. The recording is deliberately
+non-fatal in both directions that matter: a mirror failure skips the write (the alarm fires), and
+a write failure never fails the backup (the dump is real either way).
+
+`BACKUP_PASSPHRASE` was added to this machine's `.env.audit` the same day and the complete path
+proven through the real scheduler — offsite encrypted, copied, round-trip verified, newest
+`backup_runs` row `offsite = true`. One more measured trap: **the scheduled task runs whatever is
+checked out** — with `main` checked out before PR #51 merged, `backup-task.ps1` did not exist in
+the working tree and the task died `0xFFFD0000` having logged nothing. A task pointing into a git
+working tree inherits its branch state.
+
+Still open: the passphrase's off-machine escrow is unverified, and restores log every user out
+(sessions are deliberately not restored). F-169 is reduced further, not closed.
 
