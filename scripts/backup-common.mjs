@@ -84,6 +84,21 @@ export function pgTool(name) {
 }
 
 /**
+ * Locates gpg the way pgTool locates the Postgres tools: PATH first, then the
+ * copy Git for Windows ships (gpg 2.4.x under usr/bin) — present on this
+ * machine while no standalone GnuPG is, which is what made the offsite step
+ * unrunnable here until this resolver existed (F-169).
+ */
+export function gpgTool() {
+  const candidates = ['gpg', 'C:\\Program Files\\Git\\usr\\bin\\gpg.exe'];
+  for (const candidate of candidates) {
+    const probe = spawnSync(candidate, ['--version'], { encoding: 'utf8' });
+    if (probe.status === 0) return { path: candidate, version: probe.stdout.split('\n')[0].trim() };
+  }
+  return null;
+}
+
+/**
  * Runs a pg tool with the password in the child environment only. Nothing
  * here may ever place credentials in argv (visible in Task Manager) or echo
  * them on failure — stderr from the tools is safe to surface, PGPASSWORD is

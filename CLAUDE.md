@@ -802,6 +802,22 @@ pattern exactly. Three things worth not rediscovering:
 **886 specs / 146 script tests**, build 580.10 kB raw / 144.43 kB transfer, full gate green by
 exit code.
 
+**The backup runs itself now (F-169, reduced again 2026-08-13), and a stopped backup pages.** A
+Windows Scheduled Task (daily 03:30, registered by `npm run backup:task:setup` — config-as-code,
+idempotent, `backup:task:dry` to preview) runs `db:backup` nightly plus the offsite half when
+`BACKUP_PASSPHRASE` is present. The dead-man's switch is the real feature: every healthy run
+records a row in `backup_runs` (F-276 pattern), `hours_since_last_backup()` answers anon with a
+bare integer — the **second** deliberate anon-EXECUTE exception, ACCEPTED.md entry added — and
+`uptime.yml` fails past 48h, so a dead machine, dead task, wrong password and broken script all
+trip the same alarm. Empty table reads 999999: "never backed up" alarms rather than coalescing.
+Proven through the real scheduler path on both projects (parity 61/61; production answers 0h to an
+anonymous caller). Three measured traps: S4U registration needs elevation (default is Interactive —
+locked screen counts as logged on), an Interactive task's visible console gets closed (first run
+died 0xC000013A; `-WindowStyle Hidden` now), and gpg comes from Git for Windows via `gpgTool()`.
+**Still open:** `BACKUP_PASSPHRASE` absent from this machine, so offsite self-skips
+(`offsite=false` on every row, visible not silent); passphrase escrow unverified; restores log
+users out. See the **`db-backup`** skill.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`

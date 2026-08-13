@@ -32,7 +32,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
-import { BACKUP_ROOT, SECRETS_FILE, readSecret, pgTool, dumpFiles, pruneList, timestamp } from './backup-common.mjs';
+import { createRequire } from 'node:module';
+import { PROD, BACKUP_ROOT, SECRETS_FILE, readSecret, pgTool, gpgTool, dumpFiles, pruneList, timestamp } from './backup-common.mjs';
+
+const require = createRequire(import.meta.url);
+const pg = require('pg');
 
 /** Default destination: the OneDrive folder already syncing on this machine. */
 const DEFAULT_DEST = join(homedir(), 'OneDrive', 'trippy-backups');
@@ -42,7 +46,7 @@ function destination() {
   return flag !== -1 && process.argv[flag + 1] ? process.argv[flag + 1] : DEFAULT_DEST;
 }
 
-function main() {
+async function main() {
   const passphrase = readSecret('BACKUP_PASSPHRASE');
   if (!passphrase) {
     console.error(
@@ -58,6 +62,17 @@ function main() {
 
   if (!existsSync(BACKUP_ROOT)) {
     console.error(`db:backup:offsite: nothing to copy — ${BACKUP_ROOT} does not exist. Run npm run db:backup first.`);
+    process.exit(1);
+  }
+
+  // Resolved rather than assumed on PATH: this machine has no standalone
+  // GnuPG, only the copy Git for Windows ships.
+  const gpg = gpgTool();
+  if (!gpg) {
+    console.error(
+      'db:backup:offsite: gpg not found — not on PATH, and not at Git for Windows\'s usr/bin.\n' +
+        'Install GnuPG (or Git for Windows), then re-run.',
+    );
     process.exit(1);
   }
 
@@ -92,7 +107,7 @@ function main() {
     // rather than as an argument, which would put it in the process list for
     // every other user on the machine to read.
     const enc = spawnSync(
-      'gpg',
+      gpg.path,
       ['--batch', '--yes', '--symmetric', '--cipher-algo', 'AES256', '--passphrase-fd', '0', '--output', encrypted, archive],
       { input: passphrase, stdio: ['pipe', 'pipe', 'pipe'] },
     );
@@ -113,7 +128,7 @@ function main() {
     mkdirSync(scratch, { recursive: true });
     try {
       const dec = spawnSync(
-        'gpg',
+        gpg.path,
         ['--batch', '--yes', '--decrypt', '--passphrase-fd', '0', '--output', join(scratch, 'roundtrip.tar.gz'), encrypted],
         { input: passphrase, stdio: ['pipe', 'pipe', 'pipe'] },
       );
@@ -159,6 +174,34 @@ function main() {
     for (const name of doomed) unlinkSync(join(dest, name));
     if (doomed.length) console.log(`pruned:      ${doomed.length} old offsite archive(s)`);
 
+    // ---- mark the newest recorded run as having a second copy -------------
+    // Informational, and non-fatal on any error: the freshness alarm reads
+    // ran_at only, and the offsite copy on disk is real whether or not the
+    // flag lands. The password may legitimately be absent on a machine that
+    // only ever runs the offsite half against synced dumps.
+    const dbPassword = readSecret(PROD.passwordKey);
+    if (dbPassword) {
+      const client = new pg.Client({
+        host: PROD.host,
+        port: 5432,
+        user: PROD.user,
+        database: 'postgres',
+        password: dbPassword,
+        ssl: { rejectUnauthorized: false },
+      });
+      try {
+        await client.connect();
+        await client.query(
+          'update backup_runs set offsite = true where id = (select id from backup_runs order by ran_at desc limit 1)',
+        );
+        console.log('offsite flag: newest backup_runs row marked');
+      } catch (error) {
+        console.error(`offsite flag NOT recorded: ${error.message}`);
+      } finally {
+        await client.end().catch(() => undefined);
+      }
+    }
+
     // `existing` was read AFTER the new archive was written, so it already
     // includes it — adding one counted it twice and reported 3 on a run that
     // left 2 files on disk.
@@ -171,4 +214,4 @@ function main() {
   }
 }
 
-main();
+await main();

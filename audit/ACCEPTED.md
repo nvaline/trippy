@@ -915,3 +915,31 @@ disclosure, or the disclosure without the counters.
 **Revisit when:** anyone wants funnel *attribution* (which channel an arrival came from) or
 step-level drop-off for an individual. Both need an identifier, both are tracking, and both would
 put this entry and the privacy policy back on the table rather than extending quietly.
+
+## An anonymous caller can ask how stale the newest backup is
+
+**What:** `hours_since_last_backup()` is executable by `anon` (added 2026-08-13, F-169). It returns
+one integer: whole hours since the newest row in `backup_runs`, or 999999 when no run was ever
+recorded.
+
+**Why:** it is the read side of the backup dead-man's switch. The nightly backup runs unattended on
+one machine, and an automated backup that silently stops is worse than a manual one you know you
+are skipping — so `uptime.yml` alarms when the age passes 48h. That workflow holds only the
+publishable key by decision (F-178: real credentials do not go into CI, F-191: nor into jobs that
+run dependency scripts), which makes anon-EXECUTE the price of the alarm. This is the **second**
+deliberate exception to the no-anon-EXECUTE rule, on exactly the footing of the first
+(`recent_client_report_count`, F-180): a bare integer, granted for one CI step.
+
+**What it discloses, honestly:** that this project takes backups, and roughly when the last one
+ran — from which an attacker could infer the backup cadence, or notice the machine that takes them
+has been off. That is operational metadata, not user data: no row contents, no counts of anything a
+user owns, no ids. The table itself stays unreadable (RLS on, zero policies, client privileges
+revoked — the F-276 pattern), and only the direct-postgres backup script can write it.
+
+**Scope:** covers exposing *that one integer* to anonymous callers. It does **not** accept exposing
+the run rows themselves, the dump sizes, row totals, or the offsite flag — anything beyond age
+needs its own argument here.
+
+**Revisit when:** the backup runner moves somewhere with a secrets store CI could share (at which
+point the RPC could require `authenticated` or better), or if anyone proposes widening the return
+beyond a single age.
