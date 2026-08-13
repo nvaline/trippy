@@ -153,6 +153,49 @@ describe('members sheet', () => {
     expect(removeFor('Me')).toBeNull();
   });
 
+  it('offers role controls to the owner, on rows that are not theirs and not the owner row', async () => {
+    await render([member('me', 'owner'), member('casey'), member('robin', 'admin')], {
+      canManageRoles: signal(true),
+      canRemoveOthers: signal(true),
+    });
+
+    expect(labelled('Make admin').length).withContext('casey (a member) can be promoted').toBe(1);
+    expect(labelled('Remove admin').length).withContext('robin (an admin) can be demoted').toBe(1);
+    expect(labelled('Make owner').length).withContext('both non-owner rows can inherit the trip').toBe(2);
+  });
+
+  it('offers no role controls to an admin — the server refuses an admin who mints peers', async () => {
+    // canManageRoles is owner-only where canRemoveOthers is organiser-wide;
+    // an admin gets Remove but must not get Make admin (F-144).
+    await render([member('owner', 'owner'), member('me', 'admin'), member('casey')], {
+      canManageRoles: signal(false),
+      canRemoveOthers: signal(true),
+    });
+
+    expect(removeFor('casey')).withContext('an admin may still remove a peer').not.toBeNull();
+    expect(labelled('Make admin').length).toBe(0);
+    expect(labelled('Make owner').length).toBe(0);
+  });
+
+  it('labels an admin row Admin, so a promotion is visible rather than silent', async () => {
+    await render([member('owner', 'owner'), member('me'), member('robin', 'admin')]);
+
+    expect((fixture.nativeElement.textContent as string)).toContain('Admin');
+  });
+
+  it('confirms Make owner in place before calling anything', async () => {
+    // Handing the trip over is not undoable by the caller — only the new owner
+    // can hand it back — so a lone tap must not be enough.
+    await render([member('me', 'owner'), member('casey')], {
+      canManageRoles: signal(true),
+      confirmingTransferId: signal('casey'),
+    });
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Hand the trip over?');
+    expect(labelled('Cancel').length).withContext('the confirmation can be declined').toBeGreaterThan(0);
+  });
+
   it('spells out what leaving does and does not do, before it happens', async () => {
     // Stated unconditionally rather than computed from a balance: the expenses
     // store is per-page and lazily loaded, so a warning that appeared only

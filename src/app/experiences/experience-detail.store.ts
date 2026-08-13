@@ -85,6 +85,8 @@ export class ExperienceDetailStore {
   readonly membersOpen = signal(false);
   /** Which member has a pending "Remove" confirmation, by user id. */
   readonly confirmingRemovalId = signal<string | null>(null);
+  /** Which member has a pending "Make owner" confirmation, by user id. */
+  readonly confirmingTransferId = signal<string | null>(null);
   /** True once Leave has been pressed once and is awaiting confirmation. */
   readonly confirmingLeave = signal(false);
   readonly leaving = signal(false);
@@ -102,6 +104,7 @@ export class ExperienceDetailStore {
 
   private resetMemberPrompts(): void {
     this.confirmingRemovalId.set(null);
+    this.confirmingTransferId.set(null);
     this.confirmingLeave.set(false);
     this.membersError.set(null);
   }
@@ -111,11 +114,53 @@ export class ExperienceDetailStore {
    * `is_experience_admin` so the sheet never offers a press the server would
    * refuse, the rule `ShoppingStore.canCheck` already follows.
    *
-   * `admin` is unreachable today (F-144), so in practice this is "am I the
-   * owner" — written against the role rather than against `createdBy` so it
-   * stays correct when roles become assignable.
+   * Written against the role rather than `createdBy`, which is why it needed
+   * no change when F-144 made `admin` assignable: a promoted admin gets Remove
+   * because the server now says yes to them.
    */
   readonly canRemoveOthers = computed(() => isExperienceOrganiser(this.experience, this.authService.userId()));
+
+  /**
+   * Whether the viewer may change roles or hand the trip over — owner ONLY,
+   * deliberately narrower than `canRemoveOthers`: the server refuses an admin
+   * who tries to mint peers, so the sheet never offers it (F-144).
+   */
+  readonly canManageRoles = computed(() => {
+    const me = this.experience?.members.find((member) => member.id === this.authService.userId());
+    return me?.role === 'owner';
+  });
+
+  async setMemberRole(userId: string, role: 'admin' | 'member'): Promise<void> {
+    if (!this.experience || !this.canManageRoles()) {
+      return;
+    }
+
+    this.membersError.set(null);
+    try {
+      await this.experienceService.setMemberRole(this.experience.id, userId, role);
+    } catch {
+      this.membersError.set("Couldn't change that member's role. Try again.");
+    }
+  }
+
+  async transferOwnership(userId: string): Promise<void> {
+    // Re-checked here rather than trusted from the template: handing the trip
+    // over is not undoable by the caller — only the NEW owner can hand it
+    // back — so the confirm step is a guarantee, not a UI state.
+    if (!this.experience || !this.canManageRoles() || this.confirmingTransferId() !== userId) {
+      return;
+    }
+
+    this.membersError.set(null);
+    try {
+      await this.experienceService.transferOwnership(this.experience.id, userId);
+    } catch {
+      this.membersError.set("Couldn't make them the owner. Try again.");
+      return;
+    }
+
+    this.confirmingTransferId.set(null);
+  }
 
   /** The owner cannot leave; the server refuses it and so does the sheet. */
   readonly canLeave = computed(() => {

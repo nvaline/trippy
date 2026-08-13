@@ -58,6 +58,7 @@
     "audit:probe:reports": "node scripts/audit-probe.mjs --file audit/probes/suites/content-reports.mjs",
     "audit:rate-limit": "node audit/probes/suites/rate-limit-ceiling.mjs",
     "audit:e2e:organiser-moderation": "node audit/probes/suites/organiser-moderation-e2e.mjs",
+    "audit:e2e:role-management": "node audit/probes/suites/role-management-e2e.mjs",
     "deploys:today": "node scripts/deploys-today.mjs"
   },
   "dependencies": {

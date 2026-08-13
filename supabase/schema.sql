@@ -1279,8 +1279,9 @@ grant execute on function public.set_experience_coordinates(uuid, double precisi
 -- unreachable through it by construction, which is the whole point of doing
 -- this in a function rather than with an UPDATE policy (see the experiences
 -- policies above). Creator-only rather than admin-gated to match the delete
--- policy; `admin` is an unreachable role today (F-144), so an admin gate would
--- be untestable, and widening this later is one line while narrowing is a
+-- policy — a decision restated when F-144's fix made `admin` reachable
+-- (2026-08-13): an admin moderates content and the roster, they do not edit
+-- the trip's facts. Widening this later is one line while narrowing is a
 -- takeaway.
 --
 -- **The name is deliberately not editable** (decided 2026-08-05, the day after
@@ -1399,8 +1400,10 @@ create policy "members can view roster"
   on experience_members for select to authenticated
   using (is_experience_member(experience_id));
 -- No update policy, deliberately: "change the role and nothing else" is not
--- expressible row-wise. Role changes belong in a definer RPC that refuses to
--- move the last owner, written alongside the member-management UI that needs it.
+-- expressible row-wise. Role changes go through set_experience_member_role and
+-- transfer_experience_ownership below (F-144, 2026-08-13) — the definer RPCs
+-- that refuse to move the last owner, written alongside the Members sheet that
+-- carries them.
 --
 -- No DELETE policy either, and that is still right: leaving goes through
 -- `remove_experience_member()` (F-236), which since 2026-08-10 admits a member
@@ -1454,9 +1457,9 @@ begin
 
   -- A message, not a rule. The owner is already pinned by `role <> 'owner'`
   -- below; without this branch an owner trying to leave fell through to
-  -- "No removable member", which explains nothing. Transferring ownership is
-  -- the feature that would make leaving possible for them, and it does not
-  -- exist yet (F-144: the `admin` role is still unreachable).
+  -- "No removable member", which explains nothing. Since F-144's fix
+  -- (2026-08-13) the way out exists: transfer_experience_ownership below hands
+  -- the trip over, after which the ex-owner leaves like any other member.
   if p_user_id = auth.uid() and exists (
     select 1 from experience_members
     where experience_id = p_experience_id
@@ -1487,6 +1490,167 @@ $$;
 
 revoke execute on function public.remove_experience_member(uuid, uuid) from public, anon;
 grant execute on function public.remove_experience_member(uuid, uuid) to authenticated;
+
+-- F-144 (2026-08-13): the role-management RPCs the roster described since
+-- round 3. Two functions rather than one, because the two operations have
+-- different blast radii and the argument list should say so.
+--
+-- What promoting to 'admin' grants was decided before this existed, by F-275:
+-- the media/ideas DELETE policies, delete_comment's and delete_chat_message's
+-- organiser branches, the storage delete policy and remove_experience_member
+-- all gate on is_experience_admin(), which carried an unreachable 'admin'
+-- branch since the roster was written. These functions make the branch
+-- reachable; they widen nothing else. Trip editing and deletion stay with
+-- created_by, deliberately — an admin moderates content and the roster, they
+-- do not own the trip.
+--
+-- Owner-only, deliberately narrower than is_experience_admin(): admins
+-- moderate content and remove members, but cannot mint peers — an admin who
+-- could promote would grow the admin set without the owner's say, and the
+-- trust chain stays rooted in the one person every member chose to join.
+create function public.set_experience_member_role(
+  p_experience_id uuid,
+  p_user_id uuid,
+  p_role text
+)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_updated uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  if not exists (
+    select 1 from experience_members
+    where experience_id = p_experience_id
+      and user_id = auth.uid()
+      and role = 'owner'
+  ) then
+    raise exception 'Only the owner can change roles';
+  end if;
+
+  -- The argument list is the whitelist (update_experience's rule): 'owner' is
+  -- not a value this function will ever write, so promotion to owner cannot
+  -- happen by accident here — transfer_experience_ownership is the explicit
+  -- path, and it demotes the old owner in the same transaction.
+  if p_role not in ('admin', 'member') then
+    raise exception 'Role must be admin or member';
+  end if;
+
+  -- Named refusal rather than falling through to "No such member": the owner
+  -- demoting themselves would strand the experience with no owner at all,
+  -- which is the "last owner" this function exists to refuse to move.
+  if exists (
+    select 1 from experience_members
+    where experience_id = p_experience_id
+      and user_id = p_user_id
+      and role = 'owner'
+  ) then
+    raise exception 'The owner''s role cannot be changed; transfer ownership instead';
+  end if;
+
+  -- role <> 'owner' is pinned again in the WHERE despite the check above —
+  -- the same belt remove_experience_member wears, so a future edit to the
+  -- branch above cannot silently make owner rows writable.
+  update experience_members
+  set role = p_role
+  where experience_id = p_experience_id
+    and user_id = p_user_id
+    and role <> 'owner'
+  returning user_id into v_updated;
+
+  -- Covers "not a member" and "no such experience" alike, so the error cannot
+  -- confirm the existence of an experience the caller can't see.
+  if v_updated is null then
+    raise exception 'No such member';
+  end if;
+end;
+$$;
+
+revoke execute on function public.set_experience_member_role(uuid, uuid, text) from public, anon;
+grant execute on function public.set_experience_member_role(uuid, uuid, text) to authenticated;
+
+-- The only way an 'owner' value moves, and the feature that lets an owner
+-- leave: hand over first, then remove_experience_member admits them like any
+-- other member. It moves BOTH halves of ownership atomically: the owner role
+-- row (what is_experience_admin and the roster read) and
+-- experiences.created_by (what edit/delete/cover and the experiences SELECT
+-- clause read). F-243's inheritance already had to move both for the same
+-- reason — isCreator and is_experience_admin read different columns, and an
+-- experience where they disagree has two half-owners and no whole one.
+--
+-- The new owner is not asked — precedent is F-243's inheritance, which
+-- already passes ownership without consent when an account is deleted;
+-- ownership grants rights rather than debts, and the new owner can transfer
+-- it on or leave nothing worse off than the trip they already joined.
+create function public.transfer_experience_ownership(
+  p_experience_id uuid,
+  p_new_owner uuid
+)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_new_owner uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  -- Both halves of ownership must belong to the caller before either moves.
+  -- Asserted together because they move together below: a caller holding only
+  -- created_by (or only the owner row) is an experience already in the
+  -- half-owned state this function must not make worse.
+  if not exists (
+    select 1
+    from experiences e
+    join experience_members em on em.experience_id = e.id
+    where e.id = p_experience_id
+      and e.created_by = auth.uid()
+      and em.user_id = auth.uid()
+      and em.role = 'owner'
+  ) then
+    raise exception 'Only the owner can transfer ownership';
+  end if;
+
+  if p_new_owner = auth.uid() then
+    raise exception 'You already own this experience';
+  end if;
+
+  update experience_members
+  set role = 'owner'
+  where experience_id = p_experience_id
+    and user_id = p_new_owner
+  returning user_id into v_new_owner;
+
+  -- Membership is the consent boundary (F-187): ownership can only land on
+  -- someone who already chose to join. Covers "no such user" alike, so the
+  -- error confirms nothing about accounts outside the experience.
+  if v_new_owner is null then
+    raise exception 'The new owner must already be a member';
+  end if;
+
+  -- The old owner keeps organiser rights rather than dropping to member:
+  -- they arranged the trip and a handover is not a resignation. The new owner
+  -- can demote them with set_experience_member_role if that is wanted.
+  update experience_members
+  set role = 'admin'
+  where experience_id = p_experience_id
+    and user_id = auth.uid();
+
+  update experiences
+  set created_by = p_new_owner
+  where id = p_experience_id;
+end;
+$$;
+
+revoke execute on function public.transfer_experience_ownership(uuid, uuid) from public, anon;
+grant execute on function public.transfer_experience_ownership(uuid, uuid) to authenticated;
 
 -- experience_invites: members can view, create and revoke invites for their
 -- experience. Split into three policies rather than one FOR ALL, because FOR ALL
@@ -1709,12 +1873,11 @@ create policy "members can upload media" on media for insert to authenticated
 -- and `message` had a remedy an organiser could reach, so a bad photo could
 -- only be answered by removing the person who posted it.
 --
--- Gated on is_experience_admin() rather than experiences.created_by — which is
--- what delete_chat_message uses — deliberately. It is true for the `owner` role
--- today and extends by itself if F-144's role work ever makes `admin`
--- reachable, where a created_by check would have to be found and rewritten at
--- every site. Safe inside a policy because it is `security definer`; F-193's
--- trap is a subquery over an RLS-protected table, which this is not.
+-- Gated on is_experience_admin() deliberately: chosen so that F-144's role
+-- work would extend it with no rewrite — which it did on 2026-08-13, when
+-- `admin` became assignable and delete_chat_message's created_by gate was
+-- migrated to match. Safe inside a policy because it is `security definer`;
+-- F-193's trap is a subquery over an RLS-protected table, which this is not.
 --
 -- The membership clause covers BOTH branches on purpose: a removed member must
 -- not reach back into an experience's content (F-064), and an organiser who has
@@ -2111,10 +2274,13 @@ revoke select, insert, update, delete on table public.deleted_chat_messages from
 -- delete_comment() owns comment deletion.
 --
 -- Two callers may delete, and the second is the one worth explaining. The
--- author, obviously; and the **experience creator**, because F-271's
--- notification tells them a message was reported and invites them to act, and
--- until this function existed there was nothing they could do about a message
--- they did not write.
+-- author, obviously; and an **organiser** (is_experience_admin), because
+-- F-271's notification tells them a message was reported and invites them to
+-- act, and until this function existed there was nothing they could do about
+-- a message they did not write. The organiser branch read created_by until
+-- F-144's fix (2026-08-13): this function predates F-275's convention, and
+-- once 'admin' became reachable, an admin who could delete anyone's photo but
+-- not their chat message was an incoherence users would hit.
 --
 -- SYSTEM MESSAGES RESIST BOTH (`author_id is not null`). They are the
 -- itinerary's own record rather than anyone's speech, they already tombstone
@@ -2130,7 +2296,6 @@ security definer set search_path = public
 as $$
 declare
   v_message chat_messages%rowtype;
-  v_is_creator boolean;
 begin
   select * into v_message
   from chat_messages
@@ -2147,11 +2312,7 @@ begin
     raise exception 'No such message to delete';
   end if;
 
-  select created_by = auth.uid() into v_is_creator
-  from experiences
-  where id = v_message.experience_id;
-
-  if v_message.author_id <> auth.uid() and not coalesce(v_is_creator, false) then
+  if v_message.author_id <> auth.uid() and not is_experience_admin(v_message.experience_id) then
     raise exception 'No such message to delete';
   end if;
 

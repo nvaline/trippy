@@ -546,6 +546,46 @@ export class ExperienceService {
     await this.load();
   }
 
+  /**
+   * Move a member between 'member' and 'admin' (F-144). Owner-only server-side;
+   * 'owner' is not a value the RPC accepts — transferOwnership is the explicit
+   * path for that, with different stakes and a different confirmation.
+   */
+  async setMemberRole(experienceId: string, userId: string, role: 'admin' | 'member'): Promise<void> {
+    const { error } = await this.supabase.client.rpc('set_experience_member_role', {
+      p_experience_id: experienceId,
+      p_user_id: userId,
+      p_role: role,
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    // A role change redraws what every surface offers — moderation buttons,
+    // Remove, the sheet's own controls — so re-read rather than patch.
+    await this.load();
+  }
+
+  /**
+   * Hand the trip to another member (F-144). The server moves both halves of
+   * ownership atomically — the owner role row and experiences.created_by —
+   * and drops the caller to admin; leaving afterwards is a separate,
+   * ordinary Leave.
+   */
+  async transferOwnership(experienceId: string, newOwnerId: string): Promise<void> {
+    const { error } = await this.supabase.client.rpc('transfer_experience_ownership', {
+      p_experience_id: experienceId,
+      p_new_owner: newOwnerId,
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    await this.load();
+  }
+
   async joinByToken(token: string): Promise<Experience> {
     const { data: experienceId, error: rpcError } = await this.supabase.client.rpc('join_experience_by_token', {
       p_token: token,

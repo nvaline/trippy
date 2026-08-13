@@ -5,13 +5,14 @@ import { ChatTabComponent } from './chat-tab.component';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
 import { ItineraryStore } from '../itinerary.store';
-import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
+import { ChatMessage, ExperienceMember, MemberRole } from '../../dashboard/experience';
 
 /**
  * Deleting a chat message, from the thread's side (F-146).
  *
  * The server decides who may delete — `delete_chat_message` checks authorship,
- * the trip's creator, membership and system messages independently, and
+ * organiser rights (`is_experience_admin` since F-144 aligned chat with the
+ * other three content kinds), membership and system messages independently, and
  * `audit:e2e:chat-deletion` proves all of it by attempting it. What these specs
  * pin is narrower and is **not** a security claim: that the control is offered
  * only where it would succeed, because an affordance that fails on click is
@@ -44,7 +45,7 @@ describe('chat — deleting a message', () => {
     };
   }
 
-  async function render(messages: ChatMessage[], createdBy = 'me'): Promise<HTMLElement> {
+  async function render(messages: ChatMessage[], myRole: MemberRole = 'member'): Promise<HTMLElement> {
     deleted = [];
     TestBed.resetTestingModule();
 
@@ -73,8 +74,11 @@ describe('chat — deleting a message', () => {
           provide: ExperienceContext,
           useValue: {
             experienceId: 'exp-1',
-            experience: { id: 'exp-1', name: 'Tahoe', createdBy, members: [me, bo] },
+            experience: { id: 'exp-1', name: 'Tahoe', createdBy: 'owner', members: [{ ...me, role: myRole }, bo] },
             isMe: (member: { id: string }) => member.id === 'me',
+            // What the real context computes from the viewer's ROLE — which is
+            // the point of the F-144 change: canDelete asks this, not createdBy.
+            isOrganiser: () => myRole === 'owner' || myRole === 'admin',
           },
         },
         { provide: ItineraryStore, useValue: { items: signal([]), selectItem: () => undefined } },
@@ -99,22 +103,30 @@ describe('chat — deleting a message', () => {
     expect(deleteButtons(host).length).toBe(1);
   });
 
-  it('does not offer it on someone else\'s, when you did not create the trip', async () => {
-    const host = await render([message({ author: bo })], 'bo');
+  it('does not offer it on someone else\'s, when you are a plain member', async () => {
+    const host = await render([message({ author: bo })], 'member');
     expect(deleteButtons(host).length).toBe(0);
   });
 
-  it('offers it on someone else\'s when you DID create the trip', async () => {
+  it('offers it on someone else\'s when you are the owner', async () => {
     // This is what gives F-271's report flow a remedy: before it, the organiser
     // was told a message had been reported and could do nothing about it.
-    const host = await render([message({ author: bo })], 'me');
+    const host = await render([message({ author: bo })], 'owner');
     expect(deleteButtons(host).length).toBe(1);
   });
 
-  it('never offers it on a system message, even to the trip\'s creator', async () => {
+  it('offers it on someone else\'s when you are an ADMIN (F-144)', async () => {
+    // The role became assignable and the server's gate moved to
+    // is_experience_admin — an admin without the button would be a remedy the
+    // report sheet promises and the thread hides.
+    const host = await render([message({ author: bo })], 'admin');
+    expect(deleteButtons(host).length).toBe(1);
+  });
+
+  it('never offers it on a system message, even to an organiser', async () => {
     // author === null marks a trigger-written message: the itinerary's own
     // record rather than anyone's speech, and nobody's to take back.
-    const host = await render([message({ author: null, text: 'New event added' })], 'me');
+    const host = await render([message({ author: null, text: 'New event added' })], 'owner');
     expect(deleteButtons(host).length).toBe(0);
   });
 
