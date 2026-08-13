@@ -18,6 +18,8 @@
     "db:check-live": "node scripts/check-live-schema.mjs",
     "db:backup": "node scripts/db-backup.mjs",
     "db:backup:offsite": "node scripts/backup-offsite.mjs",
+    "backup:task:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-backup-task.ps1",
+    "backup:task:dry": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-backup-task.ps1 -DryRun",
     "db:restore:rehearse": "node scripts/db-restore-rehearse.mjs",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "db:gen-types": "node scripts/gen-types.mjs",

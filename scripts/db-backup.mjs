@@ -170,6 +170,42 @@ async function main() {
   }
   if (doomed.length) console.log(`pruned ${doomed.length} old dump(s)`);
 
+  // ---- 6. record the run (F-169's dead-man's switch) ---------------------
+  // One row in backup_runs per fully-healthy run, written over the same
+  // direct connection the dump used — no client role can. uptime.yml reads
+  // the age through hours_since_last_backup() and alerts past 48h, so THE
+  // ALARM IS THE ABSENCE OF THIS WRITE: skipped on any failure (mirror
+  // included), and a recording problem warns rather than failing the backup —
+  // both err toward the alarm firing, never toward silencing it.
+  if (process.exitCode === 1) {
+    console.error('run NOT recorded: the storage mirror had failures, and a recorded run claims a healthy backup.');
+  } else {
+    const recorder = new pg.Client({
+      host: PROD.host,
+      port: 5432,
+      user: PROD.user,
+      database: 'postgres',
+      password,
+      ssl: { rejectUnauthorized: false },
+    });
+    try {
+      await recorder.connect();
+      await recorder.query(
+        'insert into backup_runs (dump_bytes, toc_entries, total_rows) values ($1, $2, $3)',
+        [size, tocEntries, totalRows],
+      );
+      console.log('run recorded in backup_runs');
+    } catch (error) {
+      // Loud but non-fatal: the backup itself succeeded, and an unrecorded
+      // run reads as stale to the watcher — the safe direction. The likely
+      // cause worth naming: the backup_runs migration not applied yet, which
+      // is normal for exactly one run (the backup taken BEFORE pushing it).
+      console.error(`run NOT recorded in backup_runs: ${error.message}`);
+    } finally {
+      await recorder.end().catch(() => undefined);
+    }
+  }
+
   console.log(`done → ${BACKUP_ROOT}`);
   console.log('note: this folder holds real user data (emails, password hashes, photos). Treat it like production.');
 }

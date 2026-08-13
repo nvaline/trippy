@@ -22,6 +22,33 @@ export type Database = {
   }
   public: {
     Tables: {
+      backup_runs: {
+        Row: {
+          dump_bytes: number
+          id: string
+          offsite: boolean
+          ran_at: string
+          toc_entries: number
+          total_rows: number
+        }
+        Insert: {
+          dump_bytes: number
+          id?: string
+          offsite?: boolean
+          ran_at?: string
+          toc_entries: number
+          total_rows: number
+        }
+        Update: {
+          dump_bytes?: number
+          id?: string
+          offsite?: boolean
+          ran_at?: string
+          toc_entries?: number
+          total_rows?: number
+        }
+        Relationships: []
+      }
       chat_messages: {
         Row: {
           author_id: string | null
@@ -1274,6 +1301,7 @@ export type Database = {
           objects: number
         }[]
       }
+      hours_since_last_backup: { Args: never; Returns: number }
       is_experience_admin: {
         Args: { target_experience_id: string }
         Returns: boolean
