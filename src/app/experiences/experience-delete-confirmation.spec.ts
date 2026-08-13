@@ -12,6 +12,7 @@ import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
 import { SignedUrlCache } from './signed-url-cache';
+import { GeocodingService } from '../map/geocoding.service';
 import {
   expensesStoreStub,
   friendsServiceStub,
@@ -106,6 +107,10 @@ describe('deleting an experience', () => {
         // builds the real store has to stand one in, or the real one builds a
         // Supabase client and every assertion times out.
         { provide: SignedUrlCache, useValue: { forgetExperience: () => undefined, forget: () => undefined } },
+        // Same disease, second vector: the store injects GeocodingService for
+        // the location autocomplete's picked coordinates, and the real one
+        // also builds a Supabase client.
+        { provide: GeocodingService, useValue: { persistCoordinates: () => Promise.resolve() } },
         {
           provide: ExperienceService,
           useValue: {

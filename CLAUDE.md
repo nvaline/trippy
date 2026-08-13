@@ -744,6 +744,37 @@ Two things worth carrying forward from it:
   `has_function_privilege` over `pg_proc`, 15/15 revoked on each. Any future grant work needs the
   same direct read; nothing in the standard checks covers it.
 
+**Locations autocomplete as you type (2026-08-13), and a picked place carries its exact
+coordinates.** `src/app/shared/location-autocomplete.component.ts` (a ControlValueAccessor, so both
+forms kept `formControlName="location"`) + `location-search.service.ts`, in the create form and the
+edit dialog. Four things worth not rediscovering:
+
+- **Nominatim's usage policy forbids autocomplete** — "you must not implement such a service on the
+  client side using the API" — which is why this is **Photon** (`photon.komoot.io`, komoot's OSM
+  geocoder, keyless, built for search-as-you-type, in the CSP's `connect-src` and the privacy
+  policy's third-party list; ACCEPTED.md entry). Nominatim keeps the map's one-shot geocode of
+  free-typed locations. Photon is best-effort, so every failure path renders nothing and the field
+  stays the plain input it replaced.
+- **Coordinates only mean something while the text is the picked text.** Picking emits them; any
+  keystroke after emits null — the same stale-cache rule `update_experience` applies server-side
+  when it clears lat/lng on a location change. They persist through the existing
+  `set_experience_coordinates` AFTER create/save (best-effort: a trip must never fail over an
+  enhancement), so **no database change at all**, and a picked POI pins exactly on the map
+  (verified live on dev: "Fushimi Inari" → the actual shrine at 34.9675, 135.7797 on the row).
+- **The store injecting a new root service broke a distant suite**: `GeocodingService` reaches
+  `SupabaseService`, and a real Supabase client's timers make every `whenStable` time out —
+  `experience-delete-confirmation.spec` failed 9/9 with anonymous 5s timeouts. Its own comment
+  documents the disease for `SignedUrlCache`; any service added to `ExperienceDetailStore` needs a
+  stub in every real-store suite.
+- **A wrapping `<label>` cannot label a control inside a child component**
+  (`label-has-associated-control`); the edit dialog uses an explicit `for`/`id` pair, and the
+  component forwards `data-modal-initial-focus` onto its inner input because appModal's
+  querySelector must find the focusable element itself.
+
+**907 specs / 146 script tests**, lint, both typechecks, build 580.45 kB / 144.45 kB,
+`check:deploy` (10 origins reconciled). Verified end to end in a real browser against dev,
+including the edit dialog's modal focus landing on the combobox.
+
 **F-144 closed 2026-08-13: the `admin` role is assignable, and an owner can hand a trip over and
 leave — and dev is one migration ahead of production.** `20260813154043_role_management` adds
 `set_experience_member_role` (owner-only, member↔admin, refuses the owner row by name) and

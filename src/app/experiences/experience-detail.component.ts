@@ -33,6 +33,8 @@ import { ModalDirective } from '../shared/modal.directive';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ShoppingStore } from './shopping.store';
 import { ReportSheetComponent } from '../shared/report-sheet.component';
+import { LocationAutocompleteComponent } from '../shared/location-autocomplete.component';
+import { Coordinates } from '../map/geocoding.service';
 
 // How much of a wheel/touch scroll's delta (in px) it takes to fully
 // collapse the header — tunable "animation distance," not a real
@@ -99,7 +101,7 @@ function naturalHeightOf(element: HTMLElement): number {
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule, FormsModule, ExperienceCoverComponent, ReportSheetComponent],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule, FormsModule, ExperienceCoverComponent, ReportSheetComponent, LocationAutocompleteComponent],
   // ExperienceContext must be listed before the stores that inject it.
   providers: [
     ExperienceContext,
@@ -209,6 +211,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
       // the end date back as blank matches how the create form takes it.
       endDate: experience.endDate === experience.startDate ? '' : experience.endDate,
     });
+    this.editPickedCoords = null;
     this.store.openEditExperience();
   }
 
@@ -322,6 +325,14 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     this.itinerary.editItem(item.id, this.editItemDate, this.editItemStartTime, this.editItemEndTime, title);
   }
 
+  /**
+   * The location autocomplete's latest answer: exact coordinates while the
+   * location field holds a picked suggestion, null the moment it is edited.
+   * Reset on every dialog open so a pick from a previous edit cannot leak
+   * into this one.
+   */
+  protected editPickedCoords: Coordinates | null = null;
+
   protected async submitEditExperience(): Promise<void> {
     if (this.editForm.invalid) {
       this.editForm.markAllAsTouched();
@@ -329,7 +340,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     const { location, startDate, endDate } = this.editForm.getRawValue();
-    await this.store.saveExperience({ location, startDate, endDate: endDate || startDate });
+    await this.store.saveExperience({ location, startDate, endDate: endDate || startDate }, this.editPickedCoords);
   }
 
   private readonly coverContainer = viewChild<ElementRef<HTMLDivElement>>('coverContainer');
