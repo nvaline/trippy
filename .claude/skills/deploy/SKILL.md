@@ -256,3 +256,32 @@ state, not a healthy signal. CSP violations are captured by the in-page listener
 `report-uri` (Supabase can't accept header-less report POSTs); the one blind spot is a CSP so
 broken the app's own JS never runs — that case still needs the uptime workflow's header check.
 
+
+## The deploy budget (2026-08-12): 3 published production deploys per day
+
+Owner policy, set after a day that published **eleven**. Three levers, in order of leverage:
+
+1. **The build-ignore in `netlify.toml` was widened** — `supabase/`, `scripts/`, `.github/` and
+   `.claude/` joined `audit/`, `docs/` and `*.md`, so merges touching only those never build.
+   Measured before widening: 3 of the day's 11 published deploys changed zero served bytes, all
+   through those paths. `check-deploy-config.mjs` pins the other direction — the exclusion list can
+   never name a build input (`src`, `public`, `angular.json`, `package*.json`, `netlify.toml`,
+   `.nvmrc`, `tsconfig*`, `tailwind.config`, `.gitattributes`), each pin mutation-verified. A build
+   the rule cancels appears in the deploy API as state **`error`** with *"Canceled build due to no
+   content change"* — the rule working, not a failure.
+2. **Merge trains**: app-touching PRs merge in at most three windows a day; a fourth green PR waits
+   or folds into an unmerged one. Database rollouts ride the same train as their client half
+   (database first, as ever).
+3. **`npm run deploys:today`** counts today's published production deploys (LOCAL day — the API's
+   UTC timestamps would hand out fresh budget at dinner time) plus the month total, and exits 1
+   when the budget is spent. It reads the CLI's stored token directly rather than shelling
+   `npx netlify api`, because cmd.exe mangles a JSON `--data` argument — found by running it.
+   Deliberately no CI enforcement: that would put a full-access Netlify PAT in GitHub secrets
+   (F-191's posture), to gate an action only the person merging performs.
+
+Two measured facts that correct this file's own history: **branch/preview builds are not
+occurring** as of 2026-08-12 (13 production builds that day, zero other contexts — the
+branch-deploys-are-on paragraph above describes 2026-08-04 state), and **the "~15 credits,
+300/month" arithmetic is stale** — 62 published production deploys stood in August with the site
+still deploying. The true per-deploy cost is an open owner measurement on Netlify's credits page;
+the 3/day cap is policy independent of it.

@@ -33,11 +33,24 @@
   # `scripts/check-deploy-config.mjs` fails if this line ever excludes one of
   # them.
   #
+  # Widened 2026-08-12 with four more paths that provably cannot reach dist/:
+  # supabase/ (server-side SQL), scripts/ (CI and dev tooling — anything it
+  # GENERATES is committed under src/ and still builds), .github/ (workflows)
+  # and .claude/ (agent definitions). Measured the same day: 3 of the day's 11
+  # published deploys changed zero served bytes, and every one touched only
+  # these paths. Deliberately NOT excluded: src/**/*.spec.ts — spec files are
+  # outside the app build today, but that is one refactor away from false, and
+  # a skipped deploy is silent.
+  #
+  # A build this rule cancels shows in the deploy API as state "error" with
+  # "Canceled build due to no content change" — read that as the rule working,
+  # not as a failure.
+  #
   # Fails toward BUILDING, deliberately. `git diff` exits non-zero both when
   # there are changes and when it errors — and it does error when
   # $CACHED_COMMIT_REF is absent, which happens on a first build and can happen
   # on a shallow clone. "I could not tell" must mean "build", never "skip".
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':(exclude)audit' ':(exclude)docs' ':(exclude)*.md'"
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':(exclude)audit' ':(exclude)docs' ':(exclude)*.md' ':(exclude)supabase' ':(exclude)scripts' ':(exclude).github' ':(exclude).claude'"
 
 [context.deploy-preview]
   command = "npm run build -- --configuration development"

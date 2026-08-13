@@ -913,12 +913,17 @@ any of that work.
 These rules stay here because the cost of not knowing them is paid before anyone thinks to open a
 runbook:
 
-- **The deploy freeze lifted 2026-08-09, and auto-publish-on-push is active again** — the lock on
-  `304ecf4` was released and the owner's manual deploy (`main@12b04eb`) published, verified on the
-  live origin. What guards the credits now is **cadence, not a switch**: every push to `main`
-  builds and publishes at ~15 credits against 300/month, which is the arithmetic that caused the
-  2026-08-05 freeze. Batch pushes. A deploy that builds but does not publish means the lock is
-  back — see the **`deploy`** skill for both states and how the freeze was unwound.
+- **The deploy budget is 3 published production deploys per day** (owner policy, 2026-08-12), and
+  it is measured, not remembered: run **`npm run deploys:today`** before merging any PR that
+  touches a build input — it exits 1 when the budget is spent. Batch app-touching merges into at
+  most three trains; a fourth green PR waits for tomorrow or folds into an unmerged one.
+  Docs/audit/scripts/supabase-only merges are **free** — `netlify.toml`'s build-ignore skips them,
+  and a skipped build shows in the deploy API as state `error` with *"Canceled build due to no
+  content change"*, which is the rule working, not a failure. The old arithmetic here ("~15
+  credits, 300/month") is measurably stale — 62 deploys had published in August with the site
+  still deploying — so the real per-deploy cost is an open owner measurement (Netlify's credits
+  page); the 3/day cap stands regardless. A deploy that builds but does not publish still means
+  the 2026-08-05 lock pattern is back — see the **`deploy`** skill.
 - **Never add `!` to `public/_redirects`.** A forced rewrite would serve HTML in place of the
   `/.well-known/apple-app-site-association` file.
 - **Never re-enable `inlineCritical` in `angular.json`** while the CSP stands — Beasties rewrites
