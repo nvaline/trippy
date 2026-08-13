@@ -659,4 +659,73 @@ describe('ShoppingTabComponent', () => {
     expand('General');
     expect(checkbox('charcoal')).toBeNull();
   });
+
+  describe('phone-width containment', () => {
+    // A narrowed HOST is a faithful phone for THIS template because it uses no
+    // media queries — overflow here is container-driven flex arithmetic. That
+    // is the opposite of dashboard-header-fit.spec.ts's lesson ("a narrow
+    // element is not a narrow viewport"), which applies to media queries and
+    // does not transfer. 350px is a 390px phone minus the page padding.
+    //
+    // Both regressions below shipped and were measured in a real browser
+    // (2026-08-13): the Add button 88px outside the card the moment the unit
+    // select appeared (a text input will not shrink below its ~180px intrinsic
+    // width without min-w), and the quantity editor's Clear 29px outside at
+    // 360px with the item name crushed to zero.
+    function constrain(): void {
+      const host = fixture.nativeElement as HTMLElement;
+      host.style.display = 'block';
+      host.style.width = '350px';
+    }
+
+    function noHorizontalOverflow(root: HTMLElement): string[] {
+      const rootRight = root.getBoundingClientRect().right;
+      return Array.from(root.querySelectorAll<HTMLElement>('input, select, button, span'))
+        .filter((el) => el.getBoundingClientRect().right > rootRight + 0.5)
+        .map((el) => `${el.tagName}${el.textContent ? ` "${el.textContent.trim()}"` : ''}`);
+    }
+
+    it('the quantity editor stays inside the card, with the item name readable', async () => {
+      await setup([listWithNamed(item({ id: 'i1', name: 'chicken breasts', quantity: 2, unit: 'lb' }))]);
+      constrain();
+      await openList('General');
+
+      (
+        fixture.nativeElement.querySelector('button[aria-label="Change quantity of chicken breasts"]') as HTMLButtonElement
+      ).click();
+      await settle();
+
+      const editorRow = fixture.nativeElement.querySelector('li') as HTMLElement;
+      expect(noHorizontalOverflow(editorRow)).toEqual([]);
+      expect(editorRow.scrollWidth).toBeLessThanOrEqual(editorRow.clientWidth);
+
+      // The name is the editor's heading now — it used to be squeezed to zero
+      // width, so you could not see which item you were editing.
+      const name = editorRow.querySelector('span') as HTMLElement;
+      expect(name.textContent).toContain('chicken breasts');
+      expect(name.offsetWidth).toBeGreaterThan(100);
+    });
+
+    it('the add form keeps its Add button inside the card once the unit select appears', async () => {
+      await setup([listWithNamed(item({ id: 'i1', name: 'charcoal' }))]);
+      constrain();
+      await openList('General');
+
+      const qty = fixture.nativeElement.querySelector('input[aria-label^="Quantity for the next item"]') as HTMLInputElement;
+      qty.value = '2';
+      qty.dispatchEvent(new Event('input'));
+      await settle();
+
+      const form = fixture.nativeElement.querySelector('form:not([class*="mb-6"])') as HTMLElement;
+      expect(fixture.nativeElement.querySelector('select[aria-label^="Unit for the next item"]'))
+        .withContext('the unit select is what triggered the original overflow')
+        .not.toBeNull();
+      expect(noHorizontalOverflow(form)).toEqual([]);
+      expect(form.scrollWidth).toBeLessThanOrEqual(form.clientWidth);
+    });
+
+    function listWithNamed(...items: ShoppingItem[]): ShoppingList {
+      return { id: 'l1', name: 'General', createdBy: 'me', items };
+    }
+  });
 });
