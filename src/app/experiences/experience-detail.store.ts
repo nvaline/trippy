@@ -9,6 +9,7 @@ import { MemberInvitesService, PendingMemberInvite } from './member-invites.serv
 import { invitableFriends } from './invitable-friends';
 import { ExperienceContext } from './experience-context';
 import { SignedUrlCache } from './signed-url-cache';
+import { Coordinates, GeocodingService } from '../map/geocoding.service';
 
 /**
  * The experience shell: the two things that act on the experience itself rather
@@ -27,6 +28,7 @@ export class ExperienceDetailStore {
   private readonly memberInvitesService = inject(MemberInvitesService);
   private readonly context = inject(ExperienceContext);
   private readonly signedUrls = inject(SignedUrlCache);
+  private readonly geocodingService = inject(GeocodingService);
 
   private get experience() {
     return this.context.experience;
@@ -270,16 +272,33 @@ export class ExperienceDetailStore {
   /**
    * Returns true when the edit was saved, so the caller can close the form
    * only on success and leave the user's typing in place on failure.
+   *
+   * `pickedCoords` is the location autocomplete's output: exact coordinates
+   * for a picked suggestion, null for free text. update_experience clears the
+   * row's lat/lng whenever the location text changes (they are a cache of the
+   * OLD location), so the picked coordinates are written back AFTER the save —
+   * and best-effort on purpose: a saved edit must never report failure over an
+   * enhancement, and free-typed locations keep the map's geocode-on-view
+   * fallback exactly as before.
    */
-  async saveExperience(input: EditExperienceInput): Promise<boolean> {
-    if (!this.experience || !this.isCreator() || this.savingExperience()) {
+  async saveExperience(input: EditExperienceInput, pickedCoords: Coordinates | null = null): Promise<boolean> {
+    const experience = this.experience;
+    if (!experience || !this.isCreator() || this.savingExperience()) {
       return false;
     }
 
     this.savingExperience.set(true);
     this.editExperienceError.set(null);
     try {
-      await this.experienceService.updateExperience(this.experience.id, input);
+      await this.experienceService.updateExperience(experience.id, input);
+      if (pickedCoords && input.location.trim()) {
+        try {
+          await this.geocodingService.persistCoordinates(experience.id, pickedCoords.lat, pickedCoords.lng);
+          this.experienceService.updateExperienceCoordinates(experience.id, pickedCoords.lat, pickedCoords.lng);
+        } catch {
+          // The map geocodes the location text on first view instead.
+        }
+      }
       this.editingExperience.set(false);
       return true;
     } catch (error) {

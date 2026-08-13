@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { NewExperienceComponent } from './new-experience.component';
 import { ExperienceService } from '../dashboard/experience.service';
+import { GeocodingService } from '../map/geocoding.service';
+import { LocationSearchService, LocationSuggestion } from '../shared/location-search.service';
 
 /**
  * Creating an experience, submitted in states it refuses.
@@ -20,6 +22,8 @@ import { ExperienceService } from '../dashboard/experience.service';
 describe('new experience — what happens when the entry is refused', () => {
   let fixture: ComponentFixture<NewExperienceComponent>;
   let created: unknown[];
+  let persisted: [string, number, number][];
+  let suggestions: LocationSuggestion[];
 
   function field(id: string): HTMLInputElement {
     return fixture.nativeElement.querySelector(`#${id}`);
@@ -46,6 +50,8 @@ describe('new experience — what happens when the entry is refused', () => {
 
   beforeEach(async () => {
     created = [];
+    persisted = [];
+    suggestions = [];
 
     await TestBed.configureTestingModule({
       imports: [NewExperienceComponent],
@@ -58,8 +64,21 @@ describe('new experience — what happens when the entry is refused', () => {
               created.push(input);
               return Promise.resolve({ id: 'exp-new' });
             },
+            updateExperienceCoordinates: () => undefined,
           },
         },
+        {
+          provide: GeocodingService,
+          useValue: {
+            persistCoordinates: (id: string, lat: number, lng: number) => {
+              persisted.push([id, lat, lng]);
+              return Promise.resolve();
+            },
+          },
+        },
+        // Typing into the location field must never let a debounce fire a real
+        // Photon request out of Karma.
+        { provide: LocationSearchService, useValue: { search: () => Promise.resolve(suggestions) } },
       ],
     }).compileComponents();
 
@@ -123,5 +142,36 @@ describe('new experience — what happens when the entry is refused', () => {
     expect(created).toEqual([
       jasmine.objectContaining({ name: 'Tahoe Trip 2026', startDate: '2026-08-10', endDate: '2026-08-14' }),
     ]);
+    expect(persisted).withContext('free-typed locations write no coordinates').toEqual([]);
+  });
+
+  it('persists a picked suggestion\'s coordinates against the new experience', async () => {
+    // The whole reason the autocomplete exists: a picked place carries exact
+    // coordinates, so the map pins the real spot instead of geocoding the
+    // text later and possibly landing on a same-named town elsewhere.
+    jasmine.clock().install();
+    try {
+      suggestions = [{ label: 'Lake Tahoe, CA, United States', lat: 39.09, lng: -120.03 }];
+
+      type('name', 'Tahoe Trip 2026');
+      type('startDate', '2026-08-10');
+      type('location', 'Lake Tahoe');
+      jasmine.clock().tick(301);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const option = fixture.nativeElement.querySelector('[role="option"] button') as HTMLButtonElement;
+      option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+    } finally {
+      // Uninstalled before the awaits below: submit() must run on the real
+      // clock, or whenStable deadlocks waiting on frozen timers.
+      jasmine.clock().uninstall();
+    }
+
+    await submit();
+
+    expect(created).toEqual([jasmine.objectContaining({ location: 'Lake Tahoe, CA, United States' })]);
+    expect(persisted).toEqual([['exp-new', 39.09, -120.03]]);
   });
 });
