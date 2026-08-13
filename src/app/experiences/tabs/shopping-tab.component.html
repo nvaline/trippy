@@ -50,7 +50,7 @@
       maxlength="80"
       placeholder="New list — General, Saturday dinner…"
       aria-label="New list name"
-      class="flex-1 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+      class="flex-1 min-w-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
     />
     <button
       type="submit"
@@ -117,23 +117,79 @@
 
             <ul class="space-y-2 mb-3">
               @for (item of list.items; track item.id) {
-                <li class="flex items-center gap-3">
-                  <!-- Disabled unless the RPC would allow it, so the box never
-                       offers a press the server refuses: only the assignee checks
-                       an assigned item (or the adder, while unassigned). -->
-                  <input
-                    type="checkbox"
-                    [checked]="item.checkedAt !== null"
-                    [disabled]="!shopping.canCheck(item) || shopping.togglingIds().has(item.id)"
-                    (change)="toggle(item)"
-                    [attr.aria-label]="'Check off ' + item.name"
-                    class="h-5 w-5 rounded border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500 disabled:opacity-40"
-                  />
-                  <!-- Quantity: a badge that is also the way in. Where there
-                       is none, a faint ghost keeps the affordance on every
-                       row — otherwise the only items you could give a
-                       quantity are the ones that already have one. -->
-                  @if (editingQuantityItemId() !== item.id) {
+                @if (editingQuantityItemId() === item.id) {
+                  <!-- The editor takes the WHOLE row: it used to squeeze onto
+                       one line beside the checkbox and name, which crushed the
+                       name to zero width at 390px (you could not see what you
+                       were editing) and pushed Clear past the card edge on
+                       anything narrower — measured 29px outside at 360px. Two
+                       lines fit every phone, and the name stays readable as
+                       the editor's own heading. -->
+                  <li>
+                    <span class="block truncate text-sm text-gray-900 dark:text-gray-100 mb-1.5">{{ item.name }}</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <input
+                        [(ngModel)]="editQty"
+                        [name]="'edit-qty-' + item.id"
+                        type="text"
+                        inputmode="decimal"
+                        maxlength="6"
+                        [attr.aria-label]="'Quantity of ' + item.name"
+                        class="w-14 shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-sm tabular-nums text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                      <select
+                        [(ngModel)]="editUnit"
+                        [name]="'edit-unit-' + item.id"
+                        [attr.aria-label]="'Unit for ' + item.name"
+                        class="text-xs shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 py-1.5 pl-2 pr-6"
+                      >
+                        <option value="">count</option>
+                        @for (entry of unitGroups; track entry.group) {
+                          <optgroup [label]="entry.group">
+                            @for (unit of entry.units; track unit.value) {
+                              <option [value]="unit.value">{{ unit.value }}</option>
+                            }
+                          </optgroup>
+                        }
+                      </select>
+                      <button
+                        type="button"
+                        (click)="saveQuantity(item.id)"
+                        class="shrink-0 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 py-2 px-1.5"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        (click)="clearQuantity(item.id)"
+                        class="shrink-0 text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 py-2 px-1.5"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </li>
+                } @else {
+                  <!-- gap-y-1.5 with flex-wrap is the overflow policy for this
+                       row: on a narrow phone a long member name in the assign
+                       select wraps the controls to a second line instead of
+                       clipping them or crushing the item name below reading
+                       width (min-w-[5rem]). -->
+                  <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <!-- Disabled unless the RPC would allow it, so the box never
+                         offers a press the server refuses: only the assignee checks
+                         an assigned item (or the adder, while unassigned). -->
+                    <input
+                      type="checkbox"
+                      [checked]="item.checkedAt !== null"
+                      [disabled]="!shopping.canCheck(item) || shopping.togglingIds().has(item.id)"
+                      (change)="toggle(item)"
+                      [attr.aria-label]="'Check off ' + item.name"
+                      class="h-5 w-5 rounded border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500 disabled:opacity-40"
+                    />
+                    <!-- Quantity: a badge that is also the way in. Where there
+                         is none, a faint ghost keeps the affordance on every
+                         row — otherwise the only items you could give a
+                         quantity are the ones that already have one. -->
                     @if (quantityLabel(item); as label) {
                       <button
                         type="button"
@@ -153,64 +209,20 @@
                         + qty
                       </button>
                     }
-                  }
 
-                  <span
-                    class="flex-1 min-w-0 truncate text-sm"
-                    [class]="item.checkedAt !== null ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'"
-                  >
-                    {{ item.name }}
-                  </span>
+                    <span
+                      class="flex-1 min-w-[5rem] truncate text-sm"
+                      [class]="item.checkedAt !== null ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'"
+                    >
+                      {{ item.name }}
+                    </span>
 
-                  @if (editingQuantityItemId() === item.id) {
-                    <!-- The editor replaces the row's controls rather than
-                         joining them: five controls on one line is what makes
-                         a 390px row wrap into nonsense. -->
-                    <input
-                      [(ngModel)]="editQty"
-                      [name]="'edit-qty-' + item.id"
-                      type="text"
-                      inputmode="decimal"
-                      maxlength="6"
-                      [attr.aria-label]="'Quantity of ' + item.name"
-                      class="w-14 shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-sm tabular-nums text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                    <select
-                      [(ngModel)]="editUnit"
-                      [name]="'edit-unit-' + item.id"
-                      [attr.aria-label]="'Unit for ' + item.name"
-                      class="text-xs shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 py-1.5 pl-2 pr-6"
-                    >
-                      <option value="">count</option>
-                      @for (entry of unitGroups; track entry.group) {
-                        <optgroup [label]="entry.group">
-                          @for (unit of entry.units; track unit.value) {
-                            <option [value]="unit.value">{{ unit.value }}</option>
-                          }
-                        </optgroup>
-                      }
-                    </select>
-                    <button
-                      type="button"
-                      (click)="saveQuantity(item.id)"
-                      class="shrink-0 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 py-2 px-1"
-                    >
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      (click)="clearQuantity(item.id)"
-                      class="shrink-0 text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 py-2 px-1"
-                    >
-                      Clear
-                    </button>
-                  } @else {
                     <select
                       [ngModel]="item.assignedTo ?? ''"
                       (ngModelChange)="assign(item.id, $event)"
                       [name]="'assign-' + item.id"
                       [attr.aria-label]="'Assign ' + item.name"
-                      class="text-xs rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 py-1.5 pl-2 pr-6 max-w-[9rem]"
+                      class="ml-auto text-xs rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 py-1.5 pl-2 pr-6 max-w-[9rem]"
                     >
                       <option value="">Unassigned</option>
                       @for (member of context.experience?.members ?? []; track member.id) {
@@ -230,12 +242,18 @@
                         </svg>
                       </button>
                     }
-                  }
-                </li>
+                  </li>
+                }
               }
             </ul>
 
-            <form (ngSubmit)="addItem(list.id)" class="flex items-center gap-2">
+            <!-- flex-wrap plus the name input's min-w is the phone layout:
+                 a text input's intrinsic min-width is ~180px and it will NOT
+                 shrink below it without min-w — measured, the Add button sat
+                 88px outside the card at 390px the moment the unit select
+                 appeared. Wrapping puts [Qty][unit] on one line and
+                 [item][Add] on the next instead of clipping either. -->
+            <form (ngSubmit)="addItem(list.id)" class="flex flex-wrap items-center gap-2">
               <!-- Quantity first, narrow, and the unit select only appears
                    once something is typed: the common add is a name and
                    nothing else, and it must stay that cheap. -->
@@ -276,7 +294,7 @@
                 maxlength="120"
                 placeholder="Add an item"
                 [attr.aria-label]="'Add an item to ' + list.name"
-                class="flex-1 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                class="flex-1 min-w-[10rem] rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
               <button
                 type="submit"
