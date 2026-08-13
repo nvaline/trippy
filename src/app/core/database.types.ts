@@ -1382,8 +1382,16 @@ export type Database = {
         Args: { p_experience_id: string; p_media_id: string }
         Returns: undefined
       }
+      set_experience_member_role: {
+        Args: { p_experience_id: string; p_role: string; p_user_id: string }
+        Returns: undefined
+      }
       set_shopping_item_checked: {
         Args: { p_checked: boolean; p_item_id: string }
+        Returns: undefined
+      }
+      transfer_experience_ownership: {
+        Args: { p_experience_id: string; p_new_owner: string }
         Returns: undefined
       }
       update_experience: {

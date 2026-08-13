@@ -744,6 +744,38 @@ Two things worth carrying forward from it:
   `has_function_privilege` over `pg_proc`, 15/15 revoked on each. Any future grant work needs the
   same direct read; nothing in the standard checks covers it.
 
+**F-144 closed 2026-08-13: the `admin` role is assignable, and an owner can hand a trip over and
+leave — and dev is one migration ahead of production.** `20260813154043_role_management` adds
+`set_experience_member_role` (owner-only, member↔admin, refuses the owner row by name) and
+`transfer_experience_ownership` (moves `experiences.created_by` AND the owner role atomically —
+F-243's split — with the old owner dropping to admin), and migrates `delete_chat_message`'s
+organiser branch from `created_by` to `is_experience_admin`, so all four reportable content kinds
+now moderate identically. Four things worth not rediscovering:
+
+- **F-275's bet paid in full**: every moderation surface and the Remove button lit up for a
+  promoted admin with zero client rewrites, because `isExperienceOrganiser()` and the policies
+  already read the role. The only new client surface is the Members sheet's role controls —
+  `canManageRoles` is owner-only where `canRemoveOthers` is organiser-wide, mirroring the server's
+  refusal of an admin who mints peers.
+- **"Refuses to move the last owner" is enforced by construction, not by counting.** Single owner:
+  the role RPC can neither write `'owner'` nor touch an owner row, and the transfer RPC is the only
+  path that moves the value and always leaves exactly one.
+- **The e2e suite's fail-first run leaked its own probe experience** — cleanup ran as a user whose
+  DELETE was RLS-filtered to zero rows and "passed" on `!error`: the probes directory's founding
+  lesson, violated by the harness written to enforce it. Cleanup verifies by re-read now. Third
+  instance of the pattern: *a probe whose setup step failed will often still satisfy its own
+  assertion.*
+- **Trip editing and deletion stay with `created_by`, re-affirmed deliberately** — an admin
+  moderates content and the roster; they do not own the trip.
+
+`audit:e2e:role-management` **26/26** across three real accounts (fail-first: 14/26 red
+pre-migration, the chat assertion failing on the old `created_by` gate specifically), baseline
+41/41, `chat-deletion` 16/16 (one 13/16 run was the documented realtime-trio flake; every
+authorization assertion passed both times). **881 specs / 146 script tests**, lint, both
+typechecks, build, `check:deploy`, `check-ledger` (278 findings) — green by exit code.
+**The migration must reach production before the client deploys** — the Members sheet calls RPCs
+production does not have yet (F-146's ordering, not F-258's).
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
@@ -1312,6 +1344,7 @@ npm run audit:probe:itinerary-edit  # itinerary item edit: pinned columns + chat
 npm run audit:e2e:edit-permissions  # 3 accounts: a member who is not the creator cannot edit
 npm run audit:e2e:notifications # 2 accounts: notification triggers, and the cascade guard
 npm run audit:e2e:member-removal # 3 accounts: removal is recorded and blocks the token rejoin (F-190)
+npm run audit:e2e:role-management # 3 accounts: member↔admin roles + ownership transfer (F-144)
 npm run monitors:setup:dry     # UptimeRobot monitors, printed without calling anything
 npm run audit:check-ledger     # validates the index + audit/rounds/ + audit/fixes/; also in CI
 ```

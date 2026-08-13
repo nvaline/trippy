@@ -174,15 +174,20 @@ export function experienceDetailStoreStub(
 const MEMBER_SHEET_DEFAULTS = {
   membersOpen: signal(false),
   confirmingRemovalId: signal<string | null>(null),
+  confirmingTransferId: signal<string | null>(null),
   confirmingLeave: signal(false),
   leaving: signal(false),
   membersError: signal<string | null>(null),
   canRemoveOthers: signal(false),
+  // Role management (F-144) is owner-only, so the default sheet offers none.
+  canManageRoles: signal(false),
   canLeave: signal(true),
   openMembers: () => undefined,
   closeMembers: () => undefined,
   leaveExperience: unused('leaveExperience'),
   removeMember: unused('removeMember'),
+  setMemberRole: unused('setMemberRole'),
+  transferOwnership: unused('transferOwnership'),
 };
 
 export function expensesStoreStub(

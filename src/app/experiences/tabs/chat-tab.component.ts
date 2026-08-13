@@ -134,16 +134,18 @@ export class ChatTabComponent {
    *   * Not a system message. `author === null` marks one: they are the
    *     itinerary's own record rather than anyone's speech, and they tombstone
    *     themselves when their item goes.
-   *   * Yours, or you created the trip. The second is what gives F-271's report
+   *   * Yours, or you are an organiser. The second is what gives F-271's report
    *     flow a remedy — before it, the organiser was told a message had been
-   *     reported and could do nothing about it.
+   *     reported and could do nothing about it. Reads the ROLE (owner or
+   *     admin), matching the server since F-144 migrated the RPC's gate from
+   *     `created_by` to `is_experience_admin` — chat now moderates like the
+   *     other three content kinds.
    */
   protected canDelete(message: ChatMessage): boolean {
     if (message.text === null || !message.author) {
       return false;
     }
-    const createdBy = this.context.experience?.createdBy;
-    return this.isMe(message.author) || (!!createdBy && this.isMe({ id: createdBy }));
+    return this.isMe(message.author) || this.context.isOrganiser();
   }
 
   protected async deleteMessage(messageId: string): Promise<void> {
