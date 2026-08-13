@@ -160,11 +160,13 @@
     <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">No ideas yet — be the first to suggest something!</p>
   }
 
-  <!-- addIdea() clears the field itself; resetForm() only added the null the
-       disabled binding below has to guard against. See chat-composer.spec. -->
+  <!-- addIdea() clears the field itself (and restores it on failure, F-156);
+       resetForm() only added the null a disabled binding would have to guard
+       against. See chat-composer.spec. -->
   <form (ngSubmit)="addIdea()" class="flex items-center gap-2 pt-2">
     <input
-      [(ngModel)]="newIdeaText"
+      [ngModel]="newIdeaText()"
+      (ngModelChange)="newIdeaText.set($event)"
       name="newIdeaText"
       type="text"
       placeholder="Suggest an idea…"
@@ -174,7 +176,7 @@
     />
     <button
       type="submit"
-      [disabled]="!newIdeaText?.trim() || ideas.addingIdea()"
+      [disabled]="!newIdeaText().trim() || ideas.addingIdea()"
       class="bg-indigo-600 text-white text-sm font-semibold rounded-full px-4 py-2 hover:bg-indigo-700 disabled:opacity-40 transition-colors shrink-0"
     >
       {{ ideas.addingIdea() ? 'Adding…' : 'Add' }}

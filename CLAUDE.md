@@ -776,6 +776,32 @@ typechecks, build, `check:deploy`, `check-ledger` (278 findings) — green by ex
 **The migration must reach production before the client deploys** — the Members sheet calls RPCs
 production does not have yet (F-146's ordering, not F-258's).
 
+**F-144 reached production the same day** — backup first
+(`trippy-production-20260813T164553Z.dump`, 386 kB, 92 rows across 30 tables), push, then direct
+verification (grants via `has_function_privilege`, the `delete_chat_message` body via prosrc read),
+parity **60/60 both ways**, client published as deploy 2 of 3 and verified live. **Then F-155,
+F-156 and an F-269 reduction rode the third slot as one train.** All ten write-path call sites now
+go through the error policy — `describeRpcWriteError` surfaces our own RPCs' P0001 text (so
+`mark_split_paid`'s "No unsettled share to mark paid" reaches users, the message F-116 watched
+being discarded) — and a failed idea post restores the typed text instead of eating it, chat's
+pattern exactly. Three things worth not rediscovering:
+
+- **NgModel writes a changed bound value to the DOM on a microtask AFTER the change-detection pass
+  that noticed it.** A spec asserting the input's value one drain too early reads `''` and looks
+  exactly like the feature not working. Chat's own restore spec never hit this — no change
+  detection runs between its clear and restore, so the DOM never showed the cleared state.
+- **The avatar spec no longer encodes its fixture at runtime** (`src/testing/avatar-fixture.ts`,
+  regenerable with `scripts/gen-avatar-fixture.ps1`, decode-verified every run) — the video half's
+  F-269 medicine applied to its sibling before it recurred. The row stays open: the 2026-08-11
+  flake's mechanism is still unnamed, but the fixture-encode class is out of the suspect list by
+  construction. `image-downscale.spec.ts` still encodes per-case fixtures, deliberately.
+- **Two encode-adjacent traps**: ESLint's parser overflows on thousands of chained `+` string
+  terms (commit large fixtures as an array joined at runtime — flat AST), and PowerShell 5.1 reads
+  a BOM-less UTF-8 `.ps1` as ANSI, so generator scripts stay ASCII-only.
+
+**886 specs / 146 script tests**, build 580.10 kB raw / 144.43 kB transfer, full gate green by
+exit code.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`

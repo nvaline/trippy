@@ -5,6 +5,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { ExperienceContext } from './experience-context';
 import { ExperienceMember, ItineraryAttendee, ItineraryItem, defaultEndTime, timeToMinutes } from '../dashboard/experience';
 import { RefreshGate } from './refresh-gate';
+import { describeWriteError } from '../core/supabase-error';
 
 export interface ItineraryDay {
   date: string;
@@ -837,7 +838,10 @@ export class ItineraryStore {
       .single();
 
     if (insertError || !inserted) {
-      this.itineraryError.set("Couldn't create that event. Try again.");
+      // Through describeWriteError (F-155): a title over the length cap, a
+      // deleted experience, or an expired session each get their specific
+      // explanation instead of a "Try again" that cannot work.
+      this.itineraryError.set(describeWriteError(insertError, "Couldn't create that event. Try again."));
       return null;
     }
 

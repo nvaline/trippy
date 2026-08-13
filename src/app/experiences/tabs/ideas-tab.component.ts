@@ -30,7 +30,11 @@ export class IdeasTabComponent {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  protected newIdeaText: string | null = '';
+  // A signal, not a plain field: it is assigned after an await when a failed
+  // post restores the text (F-156), and nothing would schedule change
+  // detection for a plain field under zoneless — the same reasoning as
+  // chat-tab's `draft`.
+  protected readonly newIdeaText = signal('');
   protected readonly addingIdeaId = signal<string | null>(null);
   protected readonly timeError = signal<string | null>(null);
   protected readonly confirmingDeleteIdeaId = signal<string | null>(null);
@@ -110,9 +114,16 @@ export class IdeasTabComponent {
   }
 
   async addIdea(): Promise<void> {
-    const text = this.newIdeaText ?? '';
-    this.newIdeaText = '';
-    await this.ideas.addIdea(text);
+    const text = this.newIdeaText();
+    this.newIdeaText.set('');
+
+    // Cleared optimistically, restored on failure — chat's exact pattern
+    // (F-156). Before this, a failed post threw the typed text away while the
+    // error said "Try again" with nothing left to retry.
+    const added = await this.ideas.addIdea(text);
+    if (!added) {
+      this.newIdeaText.set(text);
+    }
   }
 
   /**

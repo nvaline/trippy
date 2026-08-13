@@ -1,4 +1,4 @@
-import { describeWriteError } from './supabase-error';
+import { describeRpcWriteError, describeWriteError } from './supabase-error';
 
 const FALLBACK = "Couldn't save. Try again.";
 const TOO_LONG = "That's too long — please shorten it and try again.";
@@ -7,6 +7,28 @@ const TOO_LONG = "That's too long — please shorten it and try again.";
 function pgError(code: string, message: string) {
   return { code, message, details: null, hint: null };
 }
+
+describe('describeRpcWriteError', () => {
+  it("surfaces a P0001 verbatim — it is one of OUR functions speaking", () => {
+    // create_expense and mark_split_paid raise messages written for a person
+    // to read; discarding them for "Try again" was F-155's expense half.
+    const error = pgError('P0001', 'No unsettled share to mark paid');
+    expect(describeRpcWriteError(error, FALLBACK)).toBe('No unsettled share to mark paid');
+  });
+
+  it('falls back when a P0001 arrives with no message', () => {
+    expect(describeRpcWriteError(pgError('P0001', ''), FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('defers everything else to describeWriteError, keeping its specific answers', () => {
+    // A length violation through an RPC still gets the length explanation…
+    const tooLong = pgError('23514', 'violates check constraint "expenses_description_length"');
+    expect(describeRpcWriteError(tooLong, FALLBACK)).toBe(TOO_LONG);
+
+    // …and Postgres talking about its own constraints never reaches the user.
+    expect(describeRpcWriteError(pgError('22003', 'numeric field overflow'), FALLBACK)).toBe(FALLBACK);
+  });
+});
 
 describe('describeWriteError', () => {
   it('explains a length-constraint violation', () => {

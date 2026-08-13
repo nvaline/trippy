@@ -26,6 +26,7 @@ describe('ideas tab — what happens when the entry is refused', () => {
   let fixture: ComponentFixture<IdeasTabComponent>;
   let scheduled: unknown[][];
   let suggested: string[];
+  let addIdeaResult: boolean;
   let days: ReturnType<typeof signal<string[]>>;
 
   const author = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500', role: 'member' as const };
@@ -75,6 +76,7 @@ describe('ideas tab — what happens when the entry is refused', () => {
   beforeEach(async () => {
     scheduled = [];
     suggested = [];
+    addIdeaResult = true;
     days = signal<string[]>(['2026-08-10', '2026-08-11']);
 
     await TestBed.configureTestingModule({
@@ -97,7 +99,7 @@ describe('ideas tab — what happens when the entry is refused', () => {
             itineraryItemIdForIdea: () => null,
             addIdea: (text: string) => {
               suggested.push(text);
-              return Promise.resolve();
+              return Promise.resolve(addIdeaResult);
             },
             addIdeaToItinerary: (...args: unknown[]) => scheduled.push(args),
           },
@@ -204,9 +206,10 @@ describe('ideas tab — what happens when the entry is refused', () => {
 
     it('keeps the composer usable after an empty submit', () => {
       // The `resetForm()` this composer used to carry set the bound model to
-      // null; the disabled binding below reads `!newIdeaText?.trim()` and had
-      // to guard against it. Nothing should throw, and the button stays in the
-      // disabled state an empty composer deserves.
+      // null and the old plain-field binding had to guard against it with
+      // `?.`. The field is a signal now (F-156) and never null, but the claim
+      // stands: nothing throws, and the button stays in the disabled state an
+      // empty composer deserves.
       expect(() => submit('suggest')).not.toThrow();
 
       const send = form('suggest').querySelector('button[type="submit"]') as HTMLButtonElement;
@@ -221,6 +224,23 @@ describe('ideas tab — what happens when the entry is refused', () => {
 
       expect(suggested).toEqual(['Onsen day']);
       expect((field('newIdeaText') as HTMLInputElement).value).toBe('');
+    });
+
+    it('restores the text when the post fails, instead of discarding it', async () => {
+      // Chat and photo comments both restore theirs; ideas discarded it, which
+      // paired an error saying "Try again" with nothing left to retry (F-156).
+      addIdeaResult = false;
+      type('newIdeaText', 'Onsen day');
+      submit('suggest');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      // One more drain: submit()'s own detectChanges rendered the cleared
+      // field, and NgModel writes a CHANGED bound value back to the DOM on a
+      // microtask after the detectChanges that noticed it.
+      await fixture.whenStable();
+
+      expect(suggested).toEqual(['Onsen day']);
+      expect((field('newIdeaText') as HTMLInputElement).value).toBe('Onsen day');
     });
   });
 });
