@@ -12,6 +12,7 @@ import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
 import { experienceDetailStoreStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
+import { LocationSearchService } from '../shared/location-search.service';
 
 /**
  * The edit-experience form, submitted with a date range that cannot hold.
@@ -48,7 +49,10 @@ describe('edit experience — what happens when the range is refused', () => {
   };
 
   function control(name: string): HTMLInputElement {
-    return fixture.nativeElement.querySelector(`[formcontrolname="${name}"]`);
+    const bound = fixture.nativeElement.querySelector(`[formcontrolname="${name}"]`) as HTMLElement;
+    // The location control is the autocomplete component now; the element a
+    // test types into is its inner input.
+    return (bound.matches('input') ? bound : bound.querySelector('input')) as HTMLInputElement;
   }
 
   function type(name: string, value: string): void {
@@ -108,6 +112,9 @@ describe('edit experience — what happens when the range is refused', () => {
         provideRouter([]),
         { provide: ExperienceService, useValue: { loadFailed: signal(false) } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map() as never } } },
+        // Typing into the location field must never let a debounce fire a real
+        // Photon request out of Karma.
+        { provide: LocationSearchService, useValue: { search: () => Promise.resolve([]) } },
       ],
     }).compileComponents();
 

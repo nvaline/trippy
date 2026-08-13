@@ -886,6 +886,37 @@ quietly undone.
 rests on 128 bits; or if the preview is ever asked to return more than these four fields, at which
 point "strictly less than a join" stops being true and this entry stops covering it.
 
+## Location autocomplete sends keystrokes to komoot's Photon, from the browser
+
+**What:** as someone types a trip's location (create form and edit dialog), each debounced state of
+the text — three characters and up, at most one request per 300ms pause — is sent to
+`photon.komoot.io`, komoot's free OSM geocoder, identified only by the browser's default Referer
+(added 2026-08-13, `src/app/shared/location-search.service.ts`).
+
+**Why not Nominatim, which the app already trusts:** its usage policy forbids exactly this — "you
+must not implement such a service on the client side using the API". Photon is *built* for
+search-as-you-type, keyless, free within reasonable limits — the same no-account, no-key posture as
+every other third party here. Nominatim keeps its existing job (the map's one-shot geocode of
+free-typed locations).
+
+**What leaves the app, honestly:** partial location text is more granular than Nominatim's one-shot
+— komoot sees "Fus", "Fushimi In", "Fushimi Inari" rather than one final string. It is still only
+the location field, never tied to an account (no key, no cookie), and the privacy policy names it
+in the third-party list. Coordinates come back and are stored on the experience row via the
+existing `set_experience_coordinates` — no new write surface.
+
+**Availability is explicitly best-effort**, and the design absorbs that: every failure path renders
+nothing and the field remains the plain text input it replaced (the HIBP fail-open shape, applied
+to a nicety). Photon is open source with the same API self-hosted, so being throttled for real is a
+URL change, not a rewrite.
+
+**Scope:** covers the location fields sending typed text to Photon for suggestions. It does **not**
+accept any other field's text leaving the app this way, nor attaching any identifier to the
+queries.
+
+**Revisit when:** a server tier exists (the Nominatim entry's proxy reasoning applies here
+identically), or if the request volume ever stops being personal-project-sized.
+
 ## Daily counts of invite-funnel events, with no identifiers
 
 **What:** `funnel_counters` records a running total per day per event —
