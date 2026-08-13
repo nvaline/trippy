@@ -100,8 +100,13 @@ deliberate anon-EXECUTE exception, `recent_client_report_count`'s footing exactl
 non-fatal in both directions that matter: a mirror failure skips the write (the alarm fires), and
 a write failure never fails the backup (the dump is real either way).
 
-Still open: `BACKUP_PASSPHRASE` is absent from **this** (Windows) machine's `.env.audit`, so the
-nightly offsite half self-skips until the owner adds it — visible as `offsite=false` on every
-`backup_runs` row; and restores log every user out (sessions are deliberately not restored).
-F-169 is reduced further, not closed.
+`BACKUP_PASSPHRASE` was added to this machine's `.env.audit` the same day and the complete path
+proven through the real scheduler — offsite encrypted, copied, round-trip verified, newest
+`backup_runs` row `offsite = true`. One more measured trap: **the scheduled task runs whatever is
+checked out** — with `main` checked out before PR #51 merged, `backup-task.ps1` did not exist in
+the working tree and the task died `0xFFFD0000` having logged nothing. A task pointing into a git
+working tree inherits its branch state.
+
+Still open: the passphrase's off-machine escrow is unverified, and restores log every user out
+(sessions are deliberately not restored). F-169 is reduced further, not closed.
 
