@@ -173,6 +173,15 @@ async function main() {
 /** The six-step restore sequence documented at the top of this file. */
 async function applyDump(pgRestore, dumpPath, password, log) {
   await withClient(password, (client) => client.query('truncate auth.users cascade'));
+  // profiles must be emptied EXPLICITLY, and the reason is a removed
+  // constraint: this cascade used to reach profiles through its FK to
+  // auth.users, but F-243 deliberately dropped that FK (deletion anonymises
+  // rather than cascades) — so profiles now SURVIVES the truncate, and
+  // handle_new_user, firing per COPYed user below, collides with the surviving
+  // ids and aborts the whole COPY. Measured 2026-08-14: "1 error ignored" and
+  // ZERO users restored. Its own cascade clears the ~26 profile-FK'd tables,
+  // every one of which the public restore below recreates from the dump.
+  await withClient(password, (client) => client.query('truncate table public.profiles cascade'));
 
   // One invocation per table, in FK order. A single `-t users -t identities`
   // restore emits the tables in TOC order, which put identities first and
@@ -183,6 +192,19 @@ async function applyDump(pgRestore, dumpPath, password, log) {
   step(log, 'auth data: identities', runPgTool(pgRestore, [
     ...devConn(), '--data-only', '-n', 'auth', '-t', 'identities', dumpPath,
   ], password));
+
+  // DROP TABLE public.media fails inside the -n public restore — measured, and
+  // named by Postgres itself: the storage.objects policy "uploader can delete
+  // their media file" subqueries public.media, storage policies are not in the
+  // drop set, and a table another schema's policy depends on cannot drop. The
+  // table therefore SURVIVES --clean while its PK/FK constraints drop in their
+  // own statements — so without this truncate every restore APPENDS its rows
+  // (6 became 36 became 66 across the 2026-08-14 runs) and the duplicate ids
+  // then break the PK's re-creation, which cascades into "no unique
+  // constraint" on every FK pointing here. Emptied first, the surviving table
+  // takes the COPY exactly and every constraint rebuilds clean. The cascade
+  // only reaches tables the restore recreates anyway.
+  await withClient(password, (client) => client.query('truncate table public.media cascade'));
 
   step(log, 'public schema + data', runPgTool(pgRestore, [
     ...devConn(), '--clean', '--if-exists', '--no-owner', '-n', 'public', dumpPath,

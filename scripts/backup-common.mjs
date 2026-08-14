@@ -143,7 +143,16 @@ export function declaredGrantStatements(schemaSql) {
     .filter((line) => !line.trim().startsWith('--'))
     .join('\n');
 
-  return [...withoutComments.matchAll(/\b(?:grant|revoke)\b[^;]*;/gi)]
+  // Anchored to the start of a line, NOT matched anywhere: schema.sql's
+  // grant/revoke atoms all begin their own statement, while the word can also
+  // appear inside a quoted POLICY NAME — `create policy "members can revoke
+  // invites"` — where an unanchored match starts mid-identifier and produces
+  // `revoke invites" on …`, which is not SQL. That exact statement broke the
+  // 2026-08-14 rehearsal's re-hardening step (F-279): the policy split
+  // postdated the previous rehearsal, so the extractor's dormant bug fired the
+  // first time the file contained the keyword inside a name. The quoted-
+  // identifier variant of the house rule about guards that read source.
+  return [...withoutComments.matchAll(/^\s*(?:grant|revoke)\b[^;]*;/gim)]
     .map((match) => match[0].replace(/\s+/g, ' ').trim());
 }
 
@@ -180,31 +189,104 @@ export function guardedObjects(schemaSql) {
 }
 
 /**
+ * Exactly which table privileges schema.sql's declared statements leave ABSENT
+ * for anon/authenticated, and which guarded functions anon may nevertheless
+ * execute — replayed in file order, because the file's own order is the
+ * contract (a revoke then a narrower grant).
+ *
+ * This replaced a blanket rule ("a guarded table shows no SELECT/UPDATE at
+ * all") on 2026-08-14, when the rehearsal's verify flagged five tables and
+ * three functions that were all CORRECT: tables whose revoke covers only
+ * UPDATE legitimately keep SELECT for RLS to govern (media, itinerary_items,
+ * shopping_items…), and the three deliberately anon-executable RPCs
+ * (recent_client_report_count, preview_experience_invite,
+ * hours_since_last_backup) are *granted* to anon two lines below their revoke.
+ * Every one of those objects postdates the previous rehearsal — the blanket
+ * rule was never wrong while it was running, only while it wasn't.
+ *
+ * A COLUMN grant deliberately does not clear the table-level absence:
+ * `grant select (id, display_name) on profiles` restores columns, not the
+ * table privilege, and information_schema.table_privileges agrees.
+ */
+export function declaredAbsentPrivileges(schemaSql) {
+  const absentTable = new Set(); // "table|PRIVILEGE|role"
+  const guardedFunctions = new Set();
+  const anonExecutableFunctions = new Set();
+
+  const ROLES = ['anon', 'authenticated'];
+  const PRIVS = ['select', 'insert', 'update', 'delete'];
+
+  for (const statement of declaredGrantStatements(schemaSql)) {
+    const lower = statement.toLowerCase();
+    const isRevoke = lower.startsWith('revoke');
+    const fn = lower.match(/on function public\.(\w+)/);
+    const table = lower.match(/on table public\.(\w+)/);
+    const head = lower.split(/\s+on\s+/)[0];
+    const tail = lower.split(isRevoke ? / from /
+      : / to /)[1] ?? '';
+    const roles = tail.replace(/;$/, '').split(',').map((r) => r.trim());
+
+    if (fn) {
+      if (isRevoke) {
+        guardedFunctions.add(fn[1]);
+        if (roles.includes('anon') || roles.includes('public')) anonExecutableFunctions.delete(fn[1]);
+      } else if (roles.includes('anon') || roles.includes('public')) {
+        anonExecutableFunctions.add(fn[1]);
+      }
+      continue;
+    }
+    if (!table) continue;
+
+    const privs = head.includes(' all') || head.includes('all ')
+      ? PRIVS
+      : PRIVS.filter((p) => head.includes(p));
+    // `grant select (col, …)` is a COLUMN grant; the table privilege stays absent.
+    const isColumnGrant = !isRevoke && /^\s*grant\s+\w+\s*\(/.test(lower);
+
+    for (const priv of privs) {
+      for (const role of ROLES) {
+        const affects = roles.includes(role) || roles.includes('public');
+        if (!affects) continue;
+        const key = `${table[1]}|${priv.toUpperCase()}|${role}`;
+        if (isRevoke) absentTable.add(key);
+        else if (!isColumnGrant) absentTable.delete(key);
+      }
+    }
+  }
+
+  return { absentTable, guardedFunctions, anonExecutableFunctions };
+}
+
+/**
  * The privileges anon/authenticated actually hold on the objects schema.sql
  * restricts — the shape F-215 silently changed.
  *
- * Deliberately narrow: only the objects a declared revoke names. A
- * whole-catalog ACL diff would report Supabase's own objects, and the
- * deliberately anon-executable helpers on ACCEPTED.md's list (F-195), as drift
- * on every run — and a noisy check gets ignored, which is worse than no check.
+ * Deliberately narrow: only the exact privileges the declared statements leave
+ * absent (see declaredAbsentPrivileges). A whole-catalog ACL diff would report
+ * Supabase's own objects and ACCEPTED.md's deliberate anon helpers as drift on
+ * every run — and a noisy check gets ignored, which is worse than no check.
  */
 export async function restrictedPrivileges(client, schemaSql) {
-  const { tables, functions } = guardedObjects(schemaSql);
+  const { absentTable, guardedFunctions, anonExecutableFunctions } = declaredAbsentPrivileges(schemaSql);
+  const tables = [...new Set([...absentTable].map((key) => key.split('|')[0]))];
 
   const { rows: tableRows } = await client.query(
     `select table_name, grantee, privilege_type
        from information_schema.table_privileges
       where table_schema = 'public'
         and table_name = any($1)
-        and privilege_type in ('SELECT', 'UPDATE')
+        and privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
         and grantee in ('anon', 'authenticated')
       order by table_name, grantee, privilege_type`,
     [tables],
   );
+  const held = tableRows.filter((r) => absentTable.has(`${r.table_name}|${r.privilege_type}|${r.grantee}`));
 
   // `anon=` catches the explicit grant Supabase's defaults hand every new
   // function; `{=X` catches execute left open to PUBLIC. Both are what the
-  // declared revokes exist to remove.
+  // declared revokes exist to remove — except where a declared grant hands
+  // execute back to anon on purpose.
+  const flaggableFunctions = [...guardedFunctions].filter((fn) => !anonExecutableFunctions.has(fn));
   const { rows: functionRows } = await client.query(
     `select p.proname
        from pg_proc p
@@ -212,11 +294,11 @@ export async function restrictedPrivileges(client, schemaSql) {
         and p.proname = any($1)
         and (p.proacl is null or p.proacl::text like '%anon=%' or p.proacl::text like '{=X%')
       order by p.proname`,
-    [functions],
+    [flaggableFunctions],
   );
 
   return {
-    tableGrants: tableRows.map((r) => `${r.table_name}.${r.privilege_type} -> ${r.grantee}`),
+    tableGrants: held.map((r) => `${r.table_name}.${r.privilege_type} -> ${r.grantee}`),
     functionsExecutableByAnon: functionRows.map((r) => r.proname),
   };
 }
