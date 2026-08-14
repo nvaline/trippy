@@ -8,6 +8,7 @@ import { MemberInvitesService } from './member-invites.service';
 import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
 import { GeocodingService } from '../map/geocoding.service';
+import { experienceServiceStub } from '../../testing/store-stubs';
 
 /**
  * F-142's client half. `experience-edit.mjs` proves the RPC's boundary and
@@ -41,7 +42,7 @@ describe('ExperienceDetailStore — editing an experience (F-142)', () => {
         provideRouter([]),
         {
           provide: ExperienceService,
-          useValue: { updateExperience, updateExperienceCoordinates, deleteExperience: () => Promise.resolve() },
+          useValue: experienceServiceStub({ updateExperience, updateExperienceCoordinates }),
         },
         { provide: GeocodingService, useValue: { persistCoordinates } },
         { provide: AuthService, useValue: { userId: () => MINE } },

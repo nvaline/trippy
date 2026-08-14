@@ -12,7 +12,7 @@ import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ItineraryItem } from '../dashboard/experience';
-import { experienceDetailStoreStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
+import { experienceDetailStoreStub, experienceServiceStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
 
 /**
  * Where focus lands after a self-removing control in the item modal (F-221).
@@ -115,7 +115,7 @@ describe('itinerary item modal — focus after a control swaps out (F-221)', () 
       imports: [ExperienceDetailComponent],
       providers: [
         provideRouter([]),
-        { provide: ExperienceService, useValue: { loadFailed: signal(false) } },
+        { provide: ExperienceService, useValue: experienceServiceStub() },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map() as never } } },
       ],
     }).compileComponents();

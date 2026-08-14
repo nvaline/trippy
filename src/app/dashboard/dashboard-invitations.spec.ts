@@ -7,7 +7,7 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService, MyExperienceInvite } from '../experiences/member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
-import { friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
+import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
 
 /**
  * The invitee's half of F-150 — the one surface the three-account e2e suite
@@ -49,7 +49,7 @@ describe('DashboardComponent — invitations', () => {
         provideRouter([]),
         {
           provide: ExperienceService,
-          useValue: { experiences: signal([]), loading: signal(false), loadFailed: signal(false), load },
+          useValue: experienceServiceStub({ load }),
         },
         { provide: AuthService, useValue: { profile: signal({ display_name: 'Me', avatar_url: null }) } },
         { provide: FriendsService, useValue: friendsServiceStub() },

@@ -11,7 +11,7 @@ import { IdeasStore } from './ideas.store';
 import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
-import { experienceDetailStoreStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
+import { experienceDetailStoreStub, experienceServiceStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
 import { LocationSearchService } from '../shared/location-search.service';
 
 /**
@@ -110,7 +110,7 @@ describe('edit experience — what happens when the range is refused', () => {
       imports: [ExperienceDetailComponent],
       providers: [
         provideRouter([]),
-        { provide: ExperienceService, useValue: { loadFailed: signal(false) } },
+        { provide: ExperienceService, useValue: experienceServiceStub() },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map() as never } } },
         // Typing into the location field must never let a debounce fire a real
         // Photon request out of Karma.

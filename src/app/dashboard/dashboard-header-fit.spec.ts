@@ -7,7 +7,7 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
-import { friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
+import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
 import { createViewport, Viewport } from '../../testing/viewport';
 
 /**
@@ -70,12 +70,7 @@ describe('DashboardComponent — the header fits on a phone', () => {
         provideRouter([]),
         {
           provide: ExperienceService,
-          useValue: {
-            experiences: signal([]),
-            loading: signal(false),
-            loadFailed: signal(false),
-            load: () => Promise.resolve(),
-          },
+          useValue: experienceServiceStub(),
         },
         {
           provide: AuthService,

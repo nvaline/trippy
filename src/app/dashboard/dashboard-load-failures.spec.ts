@@ -7,7 +7,7 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
-import { friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
+import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
 
 /**
  * F-219: the dashboard rendered a failed notifications *or* invitations fetch
@@ -43,12 +43,7 @@ describe('DashboardComponent — failed loads are not empty states', () => {
         provideRouter([]),
         {
           provide: ExperienceService,
-          useValue: {
-            experiences: signal([]),
-            loading: signal(false),
-            loadFailed: signal(false),
-            load: () => Promise.resolve(),
-          },
+          useValue: experienceServiceStub(),
         },
         { provide: AuthService, useValue: { profile: signal({ display_name: 'Me', avatar_url: null }) } },
         { provide: FriendsService, useValue: friendsServiceStub() },

@@ -132,10 +132,12 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   protected readonly context = inject(ExperienceContext);
   private readonly router = inject(Router);
 
+  private readonly experienceService = inject(ExperienceService);
+
   // Distinguishes "this experience isn't yours / doesn't exist" from "we never
   // managed to fetch your experiences at all" — both leave getById() returning
   // undefined, but only one of them is the user's fault to act on.
-  protected readonly loadFailed = inject(ExperienceService).loadFailed;
+  protected readonly loadFailed = this.experienceService.loadFailed;
 
   // A getter for the same reason ExperienceContext's is one: the template must
   // re-read the cached row so an edit (F-142) repaints the hero immediately.
@@ -436,6 +438,13 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   private navigationSubscription: Subscription | null = null;
 
   ngOnInit(): void {
+    // The roster has no tab component of its own to re-read it on entry the way
+    // the five stores do, so this shell is where that belongs (F-285). Fired
+    // here for the initial entry and again on every tab navigation below, so
+    // switching to Expenses re-reads who is on the trip at the same moment it
+    // re-reads what they owe. Gated, so a burst of tab switches is one fetch.
+    this.experienceService.refresh();
+
     // This component is the persistent parent shell for the Chat/Timeline/
     // Itinerary/Ideas/Expenses tabs (only the <router-outlet> content
     // underneath swaps on tab switches, not this component itself), so the
@@ -443,7 +452,10 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     // whichever tab you were just on — reset it fresh on every navigation.
     this.navigationSubscription = this.router.events
       .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
-      .subscribe(() => this.resetHeaderState());
+      .subscribe(() => {
+        this.experienceService.refresh();
+        this.resetHeaderState();
+      });
   }
 
   private resetHeaderState(): void {
@@ -496,12 +508,19 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
    *
    * Chat is excluded deliberately: it has a realtime channel, and that channel
    * backfills on rejoin (F-111).
+   *
+   * The roster joined this list for F-285. It is the one dataset here that a
+   * single client can never keep current by itself — it changes only when
+   * *someone else* joins, leaves, or is promoted — and leaving it out while
+   * refreshing the expenses that reference it is what rendered a live member's
+   * debt under "(no longer a member)".
    */
   private readonly onVisibilityChange = (): void => {
     if (document.visibilityState !== 'visible') {
       return;
     }
 
+    this.experienceService.refresh();
     this.expenses.refresh();
     this.itinerary.refresh();
     this.ideas.refresh();

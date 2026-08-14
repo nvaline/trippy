@@ -180,8 +180,26 @@ export class ExperienceContext {
   private readonly departedProfiles = signal<ReadonlyMap<string, ExperienceMember>>(new Map());
   private readonly departedLookups = new Set<string>();
 
-  /** True when this id is not on the current roster — the "(no longer a member)" marker's question. */
+  /**
+   * True when this id is not on the current roster — the "(no longer a member)"
+   * marker's question.
+   *
+   * Returns false while the roster is being re-read, because a roster we are
+   * part-way through refreshing cannot answer this: the cached list is still the
+   * OLD one, so somebody who joined since it was fetched is absent for reasons
+   * that have nothing to do with leaving (F-285). The roster and the expenses
+   * that reference it refresh as two independent fetches, so without this the
+   * marker still lands on a live member whenever the expenses query wins.
+   *
+   * The cost is deliberate and should stay: a genuinely departed member's marker
+   * blinks off for one round-trip on each refresh. A brief flicker beats a wrong
+   * label beside a live debt — do not "fix" the flicker by removing this.
+   */
   isDeparted(userId: string): boolean {
+    if (this.experienceService.loading()) {
+      return false;
+    }
+
     return !!this.experience && !this.experience.members.some((m) => m.id === userId);
   }
 

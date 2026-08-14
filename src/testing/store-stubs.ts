@@ -6,9 +6,10 @@ import { ExpensesStore } from '../app/experiences/expenses.store';
 import { ItineraryStore } from '../app/experiences/itinerary.store';
 import { MemberInvitesService } from '../app/experiences/member-invites.service';
 import { FriendsService } from '../app/friends/friends.service';
+import { ExperienceService } from '../app/dashboard/experience.service';
 
 /**
- * Complete stubs for the five widest injectables, so growing one does not break
+ * Complete stubs for the widest injectables, so growing one does not break
  * every harness that renders a component reading it.
  *
  * ## The problem this solves
@@ -51,8 +52,12 @@ import { FriendsService } from '../app/friends/friends.service';
  * dozen specs assert.
  *
  * It is also **not** exhaustive by ambition. An injectable earns a factory by
- * being wide enough that hand-stubbing it is a hazard — these five are.
+ * being wide enough that hand-stubbing it is a hazard — these eight are.
  * Narrow services are clearer stubbed inline at their one call site.
+ *
+ * The count was stale at "five" while seven factories existed, which is a small
+ * instance of the same disease: a number nobody re-reads. `ExperienceService`
+ * became the eighth for F-285, and its entry records what it cost to add late.
  *
  * `PublicSurface<T>` exists because a class type cannot be satisfied by an
  * object literal when the class has private fields — TypeScript brands those to
@@ -309,6 +314,46 @@ export function friendsServiceStub(
     declineRequest: unused('declineRequest'),
     cancelRequest: unused('cancelRequest'),
     removeFriend: unused('removeFriend'),
+    ...overrides,
+  };
+}
+
+/**
+ * The widest of the lot, and the last to get a factory — which is how F-285's
+ * fix came to break a dozen specs at once.
+ *
+ * `ExperienceService` is `providedIn: 'root'` with seventeen public members, and
+ * **24 spec files** hand-wrote a `useValue` for it. Giving it a `refresh()` and
+ * calling that from the dashboard and the experience shell broke every one of
+ * those that renders either component, with `refresh is not a function`, in
+ * specs about clipboards and focus traps and header collapse. Exactly the
+ * failure this file was written to stop, on the one injectable it had not
+ * covered.
+ *
+ * `ready` is a getter on the real class and a plain property here; `PublicSurface`
+ * maps it to its value type, which is what a stub can actually provide.
+ */
+export function experienceServiceStub(
+  overrides: Partial<PublicSurface<ExperienceService>> = {},
+): PublicSurface<ExperienceService> {
+  return {
+    experiences: signal([]),
+    loading: signal(false),
+    loadFailed: signal(false),
+    ready: Promise.resolve(),
+    refresh: unused('refresh'),
+    load: () => Promise.resolve(),
+    getById: () => undefined,
+    addExperience: unused('addExperience'),
+    updateExperience: unused('updateExperience'),
+    updateExperienceCoordinates: unused('updateExperienceCoordinates'),
+    deleteExperience: () => Promise.resolve(),
+    getOrCreateInviteLink: unused('getOrCreateInviteLink'),
+    revokeInviteLinks: () => Promise.resolve(),
+    removeMember: () => Promise.resolve(),
+    setMemberRole: () => Promise.resolve(),
+    transferOwnership: () => Promise.resolve(),
+    joinByToken: unused('joinByToken'),
     ...overrides,
   };
 }

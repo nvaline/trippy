@@ -1,4 +1,3 @@
-import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { ExperienceDetailComponent } from './experience-detail.component';
@@ -14,6 +13,7 @@ import { ExperienceService } from '../dashboard/experience.service';
 import { SignedUrlCache } from './signed-url-cache';
 import { GeocodingService } from '../map/geocoding.service';
 import {
+  experienceServiceStub,
   expensesStoreStub,
   friendsServiceStub,
   itineraryStoreStub,
@@ -113,13 +113,12 @@ describe('deleting an experience', () => {
         { provide: GeocodingService, useValue: { persistCoordinates: () => Promise.resolve() } },
         {
           provide: ExperienceService,
-          useValue: {
-            loadFailed: signal(false),
+          useValue: experienceServiceStub({
             deleteExperience: (id: string) => {
               deleted.push(id);
               return Promise.resolve();
             },
-          },
+          }),
         },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map() as never } } },
         // The real ExperienceDetailStore is the point of this suite — its

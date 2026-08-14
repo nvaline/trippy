@@ -12,7 +12,7 @@ import { ExperienceChatStore } from './experience-chat.store';
 import { ShoppingStore } from './shopping.store';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceMember, MemberRole } from '../dashboard/experience';
-import { experienceDetailStoreStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
+import { experienceDetailStoreStub, experienceServiceStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
 
 /**
  * The members sheet's permission rules (F-236, F-144).
@@ -84,7 +84,7 @@ describe('members sheet', () => {
       imports: [ExperienceDetailComponent],
       providers: [
         provideRouter([]),
-        { provide: ExperienceService, useValue: { loadFailed: signal(false) } },
+        { provide: ExperienceService, useValue: experienceServiceStub() },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map() as never } } },
       ],
     }).compileComponents();

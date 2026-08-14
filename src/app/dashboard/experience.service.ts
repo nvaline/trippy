@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { clearOnUserChange } from '../core/user-scoped';
+import { RefreshGate } from '../experiences/refresh-gate';
 import { SignedUrlCache } from '../experiences/signed-url-cache';
 import {
   Experience,
@@ -195,6 +196,26 @@ export class ExperienceService {
     return this._ready;
   }
 
+  /**
+   * The other half of F-113, missed for as long as that finding has been closed.
+   *
+   * `load()` ran once per signed-in user and then only for whoever *caused* a
+   * roster change — `removeMember`, `setMemberRole` and `transferOwnership` each
+   * re-read at the end. So another member's join, leave, removal or promotion
+   * never reached this client until a full page reload (F-285). F-113 gave six
+   * datasets a gate and skipped this one, which is the only one that is purely
+   * about *other people* and therefore the only one a single client can never
+   * keep current by itself.
+   *
+   * The roster is not a cosmetic list: it feeds the expense participant
+   * checkboxes and the even-split math, both itinerary invite pickers, the
+   * shopping assignee dropdown, and every capability flag (`canManageRoles`,
+   * `canRemoveOthers`, `canLeave`, `isOrganiser`). Stale, it excludes a real
+   * member from an expense and prints "(no longer a member)" beside their live
+   * debt.
+   */
+  private readonly refreshGate = new RefreshGate(() => void this.load());
+
   constructor() {
     this._ready = this.load();
 
@@ -206,6 +227,16 @@ export class ExperienceService {
       // anything awaiting `ready` is not left hanging on the way out.
       this._ready = userId ? this.load() : Promise.resolve();
     });
+  }
+
+  /**
+   * Re-read the caller's experiences, roster included. Called on entry to the
+   * dashboard and the experience page, and when that page's window becomes
+   * visible again — the same two triggers the five experience-scoped stores
+   * already use. Gated, so navigating back and forth is not a fetch storm.
+   */
+  refresh(): void {
+    this.refreshGate.run();
   }
 
   /**
@@ -238,6 +269,11 @@ export class ExperienceService {
       this._experiences.set(sortByStartDate(await this.withSignedCovers(data.map(toExperience))));
     } finally {
       this._loading.set(false);
+      // Marked here rather than in the constructor so that every path which
+      // loads closes the window behind it — construction, a user change, and
+      // the four external callers alike. Otherwise the refresh fired on page
+      // entry milliseconds later re-fetches what just arrived.
+      this.refreshGate.markLoaded();
     }
   }
 
