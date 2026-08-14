@@ -736,12 +736,30 @@
                 aria-label="Invite link"
                 class="flex-1 min-w-0 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm rounded-lg px-3 py-2 truncate"
               />
-              <button
-                (click)="store.copyInviteLink()"
-                class="shrink-0 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-3 py-2 hover:bg-indigo-700 transition-colors"
-              >
-                {{ store.inviteCopied() ? 'Copied!' : 'Copy' }}
-              </button>
+              <!-- Share leads where the OS has a share sheet (F-251) — the
+                   phone path this action actually lives on — and Copy stays
+                   beside it as the fallback and the desktop affordance. -->
+              @if (store.canShareInvite) {
+                <button
+                  (click)="store.shareInviteLink()"
+                  class="shrink-0 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-3 py-2 hover:bg-indigo-700 transition-colors"
+                >
+                  Share
+                </button>
+                <button
+                  (click)="store.copyInviteLink()"
+                  class="shrink-0 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 rounded-lg px-2 py-2"
+                >
+                  {{ store.inviteCopied() ? 'Copied!' : 'Copy' }}
+                </button>
+              } @else {
+                <button
+                  (click)="store.copyInviteLink()"
+                  class="shrink-0 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-3 py-2 hover:bg-indigo-700 transition-colors"
+                >
+                  {{ store.inviteCopied() ? 'Copied!' : 'Copy' }}
+                </button>
+              }
             </div>
             <!-- Two-step: revoking is irreversible and may break a link already
                  sitting in someone's inbox, and it was the one destructive
