@@ -744,6 +744,24 @@ Two things worth carrying forward from it:
   `has_function_privilege` over `pg_proc`, 15/15 revoked on each. Any future grant work needs the
   same direct read; nothing in the standard checks covers it.
 
+**2026-08-14: one restore rehearsal, four dormant defects — and then it passed.** The first
+`db:restore:rehearse` since 2026-08-05 (~20 migrations of drift) failed four different ways, each
+defect dormant since its trigger landed and each one a live grenade for a REAL production restore.
+The four, one line each (full story: `audit/fixes/2026-08-14.md`, and the **`db-backup`** skill):
+**F-279** — the F-215 re-hardening extractor matched `revoke` inside the policy name `"members can
+revoke invites"` and crashed the restore mid-flight (identifiers are prose too); **F-280** — the
+privilege verify false-alarmed on every guarded object added since it was written (a verifier that
+cries wolf on correct state is how the real recurrence gets waved through); **F-281** — `DROP TABLE
+media` silently fails in every `-n public` restore (a storage policy pins it), the survivor loses
+its PK, and restored data ACCUMULATED 6→36→66; **F-282, HIGH** — the auth restore depended on the
+profiles→users FK that F-243 deliberately removed, so `handle_new_user` collided with surviving
+rows and the COPY died wholesale: **zero users, reported as "1 error ignored"**. Run 4 passed all
+four verifications (31/31 counts both directions, privileges precise-clean). Two lessons that
+outrank the fixes: **a recovery path exercises couplings nothing else exercises and decays at the
+speed of everyone else's fixes** — F-243 was correct, probed, and still broke the restore, because
+no probe restores; and **when a rehearsal dies mid-restore, the crashed run's own safety dump is
+the only healthy snapshot** — a fresh run snapshots the corruption. 152 script tests.
+
 **Locations autocomplete as you type (2026-08-13), and a picked place carries its exact
 coordinates.** `src/app/shared/location-autocomplete.component.ts` (a ControlValueAccessor, so both
 forms kept `formControlName="location"`) + `location-search.service.ts`, in the create form and the

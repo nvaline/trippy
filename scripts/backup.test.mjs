@@ -14,6 +14,7 @@ import {
   secretsFromEnvAudit,
   timestamp,
   declaredGrantStatements,
+  declaredAbsentPrivileges,
   guardedObjects,
 } from './backup-common.mjs';
 import { readFileSync } from 'node:fs';
@@ -104,6 +105,95 @@ test('declaredGrantStatements keeps order and normalises whitespace', () => {
     'revoke select on table public.profiles from anon, authenticated;',
     'grant select (id, display_name) on table public.profiles to authenticated;',
   ]);
+});
+
+test('declaredGrantStatements never matches a keyword inside a quoted identifier (F-279)', () => {
+  // The real breakage: `create policy "members can revoke invites"` — the word
+  // sits inside a POLICY NAME, and the unanchored extractor started a
+  // "statement" at it, yielding `revoke invites" on experience_invites …`,
+  // which Postgres rejects as an unterminated quoted identifier. It killed the
+  // 2026-08-14 rehearsal MID-RESTORE, leaving dev holding production data.
+  const sql = [
+    'create policy "members can revoke invites" on experience_invites for delete to authenticated using (is_experience_member(experience_id));',
+    'create policy "anyone may grant wishes" on wishes for select to authenticated using (true);',
+    'revoke select on table public.profiles from anon, authenticated;',
+  ].join('\n');
+
+  const statements = declaredGrantStatements(sql);
+  assert.deepEqual(statements, ['revoke select on table public.profiles from anon, authenticated;']);
+
+  // Guard-the-guard: whatever else changes, an extracted statement must never
+  // carry an unbalanced double quote — that is what "started mid-identifier"
+  // looks like, and it is cheap to assert on the real schema too.
+  const real = declaredGrantStatements(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
+  assert.ok(real.length >= 50, `expected the real schema to declare many atoms, got ${real.length}`);
+  for (const statement of real) {
+    assert.equal((statement.match(/"/g) ?? []).length % 2, 0, `unbalanced quote in: ${statement}`);
+    assert.match(statement, /^(grant|revoke)\b/i, `statement does not begin with grant/revoke: ${statement}`);
+  }
+});
+
+// --- the precise absence model (2026-08-14, after the verify false-alarmed) --
+
+test('a table whose revoke covers only UPDATE keeps its SELECT untracked', () => {
+  // media's shape: RLS governs reading, so table-level SELECT is legitimately
+  // held; only the revoked UPDATE must stay absent. The old blanket rule
+  // flagged SELECT here and produced five false alarms on the first rehearsal
+  // after these tables joined the guarded set.
+  const sql = 'revoke update on table public.media from anon, authenticated;\ngrant update (caption) on table public.media to authenticated;';
+  const { absentTable } = declaredAbsentPrivileges(sql);
+
+  assert.ok(absentTable.has('media|UPDATE|anon'));
+  assert.ok(absentTable.has('media|UPDATE|authenticated'), 'a COLUMN grant must not restore the table privilege');
+  assert.ok(!absentTable.has('media|SELECT|authenticated'));
+});
+
+test('a full policyless revoke leaves all four privileges absent for both roles', () => {
+  const sql = 'revoke select, insert, update, delete on table public.backup_runs from anon, authenticated;';
+  const { absentTable } = declaredAbsentPrivileges(sql);
+
+  for (const priv of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
+    for (const role of ['anon', 'authenticated']) {
+      assert.ok(absentTable.has(`backup_runs|${priv}|${role}`), `${priv} for ${role}`);
+    }
+  }
+});
+
+test('a table-level re-grant clears the absence a revoke declared', () => {
+  const sql = 'revoke select on table public.profiles from anon, authenticated;\ngrant select on table public.profiles to authenticated;';
+  const { absentTable } = declaredAbsentPrivileges(sql);
+
+  assert.ok(absentTable.has('profiles|SELECT|anon'));
+  assert.ok(!absentTable.has('profiles|SELECT|authenticated'));
+});
+
+test('a function deliberately granted back to anon is not flaggable', () => {
+  // The three ACCEPTED.md anon-EXECUTE exceptions all carry exactly this
+  // shape: revoke from public, then grant to anon two lines later. All three
+  // postdate the previous rehearsal, which is why the old rule had never
+  // fired on one.
+  const sql = [
+    'revoke execute on function public.hours_since_last_backup() from public;',
+    'grant execute on function public.hours_since_last_backup() to anon, authenticated;',
+    'revoke execute on function public.create_expense(uuid) from public, anon;',
+    'grant execute on function public.create_expense(uuid) to authenticated;',
+  ].join('\n');
+  const { guardedFunctions, anonExecutableFunctions } = declaredAbsentPrivileges(sql);
+
+  assert.ok(guardedFunctions.has('hours_since_last_backup'));
+  assert.ok(anonExecutableFunctions.has('hours_since_last_backup'), 'the deliberate exception is recognised');
+  assert.ok(guardedFunctions.has('create_expense'));
+  assert.ok(!anonExecutableFunctions.has('create_expense'), 'an authenticated-only RPC stays flaggable for anon');
+});
+
+test('the real schema declares exactly the known anon-executable exceptions', () => {
+  const real = declaredAbsentPrivileges(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
+  // ACCEPTED.md's register. A fourth name appearing here must arrive with its
+  // own entry there — this assertion is what makes that visible.
+  assert.deepEqual(
+    [...real.anonExecutableFunctions].sort(),
+    ['hours_since_last_backup', 'preview_experience_invite', 'recent_client_report_count'],
+  );
 });
 
 test('declaredGrantStatements ignores commented-out statements', () => {

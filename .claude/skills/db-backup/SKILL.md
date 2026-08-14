@@ -107,6 +107,35 @@ checked out** — with `main` checked out before PR #51 merged, `backup-task.ps1
 the working tree and the task died `0xFFFD0000` having logged nothing. A task pointing into a git
 working tree inherits its branch state.
 
-Still open: the passphrase's off-machine escrow is unverified, and restores log every user out
-(sessions are deliberately not restored). F-169 is reduced further, not closed.
+The passphrase's off-machine escrow was owner-confirmed the same evening. F-169 **closed
+2026-08-13** on its stated condition (the uptime alarm's first green run against production).
+Restores still log every user out — recorded as the design decision it is.
+
+## The 2026-08-14 rehearsal: four dormant defects in one morning
+
+The first rehearsal since 2026-08-05 (~20 migrations of drift) failed four different ways before
+passing — each defect dormant since its trigger landed, each of which would have fired during a
+REAL production restore. Full story in `audit/fixes/2026-08-14.md`; the operational facts:
+
+- **F-279**: the grant re-application's extractor matched `revoke` inside the policy NAME
+  `"members can revoke invites"` and crashed the restore mid-flight. Anchored to line starts now.
+  If a rehearsal ever dies between "restoring production dump into dev" and "restoring dev from
+  its safety dump", **the crashed run's own `dev-pre-*.dump` is the only healthy snapshot — a
+  fresh run would snapshot the corruption as its new safety net.** Repair from the OLD dump.
+- **F-280**: the privilege verify's blanket rule false-alarmed on every guarded object added
+  since it was written. It is now a precise absence model (`declaredAbsentPrivileges`), and the
+  real schema's anon-executable set is pinned to exactly the three ACCEPTED.md exceptions.
+- **F-281**: `DROP TABLE public.media` fails in every `-n public` restore (a `storage.objects`
+  policy depends on the table), the survivor loses its PK, and data ACCUMULATES across restores.
+  `applyDump` truncates media first now. Same survival applies to `is_experience_member` /
+  `is_experience_admin` — they keep pre-restore BODIES on a restore into a live project.
+- **F-282 (HIGH)**: `truncate auth.users cascade` stopped clearing `profiles` when F-243 removed
+  the FK, so `handle_new_user` collided with surviving ids and the auth COPY died wholesale —
+  **zero users, reported as "1 error ignored"**. `applyDump` truncates profiles explicitly now.
+  A real recovery would have shipped a database nobody can sign in to.
+
+The standing lesson: **a recovery path exercises couplings nothing else exercises and decays at
+the speed of everyone else's fixes — F-243 was correct, complete, probed, and still broke the
+restore, because no probe restores.** Rehearse on a schedule, not after incidents; run 4 passed
+all four verifications and that green is the only current measurement.
 
