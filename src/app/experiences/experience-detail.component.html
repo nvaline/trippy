@@ -1260,6 +1260,19 @@
           </p>
         }
 
+        @if (store.confirmingRemovalId()) {
+          <!-- The Remove twin of the Leave warning above, unconditional for the
+               same reason (F-225): removal neither settles nor erases, their
+               shares stay in the math marked "no longer a member", and the
+               payer can still mark a share paid once it is settled outside
+               the app. -->
+          <p class="text-xs text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-800/60 rounded-lg px-3 py-2 mb-3">
+            Removing someone does not settle or erase anything. Their photos, messages and expenses
+            stay, and any balance they owe or are owed stays in the ledger — whoever paid can still
+            mark their share paid after settling up outside trippy. Their invite link stops working.
+          </p>
+        }
+
         @if (store.membersError(); as error) {
           <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3">{{ error }}</p>
         }

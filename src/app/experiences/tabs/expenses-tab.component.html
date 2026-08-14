@@ -53,7 +53,10 @@
               {{ balance.member.initials }}
             </span>
             <span class="text-sm text-gray-700 dark:text-gray-300 flex-1 min-w-0 truncate">
-              {{ isMe(balance.member) ? 'You' : balance.member.displayName }}
+              {{ isMe(balance.member) ? 'You' : balance.member.displayName
+              }}@if (context.isDeparted(balance.member.id)) {
+                <span class="text-xs text-gray-400 dark:text-gray-500 font-normal"> (no longer a member)</span>
+              }
             </span>
             @if (balance.cents > 0) {
               <span class="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
@@ -191,7 +194,10 @@
                 {{ split.member.initials }}
               </span>
               <span class="text-xs text-gray-600 dark:text-gray-400 flex-1 min-w-0 truncate">
-                {{ isMe(split.member) ? 'You' : split.member.displayName }}
+                {{ isMe(split.member) ? 'You' : split.member.displayName
+                }}@if (context.isDeparted(split.member.id)) {
+                  <span class="text-xs text-gray-400 dark:text-gray-500"> (no longer a member)</span>
+                }
                 @if (split.isPaid) {
                   <span class="text-emerald-700 dark:text-emerald-400">&middot; settled</span>
                 }
