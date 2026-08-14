@@ -12,7 +12,7 @@ import { IdeasStore } from './ideas.store';
 import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
-import { experienceDetailStoreStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
+import { experienceDetailStoreStub, experienceServiceStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
 import { createViewport, Viewport } from '../../testing/viewport';
 
 /**
@@ -149,7 +149,7 @@ describe('tab bar slide-to-select', () => {
             ],
           },
         ]),
-        { provide: ExperienceService, useValue: { loadFailed: signal(false) } },
+        { provide: ExperienceService, useValue: experienceServiceStub() },
       ],
     });
 

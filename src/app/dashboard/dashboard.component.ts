@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ExperienceCoverComponent } from './experience-cover.component';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -18,7 +18,7 @@ import { ExperienceService } from './experience.service';
   imports: [RouterLink, FormsModule, ExperienceLoadStateComponent, BrandMarkComponent, DatePipe, ExperienceCoverComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class DashboardComponent {
+export class DashboardComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
   private readonly experienceService = inject(ExperienceService);
@@ -53,6 +53,15 @@ export class DashboardComponent {
   // template read it, so a failed fetch removed the whole section and looked
   // like "you have no notifications" (F-219).
   protected readonly notificationsLoadFailed = this.notificationsService.loadFailed;
+
+  ngOnInit(): void {
+    // The cards carry an avatar stack and a "+N" head count off the same cached
+    // roster the experience page reads, and this is where you check who is on a
+    // trip before opening it — so it goes stale in the one place people look
+    // first (F-285). Gated on the root service, so this shares its window with
+    // the experience page rather than adding a second one.
+    this.experienceService.refresh();
+  }
 
   retryNotifications(): void {
     void this.notificationsService.load();

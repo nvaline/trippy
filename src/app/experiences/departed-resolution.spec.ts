@@ -3,8 +3,10 @@ import { ActivatedRoute } from '@angular/router';
 import { signal } from '@angular/core';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
+import { Experience } from '../dashboard/experience';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceContext } from './experience-context';
+import { experienceServiceStub } from '../../testing/store-stubs';
 
 /**
  * Resolving people who are no longer on the roster (F-225).
@@ -25,16 +27,31 @@ describe('ExperienceContext — resolving departed people (F-225)', () => {
   let profileRows: Record<string, { id: string; display_name: string; avatar_url: string | null } | null>;
   let profileFetches: string[];
 
+  // Whether the roster is mid-refresh. Its own signal so a spec can flip it,
+  // because that is the state F-285 turned into a rendered lie.
+  let rosterLoading: ReturnType<typeof signal<boolean>>;
+
   // null means "no experience loaded" — NOT undefined, which would trigger the
   // default parameter and quietly test the wrong thing (it did).
   function build(experience: object | null = { id: 'e1', members: [ROSTERED] }): ExperienceContext {
     profileFetches = [];
+    rosterLoading = signal(false);
 
     TestBed.configureTestingModule({
       providers: [
         ExperienceContext,
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map([['id', 'e1']]) } } },
-        { provide: ExperienceService, useValue: { getById: () => experience ?? undefined, load: () => Promise.resolve(), loadFailed: signal(false) } },
+        {
+          provide: ExperienceService,
+          useValue: experienceServiceStub({
+            // Cast because these fixtures are deliberately minimal — an id and a
+            // roster is everything ExperienceContext reads — where the real
+            // signature promises a whole Experience row. The typed factory is
+            // what surfaced that; the untyped stub accepted it silently.
+            getById: () => (experience ?? undefined) as Experience | undefined,
+            loading: rosterLoading,
+          }),
+        },
         { provide: AuthService, useValue: { userId: () => 'me' } },
         {
           provide: SupabaseService,
@@ -126,5 +143,48 @@ describe('ExperienceContext — resolving departed people (F-225)', () => {
     profileRows = {};
     const context = build(null);
     expect(context.isDeparted('anyone')).toBeFalse();
+  });
+
+  describe('while the roster is being re-read (F-285)', () => {
+    // The same argument one step along: a roster mid-refresh is the OLD roster,
+    // so "absent from it" stops meaning "left". This is the state that put
+    // "(no longer a member)" beside a live member's debt — they had joined
+    // since the cached list was fetched, and the expenses query, which refreshes
+    // independently, got back first.
+
+    it('withholds the verdict rather than calling a stranger departed', () => {
+      profileRows = {};
+      const context = build();
+      expect(context.isDeparted('gone')).withContext('settled roster still answers').toBeTrue();
+
+      rosterLoading.set(true);
+      expect(context.isDeparted('gone'))
+        .withContext('mid-refresh the cached list cannot answer, so no marker')
+        .toBeFalse();
+    });
+
+    it('gives the verdict back once the load settles', () => {
+      // The flicker is the accepted cost, so it is pinned: the marker must
+      // return, or suppressing it during a load would silently retire it.
+      profileRows = {};
+      const context = build();
+
+      rosterLoading.set(true);
+      expect(context.isDeparted('gone')).toBeFalse();
+
+      rosterLoading.set(false);
+      expect(context.isDeparted('gone')).toBeTrue();
+    });
+
+    it('still says a rostered member is present', () => {
+      // Guarding the wrong way round — returning true while loading — would put
+      // the marker on everyone at once. Worth an assertion because both bugs
+      // read as "isDeparted is broken" and only one of them is caught above.
+      profileRows = {};
+      const context = build();
+
+      rosterLoading.set(true);
+      expect(context.isDeparted('on-roster')).toBeFalse();
+    });
   });
 });
