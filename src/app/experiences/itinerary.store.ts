@@ -5,7 +5,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { ExperienceContext } from './experience-context';
 import { ExperienceMember, ItineraryAttendee, ItineraryItem, defaultEndTime, timeToMinutes } from '../dashboard/experience';
 import { RefreshGate } from './refresh-gate';
-import { describeWriteError } from '../core/supabase-error';
+import { describeWriteError, isStaleStateError } from '../core/supabase-error';
 
 export interface ItineraryDay {
   date: string;
@@ -136,6 +136,10 @@ export class ItineraryStore {
       return;
     }
 
+    // Cleared on a successful read, so a failure message cannot outlive the
+    // condition it described. Write handlers set theirs AFTER awaiting this,
+    // for exactly that reason (F-287).
+    this.itineraryError.set(null);
     this.itinerary.set(data.map((row) => this.toItineraryItem(row)));
   }
 
@@ -311,7 +315,20 @@ export class ItineraryStore {
       .single();
 
     if (error || !inserted) {
-      this.itineraryError.set("Couldn't join that event. Try again.");
+      // F-287's flagship case, and it needs no race to reach: somebody invites
+      // you to this event while your page still shows Join, the insert hits
+      // 23505 on (itinerary_item_id, user_id), and before this the message said
+      // "Try again" beside a Join button that would fail identically for ever.
+      // The message now names what happened and the re-read makes the button
+      // agree with it.
+      //
+      // Re-read BEFORE setting the message, throughout this file: the loaders
+      // clear this same signal on success, so a message set first would be
+      // wiped by the very refresh that makes it true.
+      if (isStaleStateError(error)) {
+        await this.loadItinerary();
+      }
+      this.itineraryError.set(describeWriteError(error, "Couldn't join that event. Try again."));
       return;
     }
 
@@ -350,8 +367,12 @@ export class ItineraryStore {
     const { error } = await this.supabase.client.from('itinerary_item_attendees').delete().eq('id', attendeeId);
     if (error) {
       // Without this the button appears to do nothing and the list still shows
-      // you attending, until a reload contradicts what you just saw.
-      this.itineraryError.set("Couldn't update that event. Try again.");
+      // you attending, until a reload contradicts what you just saw — which is
+      // what the re-read below now spares the user (F-287).
+      if (isStaleStateError(error)) {
+        await this.loadItinerary();
+      }
+      this.itineraryError.set(describeWriteError(error, "Couldn't update that event. Try again."));
       return;
     }
 
@@ -394,10 +415,16 @@ export class ItineraryStore {
 
     const { error } = await this.supabase.client.from('itinerary_items').delete().eq('id', item.id);
     if (error) {
-      this.itineraryError.set("Couldn't delete that event. Try again.");
+      if (isStaleStateError(error)) {
+        await this.loadItinerary();
+      }
+      this.itineraryError.set(describeWriteError(error, "Couldn't delete that event. Try again."));
       return;
     }
 
+    // Cleared on success like every other write here — without it a message
+    // from an earlier failure outlives the condition it described (F-287).
+    this.itineraryError.set(null);
     this.itinerary.update((items) => items.filter((i) => i.id !== item.id));
 
     if (otherNames.length > 0) {
@@ -628,7 +655,13 @@ export class ItineraryStore {
     this.invitingMembers.set(false);
 
     if (error || !inserted) {
-      this.inviteMembersError.set("Couldn't send invites. Try again.");
+      // A batch insert, so this is all-or-nothing at the message level: against
+      // a member who has left it is a 42501, and the re-read is the only thing
+      // that establishes which invitations actually exist (F-287).
+      if (isStaleStateError(error)) {
+        await this.loadItinerary();
+      }
+      this.inviteMembersError.set(describeWriteError(error, "Couldn't send invites. Try again."));
       return;
     }
 

@@ -847,6 +847,47 @@ and "paid by dev1" where the pre-fix run showed `?` and "paid by Unknown user", 
 navigation with no reload. **938 specs / 152 script tests**, lint, both typechecks, build and
 `check-ledger` (294 findings) green by exit code.
 
+**A failed write now explains itself AND reconciles what it left on screen (F-287).** Twenty
+handlers across the experience stores set `"… Try again."` without reading the error and returned
+without re-reading, so the user got advice that could not work beside state showing the opposite of
+the truth. Reachable with one tab: somebody invites you to an event while your page still shows
+**Join**, the insert collides on `(itinerary_item_id, user_id)`, and every retry says the same thing
+for ever. Five things worth not rediscovering:
+
+- **The message half was already solved and simply not applied** — seven neighbours in the same
+  directory used `describeWriteError` (F-155/F-156). The *reconcile* half was solved nowhere:
+  **zero of the twenty re-read, and neither did the seven that got the message right.**
+  `isStaleStateError(error)` is the new predicate that decides, and it answers on what the error says
+  about *our* copy — `23505` we are behind, `23503`/`42501` we are ahead, `P0001` our own RPC refused
+  on current state. Not a dead session (the wrapper redirects; the re-read would 401 too), not a
+  check violation (the input was wrong, our rows are fine), not a network failure.
+- **Re-read BEFORE setting the message.** The loaders clear the same signal, so a message set first
+  is wiped by the very refresh that makes it true. The first draft got this wrong and two existing
+  upload specs caught it — `loadPhotos()` erasing a partial-batch outcome.
+- **A `23505` rule must name its constraints.** `supabase-error.spec.ts` deliberately pins that a
+  bare 23505 falls back, because a duplicate friend request and a duplicate invite want the caller's
+  own wording. Two named `(parent, user)` keys get "you've already done that"; everything else is
+  unchanged.
+- **Four handlers had a `try` straddling their re-read**, so a failed refresh after a *successful*
+  write was reported as a failed write — a role that did change, reported as "Couldn't change that
+  member's role." Splitting them was not optional: adding an error-path re-read is incoherent while
+  the success re-read shares the same `catch`.
+- **`markSplitPaid` closes F-116's remaining half.** Its `settling` guard only ever covered a
+  double-click inside one session; settle the same share from another device and this client got the
+  right message beside a share still rendered unsettled.
+
+`scripts/write-error-policy.test.mjs` is the finding's own grep inverted into a guard — comments
+stripped first, since the *fixed* handlers explain what they were fixed from — and it carries a
+guard-the-guard test plus an assertion that its read-path exemptions still exist. Read paths keep
+"Try again" deliberately: a failed read usually is transient, and the shopping tab puts a real Retry
+button behind exactly that state.
+
+**Verified live with two clients, running the finding's own sequence**: the browser loaded an
+itinerary showing **Join**, dev1 then invited that user, and pressing Join with no refresh produced
+*"You've already done that — this page was out of date."* and re-rendered the item as **Accept
+invite / Decline** — no duplicate row written. **950 specs / 155 script tests**, lint, both
+typechecks and the build green by exit code.
+
 **Locations autocomplete as you type (2026-08-13), and a picked place carries its exact
 coordinates.** `src/app/shared/location-autocomplete.component.ts` (a ControlValueAccessor, so both
 forms kept `formControlName="location"`) + `location-search.service.ts`, in the create form and the

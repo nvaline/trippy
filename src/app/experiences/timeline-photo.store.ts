@@ -9,6 +9,7 @@ import { FULL_IMAGE, THUMBNAIL, downscaleImage } from './image-downscale';
 import { extractVideoPoster } from './video-poster';
 import { toMediaType } from '../core/db-enums';
 import { mapWithConcurrency } from './concurrent-map';
+import { describeWriteError, isStaleStateError } from '../core/supabase-error';
 
 export interface TimelinePhoto {
   id: string;
@@ -355,6 +356,10 @@ export class TimelinePhotoStore {
     this.hasMore.set(page.hasOlder);
     this.oldestCreatedAt = page.rows.at(-1)?.created_at ?? null;
     this.photosLoading.set(false);
+    // Cleared on a successful read (F-287). Without it a "Couldn't load more
+    // photos" survived every later refresh, since nothing but an upload ever
+    // reset it. Write handlers set theirs after awaiting this.
+    this.photoError.set(null);
   }
 
   /** Pages older photos in, appending to the grid. */
@@ -482,6 +487,11 @@ export class TimelinePhotoStore {
 
     this.uploadingPhotos.set(true);
     this.photoError.set(null);
+
+    // Held rather than set immediately: the re-read at the end clears
+    // photoError, so a partial-batch outcome ("2 skipped") announced before it
+    // would be wiped by the refresh that proves it (F-287).
+    let outcome: string | null = null;
     this.movWarning.set(null);
     this.uploadProgress.set({ done: 0, total: accepted.length });
 
@@ -514,7 +524,7 @@ export class TimelinePhotoStore {
         }
       }
 
-      this.photoError.set(describeUploadOutcome({ skipped, unreadable, failed }));
+      outcome = describeUploadOutcome({ skipped, unreadable, failed });
 
       // Separate from the error string, because it is not an error: the upload
       // worked. The decode gate proves the file plays HERE, and nothing
@@ -527,12 +537,26 @@ export class TimelinePhotoStore {
         );
       }
 
-      await this.loadPhotos();
-    } catch {
-      this.photoError.set("Couldn't upload one or more photos. Try again.");
+    } catch (error) {
+      // Re-read first, then speak: loadPhotos clears photoError, and a batch
+      // that partly landed before the failure is exactly the case where the
+      // grid must show what actually made it (F-287).
+      if (isStaleStateError(error)) {
+        await this.loadPhotos();
+      }
+      this.photoError.set(describeWriteError(error, "Couldn't upload one or more photos. Try again."));
+      return;
     } finally {
       this.uploadingPhotos.set(false);
       this.uploadProgress.set(null);
+    }
+
+    // Outside the try, deliberately: this was its last statement, so a failed
+    // re-read after a *successful* upload was reported as a failed upload —
+    // telling the user to retry photos that are already stored (F-287).
+    await this.loadPhotos();
+    if (outcome) {
+      this.photoError.set(outcome);
     }
   }
 

@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../core/auth.service';
-import { describeRpcWriteError, describeWriteError } from '../core/supabase-error';
+import { describeRpcWriteError, describeWriteError, isStaleStateError } from '../core/supabase-error';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceMember } from '../dashboard/experience';
 import { ExperienceContext } from './experience-context';
@@ -321,6 +321,12 @@ export class ExpensesStore {
     this.saving.set(false);
 
     if (error) {
+      // A participant removed between opening the form and submitting it makes
+      // create_expense refuse by name, and the form keeps offering them until
+      // this re-read (F-287).
+      if (isStaleStateError(error)) {
+        await this.load();
+      }
       this.error.set(describeRpcWriteError(error, "Couldn't add that expense. Try again."));
       return false;
     }
@@ -355,6 +361,15 @@ export class ExpensesStore {
         // The RPC's own P0001 text surfaces ("No unsettled share to mark
         // paid") — F-116 observed that message being thrown away in favour of
         // "Try again" beside a row that had just settled correctly (F-155).
+        //
+        // The re-read is F-116's remaining half (F-287): the `settling` guard
+        // above can only stop a double-click in THIS session, so when the share
+        // was settled from another device this client got the right message and
+        // went on rendering the share unsettled beside it. Re-read first — load()
+        // does not clear `error`, but the ordering is the house rule now.
+        if (isStaleStateError(error)) {
+          await this.load();
+        }
         this.error.set(describeRpcWriteError(error, "Couldn't mark that as paid. Try again."));
         return;
       }
@@ -382,6 +397,9 @@ export class ExpensesStore {
     this.deletingExpenseId.set(null);
 
     if (error) {
+      if (isStaleStateError(error)) {
+        await this.load();
+      }
       this.error.set(describeWriteError(error, "Couldn't delete that expense. Try again."));
       return;
     }
