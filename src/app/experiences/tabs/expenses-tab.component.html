@@ -113,12 +113,16 @@
 
       <ul class="space-y-4">
         @for (entry of expenses.iOwe(); track entry.split.id) {
+          <!-- Resolved here rather than carried on the row, so the name and
+               avatar follow the roster instead of a snapshot taken when the
+               expense was fetched (F-293). -->
+          @let payer = context.resolveAuthor(entry.expense.paidById);
           <li>
             <div class="flex items-center gap-2.5">
               <span
-                class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ entry.expense.paidBy.color }}"
+                class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ payer.color }}"
               >
-                {{ entry.expense.paidBy.initials }}
+                {{ payer.initials }}
               </span>
               <span class="text-sm text-gray-700 dark:text-gray-300 flex-1 min-w-0 truncate">
                 {{ entry.expense.description }}
@@ -128,7 +132,7 @@
               </span>
             </div>
 
-            @let links = payLinks(entry.expense.paidBy.id, entry.split.amountCents, entry.expense.description);
+            @let links = payLinks(entry.expense.paidById, entry.split.amountCents, entry.expense.description);
             @if (links.length > 0) {
               <div class="mt-2 flex flex-wrap gap-2 pl-9">
                 @for (link of links; track link.provider) {
@@ -142,7 +146,7 @@
                   </a>
                 }
               </div>
-            } @else if (handlesKnown(entry.expense.paidBy.id)) {
+            } @else if (handlesKnown(entry.expense.paidById)) {
               <p class="mt-2 pl-9 text-xs text-gray-500 dark:text-gray-400">
                 No payment handles yet — ask them to add one in their profile.
               </p>
@@ -176,7 +180,8 @@
           <div class="flex-1 min-w-0">
             <p class="text-sm font-medium text-gray-900 dark:text-gray-100 break-words">{{ expense.description }}</p>
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-              {{ dayHeader(expense.date) }} &middot; paid by {{ iPaid(expense) ? 'you' : expense.paidBy.displayName }}
+              {{ dayHeader(expense.date) }} &middot; paid by
+              {{ iPaid(expense) ? 'you' : context.resolveAuthor(expense.paidById).displayName }}
               &middot; {{ splitMethodLabel(expense.splitMethod) }}
             </p>
           </div>
@@ -187,15 +192,16 @@
 
         <ul class="mt-2 space-y-1.5">
           @for (split of expense.splits; track split.id) {
+            @let who = context.resolveAuthor(split.memberId);
             <li class="flex items-center gap-2">
               <span
-                class="h-5 w-5 rounded-full text-white text-[9px] font-semibold flex items-center justify-center shrink-0 {{ split.member.color }}"
+                class="h-5 w-5 rounded-full text-white text-[9px] font-semibold flex items-center justify-center shrink-0 {{ who.color }}"
               >
-                {{ split.member.initials }}
+                {{ who.initials }}
               </span>
               <span class="text-xs text-gray-600 dark:text-gray-400 flex-1 min-w-0 truncate">
-                {{ isMe(split.member) ? 'You' : split.member.displayName
-                }}@if (context.isDeparted(split.member.id)) {
+                {{ isMe(who) ? 'You' : who.displayName
+                }}@if (context.isDeparted(split.memberId)) {
                   <span class="text-xs text-gray-400 dark:text-gray-500"> (no longer a member)</span>
                 }
                 @if (split.isPaid) {
@@ -205,10 +211,10 @@
               <span class="text-xs text-gray-600 dark:text-gray-400 shrink-0">{{ formatCents(split.amountCents) }}</span>
 
               <!-- Only the payer can settle a share: they're the one who knows the money arrived. -->
-              @if (iPaid(expense) && !split.isPaid && !isMe(split.member)) {
+              @if (iPaid(expense) && !split.isPaid && !isMe(who)) {
                 <!-- Venmo is the only provider with a request URL, so this is
                      at most one link; the others are pay-only. -->
-                @for (link of requestLinks(split.member.id, split.amountCents, expense.description); track link.provider) {
+                @for (link of requestLinks(split.memberId, split.amountCents, expense.description); track link.provider) {
                   <a
                     [href]="link.url"
                     target="_blank"

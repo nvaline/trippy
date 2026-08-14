@@ -9,9 +9,26 @@ import { Share, SplitMethod, balanceParticipants, netBalances, outstandingOnly, 
 import { PaymentHandles } from './payment-links';
 import { RefreshGate } from './refresh-gate';
 
+/**
+ * Rows carry the *id* of a person, never a resolved `ExperienceMember` (F-293).
+ *
+ * These used to hold the resolved object, captured by `load()` inside its
+ * `.map()`. `ExperienceContext.resolveAuthor` answers synchronously and returns
+ * an `Unknown user` placeholder for an id the cached roster does not have yet,
+ * so a batch mapped while the roster was mid-refresh froze that placeholder and
+ * nothing ever re-read it. `balances` below calls the same resolver inside a
+ * `computed()` and therefore corrected itself, which is how the bug became
+ * visible: one screen, one person, "paid by Unknown user" on the row and their
+ * real name in the balances directly above it.
+ *
+ * Keeping the id means the name, initials and colour are resolved where they are
+ * rendered, so they follow the roster instead of a snapshot of it. `ShoppingStore`
+ * has always done this (`assignedTo: string | null`); this is the rest of the app
+ * catching up.
+ */
 export interface ExpenseSplit {
   id: string;
-  member: ExperienceMember;
+  memberId: string;
   amountCents: number;
   isPaid: boolean;
 }
@@ -21,11 +38,16 @@ export interface Expense {
   description: string;
   amountCents: number;
   date: string;
-  paidBy: ExperienceMember;
+  paidById: string;
   splitMethod: SplitMethod;
   splits: ExpenseSplit[];
 }
 
+/**
+ * The exception, deliberately: `balances` is a `computed()` that re-resolves on
+ * every evaluation, so a member object here follows the roster rather than
+ * freezing against it. This is the half that always worked.
+ */
 export interface MemberBalance {
   member: ExperienceMember;
   /** Positive: owed to them. Negative: owed by them. */
@@ -157,11 +179,11 @@ export class ExpensesStore {
         description: row.description,
         amountCents: toCents(Number(row.amount)),
         date: row.expense_date,
-        paidBy: this.member(row.paid_by),
+        paidById: row.paid_by,
         splitMethod: toSplitMethod(row.split_method),
         splits: row.expense_splits.map((split) => ({
           id: split.id,
-          member: this.member(split.user_id),
+          memberId: split.user_id,
           amountCents: toCents(Number(split.share_amount)),
           isPaid: split.is_paid,
         })),
@@ -173,9 +195,9 @@ export class ExpensesStore {
   readonly balances = computed<MemberBalance[]>(() => {
     const byUser = netBalances(
       this.expenses().map((expense) => ({
-        paidBy: expense.paidBy.id,
+        paidBy: expense.paidById,
         splits: expense.splits.map((split) => ({
-          userId: split.member.id,
+          userId: split.memberId,
           amountCents: split.amountCents,
           isPaid: split.isPaid,
         })),
@@ -252,10 +274,10 @@ export class ExpensesStore {
   readonly iOwe = computed(() => {
     const userId = this.authService.userId();
     return this.expenses()
-      .filter((expense) => expense.paidBy.id !== userId)
+      .filter((expense) => expense.paidById !== userId)
       .flatMap((expense) =>
         expense.splits
-          .filter((split) => !split.isPaid && split.member.id === userId)
+          .filter((split) => !split.isPaid && split.memberId === userId)
           .map((split) => ({ expense, split })),
       );
   });
@@ -264,10 +286,10 @@ export class ExpensesStore {
   readonly owedToMe = computed(() => {
     const userId = this.authService.userId();
     return this.expenses()
-      .filter((expense) => expense.paidBy.id === userId)
+      .filter((expense) => expense.paidById === userId)
       .flatMap((expense) =>
         expense.splits
-          .filter((split) => !split.isPaid && split.member.id !== userId)
+          .filter((split) => !split.isPaid && split.memberId !== userId)
           .map((split) => ({ expense, split })),
       );
   });

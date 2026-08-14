@@ -47,8 +47,8 @@ export class ExpensesTabComponent {
       const owedToMe = this.expenses.owedToMe();
       const mine = this.expenses.myUserId();
       const counterparties = [
-        ...this.expenses.iOwe().map((entry) => entry.expense.paidBy.id),
-        ...owedToMe.map((entry) => entry.split.member.id),
+        ...this.expenses.iOwe().map((entry) => entry.expense.paidById),
+        ...owedToMe.map((entry) => entry.split.memberId),
         // My own, but only when someone owes me: that is the one case where
         // whether *I* have published a handle matters, and it is what lets
         // `myHandlesMissing` answer at all. payment_handles_for() always
@@ -249,13 +249,13 @@ export class ExpensesTabComponent {
    * regardless. This is the sentence it was missing.
    */
   protected settledWarning(expense: Expense): string | null {
-    const settled = expense.splits.filter((split) => split.isPaid && !this.isMe(split.member));
+    const settled = expense.splits.filter((split) => split.isPaid && !this.isMeId(split.memberId));
     if (settled.length === 0) {
       return null;
     }
 
     const total = formatCents(settled.reduce((sum, split) => sum + split.amountCents, 0));
-    const names = settled.map((split) => split.member.displayName);
+    const names = settled.map((split) => this.context.resolveAuthor(split.memberId).displayName);
     const who =
       names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
@@ -266,9 +266,14 @@ export class ExpensesTabComponent {
     return this.context.isMe(member);
   }
 
+  /** The same question against a raw id, which is what rows carry since F-293. */
+  protected isMeId(userId: string): boolean {
+    return this.context.isMe({ id: userId });
+  }
+
   /** True when the current user paid, which is who can settle a share. */
   protected iPaid(expense: Expense): boolean {
-    return this.context.isMe(expense.paidBy);
+    return this.isMeId(expense.paidById);
   }
 
   protected splitMethodLabel(method: SplitMethod): string {

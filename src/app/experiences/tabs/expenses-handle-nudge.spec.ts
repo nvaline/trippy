@@ -34,11 +34,11 @@ describe('ExpensesTabComponent — the missing-handles nudge', () => {
       description: 'Dinner',
       amountCents: 4000,
       date: '2026-08-10',
-      paidBy: me,
+      paidById: me.id,
       splitMethod: 'even' as const,
-      splits: [{ id: 's1', member: ada, amountCents: 4000, isPaid: false }],
+      splits: [{ id: 's1', memberId: ada.id, amountCents: 4000, isPaid: false }],
     },
-    split: { id: 's1', member: ada, amountCents: 4000, isPaid: false },
+    split: { id: 's1', memberId: ada.id, amountCents: 4000, isPaid: false },
   };
 
   async function setup(options: { handlesMissing: boolean; owed: boolean }): Promise<void> {
@@ -62,6 +62,14 @@ describe('ExpensesTabComponent — the missing-handles nudge', () => {
             experience: { id: 'e1', name: 'Kyoto', members: [me, ada] },
             isMe: (m: { id: string }) => m.id === 'me',
             isDeparted: () => false,
+            resolveAuthor: (id: string) =>
+              [me, ada].find((m) => m.id === id) ?? {
+                id,
+                displayName: 'Unknown user',
+                initials: '?',
+                color: 'bg-gray-400',
+                role: 'member' as const,
+              },
           },
         },
       ],
