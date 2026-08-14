@@ -83,6 +83,7 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
             experienceId: 'e1',
             experience: { id: 'e1', name: 'Kyoto', members: [] },
             isMe: (m: { id: string }) => m.id === 'me',
+            isDeparted: () => false,
           },
         },
       ],

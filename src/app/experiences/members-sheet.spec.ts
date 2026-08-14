@@ -196,6 +196,23 @@ describe('members sheet', () => {
     expect(labelled('Cancel').length).withContext('the confirmation can be declined').toBeGreaterThan(0);
   });
 
+  it('spells out what removing someone does and does not do, before it happens', async () => {
+    // The Remove twin of the Leave warning below, unconditional for the same
+    // reason (F-225): balances are lazily loaded, so a computed warning would
+    // appear only sometimes — and removal strands a debt the remover needs to
+    // know survives, along with the one remedy that still works (the payer
+    // marking a share paid after settling outside the app).
+    await render([member('me', 'owner'), member('casey')], {
+      canRemoveOthers: signal(true),
+      confirmingRemovalId: signal<string | null>('casey'),
+    });
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('does not settle or erase');
+    expect(text).withContext('the surviving remedy is named').toContain('mark their share paid');
+    expect(text).withContext('removal, unlike leaving, kills the invite link').toContain('invite link stops working');
+  });
+
   it('spells out what leaving does and does not do, before it happens', async () => {
     // Stated unconditionally rather than computed from a balance: the expenses
     // store is per-page and lazily loaded, so a warning that appeared only

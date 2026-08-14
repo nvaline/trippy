@@ -102,6 +102,7 @@ describe('add expense — what happens when the entry is refused', () => {
           useValue: {
             experience: { id: 'exp-1', name: 'Tahoe Trip 2026', members: [me, dana] },
             isMe: (m: { id: string }) => m.id === 'me',
+            isDeparted: () => false,
           },
         },
       ],

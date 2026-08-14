@@ -61,6 +61,7 @@ describe('ExpensesTabComponent — the missing-handles nudge', () => {
             experienceId: 'e1',
             experience: { id: 'e1', name: 'Kyoto', members: [me, ada] },
             isMe: (m: { id: string }) => m.id === 'me',
+            isDeparted: () => false,
           },
         },
       ],

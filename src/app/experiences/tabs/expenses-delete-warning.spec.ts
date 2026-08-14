@@ -114,6 +114,7 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
           useValue: {
             experience: { id: 'exp-1', name: 'Tahoe Trip 2026', members: [me, dana, sam] },
             isMe: (m: { id: string }) => m.id === 'me',
+            isDeparted: () => false,
           },
         },
       ],

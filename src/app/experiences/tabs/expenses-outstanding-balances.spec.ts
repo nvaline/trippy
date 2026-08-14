@@ -60,6 +60,9 @@ describe('the balance list shows only outstanding balances', () => {
             experienceId: 'e1',
             experience: { id: 'e1', name: 'Kyoto', members: [me, ada, grace] },
             isMe: (m: { id: string }) => m.id === 'me',
+            // Roster-aware, like the real one: the departed-marker spec below
+            // depends on this answering true for an off-roster id.
+            isDeparted: (id: string) => ![me, ada, grace].some((m) => m.id === id),
           },
         },
       ],
@@ -127,5 +130,20 @@ describe('the balance list shows only outstanding balances', () => {
 
     expect(rows().join(' ')).toContain('Former Member');
     expect(rows().length).toBe(2);
+  });
+
+  it('marks the departed member as no longer a member, beside their real name (F-225)', async () => {
+    // The row used to read a grey "?" owing $20 — correct arithmetic that
+    // could not say WHO. The name comes from the still-existing profile; the
+    // marker is what stops it reading as a current member.
+    const departed = { id: 'gone', displayName: 'Casey', initials: 'CA', color: 'bg-gray-400', role: 'member' as const };
+    await setup([
+      { member: me, cents: 2000 },
+      { member: departed, cents: -2000 },
+    ]);
+
+    const row = rows().find((r) => r.includes('Casey'))!;
+    expect(row).toContain('(no longer a member)');
+    expect(rows().find((r) => r.includes('You'))).withContext('current members carry no marker').not.toContain('no longer');
   });
 });
