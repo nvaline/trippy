@@ -1,25 +1,41 @@
 @if (!experience) {
-  <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center px-8 text-center">
+  <!-- The app's one dead-end treatment (F-106) — see DeadEndComponent. -->
+  <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center">
     @if (loadFailed()) {
-      <h1 class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mb-2">Couldn't load your experiences</h1>
-      <p class="text-gray-500 dark:text-gray-400 mb-6">Check your connection and reload the page.</p>
+      <app-dead-end tone="error" heading="Couldn't load your experiences" message="Check your connection and try again.">
+        <button
+          type="button"
+          (click)="reloadPage()"
+          class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors mb-3"
+        >
+          Reload
+        </button>
+        <a routerLink="/dashboard" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
+          &larr; Back to dashboard
+        </a>
+      </app-dead-end>
     } @else if (context.deleted()) {
       <!-- Definite, because a re-read confirmed it (F-115). The hedged wording
            below is right for a cold load or a bad link, and wrong here: this
            user was reading the trip a moment ago and has just had an action
            fail, so "it may have been removed" reads as a second malfunction
-           rather than an explanation of the first. -->
-      <h1 class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mb-2">This trip was deleted</h1>
-      <p class="text-gray-500 dark:text-gray-400 mb-6">
-        Someone in the group removed it, so its photos, expenses and plans are gone.
-      </p>
+           rather than an explanation of the first. Info tone for the same
+           reason: this is a fact, not a fault to retry. -->
+      <app-dead-end
+        heading="This trip was deleted"
+        message="Someone in the group removed it, so its photos, expenses and plans are gone."
+      >
+        <a routerLink="/dashboard" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
+          &larr; Back to dashboard
+        </a>
+      </app-dead-end>
     } @else {
-      <h1 class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mb-2">Experience not found</h1>
-      <p class="text-gray-500 dark:text-gray-400 mb-6">It may have been removed, or the link is incorrect.</p>
+      <app-dead-end heading="Experience not found" message="It may have been removed, or the link is incorrect.">
+        <a routerLink="/dashboard" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
+          &larr; Back to dashboard
+        </a>
+      </app-dead-end>
     }
-    <a routerLink="/dashboard" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
-      &larr; Back to dashboard
-    </a>
   </div>
 } @else {
   <div class="h-screen bg-gray-50 dark:bg-gray-950 flex flex-col overflow-hidden">

@@ -4,6 +4,7 @@ import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceService } from '../dashboard/experience.service';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
+import { DeadEndComponent } from '../shared/dead-end.component';
 
 /** What `preview_experience_invite` answers, for someone who may have no account. */
 interface InvitePreview {
@@ -31,7 +32,7 @@ interface InvitePreview {
 @Component({
   selector: 'app-join',
   templateUrl: './join.component.html',
-  imports: [RouterLink, BrandMarkComponent],
+  imports: [RouterLink, BrandMarkComponent, DeadEndComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class JoinComponent implements OnInit {

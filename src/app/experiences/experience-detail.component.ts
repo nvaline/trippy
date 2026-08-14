@@ -34,6 +34,7 @@ import { TimelinePhotoStore } from './timeline-photo.store';
 import { ShoppingStore } from './shopping.store';
 import { ReportSheetComponent } from '../shared/report-sheet.component';
 import { LocationAutocompleteComponent } from '../shared/location-autocomplete.component';
+import { DeadEndComponent } from '../shared/dead-end.component';
 import { Coordinates } from '../map/geocoding.service';
 
 // How much of a wheel/touch scroll's delta (in px) it takes to fully
@@ -101,7 +102,7 @@ function naturalHeightOf(element: HTMLElement): number {
 @Component({
   selector: 'app-experience-detail',
   templateUrl: './experience-detail.component.html',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule, FormsModule, ExperienceCoverComponent, ReportSheetComponent, LocationAutocompleteComponent],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ModalDirective, DatePipe, ReactiveFormsModule, FormsModule, ExperienceCoverComponent, ReportSheetComponent, LocationAutocompleteComponent, DeadEndComponent],
   // ExperienceContext must be listed before the stores that inject it.
   providers: [
     ExperienceContext,
@@ -332,6 +333,11 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
    * into this one.
    */
   protected editPickedCoords: Coordinates | null = null;
+
+  /** The couldn't-load dead end told users to reload without offering one (F-106). */
+  protected reloadPage(): void {
+    location.reload();
+  }
 
   protected async submitEditExperience(): Promise<void> {
     if (this.editForm.invalid) {
