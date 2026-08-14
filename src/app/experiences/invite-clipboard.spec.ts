@@ -22,9 +22,31 @@ import { memberInvitesServiceStub } from '../../testing/store-stubs';
  */
 describe('copyInviteLink (F-246)', () => {
   let written: string[];
+  let shared: ShareData[];
+
+  /** Stand in navigator.share, or remove it; restored after each spec. */
+  function stubShare(present: boolean): void {
+    Object.defineProperty(navigator, 'share', {
+      value: present
+        ? (data: ShareData) => {
+            shared.push(data);
+            return Promise.resolve();
+          }
+        : undefined,
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  afterEach(() => {
+    // An own property shadows the prototype's; deleting it un-shadows rather
+    // than leaving every later suite seeing this one's stub.
+    delete (navigator as { share?: unknown }).share;
+  });
 
   function build(experience: { name: string } | null): ExperienceDetailStore {
     written = [];
+    shared = [];
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: (text: string) => { written.push(text); return Promise.resolve(); } },
       configurable: true,
@@ -80,5 +102,62 @@ describe('copyInviteLink (F-246)', () => {
 
     expect(written).toEqual([]);
     expect(store.inviteCopied()).toBeFalse();
+  });
+
+  describe('shareInviteLink (F-251)', () => {
+    it('hands the OS share sheet the trip name and the link, separately', async () => {
+      // title/text are F-246's second half through a better door: a target
+      // that renders text names the trip, one that only takes the URL still
+      // carries the link that has to work.
+      stubShare(true);
+      const store = build({ name: 'Tahoe Trip 2026' });
+      store.inviteLink.set('https://itrippy.net/join/abc123');
+
+      await store.shareInviteLink();
+
+      expect(shared).toEqual([
+        { title: 'trippy', text: 'Join "Tahoe Trip 2026" on trippy', url: 'https://itrippy.net/join/abc123' },
+      ]);
+    });
+
+    it('a dismissed share sheet is NOT a failure', async () => {
+      // Closing the sheet rejects the promise. A user changing their mind must
+      // not produce an error banner (the F-239 rejection-path rule) — Copy is
+      // sitting right beside the button for whatever they meant instead.
+      stubShare(true);
+      Object.defineProperty(navigator, 'share', {
+        value: () => Promise.reject(new DOMException('canceled', 'AbortError')),
+        configurable: true,
+        writable: true,
+      });
+      const store = build({ name: 'Tahoe Trip 2026' });
+      store.inviteLink.set('https://itrippy.net/join/abc123');
+
+      await expectAsync(store.shareInviteLink()).toBeResolved();
+      expect(store.inviteError()).toBeNull();
+    });
+
+    it('knows when the browser has no share sheet, so the template can offer Copy alone', () => {
+      stubShare(false);
+      const store = build({ name: 'Tahoe Trip 2026' });
+
+      expect(store.canShareInvite).toBeFalse();
+    });
+
+    it('detects a share sheet that exists', () => {
+      stubShare(true);
+      const store = build({ name: 'Tahoe Trip 2026' });
+
+      expect(store.canShareInvite).toBeTrue();
+    });
+
+    it('shares nothing when there is no link yet', async () => {
+      stubShare(true);
+      const store = build({ name: 'Tahoe Trip 2026' });
+
+      await store.shareInviteLink();
+
+      expect(shared).toEqual([]);
+    });
   });
 });

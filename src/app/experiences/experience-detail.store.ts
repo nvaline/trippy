@@ -447,6 +447,45 @@ export class ExperienceDetailStore {
     this.inviteCopied.set(true);
   }
 
+  /**
+   * Whether the OS share sheet exists here (F-251). Read at construction:
+   * browsers do not grow or lose navigator.share mid-session, and a field the
+   * template reads beats re-probing per change-detection. `typeof … ===
+   * 'function'` rather than `'share' in navigator`, so a spec can turn it off
+   * by defining an undefined own property — `in` walks the prototype chain and
+   * cannot be stubbed away.
+   */
+  readonly canShareInvite = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  /**
+   * Hand the invite to the OS share sheet (F-251) — texts, WhatsApp, whatever
+   * the group actually uses — instead of copy-then-leave-then-paste. The
+   * clipboard path stays as the fallback and the desktop affordance.
+   *
+   * `title`/`text` are F-246's second half arriving through a better door: a
+   * share target that renders text shows *which trip* this is, and one that
+   * only takes the URL still carries the link that has to work.
+   */
+  async shareInviteLink(): Promise<void> {
+    const link = this.inviteLink();
+    if (!link || !this.canShareInvite) {
+      return;
+    }
+    const name = this.experience?.name;
+    try {
+      await navigator.share({
+        title: 'trippy',
+        text: name ? `Join "${name}" on trippy` : 'Join me on trippy',
+        url: link,
+      });
+    } catch {
+      // Deliberately NO error state: closing the share sheet rejects the
+      // promise, and a user changing their mind is not a failure (the F-239
+      // rejection-path rule). A real inability to share leaves Copy sitting
+      // right beside this button.
+    }
+  }
+
   readonly revokingInvite = signal(false);
 
   /**

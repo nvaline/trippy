@@ -139,6 +139,10 @@ export function experienceDetailStoreStub(
     inviteLoading: signal(false),
     inviteError: signal(null),
     inviteCopied: signal(false),
+    // False by default so specs exercise the Copy-only fallback; a spec about
+    // the Share button opts in.
+    canShareInvite: false,
+    shareInviteLink: unused('shareInviteLink'),
     revokingInvite: signal(false),
     confirmingRevoke: signal(false),
     openInviteModal: unused('openInviteModal'),
