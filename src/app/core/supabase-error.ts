@@ -62,29 +62,66 @@ export function isMissingRowError(error: unknown): boolean {
   return code !== null && MISSING_ROW_CODES.has(code);
 }
 
-/**
- * Turns a failed write into something a user can act on, falling back to the
- * caller's own message when there's nothing specific to say.
- *
- * Only length violations are special-cased, and only by *constraint name*. The
- * bare code isn't enough: 23514 is check-violation in general, and this schema
- * has several checks that have nothing to do with length — end_time > start_time
- * on itinerary items, amount > 0 on expenses, the theme_preference enum, the
- * friendship self-request guard. Keying off the code alone would answer all of
- * them with a confidently wrong "that's too long".
- *
- * Exists because the length constraints and the inputs' maxlength attributes are
- * two copies of the same numbers, and one copy was already missed once — leaving
- * users with "Try again" for a failure that retrying cannot fix. This is the
- * backstop for the next time they drift.
- */
 /** Postgres unique_violation. */
 const UNIQUE_VIOLATION = '23505';
 /** …specifically the one a user can provoke by choosing a handle someone holds. */
 const USERNAME_UNIQUE_INDEX = 'profiles_username_key';
 
+/**
+ * The unique constraints where the row's *existence* is the action, so hitting
+ * one means "you already did this" rather than "that name is taken".
+ *
+ * Both are `(parent, user)` keys on a table a member writes directly, and both
+ * are reachable without any race: someone invites you to an event while your
+ * page still shows Join, or your vote lands from another tab. What the user
+ * needs to hear is that it already happened — never "Try again", which is the
+ * one thing that cannot work, since the second attempt fails identically
+ * (F-287).
+ *
+ * Named individually rather than keyed on 23505, for the reason the username
+ * rule below spells out: other unique violations are reachable — a duplicate
+ * friend request, a duplicate invite — and those want the caller's own wording.
+ * `supabase-error.spec.ts` pins that a bare 23505 still falls back.
+ */
+const ALREADY_DONE_CONSTRAINTS = [
+  'itinerary_item_attendees_itinerary_item_id_user_id_key',
+  'idea_votes_idea_id_user_id_key',
+];
+
 /** plpgsql's `raise exception` — the code our own RPC validation messages arrive under. */
 const RAISED_EXCEPTION = 'P0001';
+
+/**
+ * Whether the failure means our copy of the state is wrong, so the caller should
+ * re-read rather than leave the screen contradicting its own message.
+ *
+ * This is the other half of describing an error, and it was missing everywhere
+ * (F-287): twenty write paths set a message and returned, so a member pressed
+ * Join, was told to try again, and went on looking at a **Join** button while
+ * the database already read `status='pending'`. Every retry said the same thing.
+ *
+ * Three families, and the reasoning is what each says about *our* copy:
+ *
+ * - `23505` the row already exists, so we are behind.
+ * - `23503`/`42501` the row is gone, so we are ahead.
+ * - `P0001` one of our own RPCs refused on the current state — mark_split_paid's
+ *   "No unsettled share to mark paid" is a share this client still renders as
+ *   unsettled (F-116's cross-session half, which its in-flight guard cannot
+ *   reach).
+ *
+ * Deliberately NOT: a dead session (the fetch wrapper redirects, and the re-read
+ * would 401 too), a check violation (the input was wrong, our state is fine), or
+ * a network failure (the re-read fails the same way). A doomed extra request
+ * helps nobody.
+ *
+ * Note it answers on the code alone. At a write path any unique violation means
+ * the row you tried to create is already there; the profile-username case is the
+ * one place that is not a staleness question, and that caller does not ask.
+ */
+export function isStaleStateError(error: unknown): boolean {
+  const code = errorCode(error);
+  return code === UNIQUE_VIOLATION || code === RAISED_EXCEPTION || isMissingRowError(error);
+}
 
 /**
  * describeWriteError, plus one rule for RPC calls: a P0001 is one of OUR
@@ -104,6 +141,26 @@ export function describeRpcWriteError(error: unknown, fallback: string): string 
   return describeWriteError(error, fallback);
 }
 
+/**
+ * Turns a failed write into something a user can act on, falling back to the
+ * caller's own message when there's nothing specific to say.
+ *
+ * Only length violations are special-cased, and only by *constraint name*. The
+ * bare code isn't enough: 23514 is check-violation in general, and this schema
+ * has several checks that have nothing to do with length — end_time > start_time
+ * on itinerary items, amount > 0 on expenses, the theme_preference enum, the
+ * friendship self-request guard. Keying off the code alone would answer all of
+ * them with a confidently wrong "that's too long".
+ *
+ * Exists because the length constraints and the inputs' maxlength attributes are
+ * two copies of the same numbers, and one copy was already missed once — leaving
+ * users with "Try again" for a failure that retrying cannot fix. This is the
+ * backstop for the next time they drift.
+ *
+ * Pair every call with `isStaleStateError` on the same error: a correct message
+ * beside state that contradicts it is still wrong, and that pairing is the whole
+ * subject of F-287.
+ */
 export function describeWriteError(error: unknown, fallback: string): string {
   // Matched on the *constraint*, not on 23505 alone, and that distinction is
   // the whole reason this is three lines rather than one. Other unique
@@ -120,6 +177,17 @@ export function describeWriteError(error: unknown, fallback: string): string {
   // and would still race.
   if (errorCode(error) === UNIQUE_VIOLATION && errorMessage(error).includes(USERNAME_UNIQUE_INDEX)) {
     return 'That username is taken — pick another.';
+  }
+
+  // The other named unique violations, where the row existing IS the action the
+  // user just asked for. Says what happened rather than inviting a retry that
+  // fails identically; the caller re-reads on the same error, so by the time
+  // this is on screen the page beside it says the same thing (F-287).
+  if (errorCode(error) === UNIQUE_VIOLATION) {
+    const message = errorMessage(error);
+    if (ALREADY_DONE_CONSTRAINTS.some((constraint) => message.includes(constraint))) {
+      return "You've already done that — this page was out of date.";
+    }
   }
 
   // A dead session, reported by PostgREST. The fetch wrapper in

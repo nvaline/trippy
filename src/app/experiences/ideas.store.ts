@@ -5,7 +5,7 @@ import { ExperienceContext } from './experience-context';
 import { ItineraryStore } from './itinerary.store';
 import { Idea } from '../dashboard/experience';
 import { RefreshGate } from './refresh-gate';
-import { describeWriteError } from '../core/supabase-error';
+import { describeWriteError, isStaleStateError } from '../core/supabase-error';
 
 /**
  * The suggestion board: ideas, votes, and promoting an idea into a real
@@ -68,6 +68,9 @@ export class IdeasStore {
       return;
     }
 
+    // Cleared on a successful read (F-287); write handlers set theirs after
+    // awaiting this.
+    this.ideasError.set(null);
     this.ideas.set(
       data.map((row) => ({
         id: row.id,
@@ -101,7 +104,13 @@ export class IdeasStore {
       : await this.supabase.client.from('idea_votes').insert({ idea_id: idea.id, user_id: myId });
 
     if (error) {
-      this.ideasError.set("Couldn't save your vote. Try again.");
+      // A vote cast from another tab makes this a 23505 on
+      // (idea_id, user_id) — "you already did this", not "try again". The
+      // re-read runs first because loadIdeas clears this same signal (F-287).
+      if (isStaleStateError(error)) {
+        await this.loadIdeas();
+      }
+      this.ideasError.set(describeWriteError(error, "Couldn't save your vote. Try again."));
     } else {
       this.ideasError.set(null);
       this.ideas.update((ideas) =>
@@ -180,7 +189,10 @@ export class IdeasStore {
     const { error } = await this.supabase.client.from('ideas').delete().eq('id', ideaId);
 
     if (error) {
-      this.deleteIdeaError.set("Couldn't delete that idea. Try again.");
+      if (isStaleStateError(error)) {
+        await this.loadIdeas();
+      }
+      this.deleteIdeaError.set(describeWriteError(error, "Couldn't delete that idea. Try again."));
     } else {
       this.ideas.update((ideas) => ideas.filter((i) => i.id !== ideaId));
     }

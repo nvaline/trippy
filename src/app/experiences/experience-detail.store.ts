@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth.service';
-import { describeWriteError } from '../core/supabase-error';
+import { describeRpcWriteError, describeWriteError, isStaleStateError } from '../core/supabase-error';
 import { EditExperienceInput, ExperienceMediaDeleteError, ExperienceService } from '../dashboard/experience.service';
 import { isExperienceOrganiser } from '../dashboard/experience';
 import { FriendsService } from '../friends/friends.service';
@@ -112,6 +112,20 @@ export class ExperienceDetailStore {
   }
 
   /**
+   * Re-read the roster when a failed membership write says our copy is wrong —
+   * a member already removed by another organiser, a role already changed
+   * (F-287).
+   *
+   * The sheet renders every control off that roster, so leaving it stale means
+   * continuing to offer the exact action the server just refused.
+   */
+  private async reconcileRoster(error: unknown): Promise<void> {
+    if (isStaleStateError(error)) {
+      await this.experienceService.load();
+    }
+  }
+
+  /**
    * Whether the viewer may remove other people — mirroring
    * `is_experience_admin` so the sheet never offers a press the server would
    * refuse, the rule `ShoppingStore.canCheck` already follows.
@@ -140,8 +154,13 @@ export class ExperienceDetailStore {
     this.membersError.set(null);
     try {
       await this.experienceService.setMemberRole(this.experience.id, userId, role);
-    } catch {
-      this.membersError.set("Couldn't change that member's role. Try again.");
+    } catch (error) {
+      // An RPC that throws its raw Supabase error, so its own refusals reach
+      // the user — and the roster is re-read when the failure says ours is
+      // wrong, so the sheet stops offering a control the server just refused
+      // (F-287).
+      await this.reconcileRoster(error);
+      this.membersError.set(describeRpcWriteError(error, "Couldn't change that member's role. Try again."));
     }
   }
 
@@ -156,8 +175,9 @@ export class ExperienceDetailStore {
     this.membersError.set(null);
     try {
       await this.experienceService.transferOwnership(this.experience.id, userId);
-    } catch {
-      this.membersError.set("Couldn't make them the owner. Try again.");
+    } catch (error) {
+      await this.reconcileRoster(error);
+      this.membersError.set(describeRpcWriteError(error, "Couldn't make them the owner. Try again."));
       return;
     }
 
@@ -189,12 +209,14 @@ export class ExperienceDetailStore {
       await this.experienceService.removeMember(this.experience.id, me);
     } catch (error) {
       // The owner case is worth distinguishing: it is a rule the user can act
-      // on, where a generic failure invites a pointless retry.
+      // on, where a generic failure invites a pointless retry. Kept ahead of
+      // the helper because it reads the message rather than a code.
       const message = error instanceof Error ? error.message : '';
+      await this.reconcileRoster(error);
       this.membersError.set(
         message.includes('owner')
           ? "You can't leave an experience you own. Delete it instead, or hand it over first."
-          : "Couldn't leave this experience. Try again.",
+          : describeRpcWriteError(error, "Couldn't leave this experience. Try again."),
       );
       this.leaving.set(false);
       return;
@@ -221,8 +243,9 @@ export class ExperienceDetailStore {
     this.membersError.set(null);
     try {
       await this.experienceService.removeMember(this.experience.id, userId);
-    } catch {
-      this.membersError.set("Couldn't remove that member. Try again.");
+    } catch (error) {
+      await this.reconcileRoster(error);
+      this.membersError.set(describeRpcWriteError(error, "Couldn't remove that member. Try again."));
       return;
     }
 
@@ -389,9 +412,13 @@ export class ExperienceDetailStore {
     this.friendInviteError.set(null);
     try {
       await this.memberInvitesService.invite(this.experience.id, friendUserId);
+    } catch (error) {
+      this.friendInviteError.set(describeWriteError(error, "Couldn't send the invitation. Try again."));
+      // Re-read regardless of which way it failed: an invitation that already
+      // exists and one whose invitee has left both leave the picker offering a
+      // name it should not (F-287).
       await this.loadPendingFriendInvites();
-    } catch {
-      this.friendInviteError.set("Couldn't send the invitation. Try again.");
+      return;
     } finally {
       this.sendingFriendInviteIds.update((ids) => {
         const next = new Set(ids);
@@ -399,6 +426,13 @@ export class ExperienceDetailStore {
         return next;
       });
     }
+
+    // Outside the try, deliberately: this used to be the last statement inside
+    // it, so a failed re-read after a *successful* invite was reported as a
+    // failed invite — the message contradicting what the server had already
+    // accepted (F-287). It swallows its own failure into
+    // pendingInvitesLoadFailed, so it cannot throw here.
+    await this.loadPendingFriendInvites();
   }
 
   async revokeFriendInvite(inviteId: string): Promise<void> {
@@ -410,9 +444,10 @@ export class ExperienceDetailStore {
     this.friendInviteError.set(null);
     try {
       await this.memberInvitesService.revoke(inviteId);
+    } catch (error) {
+      this.friendInviteError.set(describeWriteError(error, "Couldn't cancel the invitation. Try again."));
       await this.loadPendingFriendInvites();
-    } catch {
-      this.friendInviteError.set("Couldn't cancel the invitation. Try again.");
+      return;
     } finally {
       this.revokingFriendInviteIds.update((ids) => {
         const next = new Set(ids);
@@ -420,6 +455,9 @@ export class ExperienceDetailStore {
         return next;
       });
     }
+
+    // Outside the try, for the reason sendFriendInvite records above.
+    await this.loadPendingFriendInvites();
   }
 
   closeInviteModal(): void {
