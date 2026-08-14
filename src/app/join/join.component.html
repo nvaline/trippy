@@ -1,10 +1,14 @@
 @if (error(); as message) {
-  <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center px-8 text-center">
-    <h1 class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mb-2">Can't join this experience</h1>
-    <p class="text-gray-500 dark:text-gray-400 mb-6">{{ message }}</p>
-    <a routerLink="/dashboard" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
-      &larr; Back to dashboard
-    </a>
+  <!-- The app's one dead-end treatment (F-106) — see DeadEndComponent.
+       Error tone: unlike the stranger's invalid/expired states below, this is
+       a signed-in member's join going wrong, and some causes (a removal
+       record, a revoked link) are worth reading as a refusal. -->
+  <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center">
+    <app-dead-end tone="error" heading="Can't join this experience" [message]="message">
+      <a routerLink="/dashboard" class="text-indigo-600 dark:text-indigo-400 font-semibold text-sm hover:text-indigo-700 dark:hover:text-indigo-300">
+        &larr; Back to dashboard
+      </a>
+    </app-dead-end>
   </div>
 } @else if (signedOut()) {
   <!-- The stranger's view, and the reason this route is unguarded. Everything
