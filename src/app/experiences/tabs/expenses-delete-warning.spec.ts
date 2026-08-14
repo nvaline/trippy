@@ -37,28 +37,28 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
       description,
       amountCents: splits.reduce((sum, split) => sum + split.amountCents, 0),
       date: '2026-08-05',
-      paidBy: me,
+      paidById: me.id,
       splitMethod: 'even',
       splits,
     };
   }
 
   const oneSettled = expense('x1', 'Dinner at the lodge', [
-    { id: 's1', member: me, amountCents: 2000, isPaid: false },
-    { id: 's2', member: dana, amountCents: 2000, isPaid: true },
-    { id: 's3', member: sam, amountCents: 2000, isPaid: false },
+    { id: 's1', memberId: me.id, amountCents: 2000, isPaid: false },
+    { id: 's2', memberId: dana.id, amountCents: 2000, isPaid: true },
+    { id: 's3', memberId: sam.id, amountCents: 2000, isPaid: false },
   ]);
 
   const twoSettled = expense('x2', 'Lift tickets', [
-    { id: 's4', member: dana, amountCents: 1500, isPaid: true },
-    { id: 's5', member: sam, amountCents: 2000, isPaid: true },
+    { id: 's4', memberId: dana.id, amountCents: 1500, isPaid: true },
+    { id: 's5', memberId: sam.id, amountCents: 2000, isPaid: true },
   ]);
 
   // The payer's own split being paid must NOT trigger the warning: nobody else
   // settled anything, and warning about your own share reads as nonsense.
   const onlyMineSettled = expense('x3', 'Groceries', [
-    { id: 's6', member: me, amountCents: 1000, isPaid: true },
-    { id: 's7', member: dana, amountCents: 1000, isPaid: false },
+    { id: 's6', memberId: me.id, amountCents: 1000, isPaid: true },
+    { id: 's7', memberId: dana.id, amountCents: 1000, isPaid: false },
   ]);
 
   /** The expense card whose description matches, so queries stay per-card. */
@@ -115,6 +115,16 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
             experience: { id: 'exp-1', name: 'Tahoe Trip 2026', members: [me, dana, sam] },
             isMe: (m: { id: string }) => m.id === 'me',
             isDeparted: () => false,
+            // Rows carry ids since F-293, so the names in the warning come from
+            // here. Mirrors the real resolver, placeholder branch included.
+            resolveAuthor: (id: string) =>
+              [me, dana, sam].find((m) => m.id === id) ?? {
+                id,
+                displayName: 'Unknown user',
+                initials: '?',
+                color: 'bg-gray-400',
+                role: 'member' as const,
+              },
           },
         },
       ],

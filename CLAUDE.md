@@ -762,6 +762,91 @@ speed of everyone else's fixes** — F-243 was correct, probed, and still broke 
 no probe restores; and **when a rehearsal dies mid-restore, the crashed run's own safety dump is
 the only healthy snapshot** — a fresh run snapshots the corruption. 152 script tests.
 
+**2026-08-14: the roster re-reads itself, and the one injectable without a stub factory cost 92
+specs (F-285).** `ExperienceService` is `providedIn: 'root'` and loaded once per signed-in user,
+then again only for whoever *caused* a roster change — so another member joining, leaving or being
+promoted never reached this client until a full page reload. It now has a `RefreshGate` like every
+other dataset, driven from the experience shell's `ngOnInit` and each NavigationEnd inside it, from
+`onVisibilityChange`, and from the dashboard. Four things worth not rediscovering:
+
+- **F-113 gave six datasets a gate and skipped the only one that is about other people** — the one
+  a single client can never keep current by itself. Stale, it excluded a real member from an expense
+  and printed "(no longer a member)" beside their live debt, because `ExpensesStore` *does* refresh
+  and the roster it renders against did not.
+- **Realtime is the obvious mechanism and is a trap here.** `experience_members` is not in the
+  `supabase_realtime` publication, and per **F-286** one binding on an unpublished table silences
+  the *entire* channel while `subscribe()` still reports `SUBSCRIBED` — so a live roster costs a
+  migration and risks chat. Rejected deliberately.
+- **Refreshing both halves is not enough.** The roster and the expenses referencing it are two
+  independent fetches, so the marker still landed on a live member whenever the expenses query won.
+  `isDeparted` now withholds its verdict while a load is in flight; the cost is that a genuinely
+  departed member's marker blinks off for one round-trip, which is **accepted and pinned by a spec**
+  so nobody retires the guard by "fixing" the flicker.
+- **`store-stubs.ts` had seven factories and a header claiming five, and `ExperienceService` — the
+  widest injectable in the app — had none.** 24 spec files hand-wrote a `useValue` for it, so adding
+  one method broke 92 specs across 12 files with `refresh is not a function`, in suites about
+  clipboards and focus traps. It is the eighth factory now, and its typed surface immediately caught
+  a `getById` fixture the untyped stub had been accepting. That is the file working as designed:
+  **the breakage belongs at the moment the service changes, not scattered across unrelated suites.**
+
+Fail-first verified by mutating all four call sites in one run: exactly the five predicted specs
+red, nothing else. **934 specs / 152 script tests**, lint, both typechecks, `check:deploy`,
+`check-ledger` (292 findings) and the build (580.89 kB raw / 144.57 kB transfer) green by exit code.
+Client-only — no migration, so no dev/production ordering constraint.
+
+**Verified in a real browser with two live clients the same day**, which is the only place this bug
+was ever visible. A signed-in owner sat on a one-member trip; `dev1` joined through the real invite
+link from a second client and paid a $50 expense split two ways. With the tab never reloaded, the
+owner's roster read **1 while the server read 2** — then an in-trip tab switch took it to **2**, with
+`dev1` named in the balances and **no "(no longer a member)"** anywhere. Both halves of the finding,
+measured rather than argued.
+
+Two things that run only in a real browser and are worth knowing:
+
+- **The visibility trigger could not be exercised from here.** A minimised or occluded Chrome window
+  keeps `document.visibilityState === 'hidden'` no matter what the automation does — a CDP click
+  gives the page focus without making it visible, and `Page.captureScreenshot` times out because
+  nothing is painting. That trigger rests on its spec and its mutation run; the NavigationEnd one
+  was exercised live.
+- **It immediately exposed F-293**, which is the more interesting result. `ExpensesStore.load()`
+  freezes `this.member(row.paid_by)` into the row at map time while `balances` re-resolves in a
+  `computed()`, so with the roster arriving second the same person rendered as **"paid by Unknown
+  user"** on the expense and **"dev1"** in the balances directly above it, and never self-corrected.
+  A reload fixes it, which is the proof it is eager capture plus fetch ordering rather than missing
+  data. Pre-existing — before this fix the roster never refreshed, so both surfaces were consistently
+  wrong and the disagreement could not appear. **Fixing a staleness bug makes every eager snapshot
+  taken from that stale data newly visible**; expect more of this shape.
+
+**F-293 fixed the same day: an expense carries ids, and its people are resolved where they are
+rendered.** `paidBy` → `paidById`, `splits[].member` → `memberId`, with the name, initials and colour
+resolved in the template through `context.resolveAuthor`, hoisted once per block with `@let`. Four
+things worth not rediscovering:
+
+- **This is not a new pattern — `ShoppingStore` has always done it** (`assignedTo` is a raw id,
+  resolved in a template-called method). Four other stores still do the eager thing and are filed as
+  **F-294**: chat is the worst of them (no reactive counterpart at all, and the store outlives tab
+  switches), and `ItineraryStore.otherNames()` is a *different* bug in the same clothes — it composes
+  a chat message BODY from resolved names, so a placeholder can be written into permanent data, and
+  eager resolution there is arguably correct.
+- **`resolveAuthor` was built to be called from a template** and says so: synchronous in all three
+  branches, its only side effect wrapped in `queueMicrotask` so the signal write lands after the
+  render pass, and `departedLookups` caps it at one network call per id ever. It converges in one
+  extra change-detection pass and cannot loop.
+- **Renaming rather than repurposing the fields was the point.** Every call site became a compile
+  error, so the compiler enumerated all five TS sites and all four spec suites instead of leaving
+  silent survivors. `balances` came out *simpler*: it had been unwrapping objects back to ids to feed
+  `netBalances`, which takes raw strings.
+- **`MemberBalance.member` deliberately still holds the object** — it comes from a `computed()` that
+  re-resolves each evaluation, which is the half that always worked.
+
+**No expenses spec could have caught this**, because every one of them stubbed a roster that already
+contained everyone, so the placeholder branch never ran. `expenses-late-roster.spec.ts` starts with
+the payer absent and adds them. Mutation-verified with a memoising `frozenAuthor()` reproducing the
+old capture: exactly the two intended specs red. **Re-verified live with two clients** — avatar `DE`
+and "paid by dev1" where the pre-fix run showed `?` and "paid by Unknown user", on a router
+navigation with no reload. **938 specs / 152 script tests**, lint, both typechecks, build and
+`check-ledger` (294 findings) green by exit code.
+
 **Locations autocomplete as you type (2026-08-13), and a picked place carries its exact
 coordinates.** `src/app/shared/location-autocomplete.component.ts` (a ControlValueAccessor, so both
 forms kept `formControlName="location"`) + `location-search.service.ts`, in the create form and the

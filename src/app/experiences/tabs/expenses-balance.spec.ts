@@ -34,9 +34,9 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
     description: 'Dinner',
     amountCents: 4000,
     date: '2026-08-10',
-    paidBy: member,
+    paidById: member.id,
     splitMethod: 'even' as const,
-    splits: [{ id: 's1', member, amountCents: 4000, isPaid: true }],
+    splits: [{ id: 's1', memberId: member.id, amountCents: 4000, isPaid: true }],
   };
 
   async function setup(options: {
@@ -84,6 +84,12 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
             experience: { id: 'e1', name: 'Kyoto', members: [] },
             isMe: (m: { id: string }) => m.id === 'me',
             isDeparted: () => false,
+            // The roster here is deliberately empty, so this exercises the
+            // placeholder branch the real resolver takes for an unknown id.
+            resolveAuthor: (id: string) =>
+              id === member.id
+                ? member
+                : { id, displayName: 'Unknown user', initials: '?', color: 'bg-gray-400', role: 'member' as const },
           },
         },
       ],

@@ -32,9 +32,9 @@ describe('the balance list shows only outstanding balances', () => {
     description: 'Dinner',
     amountCents: 4000,
     date: '2026-08-10',
-    paidBy: me,
+    paidById: me.id,
     splitMethod: 'even' as const,
-    splits: [{ id: 's1', member: ada, amountCents: 4000, isPaid: false }],
+    splits: [{ id: 's1', memberId: ada.id, amountCents: 4000, isPaid: false }],
   };
 
   async function setup(balanceRows: MemberBalance[]): Promise<void> {
@@ -63,6 +63,14 @@ describe('the balance list shows only outstanding balances', () => {
             // Roster-aware, like the real one: the departed-marker spec below
             // depends on this answering true for an off-roster id.
             isDeparted: (id: string) => ![me, ada, grace].some((m) => m.id === id),
+            resolveAuthor: (id: string) =>
+              [me, ada, grace].find((m) => m.id === id) ?? {
+                id,
+                displayName: 'Unknown user',
+                initials: '?',
+                color: 'bg-gray-400',
+                role: 'member' as const,
+              },
           },
         },
       ],
