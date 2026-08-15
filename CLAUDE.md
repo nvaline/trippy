@@ -114,13 +114,22 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
   rewrite — 21 templates and 492 Tailwind attributes now exist that did not when this repo pivoted
   away from NativeScript on 2026-07-29, so that move is no longer cheap in reverse.
 
-  **The Play Store road has its own tracked plan: `docs/play-store-roadmap.md`** (researched
-  2026-08-15, nine policy surfaces fetched that day) — deliberately OUTSIDE the audit ledger, with
-  its own `PS-nn` ids and statuses. Three calendar facts from it worth knowing without opening it:
-  the closed-testing rule (12 testers, 14 continuous days) dominates the timeline and recruiting
-  starts before any build work matters; new apps must target API 36 from 2026-08-31 while the TWA
-  tooling still templates 35; and the TWA route needs a minimal service worker after all, which
-  must be designed against F-181's stale-chunk recovery rather than beside it.
+  **Each store road has its own tracked plan, deliberately OUTSIDE the audit ledger:**
+  `docs/play-store-roadmap.md` (`PS-nn` ids) and `docs/app-store-roadmap.md` (`AS-nn` ids), both
+  researched 2026-08-15 with every policy claim fetched that day. The two roads have opposite
+  shapes — worth knowing without opening either:
+
+  - **Play is calendar-dominated**: 12 testers opted in for 14 continuous days before production
+    access, so recruiting starts before any build work matters; new apps must target API 36 from
+    2026-08-31 while the TWA tooling still templates 35; and the TWA route needs a minimal service
+    worker after all, designed against F-181's stale-chunk recovery rather than beside it.
+  - **Apple is engineering-dominated**: no tester gate, but guideline 1.2 requires **user
+    blocking** unconditionally for UGC apps (the iOS road's F-271), and guideline 4.2 rejects
+    repackaged websites — the recommended answer is shipping push delivery in v1, which the
+    notifications schema already half-builds. Capacitor is the only route, so `ACCEPTED.md`'s two
+    measured blockers (auth origin, CSP-less WebView) become engineering items, and bundled
+    clients break the client-deploys-with-the-database assumption (versioned-client tolerance is
+    AS-23's subject).
 
   Four things follow from it that affect work happening now, listed here because they are easy to
   forget while doing something else:
