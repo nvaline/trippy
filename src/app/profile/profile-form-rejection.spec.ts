@@ -1,3 +1,5 @@
+import { BlocksService } from '../friends/blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -54,6 +56,7 @@ describe('profile forms — what happens when the entry is refused', () => {
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
         provideRouter([]),
         {
           provide: AuthService,

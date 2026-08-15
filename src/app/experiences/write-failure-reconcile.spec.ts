@@ -1,3 +1,5 @@
+import { BlocksService } from '../friends/blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
@@ -95,6 +97,7 @@ describe('a failed write reconciles what it left on screen (F-287)', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
           ItineraryStore,
           {
             provide: SupabaseService,
@@ -189,6 +192,7 @@ describe('a failed write reconciles what it left on screen (F-287)', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
           IdeasStore,
           // IdeasStore reaches for ItineraryStore (promoting an idea to an
           // event), and the real one builds a Supabase client.

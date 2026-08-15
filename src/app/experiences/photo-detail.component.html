@@ -15,6 +15,20 @@
   <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center px-8 text-center">
     <p class="text-gray-500 dark:text-gray-400">Loading photo…</p>
   </div>
+} @else if (uploaderBlocked()) {
+  <!-- The timeline already hides a blocked member's tiles (AS-10); this is the
+       direct-URL path — a chat link, history — and it must not be the hole in
+       that filter. -->
+  <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center px-8">
+    <app-dead-end tone="info" heading="From someone you've blocked" message="This was shared by a member you've blocked. Unblock them in your profile to see it.">
+      <a
+        [routerLink]="['/experiences', experience()!.id, 'timeline']"
+        class="inline-flex items-center justify-center bg-indigo-600 text-white text-sm font-semibold rounded-lg px-5 py-2.5 hover:bg-indigo-700 transition-colors"
+      >
+        Back to timeline
+      </a>
+    </app-dead-end>
+  </div>
 } @else if (photo(); as photo) {
   <div class="h-screen flex flex-col overflow-hidden bg-gray-50 dark:bg-gray-950">
     <header class="shrink-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-3 flex items-center gap-3">

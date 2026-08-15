@@ -7,6 +7,7 @@ import { ItineraryStore } from '../app/experiences/itinerary.store';
 import { MemberInvitesService } from '../app/experiences/member-invites.service';
 import { FriendsService } from '../app/friends/friends.service';
 import { ExperienceService } from '../app/dashboard/experience.service';
+import { BlocksService } from '../app/friends/blocks.service';
 
 /**
  * Complete stubs for the widest injectables, so growing one does not break
@@ -197,6 +198,11 @@ const MEMBER_SHEET_DEFAULTS = {
   removeMember: unused('removeMember'),
   setMemberRole: unused('setMemberRole'),
   transferOwnership: unused('transferOwnership'),
+  // Blocking (AS-10): nobody blocked by default, actions loud if touched.
+  confirmingBlockId: signal<string | null>(null),
+  blockedIds: signal<ReadonlySet<string>>(new Set()),
+  blockMember: unused('blockMember'),
+  unblockMember: unused('unblockMember'),
 };
 
 export function expensesStoreStub(
@@ -354,6 +360,31 @@ export function experienceServiceStub(
     setMemberRole: () => Promise.resolve(),
     transferOwnership: () => Promise.resolve(),
     joinByToken: unused('joinByToken'),
+    ...overrides,
+  };
+}
+
+/**
+ * The ninth factory, added with the blocking feature (AS-10) rather than
+ * after it broke a dozen suites — the ExperienceService lesson applied in
+ * advance. BlocksService is root-provided and injected by the chat, photo and
+ * ideas stores, the invite/friends services, the detail store, the report
+ * sheet and the profile page, so every suite that builds a REAL one of those
+ * needs this stub or it constructs a real Supabase client.
+ */
+export function blocksServiceStub(
+  overrides: Partial<PublicSurface<BlocksService>> = {},
+): PublicSurface<BlocksService> {
+  return {
+    blocked: signal([]),
+    blockedIds: signal<ReadonlySet<string>>(new Set()),
+    loading: signal(false),
+    loadFailed: signal(false),
+    refresh: () => undefined,
+    isBlocked: () => false,
+    load: () => Promise.resolve(),
+    block: unused('block'),
+    unblock: unused('unblock'),
     ...overrides,
   };
 }

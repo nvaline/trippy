@@ -1,3 +1,5 @@
+import { BlocksService } from '../friends/blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { ExperienceDetailComponent } from './experience-detail.component';
@@ -86,6 +88,7 @@ describe('deleting an experience', () => {
     TestBed.overrideComponent(ExperienceDetailComponent, {
       set: {
         providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
           { provide: ExperienceContext, useValue: { experience, days: () => ['2026-08-10'] } },
           ExperienceDetailStore,
           { provide: ItineraryStore, useValue: itineraryStoreStub() },
@@ -101,6 +104,7 @@ describe('deleting an experience', () => {
     await TestBed.configureTestingModule({
       imports: [ExperienceDetailComponent],
       providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
         provideRouter([]),
         // The store reaches the cache directly since F-189 — leaving an
         // experience drops this client's signed URLs for it — so a spec that

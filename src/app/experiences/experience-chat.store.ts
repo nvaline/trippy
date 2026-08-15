@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy, inject, signal } from '@angular/core';
+import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
@@ -6,6 +6,7 @@ import { ChatMessage } from '../dashboard/experience';
 import { ExperienceContext } from './experience-context';
 import { fetchPage } from './page-query';
 import { describeWriteError } from '../core/supabase-error';
+import { BlocksService } from '../friends/blocks.service';
 
 interface ChatMessageRow {
   id: string;
@@ -52,6 +53,7 @@ export class ExperienceChatStore implements OnDestroy {
   private readonly supabase = inject(SupabaseService);
   private readonly authService = inject(AuthService);
   private readonly context = inject(ExperienceContext);
+  private readonly blocks = inject(BlocksService);
 
   private get experience() {
     return this.context.experience;
@@ -82,7 +84,29 @@ export class ExperienceChatStore implements OnDestroy {
     }
   }
 
-  readonly messages = signal<ChatMessage[]>([]);
+  /**
+   * Every loaded message, blocked authors included. Private so the block
+   * filter below is the only way out — a template reading the raw signal
+   * would quietly unhide what blocking exists to hide.
+   */
+  private readonly allMessages = signal<ChatMessage[]>([]);
+
+  /**
+   * What the thread renders: the loaded messages minus blocked authors
+   * (AS-10). A computed rather than filtered-at-map so a block landing
+   * mid-session removes their messages from an open thread instantly — and
+   * so realtime arrivals from a blocked author are filtered by the same line
+   * that filters fetches. System messages (`author: null`) always pass:
+   * "the event was deleted" is the trip speaking, not a person.
+   */
+  readonly messages = computed(() => {
+    const blocked = this.blocks.blockedIds();
+    if (blocked.size === 0) {
+      return this.allMessages();
+    }
+    return this.allMessages().filter((message) => !message.author || !blocked.has(message.author.id));
+  });
+
   readonly chatError = signal<string | null>(null);
 
   /** Whether messages older than the oldest currently loaded exist (F-163). */
@@ -124,7 +148,7 @@ export class ExperienceChatStore implements OnDestroy {
       return;
     }
 
-    const wasEmpty = this.messages().length === 0;
+    const wasEmpty = this.allMessages().length === 0;
 
     const page = await fetchPage((limit) =>
       this.supabase.client
@@ -191,7 +215,7 @@ export class ExperienceChatStore implements OnDestroy {
     // this fetch was in flight, or any older page already loaded, would be
     // thrown away by a plain .set(). Fetched rows win on id collision since
     // they carry resolved deletion metadata the realtime payload may predate.
-    this.messages.update((existing) => {
+    this.allMessages.update((existing) => {
       const byId = new Map(existing.map((message) => [message.id, message]));
       for (const message of fetched) {
         byId.set(message.id, message);
@@ -242,7 +266,7 @@ export class ExperienceChatStore implements OnDestroy {
           // Re-sorting on insert rather than appending. It still never lowers
           // the older boundary `hasOlder` tracks, because sorting cannot add a
           // message older than the window — only reposition one already in it.
-          this.messages.update((messages) =>
+          this.allMessages.update((messages) =>
             messages.some((m) => m.id === row.id)
               ? messages
               : [...messages, this.toMessage(row)].sort(byCreatedAt),
@@ -270,7 +294,7 @@ export class ExperienceChatStore implements OnDestroy {
           // floor, so every OTHER open tab kept showing the text until reload.
           // The failure is invisible to the person deleting, which is what
           // makes it worth stating here.
-          this.messages.update((messages) =>
+          this.allMessages.update((messages) =>
             messages.map((m) => (m.id === row.id ? this.toMessage(row) : m)),
           );
         },

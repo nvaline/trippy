@@ -5,6 +5,7 @@ import { describeRpcWriteError, describeWriteError, isStaleStateError } from '..
 import { EditExperienceInput, ExperienceMediaDeleteError, ExperienceService } from '../dashboard/experience.service';
 import { isExperienceOrganiser } from '../dashboard/experience';
 import { FriendsService } from '../friends/friends.service';
+import { BlocksService } from '../friends/blocks.service';
 import { MemberInvitesService, PendingMemberInvite } from './member-invites.service';
 import { invitableFriends } from './invitable-friends';
 import { ExperienceContext } from './experience-context';
@@ -26,6 +27,7 @@ export class ExperienceDetailStore {
   private readonly authService = inject(AuthService);
   private readonly friendsService = inject(FriendsService);
   private readonly memberInvitesService = inject(MemberInvitesService);
+  private readonly blocks = inject(BlocksService);
   private readonly context = inject(ExperienceContext);
   private readonly signedUrls = inject(SignedUrlCache);
   private readonly geocodingService = inject(GeocodingService);
@@ -89,10 +91,45 @@ export class ExperienceDetailStore {
   readonly confirmingRemovalId = signal<string | null>(null);
   /** Which member has a pending "Make owner" confirmation, by user id. */
   readonly confirmingTransferId = signal<string | null>(null);
+  /** Which member has a pending "Block" confirmation, by user id (AS-10). */
+  readonly confirmingBlockId = signal<string | null>(null);
   /** True once Leave has been pressed once and is awaiting confirmation. */
   readonly confirmingLeave = signal(false);
   readonly leaving = signal(false);
   readonly membersError = signal<string | null>(null);
+
+  /** The block filter set, exposed so the sheet can render Block vs Unblock per row. */
+  readonly blockedIds = this.blocks.blockedIds;
+
+  /** Block a member from the sheet. BlocksService re-reads; content vanishes via the store filters. */
+  async blockMember(userId: string): Promise<void> {
+    this.membersError.set(null);
+    try {
+      await this.blocks.block(userId);
+    } catch (error) {
+      // Through the F-287 policy: BlocksService throws the raw Supabase
+      // error precisely so this can route on its code, and a stale failure
+      // re-reads the list the sheet renders Block/Unblock from.
+      if (isStaleStateError(error)) {
+        await this.blocks.load();
+      }
+      this.membersError.set(describeWriteError(error, "Couldn't block that member. Try again."));
+      return;
+    }
+    this.confirmingBlockId.set(null);
+  }
+
+  async unblockMember(userId: string): Promise<void> {
+    this.membersError.set(null);
+    try {
+      await this.blocks.unblock(userId);
+    } catch (error) {
+      if (isStaleStateError(error)) {
+        await this.blocks.load();
+      }
+      this.membersError.set(describeWriteError(error, "Couldn't unblock them. Try again."));
+    }
+  }
 
   openMembers(): void {
     this.membersOpen.set(true);
@@ -107,6 +144,7 @@ export class ExperienceDetailStore {
   private resetMemberPrompts(): void {
     this.confirmingRemovalId.set(null);
     this.confirmingTransferId.set(null);
+    this.confirmingBlockId.set(null);
     this.confirmingLeave.set(false);
     this.membersError.set(null);
   }

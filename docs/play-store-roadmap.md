@@ -160,7 +160,10 @@ is priced when the feature is, not discovered at review:
   `ACCEPTED.md` payment-links entry. This is the single most expensive tripwire.
 - **Public UGC of any kind** (public trip pages, shared galleries beyond invite): the UGC policy's
   public clause adds **mandatory user blocking** (`answer/9876937`) — F-271 deliberately deferred
-  blocking on the private-groups reading.
+  blocking on the private-groups reading. **Pre-closed 2026-08-15**: user blocking shipped anyway
+  (AS-10 on the App Store road, where Apple requires it unconditionally), so this tripwire no
+  longer carries engineering cost — going public would still need the reporting/flagging review
+  pass above, but the blocking clause is already met.
 - **Monetization (premium tier, F-260's area):** digital subscriptions must use **Play Billing**
   (15/30%); the P2P expense features stay exempt. Also flips the "free app" answers in PS-03/PS-31.
 - **Push notifications:** no new Play gate (web push works inside a TWA). If it arrives via

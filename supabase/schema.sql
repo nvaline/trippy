@@ -977,6 +977,40 @@ create trigger normalize_friendship_pair_trigger
   for each row execute procedure public.normalize_friendship_pair();
 
 -- ============================================================
+-- user_blocks (store roadmap AS-10; Apple guideline 1.2). Ends the deferral
+-- recorded in the content_reports migration — Apple requires blocking for any
+-- UGC app, private groups included, and the web app gets a real feature: a
+-- member's recourse against one bad actor is no longer limited to leaving.
+--
+-- DIRECTED, unlike friendships' normalized pair, on purpose: "A blocks B" and
+-- "B blocks A" are different facts that can each exist alone, so there is no
+-- canonical ordering to normalize and no trigger to maintain one.
+--
+-- Two deliberate tradeoffs, recorded where the next person will look:
+--
+--   NOT mutual. The blocked party's view is unchanged and nothing tells them.
+--   Hiding a blocked member's expense splits would corrupt what every other
+--   member owes — money stays visible by design (F-293's id-based resolution
+--   is what makes that safe).
+--
+--   NOT enforced by RLS on content tables. Filtering happens in the client's
+--   stores, fed by this table. The blocker's goal is not-seeing, the content
+--   is already private-group scoped, and rewriting ten SELECT policies (each
+--   needing a definer helper per F-193, each re-probed) buys cryptographic
+--   non-delivery the threat model does not ask for. Revisit if trippy ever
+--   grows public UGC — which flips Play's blocking clause the same day.
+-- ============================================================
+create table user_blocks (
+  -- Defaulted AND pinned by the insert policy, the content_reports shape:
+  -- the default alone would let a caller block on someone else's behalf.
+  blocker_id uuid not null default auth.uid() references profiles (id) on delete cascade,
+  blocked_id uuid not null references profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (blocker_id, blocked_id),
+  constraint user_blocks_no_self_block check (blocker_id <> blocked_id)
+);
+
+-- ============================================================
 -- experience_member_invites (F-150): directed in-app invites — a member
 -- invites an accepted friend by name; the friend accepts via
 -- accept_experience_invite() or declines by deleting the row.
@@ -1051,6 +1085,7 @@ alter table itinerary_items enable row level security;
 alter table itinerary_item_attendees enable row level security;
 alter table notifications enable row level security;
 alter table friendships enable row level security;
+alter table user_blocks enable row level security;
 alter table experience_member_invites enable row level security;
 -- experience_member_removals: no policies, like deleted_comments — only
 -- definer functions read or write it.
@@ -1830,13 +1865,16 @@ returns table (
   invite_id uuid,
   experience_id uuid,
   experience_name text,
+  -- The id joined the name for user_blocks: an invite from a blocked user is
+  -- a new interaction, and the dashboard cannot filter on a display name.
+  invited_by uuid,
   invited_by_name text,
   created_at timestamptz
 )
 language sql
 security definer set search_path = public
 as $$
-  select i.id, i.experience_id, e.name, p.display_name, i.created_at
+  select i.id, i.experience_id, e.name, i.invited_by, p.display_name, i.created_at
   from experience_member_invites i
   join experiences e on e.id = i.experience_id
   join profiles p on p.id = i.invited_by
@@ -2565,6 +2603,30 @@ create policy "either party can remove a friendship"
   on friendships for delete to authenticated
   using (user_id_1 = auth.uid() or user_id_2 = auth.uid());
 
+-- user_blocks: the blocker manages their own list; the blocked party gets
+-- NOTHING — no select, so a block is silent by construction, not by the
+-- client declining to mention it.
+create policy "users can view their own blocks"
+  on user_blocks for select to authenticated
+  using (blocker_id = auth.uid());
+
+-- blocked_id <> auth.uid() is the named constraint's belt worn with the
+-- policy's braces: the constraint answers a direct self-block with its own
+-- name, the policy answers a forged blocker_id with 42501.
+create policy "users can block someone"
+  on user_blocks for insert to authenticated
+  with check (blocker_id = auth.uid() and blocked_id <> auth.uid());
+
+create policy "users can unblock someone"
+  on user_blocks for delete to authenticated
+  using (blocker_id = auth.uid());
+
+-- No UPDATE policy, and the privilege revoked to match (F-276's double
+-- spelling, applied to the one verb this table never uses): a block is
+-- created or removed, never edited, and a restore re-granting ALL must be
+-- visibly wrong against this file.
+revoke update on table public.user_blocks from anon, authenticated;
+
 -- Accepts a pending friend request addressed to the caller. security definer
 -- because friendships has no UPDATE policy at all (see above) — this function
 -- is the only write path to `status`, and it touches only status/responded_at
@@ -2991,6 +3053,7 @@ begin
   delete from experience_invites where created_by = v_user;
   delete from notifications where recipient_id = v_user;
   delete from friendships where user_id_1 = v_user or user_id_2 = v_user;
+  delete from user_blocks where blocker_id = v_user or blocked_id = v_user;
   delete from experience_members where user_id = v_user;
 
   -- The shell. first_name/last_name are NOT NULL, so emptied rather than
@@ -3425,6 +3488,10 @@ create index experience_member_invites_invitee_idx on experience_member_invites 
 -- Read as .or(user_id_1.eq.<me>, user_id_2.eq.<me>). The composite unique
 -- indexes the left column only, so half of every friend lookup scanned.
 create index friendships_user2_idx on friendships (user_id_2);
+
+-- Account deletion queries blocked_id; the composite PK indexes only the
+-- leading column — friendships_user2_idx's lesson, applied on day one.
+create index user_blocks_blocked_idx on user_blocks (blocked_id);
 
 -- F-151 skipped reactions, correctly: nothing queried the table. The photo page
 -- reads them by media_id on every open as of F-141.

@@ -1,3 +1,5 @@
+import { BlocksService } from '../friends/blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { TestBed } from '@angular/core/testing';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { AuthService } from '../core/auth.service';
@@ -81,6 +83,7 @@ describe('timeline video upload', () => {
   function build(): TimelinePhotoStore {
     TestBed.configureTestingModule({
       providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
         TimelinePhotoStore,
         { provide: SupabaseService, useValue: { client: client() } },
         { provide: AuthService, useValue: { userId: () => 'me' } },
