@@ -135,7 +135,7 @@ export class IdeasTabComponent {
    * question from whether they may vote on their own.
    */
   protected canDeleteIdea(idea: Idea): boolean {
-    return this.context.isMe(idea.suggestedBy) || this.context.isOrganiser();
+    return this.context.isMe({ id: idea.suggestedById }) || this.context.isOrganiser();
   }
 
   async deleteIdea(idea: Idea): Promise<void> {

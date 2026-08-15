@@ -307,12 +307,16 @@
           @if (comment.deletedAt) {
             <p class="text-xs text-gray-500 dark:text-gray-400 italic">Comment deleted</p>
           } @else {
+            <!-- Resolved at render (F-294): a commenter who departed — or whose
+                 profile lookup lands after this first paints — re-renders with
+                 their real name, where the old eager capture froze "?". -->
+            @let author = resolveAuthor(comment.authorId);
             <div class="flex items-start gap-2.5">
               <div
-                class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ comment.author.color }}"
-                [title]="comment.author.displayName"
+                class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ author.color }}"
+                [title]="author.displayName"
               >
-                {{ comment.author.initials }}
+                {{ author.initials }}
               </div>
               <div class="min-w-0 flex-1">
                 @if (editingCommentId() === comment.id) {

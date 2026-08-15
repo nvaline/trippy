@@ -30,7 +30,7 @@ describe('ideas tab — what happens when the entry is refused', () => {
   let days: ReturnType<typeof signal<string[]>>;
 
   const author = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500', role: 'member' as const };
-  const idea: Idea = { id: 'idea-1', text: 'Ramen at Ichiran', suggestedBy: author, votes: [] };
+  const idea: Idea = { id: 'idea-1', text: 'Ramen at Ichiran', suggestedById: author.id, votes: [] };
 
   function form(name: 'schedule' | 'suggest'): HTMLFormElement {
     const forms = Array.from(fixture.nativeElement.querySelectorAll('form')) as HTMLFormElement[];
@@ -106,7 +106,7 @@ describe('ideas tab — what happens when the entry is refused', () => {
         },
         {
           provide: ExperienceContext,
-          useValue: { days, isMe: (m: { id: string }) => m.id === 'me' },
+          useValue: { days, isMe: (m: { id: string }) => m.id === 'me', resolveAuthor: () => author },
         },
         { provide: ItineraryStore, useValue: itineraryStoreStub() },
         { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },

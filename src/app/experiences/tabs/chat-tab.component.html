@@ -25,7 +25,11 @@
         </div>
       } @else {
       @let message = row.message;
-      @if (message.author; as author) {
+      @if (message.authorId; as authorId) {
+        <!-- Resolved HERE, not in the store (F-294): the context re-resolves
+             when the roster lands, so an author who arrived after the message
+             did gets their real name without a reload. -->
+        @let author = context.resolveAuthor(authorId);
         <!-- Grouped: consecutive messages from one person within five minutes
              drop the repeated avatar and all but the last timestamp. The
              avatar's place is held by a spacer so bubbles stay on one edge.
@@ -191,8 +195,8 @@
       <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mb-1">Event removed</h3>
       <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
         This itinerary event was deleted
-        @if (info.deletedBy; as deletedBy) {
-          by {{ deletedBy.displayName }}
+        @if (info.deletedById; as deletedById) {
+          by {{ context.resolveAuthor(deletedById).displayName }}
         }
         on {{ info.deletedAt | date: 'MMM d, y, h:mm a' }}.
       </p>

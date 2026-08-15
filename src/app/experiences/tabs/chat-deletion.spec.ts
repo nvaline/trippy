@@ -33,13 +33,13 @@ describe('chat — deleting a message', () => {
   function message(over: Partial<ChatMessage> = {}): ChatMessage {
     return {
       id: 'm1',
-      author: me,
+      authorId: 'me',
       text: 'hello',
       createdAt: new Date('2026-08-03T12:00:00Z'),
       itineraryItemId: null,
-      itineraryItemDeletedBy: null,
+      itineraryItemDeletedById: null,
       itineraryItemDeletedAt: null,
-      deletedBy: null,
+      deletedById: null,
       deletedAt: null,
       ...over,
     };
@@ -76,6 +76,7 @@ describe('chat — deleting a message', () => {
             experienceId: 'exp-1',
             experience: { id: 'exp-1', name: 'Tahoe', createdBy: 'owner', members: [{ ...me, role: myRole }, bo] },
             isMe: (member: { id: string }) => member.id === 'me',
+            resolveAuthor: (id: string) => (id === 'me' ? me : bo),
             // What the real context computes from the viewer's ROLE — which is
             // the point of the F-144 change: canDelete asks this, not createdBy.
             isOrganiser: () => myRole === 'owner' || myRole === 'admin',
@@ -104,14 +105,14 @@ describe('chat — deleting a message', () => {
   });
 
   it('does not offer it on someone else\'s, when you are a plain member', async () => {
-    const host = await render([message({ author: bo })], 'member');
+    const host = await render([message({ authorId: 'bo' })], 'member');
     expect(deleteButtons(host).length).toBe(0);
   });
 
   it('offers it on someone else\'s when you are the owner', async () => {
     // This is what gives F-271's report flow a remedy: before it, the organiser
     // was told a message had been reported and could do nothing about it.
-    const host = await render([message({ author: bo })], 'owner');
+    const host = await render([message({ authorId: 'bo' })], 'owner');
     expect(deleteButtons(host).length).toBe(1);
   });
 
@@ -119,24 +120,24 @@ describe('chat — deleting a message', () => {
     // The role became assignable and the server's gate moved to
     // is_experience_admin — an admin without the button would be a remedy the
     // report sheet promises and the thread hides.
-    const host = await render([message({ author: bo })], 'admin');
+    const host = await render([message({ authorId: 'bo' })], 'admin');
     expect(deleteButtons(host).length).toBe(1);
   });
 
   it('never offers it on a system message, even to an organiser', async () => {
     // author === null marks a trigger-written message: the itinerary's own
     // record rather than anyone's speech, and nobody's to take back.
-    const host = await render([message({ author: null, text: 'New event added' })], 'owner');
+    const host = await render([message({ authorId: null, text: 'New event added' })], 'owner');
     expect(deleteButtons(host).length).toBe(0);
   });
 
   it('never offers it on an already-deleted message', async () => {
-    const host = await render([message({ text: null, deletedAt: new Date(), deletedBy: me })]);
+    const host = await render([message({ text: null, deletedAt: new Date(), deletedById: 'me' })]);
     expect(deleteButtons(host).length).toBe(0);
   });
 
   it('renders a tombstone rather than an empty bubble', async () => {
-    const host = await render([message({ text: null, deletedAt: new Date(), deletedBy: me })]);
+    const host = await render([message({ text: null, deletedAt: new Date(), deletedById: 'me' })]);
     expect(host.textContent).toContain('Message deleted');
     expect(host.textContent).not.toContain('hello');
   });

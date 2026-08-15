@@ -59,10 +59,6 @@ export class ExperienceChatStore implements OnDestroy {
     return this.context.experience;
   }
 
-  private resolveAuthorOrNull(authorId: string | null) {
-    return this.context.resolveAuthorOrNull(authorId);
-  }
-
   constructor() {
     if (this.experience) {
       // Subscribe before fetching, not after: a message inserted between the
@@ -104,7 +100,7 @@ export class ExperienceChatStore implements OnDestroy {
     if (blocked.size === 0) {
       return this.allMessages();
     }
-    return this.allMessages().filter((message) => !message.author || !blocked.has(message.author.id));
+    return this.allMessages().filter((message) => !message.authorId || !blocked.has(message.authorId));
   });
 
   readonly chatError = signal<string | null>(null);
@@ -224,16 +220,20 @@ export class ExperienceChatStore implements OnDestroy {
     });
   }
 
+  // Ids only, no resolution (F-294): this ran while the roster could still be
+  // mid-refresh, and a member resolved here was frozen into the row for the
+  // store's whole life — which, provided at the detail-component level, spans
+  // every tab switch. The chat tab resolves at render through the context.
   private toMessage(row: ChatMessageRow): ChatMessage {
     return {
       id: row.id,
-      author: this.resolveAuthorOrNull(row.author_id),
+      authorId: row.author_id,
       text: row.body,
       createdAt: new Date(row.created_at),
       itineraryItemId: row.itinerary_item_id,
-      itineraryItemDeletedBy: this.resolveAuthorOrNull(row.itinerary_item_deleted_by),
+      itineraryItemDeletedById: row.itinerary_item_deleted_by,
       itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
-      deletedBy: this.resolveAuthorOrNull(row.deleted_by),
+      deletedById: row.deleted_by,
       deletedAt: row.deleted_at ? new Date(row.deleted_at) : null,
     };
   }

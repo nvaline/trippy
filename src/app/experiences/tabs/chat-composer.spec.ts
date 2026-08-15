@@ -31,13 +31,13 @@ describe('chat composer', () => {
   function message(id: string, text: string): ChatMessage {
     return {
       id,
-      author,
+      authorId: author.id,
       text,
       createdAt: new Date('2026-08-03T12:00:00Z'),
       itineraryItemId: null,
-      itineraryItemDeletedBy: null,
+      itineraryItemDeletedById: null,
       itineraryItemDeletedAt: null,
-      deletedBy: null,
+      deletedById: null,
       deletedAt: null,
     };
   }
@@ -86,7 +86,7 @@ describe('chat composer', () => {
             },
           },
         },
-        { provide: ExperienceContext, useValue: { isMe: (m: { id: string }) => m.id === 'me' } },
+        { provide: ExperienceContext, useValue: { isMe: (m: { id: string }) => m.id === 'me', resolveAuthor: () => author } },
         { provide: ItineraryStore, useValue: { selectItineraryItem: jasmine.createSpy('selectItineraryItem') } },
         { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
         { provide: ActivatedRoute, useValue: {} },

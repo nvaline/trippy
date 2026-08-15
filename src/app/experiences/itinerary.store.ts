@@ -95,6 +95,10 @@ export class ItineraryStore {
   readonly itineraryError = signal<string | null>(null);
   readonly creatingItem = signal(false);
 
+  // Ids only, no resolution (F-294): a member resolved here was frozen into
+  // the row while the roster could still be mid-refresh. Templates and the
+  // member-returning helpers below resolve through the context, which
+  // re-evaluates when the roster lands.
   private toItineraryItem(row: ItineraryItemRow): ItineraryItem {
     return {
       id: row.id,
@@ -105,12 +109,12 @@ export class ItineraryStore {
       startTime: row.start_time.slice(0, 5),
       endTime: row.end_time.slice(0, 5),
       title: row.title,
-      owner: this.context.resolveAuthor(row.created_by),
+      ownerId: row.created_by,
       private: row.is_private,
       sourceIdeaId: row.source_idea_id,
       attendees: row.itinerary_item_attendees.map((a) => ({
         id: a.id,
-        member: this.context.resolveAuthor(a.user_id),
+        memberId: a.user_id,
         status: toAttendeeStatus(a.status),
       })),
     };
@@ -162,7 +166,7 @@ export class ItineraryStore {
       return [];
     }
 
-    const visible = this.itinerary().filter((item) => !item.private || this.context.isMe(item.owner));
+    const visible = this.itinerary().filter((item) => !item.private || this.context.isMe({ id: item.ownerId }));
 
     return this.context.days().map((date) => ({
       date,
@@ -264,25 +268,28 @@ export class ItineraryStore {
 
   hasJoined(item: ItineraryItem): boolean {
     const myId = this.authService.userId();
-    return !!myId && item.attendees.some((a) => a.member.id === myId && a.status === 'accepted');
+    return !!myId && item.attendees.some((a) => a.memberId === myId && a.status === 'accepted');
   }
 
+  // The two member-returning helpers resolve THROUGH the context at call time
+  // (F-294): they are called from templates, so a roster arriving after the
+  // itinerary re-renders them with real names — the eager version froze "?".
   attendingMembers(item: ItineraryItem): ExperienceMember[] {
-    return item.attendees.filter((a) => a.status === 'accepted').map((a) => a.member);
+    return item.attendees.filter((a) => a.status === 'accepted').map((a) => this.context.resolveAuthor(a.memberId));
   }
 
   pendingAttendees(item: ItineraryItem): ExperienceMember[] {
-    return item.attendees.filter((a) => a.status === 'pending').map((a) => a.member);
+    return item.attendees.filter((a) => a.status === 'pending').map((a) => this.context.resolveAuthor(a.memberId));
   }
 
   inviteCandidates(item: ItineraryItem): ExperienceMember[] {
-    const existingIds = new Set(item.attendees.map((a) => a.member.id));
+    const existingIds = new Set(item.attendees.map((a) => a.memberId));
     return (this.context.experience?.members ?? []).filter((m) => !existingIds.has(m.id));
   }
 
   myPendingAttendee(item: ItineraryItem): ItineraryAttendee | null {
     const myId = this.authService.userId();
-    return item.attendees.find((a) => a.member.id === myId && a.status === 'pending') ?? null;
+    return item.attendees.find((a) => a.memberId === myId && a.status === 'pending') ?? null;
   }
 
   readonly myPendingInvites = computed(() => this.itinerary().filter((item) => this.myPendingAttendee(item) !== null));
@@ -333,10 +340,12 @@ export class ItineraryStore {
     }
 
     this.itineraryError.set(null);
+    // The optimistic row freezes only the ID — freezing context.me() here
+    // rendered a grey "?" for yourself whenever the roster was late (F-294).
     this.itinerary.update((items) =>
       items.map((i) =>
         i.id === itemId
-          ? { ...i, attendees: [...i.attendees, { id: inserted.id, member: this.context.me(), status: 'accepted' as const }] }
+          ? { ...i, attendees: [...i.attendees, { id: inserted.id, memberId: userId, status: 'accepted' as const }] }
           : i,
       ),
     );
@@ -349,7 +358,7 @@ export class ItineraryStore {
       return;
     }
 
-    const attendee = item.attendees.find((a) => a.member.id === myId);
+    const attendee = item.attendees.find((a) => a.memberId === myId);
     if (!attendee) {
       return;
     }
@@ -409,9 +418,14 @@ export class ItineraryStore {
    */
   private async removeItineraryItem(item: ItineraryItem): Promise<void> {
     const myId = this.authService.userId();
+    // Resolved at COMPOSE time, deliberately (F-294's recorded decision): the
+    // toast is a historical statement about a completed action, so a snapshot
+    // is semantically right. The residual — a "?" initial if the roster is
+    // somehow stale at the moment of deletion — is accepted; the alternative
+    // (a toast whose names silently rewrite after it is on screen) is worse.
     const otherNames = item.attendees
-      .filter((a) => a.member.id !== myId)
-      .map((a) => a.member.initials);
+      .filter((a) => a.memberId !== myId)
+      .map((a) => this.context.resolveAuthor(a.memberId).initials);
 
     const { error } = await this.supabase.client.from('itinerary_items').delete().eq('id', item.id);
     if (error) {
@@ -454,7 +468,7 @@ export class ItineraryStore {
 
   startEditingSelectedItem(): void {
     const item = this.selectedItem();
-    if (!item || !this.context.isMe(item.owner)) {
+    if (!item || !this.context.isMe({ id: item.ownerId })) {
       return;
     }
     this.itineraryError.set(null);
@@ -674,7 +688,7 @@ export class ItineraryStore {
                 ...i.attendees,
                 ...inserted.map((row) => ({
                   id: row.id,
-                  member: this.context.resolveAuthor(row.user_id),
+                  memberId: row.user_id,
                   status: 'pending' as const,
                 })),
               ],
@@ -713,7 +727,7 @@ export class ItineraryStore {
     const myId = this.authService.userId();
 
     return this.itinerary().filter((item) => {
-      const amAttending = item.attendees.some((a) => a.member.id === myId && a.status === 'accepted');
+      const amAttending = item.attendees.some((a) => a.memberId === myId && a.status === 'accepted');
       if (item.id === exceptItemId || item.date !== date || !myId || !amAttending) {
         return false;
       }
@@ -800,14 +814,14 @@ export class ItineraryStore {
     }
 
     for (const conflict of pending.conflicts) {
-      if (conflict.owner.id === myId) {
+      if (conflict.ownerId === myId) {
         // I own this conflicting item — "leaving" it wouldn't actually hide
         // it (itineraryDays always shows an item to its owner regardless of
         // attendance), so the only way to genuinely remove it is deleting
         // it outright, same as the item-detail modal's delete action.
         await this.removeItineraryItem(conflict);
       } else {
-        const attendee = conflict.attendees.find((a) => a.member.id === myId);
+        const attendee = conflict.attendees.find((a) => a.memberId === myId);
         if (attendee) {
           await this.deleteAttendeeRow(conflict.id, attendee.id);
         }

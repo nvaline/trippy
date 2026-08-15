@@ -18,13 +18,13 @@ describe('chat grouping', () => {
   function msg(author: ExperienceMember | null, iso: string): ChatMessage {
     return {
       id: `m${++id}`,
-      author: author as ExperienceMember,
+      authorId: author?.id ?? null,
       text: 'hello',
       createdAt: new Date(iso),
       itineraryItemId: null,
-      itineraryItemDeletedBy: null,
+      itineraryItemDeletedById: null,
       itineraryItemDeletedAt: null,
-      deletedBy: null,
+      deletedById: null,
       deletedAt: null,
     };
   }

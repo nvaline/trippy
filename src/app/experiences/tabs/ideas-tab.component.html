@@ -32,10 +32,12 @@
         </button>
         <div class="flex-1 min-w-0">
           <p class="text-sm font-medium text-gray-900 dark:text-gray-100">{{ idea.text }}</p>
-          <p class="text-xs text-gray-500 dark:text-gray-400">Suggested by {{ idea.suggestedBy.displayName }}</p>
+          <!-- Resolved at render (F-294), so a suggester who arrives with a
+               late roster gets their real name without a reload. -->
+          <p class="text-xs text-gray-500 dark:text-gray-400">Suggested by {{ context.resolveAuthor(idea.suggestedById).displayName }}</p>
         </div>
 
-        @if (!context.isMe(idea.suggestedBy)) {
+        @if (!context.isMe({ id: idea.suggestedById })) {
           <button
             (click)="reportingIdeaId.set(idea.id)"
             [attr.aria-label]="'Report this idea'"

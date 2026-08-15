@@ -38,7 +38,7 @@ describe('itinerary item modal — focus after a control swaps out (F-221)', () 
     date: '2026-08-10',
     startTime: '19:00',
     endTime: '20:00',
-    owner: me,
+    ownerId: 'me',
     private: false,
     attendees: [],
     sourceIdeaId: null,
