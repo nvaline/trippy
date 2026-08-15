@@ -253,6 +253,15 @@ policies allow.
 actually scope this?" check, and the answer isn't automatically yes for tables whose policies lean on
 subqueries.
 
+**The direction that actually breaks is the reverse (F-286, measured 2026-08-14):** a
+`postgres_changes` binding added *without* its table in the publication silences the **entire
+channel** it shares — chat included — while `subscribe()` still reports `SUBSCRIBED`, no
+`CHANNEL_ERROR`, nothing. One binding is enough (four-arm trial:
+`audit/probes/archive/collab/2026-08-14-channel-binding-trap.mjs`). So the obvious way to make the
+itinerary live — hanging a binding on the channel that already exists — breaks chat invisibly.
+`scripts/realtime-publication.test.mjs` enforces the pairing: every binding's table must appear in
+an `alter publication supabase_realtime add table` in `schema.sql`.
+
 ---
 
 ## `anyComponentStyle` budget raised to 12/16 kB
