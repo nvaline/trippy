@@ -231,6 +231,49 @@ export class ExpensesTabComponent {
     }
   }
 
+  /**
+   * The expense whose pre-confirm re-read is in flight — drives the pressed
+   * Delete button's disabled "Checking…" state for the one round trip it takes.
+   */
+  protected readonly checkingDeleteId = signal<string | null>(null);
+
+  /**
+   * Re-read, THEN reveal the confirm (F-290).
+   *
+   * settledWarning() below is computed from the store's rows, and both delete
+   * and mark_split_paid are payer-only — so "the other actor" is this same
+   * user on their phone, and a share settled there minutes ago is invisible
+   * here until something re-reads. The confirm used to render straight off the
+   * snapshot: "Confirm delete", no warning, and the only record that a debt
+   * was repaid went with it. ACCEPTED.md accepts that loss only when it is not
+   * silent.
+   *
+   * Reveal AFTER the read, not before: opening instantly and correcting when
+   * the load lands would flash the unwarned confirm exactly long enough for a
+   * decisive user to press it — the bug with extra steps. load() rather than
+   * refresh(), because the gate would swallow a re-read inside its 2s window,
+   * and this is the one moment staleness costs money.
+   *
+   * Fails open on a failed load, deliberately: the rows we hold are the
+   * status quo ante, and blocking deletion on a network blip would be the
+   * worse bug. The residual — a stale warning when the re-read itself fails —
+   * is recorded in the ledger row.
+   */
+  protected async openDeleteConfirm(id: string): Promise<void> {
+    if (this.checkingDeleteId()) {
+      return;
+    }
+
+    this.checkingDeleteId.set(id);
+    try {
+      await this.expenses.load();
+    } finally {
+      this.checkingDeleteId.set(null);
+    }
+
+    this.confirmingDeleteId.set(id);
+  }
+
   protected async deleteExpense(id: string): Promise<void> {
     await this.expenses.deleteExpense(id);
     this.confirmingDeleteId.set(null);
