@@ -31,6 +31,7 @@ import { browserDecodesHevc, isQuickTimePath } from './video-codecs';
 import { ReactionTally, summarizeReactions } from './reaction-summary';
 import { BlocksService } from '../friends/blocks.service';
 import { DeadEndComponent } from '../shared/dead-end.component';
+import { DepartedProfiles } from './departed-profiles';
 
 
 interface PhotoDetail {
@@ -49,7 +50,9 @@ interface PhotoDetail {
 
 interface PhotoComment {
   id: string;
-  author: ExperienceMember;
+  // The id, never a resolved member (F-294): resolution happens at render, so
+  // a roster or profile lookup that lands late still corrects the name.
+  authorId: string;
   // null once deleted — the row survives as a tombstone the thread renders as
   // "Comment deleted", and the original text is archived server-side.
   body: string | null;
@@ -72,6 +75,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   private readonly supabase = inject(SupabaseService);
   private readonly signedUrls = inject(SignedUrlCache);
   private readonly blocks = inject(BlocksService);
+  private readonly departedProfiles = inject(DepartedProfiles);
 
   // Navigating between two photos (Next/Previous) matches the same route
   // config with only :photoId changing, so Angular reuses this component
@@ -130,7 +134,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     if (blocked.size === 0) {
       return this.allComments();
     }
-    return this.allComments().filter((comment) => !blocked.has(comment.author.id));
+    return this.allComments().filter((comment) => !blocked.has(comment.authorId));
   });
   /**
    * The photo's uploader is blocked (AS-10). The timeline already hides their
@@ -479,18 +483,17 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.nextPhotoId.set(index < ids.length - 1 ? ids[index + 1] : null);
   }
 
-  private resolveAuthor(authorId: string): ExperienceMember {
-    return (
-      this.experience()?.members.find((m) => m.id === authorId) ?? {
-        id: authorId,
-        displayName: 'Unknown user',
-        initials: '?',
-        color: 'bg-gray-400',
-        // Never 'owner': a placeholder standing in for a member the list has
-        // not caught up on must not be read as owning anything.
-        role: 'member',
-      }
-    );
+  /**
+   * Roster first, then the shared departed-profile cache (F-294). This used to
+   * be a private weaker copy of the context's resolver — no cache, no profile
+   * lookup — so a departed or deleted-account commenter could NEVER become
+   * their real name or the "Deleted user" shell the privacy policy promises.
+   * Called from the template, which is the point: `experience` is a signal and
+   * DepartedProfiles resolves through one, so a late roster or a landed lookup
+   * re-renders the name with no reload.
+   */
+  protected resolveAuthor(authorId: string): ExperienceMember {
+    return this.experience()?.members.find((m) => m.id === authorId) ?? this.departedProfiles.resolve(authorId);
   }
 
   private async loadComments(): Promise<void> {
@@ -509,7 +512,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.allComments.set(
       data.map((row) => ({
         id: row.id,
-        author: this.resolveAuthor(row.author_id),
+        authorId: row.author_id,
         body: row.body,
         createdAt: new Date(row.created_at),
         editedAt: row.edited_at ? new Date(row.edited_at) : null,
@@ -652,7 +655,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
    * else said", and the comment UPDATE policy pins the body to its author.
    */
   canEditComment(comment: PhotoComment): boolean {
-    return comment.author.id === this.authService.userId() && !comment.deletedAt;
+    return comment.authorId === this.authService.userId() && !comment.deletedAt;
   }
 
   /** Author OR organiser — mirrors `delete_comment()`'s two branches. */
@@ -660,7 +663,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     if (comment.deletedAt) {
       return false;
     }
-    return comment.author.id === this.authService.userId() || this.isOrganiser();
+    return comment.authorId === this.authService.userId() || this.isOrganiser();
   }
 
   startCommentEdit(comment: PhotoComment): void {

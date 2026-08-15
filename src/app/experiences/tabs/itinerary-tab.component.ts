@@ -57,7 +57,7 @@ export class ItineraryTabComponent {
     const hidden = this.hiddenMemberIds();
     return this.itinerary.itineraryDays().map((day) => ({
       date: day.date,
-      items: this.layoutDayItems(day.items.filter((item) => isMemberVisible(hidden, item.owner.id))),
+      items: this.layoutDayItems(day.items.filter((item) => isMemberVisible(hidden, item.ownerId))),
     }));
   });
 
@@ -170,7 +170,7 @@ export class ItineraryTabComponent {
    * use. White text fails AA on all eight -500 shades (F-231).
    */
   eventColor(item: ItineraryItem): string {
-    return blockColorForId(item.owner.id);
+    return blockColorForId(item.ownerId);
   }
 
   /**

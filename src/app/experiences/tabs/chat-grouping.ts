@@ -65,10 +65,10 @@ export function chatRows(messages: readonly ChatMessage[], today = todayLocalIso
 
 /** Whether `b` continues `a`'s run — same author, same day, close in time. */
 function continues(a: ChatMessage | undefined, b: ChatMessage | undefined, bDate: string | undefined): boolean {
-  if (!a || !b || !a.author || !b.author) {
+  if (!a || !b || !a.authorId || !b.authorId) {
     return false;
   }
-  if (a.author.id !== b.author.id) {
+  if (a.authorId !== b.authorId) {
     return false;
   }
   if (bDate !== toLocalIsoDate(a.createdAt)) {

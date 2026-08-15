@@ -363,9 +363,15 @@ export function defaultEndTime(startTime: string, durationMinutes: number): stri
   return minutesToTime(Math.min(timeToMinutes(startTime) + durationMinutes, LAST_MINUTE_OF_DAY));
 }
 
+// The next four interfaces carry raw user IDS, never resolved members
+// (F-293/F-294). A member resolved at map time freezes whatever the roster
+// held at that instant — "Unknown user" forever if the fetch won the race —
+// so rows hold the id and the template resolves through the context, which
+// re-evaluates when the roster lands. ShoppingStore always did this;
+// ExpensesStore learned it in F-293; these four caught up in F-294.
 export interface ChatMessage {
   id: string;
-  author: ExperienceMember | null; // null for system messages (e.g. "new event added"), not attached to any user
+  authorId: string | null; // null for system messages (e.g. "new event added"), not attached to any user
   // null once deleted (F-146). The database guarantees this means exactly
   // "deleted" — chat_messages_body_present_unless_deleted — so the thread
   // renders its tombstone off this one field rather than two that could
@@ -374,16 +380,16 @@ export interface ChatMessage {
   createdAt: Date;
   // Who removed it, which is NOT always the author: the trip's creator may
   // remove a member's message, which is what gives F-271's report flow a remedy.
-  deletedBy: ExperienceMember | null;
+  deletedById: string | null;
   deletedAt: Date | null;
   itineraryItemId: string | null; // set on system messages that summarize an itinerary item, so it can be opened on click
-  itineraryItemDeletedBy: ExperienceMember | null; // set once the referenced item is deleted; null if it still exists
+  itineraryItemDeletedById: string | null; // set once the referenced item is deleted; null if it still exists
   itineraryItemDeletedAt: Date | null;
 }
 
 export interface ItineraryAttendee {
   id: string; // itinerary_item_attendees.id — needed to target updates/deletes
-  member: ExperienceMember;
+  memberId: string;
   status: 'pending' | 'accepted';
 }
 
@@ -393,7 +399,7 @@ export interface ItineraryItem {
   startTime: string;
   endTime: string;
   title: string;
-  owner: ExperienceMember;
+  ownerId: string;
   private: boolean;
   attendees: ItineraryAttendee[];
   sourceIdeaId: string | null;
@@ -402,7 +408,7 @@ export interface ItineraryItem {
 export interface Idea {
   id: string;
   text: string;
-  suggestedBy: ExperienceMember;
+  suggestedById: string;
   votes: string[];
 }
 

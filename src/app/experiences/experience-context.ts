@@ -3,14 +3,8 @@ import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceService } from '../dashboard/experience.service';
-import {
-  ExperienceMember,
-  colorForId,
-  experienceDays,
-  initialsForName,
-  isExperienceOrganiser,
-  presentableName,
-} from '../dashboard/experience';
+import { DepartedProfiles } from './departed-profiles';
+import { ExperienceMember, experienceDays, isExperienceOrganiser } from '../dashboard/experience';
 
 /**
  * The identity of the experience currently being viewed, plus the handful of
@@ -177,8 +171,10 @@ export class ExperienceContext {
    * what makes a stranded debt say WHO owes instead of a grey "?" — and what
    * makes the privacy policy's "shown as Deleted user" sentence render true.
    */
-  private readonly departedProfiles = signal<ReadonlyMap<string, ExperienceMember>>(new Map());
-  private readonly departedLookups = new Set<string>();
+  // The fallback machinery moved to the root DepartedProfiles service (F-294)
+  // so PhotoDetailComponent — routed outside this context's provider — shares
+  // the same cache instead of keeping a weaker private copy.
+  private readonly departedProfiles = inject(DepartedProfiles);
 
   /**
    * True when this id is not on the current roster — the "(no longer a member)"
@@ -204,62 +200,7 @@ export class ExperienceContext {
   }
 
   resolveAuthor(authorId: string): ExperienceMember {
-    const current = this.experience?.members.find((m) => m.id === authorId);
-    if (current) {
-      return current;
-    }
-
-    const departed = this.departedProfiles().get(authorId);
-    if (departed) {
-      return departed;
-    }
-
-    this.lookUpDepartedProfile(authorId);
-    return {
-      id: authorId,
-      displayName: 'Unknown user',
-      initials: '?',
-      color: 'bg-gray-400',
-      // Never 'owner': a placeholder standing in for a member the list has
-      // not caught up on must not be read as owning anything.
-      role: 'member',
-    };
-  }
-
-  private lookUpDepartedProfile(userId: string): void {
-    if (this.departedLookups.has(userId)) {
-      return;
-    }
-    this.departedLookups.add(userId);
-
-    // Deferred: resolveAuthor is called from templates mid-render, and kicking
-    // off work that writes a signal belongs after the current pass.
-    queueMicrotask(() => {
-      void (async () => {
-        const { data } = await this.supabase.client
-          .from('profiles')
-          .select('id, display_name, avatar_url')
-          .eq('id', userId)
-          .maybeSingle();
-        // No row (or a failed read) leaves the placeholder — and the lookup is
-        // deliberately not retried: a profile that does not exist now will not
-        // exist on the next render either, and re-asking per render is a loop.
-        if (!data) {
-          return;
-        }
-
-        const displayName = presentableName(data.display_name);
-        this.departedProfiles.update((profiles) =>
-          new Map(profiles).set(userId, {
-            id: userId,
-            displayName,
-            initials: initialsForName(displayName),
-            color: colorForId(userId),
-            role: 'member',
-          }),
-        );
-      })();
-    });
+    return this.experience?.members.find((m) => m.id === authorId) ?? this.departedProfiles.resolve(authorId);
   }
 
   /** Null author_id means a system message (e.g. "new event added"), not attached to any user. */

@@ -55,7 +55,7 @@ export class IdeasStore {
   readonly sortedIdeas = computed(() => {
     const blocked = this.blocks.blockedIds();
     const visible =
-      blocked.size === 0 ? this.ideas() : this.ideas().filter((idea) => !blocked.has(idea.suggestedBy.id));
+      blocked.size === 0 ? this.ideas() : this.ideas().filter((idea) => !blocked.has(idea.suggestedById));
     return [...visible].sort((a, b) => b.votes.length - a.votes.length);
   });
 
@@ -81,11 +81,13 @@ export class IdeasStore {
     // Cleared on a successful read (F-287); write handlers set theirs after
     // awaiting this.
     this.ideasError.set(null);
+    // The id, unresolved (F-294): resolving here froze whatever the roster
+    // held mid-refresh into the row. The tab resolves at render.
     this.ideas.set(
       data.map((row) => ({
         id: row.id,
         text: row.body,
-        suggestedBy: this.context.resolveAuthor(row.suggested_by),
+        suggestedById: row.suggested_by,
         votes: row.idea_votes.map((v) => v.user_id),
       })),
     );
@@ -180,7 +182,7 @@ export class IdeasStore {
       return false;
     }
 
-    this.ideas.update((ideas) => [...ideas, { id: inserted.id, text: trimmed, suggestedBy: this.context.me(), votes: [] }]);
+    this.ideas.update((ideas) => [...ideas, { id: inserted.id, text: trimmed, suggestedById: userId, votes: [] }]);
     return true;
   }
 

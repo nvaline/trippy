@@ -13,7 +13,7 @@ import {
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
+import { ChatMessage } from '../../dashboard/experience';
 import { chatRows } from './chat-grouping';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
@@ -46,7 +46,9 @@ export class ChatTabComponent {
   // plain field under zoneless.
   protected readonly draft = signal('');
 
-  protected readonly removedEventInfo = signal<{ deletedBy: ExperienceMember | null; deletedAt: Date } | null>(null);
+  // The id, not the member (F-294): this is the "second signal" a store-level
+  // fix could not reach — the template resolves it fresh on every read.
+  protected readonly removedEventInfo = signal<{ deletedById: string | null; deletedAt: Date } | null>(null);
 
   /**
    * The message list as rendered: day separators, and per-message flags for
@@ -142,10 +144,10 @@ export class ChatTabComponent {
    *     other three content kinds.
    */
   protected canDelete(message: ChatMessage): boolean {
-    if (message.text === null || !message.author) {
+    if (message.text === null || !message.authorId) {
       return false;
     }
-    return this.isMe(message.author) || this.context.isOrganiser();
+    return this.isMe({ id: message.authorId }) || this.context.isOrganiser();
   }
 
   protected async deleteMessage(messageId: string): Promise<void> {
@@ -159,7 +161,7 @@ export class ChatTabComponent {
 
   protected openItineraryItem(message: ChatMessage) {
     if (message.itineraryItemDeletedAt) {
-      this.removedEventInfo.set({ deletedBy: message.itineraryItemDeletedBy, deletedAt: message.itineraryItemDeletedAt });
+      this.removedEventInfo.set({ deletedById: message.itineraryItemDeletedById, deletedAt: message.itineraryItemDeletedAt });
       return;
     }
     if (!message.itineraryItemId) {
