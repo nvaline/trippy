@@ -1,6 +1,7 @@
 import {
   Experience,
   defaultEndTime,
+  describeTripLength,
   experienceDays,
   filterExperiences,
   formatDateRange,
@@ -169,6 +170,43 @@ describe('formatDateRange', () => {
 
   it('shows a single date when there is no end date', () => {
     expect(formatDateRange('2026-08-05', '')).toBe('Aug 5');
+  });
+});
+
+describe('describeTripLength', () => {
+  // Both forms submit `endDate || startDate`, so a blank end field silently
+  // means a one-day trip. This helper is that interpretation made visible;
+  // these specs pin that it says the quiet part out loud.
+
+  it('counts the days inclusively and shows the range', () => {
+    expect(describeTripLength('2026-08-02', '2026-08-08')).toBe('7 days · Aug 2 – 8');
+  });
+
+  it('counts across a month boundary', () => {
+    expect(describeTripLength('2026-07-30', '2026-08-02')).toBe('4 days · Jul 30 – Aug 2');
+  });
+
+  it('says one-day trip when the end date is blank, and how to change that', () => {
+    expect(describeTripLength('2026-08-05', '')).toBe(
+      "One-day trip · Aug 5 — add an end date if it's longer.",
+    );
+  });
+
+  it('treats end equal to start the same as blank', () => {
+    expect(describeTripLength('2026-08-05', '2026-08-05')).toBe(
+      "One-day trip · Aug 5 — add an end date if it's longer.",
+    );
+  });
+
+  it('says nothing with no start date', () => {
+    expect(describeTripLength('', '')).toBeNull();
+    expect(describeTripLength('', '2026-08-05')).toBeNull();
+  });
+
+  it('says nothing for an inverted range — the validator owns that message', () => {
+    // Two messages about the same two fields would compete; the rose "End date
+    // can't be before the start date" is the one that should win.
+    expect(describeTripLength('2026-08-05', '2026-08-01')).toBeNull();
   });
 });
 
