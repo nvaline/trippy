@@ -1,3 +1,5 @@
+import { BlocksService } from '../friends/blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { TestBed } from '@angular/core/testing';
 import { ExperienceDetailStore } from './experience-detail.store';
 import { ExperienceContext } from './experience-context';
@@ -54,6 +56,7 @@ describe('copyInviteLink (F-246)', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
         ExperienceDetailStore,
         { provide: ExperienceContext, useValue: { experienceId: 'e1', experience } },
         { provide: ExperienceService, useValue: {} },

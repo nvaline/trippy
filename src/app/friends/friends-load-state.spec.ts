@@ -1,3 +1,5 @@
+import { BlocksService } from './blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { FriendsService } from './friends.service';
@@ -59,6 +61,7 @@ describe('FriendsService — load states and refresh (F-154)', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
         FriendsService,
         { provide: SupabaseService, useValue: supabaseStub() },
         { provide: AuthService, useValue: { userId: () => 'me' } },
@@ -133,6 +136,7 @@ describe('FriendsService — load states and refresh (F-154)', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
           FriendsService,
           { provide: SupabaseService, useValue: supabaseStub() },
           { provide: AuthService, useValue: { userId: () => null } },

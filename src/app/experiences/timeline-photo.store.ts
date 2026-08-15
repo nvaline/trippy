@@ -10,6 +10,7 @@ import { extractVideoPoster } from './video-poster';
 import { toMediaType } from '../core/db-enums';
 import { mapWithConcurrency } from './concurrent-map';
 import { describeWriteError, isStaleStateError } from '../core/supabase-error';
+import { BlocksService } from '../friends/blocks.service';
 
 export interface TimelinePhoto {
   id: string;
@@ -184,8 +185,25 @@ export class TimelinePhotoStore {
   private readonly authService = inject(AuthService);
   private readonly context = inject(ExperienceContext);
   private readonly signedUrls = inject(SignedUrlCache);
+  private readonly blocks = inject(BlocksService);
 
-  readonly photos = signal<TimelinePhoto[]>([]);
+  /** Every loaded photo, blocked uploaders included — private, see `photos`. */
+  private readonly allPhotos = signal<TimelinePhoto[]>([]);
+
+  /**
+   * What the timeline renders: loaded photos minus blocked uploaders (AS-10).
+   * A computed so a block landing mid-session empties their tiles from an
+   * open grid instantly. Paging state (`hasMore`, the cursor) stays keyed on
+   * the RAW list — a filtered view must not change which rows have been
+   * fetched.
+   */
+  readonly photos = computed(() => {
+    const blocked = this.blocks.blockedIds();
+    if (blocked.size === 0) {
+      return this.allPhotos();
+    }
+    return this.allPhotos().filter((photo) => !blocked.has(photo.uploadedBy));
+  });
   /**
    * Photos already given their one repair attempt. See `repairPhotoUrl` — this
    * is the bound the signed-URL cache's own guard does not provide, because
@@ -246,7 +264,7 @@ export class TimelinePhotoStore {
    * and the detail page read different ones.
    */
   async repairPhotoUrl(photoId: string): Promise<void> {
-    const photo = this.photos().find((candidate) => candidate.id === photoId);
+    const photo = this.allPhotos().find((candidate) => candidate.id === photoId);
     if (!photo || this.repairedPhotoIds.has(photoId)) {
       return;
     }
@@ -261,7 +279,7 @@ export class TimelinePhotoStore {
       return;
     }
 
-    this.photos.update((photos) =>
+    this.allPhotos.update((photos) =>
       photos.map((candidate) =>
         candidate.id === photoId
           ? {
@@ -338,7 +356,7 @@ export class TimelinePhotoStore {
     );
 
     if (!page) {
-      this.photos.set([]);
+      this.allPhotos.set([]);
       this.photosLoadFailed.set(true);
       this.photosLoading.set(false);
       return;
@@ -346,13 +364,13 @@ export class TimelinePhotoStore {
 
     const signed = await this.signRows(page.rows);
     if (!signed) {
-      this.photos.set([]);
+      this.allPhotos.set([]);
       this.photosLoadFailed.set(true);
       this.photosLoading.set(false);
       return;
     }
 
-    this.photos.set(signed);
+    this.allPhotos.set(signed);
     this.hasMore.set(page.hasOlder);
     this.oldestCreatedAt = page.rows.at(-1)?.created_at ?? null;
     this.photosLoading.set(false);
@@ -395,7 +413,7 @@ export class TimelinePhotoStore {
         return;
       }
 
-      this.photos.update((existing) => [...existing, ...signed]);
+      this.allPhotos.update((existing) => [...existing, ...signed]);
       this.hasMore.set(page.hasOlder);
       this.oldestCreatedAt = page.rows.at(-1)?.created_at ?? this.oldestCreatedAt;
     } finally {

@@ -1,9 +1,10 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { AuthService } from '../core/auth.service';
 import { clearOnUserChange } from '../core/user-scoped';
 import { colorForId, initialsForName, presentableName } from '../dashboard/experience';
 import { FriendUser } from '../friends/friends';
+import { BlocksService } from '../friends/blocks.service';
 
 /** An invite addressed to me, as the dashboard renders it. Field names come
  *  from list_my_experience_invites, which exists because experiences are
@@ -12,6 +13,8 @@ export interface MyExperienceInvite {
   inviteId: string;
   experienceId: string;
   experienceName: string;
+  /** The inviter's id — what the block filter keys on (AS-10). */
+  invitedBy: string;
   invitedByName: string;
   createdAt: Date;
 }
@@ -26,6 +29,7 @@ interface MyInviteRow {
   invite_id: string;
   experience_id: string;
   experience_name: string;
+  invited_by: string;
   invited_by_name: string;
   created_at: string;
 }
@@ -40,9 +44,22 @@ interface PendingInviteRow {
 export class MemberInvitesService {
   private readonly supabase = inject(SupabaseService);
   private readonly authService = inject(AuthService);
+  private readonly blocks = inject(BlocksService);
 
   private readonly _myInvites = signal<MyExperienceInvite[]>([]);
-  readonly myInvites = this._myInvites.asReadonly();
+  /**
+   * Invites minus blocked inviters (AS-10) — an invite from a blocked user is
+   * the "new interaction" blocking exists to stop. The row survives
+   * underneath, so unblocking reveals a still-pending invite rather than
+   * having silently destroyed it.
+   */
+  readonly myInvites = computed(() => {
+    const blocked = this.blocks.blockedIds();
+    if (blocked.size === 0) {
+      return this._myInvites();
+    }
+    return this._myInvites().filter((invite) => !blocked.has(invite.invitedBy));
+  });
 
   private readonly _loadFailed = signal(false);
   /**
@@ -78,6 +95,7 @@ export class MemberInvitesService {
         inviteId: row.invite_id,
         experienceId: row.experience_id,
         experienceName: row.experience_name,
+        invitedBy: row.invited_by,
         // `list_my_experience_invites` is SECURITY DEFINER and crosses a
         // membership boundary to deliver this name, so it is the last site
         // that should hand over an address (F-235).

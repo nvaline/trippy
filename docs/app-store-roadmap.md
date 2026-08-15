@@ -49,7 +49,7 @@ shapes**:
 |---|---|
 | Account deletion in-app (5.1.1(v)) | F-243; guideline text fetched 2026-08-15 — in-app deletion for any app with account creation. Met |
 | Privacy policy URL + contact info | `/privacy`, `/terms`, working `privacy@`/`support@itrippy.net` |
-| UGC reporting + moderation + terms-at-signup | F-271 report sheet, F-144 organiser moderation — the *blocking* clause is the gap (AS-10) |
+| UGC reporting + moderation + terms-at-signup | F-271 report sheet, F-144 organiser moderation — and since 2026-08-15 the *blocking* clause too (AS-10, done). All of guideline 1.2's named capabilities now exist |
 | Payments (3.1.1/3.1.3) | trippy sells nothing in-app; expense deep links are reimbursement navigation between users, not purchases. `ACCEPTED.md`'s Scope line remains the reviewer answer |
 | Sign in with Apple (4.8) | **Exempt today**: the exemption covers apps exclusively using their own account system — trippy is email+password only. Tripwire: any third-party login (Google is on the auth roadmap) triggers the 4.8 requirement |
 | Demo review account | Same asset as the Play road's PS-12 — Apple's App Review Information wants working credentials too; build once, maintain for both stores |
@@ -63,7 +63,7 @@ shapes**:
 | D-A3 | Listing name | Shared with Play D-3 — the "Trippy" collisions exist on the App Store too (F-252). One name, both stores | open |
 | D-A4 | **Native value for 4.2 — ship push in v1?** | Recommended yes: the notifications *table and triggers* exist (F-143); what's missing is delivery — APNs via a Capacitor plugin plus a sender (an Edge Function over the existing notification inserts, the storage-sweep pattern). It is the strongest 4.2 answer, and it is real product value, not reviewer theater. The alternative — haptics/share/picker garnish — risks a 4.2 bounce | open |
 | D-A5 | iPhone-only vs +iPad at v1 | iPhone-only trims the screenshot/QA matrix; the responsive layout likely works on iPad, but every supported form factor is review surface. Recommend iPhone-only first | open |
-| D-A6 | What "block" means in trippy | The smallest honest shape: member-level block = the blocker no longer sees the blocked member's content (photos, chat, comments, ideas) and vice versa nothing new between them. Server-side (RLS-aware filtering or a `blocked_members` table read by the stores), not a CSS hide — a reviewer will test both directions. Needs its own plan before building | open |
+| D-A6 | What "block" means in trippy | **Decided 2026-08-15, and it diverges from the recommendation in two measured ways.** A directed `user_blocks` table (blocker→blocked, silent — the blocked party's view is unchanged, because hiding a blocked member's expense splits would corrupt what every other member owes, F-293's arithmetic). Filtering is **client-side at the stores' computed seams**, deliberately not RLS: the data is already private-group scoped, the blocker's goal is not-seeing, and the tradeoff is recorded in the schema comment plus pinned by an e2e assertion so a security pass finds a decision, not a surprise. Hidden: chat, photos, comments, ideas, friend requests, invites. Visible on purpose: itinerary, shopping, expenses, roster | decided |
 
 ## Phase 0 — account + environment (owner; start alongside product work)
 
@@ -77,7 +77,7 @@ shapes**:
 
 | id | item | detail | who | status |
 |---|---|---|---|---|
-| AS-10 | **User blocking (guideline 1.2)** | The unconditional Apple requirement trippy lacks. D-A6's design first, then schema + RLS + UI + specs, then its own plan/PR — this is F-271-sized work, not a checkbox. Web value: a member's recourse today is leaving the trip or reporting; blocking is real product for groups with one bad actor | code | todo |
+| AS-10 | **User blocking (guideline 1.2)** | **Done 2026-08-15** (per D-A6, decided): `user_blocks` migration + `BlocksService` + filtering at every expressive-content seam, Block/Unblock in the members sheet, "Block them too" on a sent member report, a Blocked list on the profile. 11-assertion two-account e2e, mutation-verified specs, live two-account walk on dev including the realtime never-appears case. Blocking a member also pre-closes Play's public-UGC tripwire | code | **done** |
 | AS-11 | **Push delivery (guideline 4.2 answer)** | Per D-A4: APNs registration via Capacitor push plugin; a sender Edge Function fired from the existing notification triggers; deep-link taps into the right trip. Note web push inside the future TWA can share the sender — build it once, two channels benefit | code | todo |
 | AS-12 | Review/demo account upkeep | The Play road's PS-12 account, reused: reusable, OTP-free, English notes, seeded demo trip. One account, two consoles | Nick + code | todo |
 
@@ -155,9 +155,9 @@ ads/brokers) — the app declares **no tracking**. Supabase/Netlify/Resend are p
 ## Cost and calendar
 
 **Cash: $99/year** (plus $25 one-time on the Play side; the Mac and iPhone are assumed owned).
-**The long pole is engineering, not process**: blocking (AS-10) and push (AS-11) are real product
-work — call it 2–3 weeks — then packaging ≈ 1 week, TestFlight external review ~1–7 days, App
-Review ~1–3 days. **Elapsed floor ≈ 4–5 weeks**, engineering-dominated (the inverse of Play's
+**The long pole is engineering, not process**: blocking (AS-10, **done 2026-08-15**) and push
+(AS-11) were the real product work — push is what remains of the 2–3-week estimate — then
+packaging ≈ 1 week, TestFlight external review ~1–7 days, App Review ~1–3 days. **Elapsed floor ≈ 4–5 weeks**, engineering-dominated (the inverse of Play's
 calendar-dominated 3.5). Running both roads together: the shared work (demo account, listing
 assets, name decision, data mapping) pays twice, and Play's 14-day tester window can tick while
 iOS engineering runs.

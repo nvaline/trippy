@@ -33,6 +33,7 @@ describe('DashboardComponent — invitations', () => {
     inviteId: 'invite-1',
     experienceId: 'exp-9',
     experienceName: 'Tahoe Trip 2026',
+    invitedBy: 'dana-id',
     invitedByName: 'Dana',
     createdAt: new Date('2026-08-05T12:00:00Z'),
   };

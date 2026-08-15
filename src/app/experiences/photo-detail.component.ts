@@ -29,6 +29,8 @@ import { SIGNED_URL_TTL_SECONDS, SignedUrlCache } from './signed-url-cache';
 import { ReportSheetComponent } from '../shared/report-sheet.component';
 import { browserDecodesHevc, isQuickTimePath } from './video-codecs';
 import { ReactionTally, summarizeReactions } from './reaction-summary';
+import { BlocksService } from '../friends/blocks.service';
+import { DeadEndComponent } from '../shared/dead-end.component';
 
 
 interface PhotoDetail {
@@ -59,7 +61,7 @@ interface PhotoComment {
 @Component({
   selector: 'app-photo-detail',
   templateUrl: './photo-detail.component.html',
-  imports: [RouterLink, FormsModule, DatePipe, ReportSheetComponent],
+  imports: [RouterLink, FormsModule, DatePipe, ReportSheetComponent, DeadEndComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PhotoDetailComponent implements OnInit, OnDestroy {
@@ -69,6 +71,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   private readonly authService = inject(AuthService);
   private readonly supabase = inject(SupabaseService);
   private readonly signedUrls = inject(SignedUrlCache);
+  private readonly blocks = inject(BlocksService);
 
   // Navigating between two photos (Next/Previous) matches the same route
   // config with only :photoId changing, so Angular reuses this component
@@ -120,7 +123,25 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
    * the confident lie "it may have been deleted" (F-063).
    */
   protected readonly photoLoadFailed = signal(false);
-  protected readonly comments = signal<PhotoComment[]>([]);
+  private readonly allComments = signal<PhotoComment[]>([]);
+  /** Loaded comments minus blocked authors (AS-10), reactive to a block landing mid-view. */
+  protected readonly comments = computed(() => {
+    const blocked = this.blocks.blockedIds();
+    if (blocked.size === 0) {
+      return this.allComments();
+    }
+    return this.allComments().filter((comment) => !blocked.has(comment.author.id));
+  });
+  /**
+   * The photo's uploader is blocked (AS-10). The timeline already hides their
+   * tiles, so this is reachable only by direct URL — chat links, history — and
+   * renders the dead-end instead of the photo, because "hidden in the grid,
+   * visible one navigation later" is a filter with a hole in it.
+   */
+  protected readonly uploaderBlocked = computed(() => {
+    const current = this.photo();
+    return !!current && this.blocks.blockedIds().has(current.uploadedBy);
+  });
   protected readonly prevPhotoId = signal<string | null>(null);
   protected readonly nextPhotoId = signal<string | null>(null);
 
@@ -246,7 +267,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     // component, so a stale verdict would follow the viewer to the next video.
     this.repairAttempted = false;
     this.videoUnplayable.set(false);
-    this.comments.set([]);
+    this.allComments.set([]);
     this.prevPhotoId.set(null);
     this.nextPhotoId.set(null);
     this.adjacentLoadFailed.set(false);
@@ -485,7 +506,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     }
 
     this.commentsLoadFailed.set(false);
-    this.comments.set(
+    this.allComments.set(
       data.map((row) => ({
         id: row.id,
         author: this.resolveAuthor(row.author_id),
@@ -676,8 +697,8 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.comments.set(
-      this.comments().map((comment) =>
+    this.allComments.set(
+      this.allComments().map((comment) =>
         comment.id === id
           ? { ...comment, body: data.body, editedAt: data.edited_at ? new Date(data.edited_at) : null }
           : comment,
@@ -720,8 +741,8 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
     // Kept in place rather than filtered out: the author sees the same
     // "Comment deleted" tombstone everyone else does.
-    this.comments.set(
-      this.comments().map((comment) =>
+    this.allComments.set(
+      this.allComments().map((comment) =>
         comment.id === id ? { ...comment, body: null, deletedAt: new Date() } : comment,
       ),
     );
