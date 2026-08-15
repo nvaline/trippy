@@ -21,7 +21,7 @@ import { dateRangeValidator } from './date-range-validator';
 import { countItemsOutsideRange } from './items-outside-range';
 import type { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
-import { ItineraryItem, formatDayHeader, formatTime, timeToMinutes } from '../dashboard/experience';
+import { ItineraryItem, describeTripLength, formatDayHeader, formatTime, timeToMinutes } from '../dashboard/experience';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ExperienceContext } from './experience-context';
@@ -190,6 +190,17 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
   });
 
   /**
+   * What the edited dates mean — the create form's summary line, here for
+   * parity. Matters more in this dialog than it looks: a one-day trip reopens
+   * with a BLANK end field (see openEditExperience), so without this line the
+   * blank reads as "unset" when it actually means "same day".
+   */
+  protected readonly editTripLength = computed(() => {
+    const { startDate, endDate } = this.editFormValue();
+    return describeTripLength(startDate ?? '', endDate ?? '');
+  });
+
+  /**
    * Hands off from the edit dialog to the delete one.
    *
    * Closing edit first rather than stacking the two: nested dialogs give the
@@ -214,7 +225,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
       // the end date back as blank matches how the create form takes it.
       endDate: experience.endDate === experience.startDate ? '' : experience.endDate,
     });
-    this.editPickedCoords = null;
+    this.editPickedCoords.set(null);
     this.store.openEditExperience();
   }
 
@@ -332,9 +343,10 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
    * The location autocomplete's latest answer: exact coordinates while the
    * location field holds a picked suggestion, null the moment it is edited.
    * Reset on every dialog open so a pick from a previous edit cannot leak
-   * into this one.
+   * into this one. A signal because the "pinned" confirmation line renders
+   * off it and must appear and disappear live.
    */
-  protected editPickedCoords: Coordinates | null = null;
+  protected readonly editPickedCoords = signal<Coordinates | null>(null);
 
   /** The couldn't-load dead end told users to reload without offering one (F-106). */
   protected reloadPage(): void {
@@ -348,7 +360,7 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     const { location, startDate, endDate } = this.editForm.getRawValue();
-    await this.store.saveExperience({ location, startDate, endDate: endDate || startDate }, this.editPickedCoords);
+    await this.store.saveExperience({ location, startDate, endDate: endDate || startDate }, this.editPickedCoords());
   }
 
   private readonly coverContainer = viewChild<ElementRef<HTMLDivElement>>('coverContainer');
@@ -444,6 +456,17 @@ export class ExperienceDetailComponent implements OnInit, AfterViewInit, OnDestr
     // switching to Expenses re-reads who is on the trip at the same moment it
     // re-reads what they owe. Gated, so a burst of tab switches is one fetch.
     this.experienceService.refresh();
+
+    // Arriving from the create page with nobody invited in-app: the share link
+    // is the only way to bring the group, so the invite modal — which holds
+    // the link, the share sheet and the friend list — opens itself at exactly
+    // that moment. Router state rather than a query param so the URL stays
+    // shareable; cleared immediately because history.state survives a reload
+    // in some browsers, and a refresh of the trip page must not re-open it.
+    if (history.state?.['openInvite']) {
+      history.replaceState({}, '');
+      this.store.openInviteModal();
+    }
 
     // This component is the persistent parent shell for the Chat/Timeline/
     // Itinerary/Ideas/Expenses tabs (only the <router-outlet> content

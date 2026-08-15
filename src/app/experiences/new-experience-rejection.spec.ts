@@ -4,6 +4,9 @@ import { NewExperienceComponent } from './new-experience.component';
 import { ExperienceService } from '../dashboard/experience.service';
 import { GeocodingService } from '../map/geocoding.service';
 import { LocationSearchService, LocationSuggestion } from '../shared/location-search.service';
+import { FriendsService } from '../friends/friends.service';
+import { MemberInvitesService } from './member-invites.service';
+import { friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
 
 /**
  * Creating an experience, submitted in states it refuses.
@@ -79,6 +82,10 @@ describe('new experience — what happens when the entry is refused', () => {
         // Typing into the location field must never let a debounce fire a real
         // Photon request out of Karma.
         { provide: LocationSearchService, useValue: { search: () => Promise.resolve(suggestions) } },
+        // Both root-provided since the create page grew invites; the real ones
+        // build a real Supabase client and fire requests out of Karma.
+        { provide: FriendsService, useValue: friendsServiceStub() },
+        { provide: MemberInvitesService, useValue: memberInvitesServiceStub() },
       ],
     }).compileComponents();
 
