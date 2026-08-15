@@ -226,4 +226,47 @@ describe('members sheet', () => {
     expect(text).toContain('does not settle or erase');
     expect(text).withContext('rejoining is the thing that makes leaving reversible').toContain('rejoin');
   });
+
+  describe('blocking (AS-10)', () => {
+    const blockFor = (name: string) =>
+      fixture.nativeElement.querySelector(`button[aria-label="Block ${name}"]`) as HTMLButtonElement | null;
+    const unblockFor = (name: string) =>
+      fixture.nativeElement.querySelector(`button[aria-label="Unblock ${name}"]`) as HTMLButtonElement | null;
+
+    it('offers Block on every row that is not you — organisers included', async () => {
+      // The structural catch this pins: Report renders only for
+      // non-organisers and Remove replaces it, but blocking is every
+      // member's own right, so it lives OUTSIDE that branch chain. An
+      // organiser losing Block because they gained Remove would be the
+      // regression.
+      await render([member('owner', 'owner'), member('me'), member('casey')], {
+        canRemoveOthers: signal(true),
+      });
+
+      expect(blockFor('casey')).withContext('an organiser can block a peer').not.toBeNull();
+      expect(blockFor('owner')).withContext('and even the owner').not.toBeNull();
+      expect(blockFor('Me')).withContext('never yourself').toBeNull();
+    });
+
+    it('confirms in place, and explains what blocking does and does not do', async () => {
+      await render([member('owner', 'owner'), member('me'), member('casey')], {
+        confirmingBlockId: signal('casey'),
+      });
+
+      const text = fixture.nativeElement.textContent as string;
+      expect(text).withContext('what it hides').toContain('hides their photos');
+      expect(text).withContext('silence is stated, not implied').toContain("aren't told");
+      expect(text).withContext('the money boundary').toContain('expenses are unaffected');
+      expect(labelled('Cancel').length).toBeGreaterThan(0);
+    });
+
+    it('shows Unblock instead of Block for someone already blocked', async () => {
+      await render([member('owner', 'owner'), member('me'), member('casey')], {
+        blockedIds: signal<ReadonlySet<string>>(new Set(['casey'])),
+      });
+
+      expect(unblockFor('casey')).not.toBeNull();
+      expect(blockFor('casey')).toBeNull();
+    });
+  });
 });

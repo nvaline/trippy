@@ -1,7 +1,8 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { AuthService } from '../core/auth.service';
 import { clearOnUserChange } from '../core/user-scoped';
+import { BlocksService } from './blocks.service';
 import { RefreshGate } from '../experiences/refresh-gate';
 import { colorForId, initialsForName, presentableName } from '../dashboard/experience';
 import {
@@ -49,12 +50,30 @@ function toFriendUser(profile: ProfileRow | undefined, fallbackId: string): Frie
 export class FriendsService {
   private readonly supabase = inject(SupabaseService);
   private readonly authService = inject(AuthService);
+  private readonly blocks = inject(BlocksService);
 
   private readonly _friends = signal<FriendSummary[]>([]);
   private readonly _incomingRequests = signal<FriendRequestSummary[]>([]);
   private readonly _outgoingRequests = signal<FriendRequestSummary[]>([]);
+  /**
+   * The friends list is deliberately NOT block-filtered: block ≠ unfriend
+   * (independent by design), and a hidden row would make the friendship
+   * itself unmanageable — you could never remove someone you can't see.
+   */
   readonly friends = this._friends.asReadonly();
-  readonly incomingRequests = this._incomingRequests.asReadonly();
+  /**
+   * Incoming requests minus blocked senders (AS-10): a friend request from a
+   * blocked user is exactly the "new interaction" blocking exists to stop.
+   * The row survives underneath — unblocking makes a pending request visible
+   * again rather than having silently destroyed it.
+   */
+  readonly incomingRequests = computed(() => {
+    const blocked = this.blocks.blockedIds();
+    if (blocked.size === 0) {
+      return this._incomingRequests();
+    }
+    return this._incomingRequests().filter((request) => !blocked.has(request.user.id));
+  });
   readonly outgoingRequests = this._outgoingRequests.asReadonly();
 
   /**

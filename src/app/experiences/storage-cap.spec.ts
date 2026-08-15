@@ -1,3 +1,5 @@
+import { BlocksService } from '../friends/blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { TestBed } from '@angular/core/testing';
 import { MAX_EXPERIENCE_STORAGE_BYTES, TimelinePhotoStore, describeStorageCap } from './timeline-photo.store';
 import { AuthService } from '../core/auth.service';
@@ -104,6 +106,7 @@ describe('uploadPhotos — the storage pre-flight', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
         TimelinePhotoStore,
         {
           provide: SupabaseService,

@@ -1,3 +1,5 @@
+import { BlocksService } from '../friends/blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReportSheetComponent } from './report-sheet.component';
 import { ReportService } from '../core/report.service';
@@ -39,6 +41,7 @@ describe('report sheet', () => {
     await TestBed.configureTestingModule({
       imports: [ReportSheetComponent],
       providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
         {
           provide: ReportService,
           useValue: {

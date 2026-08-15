@@ -1,3 +1,5 @@
+import { BlocksService } from './blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { FriendsService } from './friends.service';
@@ -64,6 +66,7 @@ describe('no screen renders an email address (F-235)', () => {
 
       TestBed.configureTestingModule({
         providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
           FriendsService,
           {
             provide: SupabaseService,
@@ -109,6 +112,7 @@ describe('no screen renders an email address (F-235)', () => {
     function build(invitedByName: string): MemberInvitesService {
       TestBed.configureTestingModule({
         providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
           MemberInvitesService,
           {
             provide: SupabaseService,
@@ -121,6 +125,7 @@ describe('no screen renders an email address (F-235)', () => {
                         invite_id: 'i1',
                         experience_id: 'e1',
                         experience_name: 'Tahoe Trip 2026',
+                        invited_by: 'inviter-id',
                         invited_by_name: invitedByName,
                         created_at: '2026-08-05T12:00:00Z',
                       },

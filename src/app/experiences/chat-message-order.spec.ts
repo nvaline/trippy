@@ -1,3 +1,5 @@
+import { BlocksService } from '../friends/blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ExperienceChatStore } from './experience-chat.store';
@@ -71,6 +73,7 @@ describe('ExperienceChatStore — message order (F-117)', () => {
     onInsert = null;
     TestBed.configureTestingModule({
       providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
         ExperienceChatStore,
         { provide: SupabaseService, useValue: supabaseStub() },
         { provide: AuthService, useValue: { userId: () => 'me' } },
@@ -86,7 +89,6 @@ describe('ExperienceChatStore — message order (F-117)', () => {
       ],
     });
     store = TestBed.inject(ExperienceChatStore);
-    store.messages.set([]);
   });
 
   it('registers a realtime INSERT handler, so the specs below test the real path', () => {

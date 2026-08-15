@@ -6,6 +6,7 @@ import { ItineraryStore } from './itinerary.store';
 import { Idea } from '../dashboard/experience';
 import { RefreshGate } from './refresh-gate';
 import { describeWriteError, isStaleStateError } from '../core/supabase-error';
+import { BlocksService } from '../friends/blocks.service';
 
 /**
  * The suggestion board: ideas, votes, and promoting an idea into a real
@@ -23,6 +24,7 @@ export class IdeasStore {
   private readonly supabase = inject(SupabaseService);
   private readonly context = inject(ExperienceContext);
   private readonly itineraryStore = inject(ItineraryStore);
+  private readonly blocks = inject(BlocksService);
 
   private readonly refreshGate = new RefreshGate(() => void this.loadIdeas());
 
@@ -47,7 +49,15 @@ export class IdeasStore {
   readonly deletingIdeaIds = signal<Set<string>>(new Set());
   readonly deleteIdeaError = signal<string | null>(null);
 
-  readonly sortedIdeas = computed(() => [...this.ideas()].sort((a, b) => b.votes.length - a.votes.length));
+  // The template only ever reads this, never `ideas` raw — which is what lets
+  // the block filter (AS-10) live here with zero template change, and react
+  // to a block landing mid-session.
+  readonly sortedIdeas = computed(() => {
+    const blocked = this.blocks.blockedIds();
+    const visible =
+      blocked.size === 0 ? this.ideas() : this.ideas().filter((idea) => !blocked.has(idea.suggestedBy.id));
+    return [...visible].sort((a, b) => b.votes.length - a.votes.length);
+  });
 
   private async loadIdeas(): Promise<void> {
     if (!this.context.experience) {

@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ModalDirective } from './modal.directive';
 import { REPORT_REASONS, ReportKind, ReportReason, ReportService } from '../core/report.service';
+import { describeWriteError } from '../core/supabase-error';
+import { BlocksService } from '../friends/blocks.service';
 
 /**
  * One sheet for reporting anything (F-271).
@@ -51,6 +53,29 @@ import { REPORT_REASONS, ReportKind, ReportReason, ReportService } from '../core
             If you'd rather not be in this trip, you can leave it at any time from the members list —
             that takes effect immediately.
           </p>
+          <!--
+            The block offer appears only for member reports, and only because
+            the capability exists (AS-10) — this file's standing rule. Blocking
+            is the reporter's own immediate remedy, the thing the paragraph
+            above could not offer before: it needs nobody to act.
+          -->
+          @if (kind() === 'member' && !blockedNow()) {
+            <button
+              type="button"
+              (click)="blockReported()"
+              [disabled]="blocking()"
+              class="w-full mb-2 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-sm font-semibold rounded-lg px-4 py-3 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-60"
+            >
+              {{ blocking() ? 'Blocking…' : 'Block ' + label() + ' too' }}
+            </button>
+          } @else if (kind() === 'member' && blockedNow()) {
+            <p class="text-sm text-emerald-700 dark:text-emerald-400 mb-2 text-center" aria-live="polite">
+              Blocked. Their content is hidden from you — undo anytime from your profile.
+            </p>
+          }
+          @if (blockError(); as error) {
+            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-2 text-center">{{ error }}</p>
+          }
           <button
             type="button"
             (click)="closed.emit()"
@@ -154,10 +179,30 @@ export class ReportSheetComponent {
   readonly closed = output<void>();
 
   protected readonly reportService = inject(ReportService);
+  private readonly blocks = inject(BlocksService);
   protected readonly reasons = REPORT_REASONS;
   protected reason: ReportReason = 'harassment';
   protected note = '';
   protected readonly sent = signal(false);
+
+  protected readonly blocking = signal(false);
+  protected readonly blockError = signal<string | null>(null);
+  /** Live rather than latched, so an already-blocked member reads as done. */
+  protected readonly blockedNow = computed(
+    () => this.kind() === 'member' && this.blocks.blockedIds().has(this.targetId()),
+  );
+
+  protected async blockReported(): Promise<void> {
+    this.blocking.set(true);
+    this.blockError.set(null);
+    try {
+      await this.blocks.block(this.targetId());
+    } catch (error) {
+      this.blockError.set(describeWriteError(error, "Couldn't block that member. Try again."));
+    } finally {
+      this.blocking.set(false);
+    }
+  }
 
   protected async submit(): Promise<void> {
     const ok = await this.reportService.report({

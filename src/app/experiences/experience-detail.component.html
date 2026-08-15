@@ -1277,9 +1277,64 @@
                   </button>
                 }
               }
+
+              <!-- Block sits OUTSIDE the branch chain above on purpose: Report
+                   renders only for non-organisers and Remove replaces it for
+                   organisers, but blocking is every member's own right on
+                   every row that isn't them — an organiser can block too
+                   (AS-10, Apple guideline 1.2). -->
+              @if (!context.isMe(m)) {
+                @if (store.blockedIds().has(m.id)) {
+                  <button
+                    type="button"
+                    (click)="store.unblockMember(m.id)"
+                    [attr.aria-label]="'Unblock ' + m.displayName"
+                    class="shrink-0 text-xs font-medium text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 px-2 py-2 -my-2"
+                  >
+                    Unblock
+                  </button>
+                } @else if (store.confirmingBlockId() === m.id) {
+                  <span class="flex items-center gap-1 shrink-0 text-xs">
+                    <button
+                      type="button"
+                      (click)="store.blockMember(m.id)"
+                      class="font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 px-1 py-2"
+                    >
+                      Block
+                    </button>
+                    <button
+                      type="button"
+                      (click)="store.confirmingBlockId.set(null)"
+                      class="font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 px-1 py-2"
+                    >
+                      Cancel
+                    </button>
+                  </span>
+                } @else {
+                  <button
+                    type="button"
+                    (click)="store.confirmingBlockId.set(m.id)"
+                    [attr.aria-label]="'Block ' + m.displayName"
+                    class="shrink-0 text-xs font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 px-2 py-2 -my-2"
+                  >
+                    Block
+                  </button>
+                }
+              }
             </li>
           }
         </ul>
+
+        @if (store.confirmingBlockId()) {
+          <!-- Unconditional statement of what the button does, the Leave
+               warning's shape: blocking is silent and narrow, and a user
+               pressing it deserves to know both halves. -->
+          <p class="text-xs text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-800/60 rounded-lg px-3 py-2 mb-3">
+            Blocking hides their photos, messages, comments and ideas from you, and stops their invites
+            and friend requests reaching you. They aren't told, they stay in the trip, and shared
+            expenses are unaffected. Undo it anytime from your profile.
+          </p>
+        }
 
         @if (store.confirmingLeave()) {
           <!-- Stated unconditionally, not computed. A balance only loads if the
