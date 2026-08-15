@@ -11,77 +11,146 @@
   </header>
 
   <main class="max-w-lg mx-auto px-6 py-8">
-    <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-5">
-      <div>
-        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="name">Name</label>
-        <input
-          id="name"
-          type="text"
-          formControlName="name"
-          maxlength="120"
-          placeholder="Tahoe Trip 2026"
-          class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-        />
-        @if (form.controls.name.invalid && form.controls.name.touched) {
-          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Give your experience a name.</p>
-        }
-      </div>
-
-      <div>
-        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="location">Location</label>
-        <app-location-autocomplete
-          formControlName="location"
-          inputId="location"
-          placeholder="Lake Tahoe, CA"
-          inputClass="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          (coordsChange)="pickedCoords = $event"
-        />
-      </div>
-
-      <div class="grid grid-cols-2 gap-4">
-        <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="startDate">Start date</label>
-          <input
-            id="startDate"
-            type="date"
-            formControlName="startDate"
-            class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          />
-          @if (form.controls.startDate.invalid && form.controls.startDate.touched) {
-            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Pick a start date.</p>
-          }
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="endDate">End date</label>
-          <input
-            id="endDate"
-            type="date"
-            formControlName="endDate"
-            [attr.min]="form.controls.startDate.value || null"
-            class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          />
-          @if (form.errors?.['dateRange'] && form.controls.endDate.touched) {
-            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">End date can't be before the start date.</p>
-          }
-        </div>
-      </div>
-
-      @if (error(); as message) {
-        <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
-      }
-
-      <div class="flex items-center gap-3 pt-2">
-        <button
-          type="submit"
-          [disabled]="submitting()"
-          class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+    @if (createdWithInviteFailures(); as created) {
+      <!-- The trip exists, so the form (and above all its Create button) must
+           not: pressing it again would create a second trip. Only the invites
+           failed, and only some of them can have — this panel says so instead
+           of navigating silently past it. -->
+      <div class="text-center py-8 space-y-4">
+        <p role="alert" class="text-sm text-amber-700 dark:text-amber-400">
+          Trip created, but {{ created.failed }} {{ created.failed === 1 ? 'invitation' : 'invitations' }}
+          couldn't be sent — you can invite them from the trip page.
+        </p>
+        <a
+          [routerLink]="['/experiences', created.id]"
+          class="inline-flex items-center justify-center bg-indigo-600 text-white text-sm font-semibold rounded-lg px-6 py-3 hover:bg-indigo-700 transition-colors"
         >
-          {{ submitting() ? 'Creating…' : 'Create Experience' }}
-        </button>
-        <a routerLink="/dashboard" class="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 px-4 py-2.5">
-          Cancel
+          Go to trip
         </a>
       </div>
-    </form>
+    } @else {
+      <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-5">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="name">Name</label>
+          <input
+            id="name"
+            type="text"
+            formControlName="name"
+            maxlength="120"
+            placeholder="Tahoe Trip 2026"
+            class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          @if (form.controls.name.invalid && form.controls.name.touched) {
+            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Give your experience a name.</p>
+          }
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="location">Location</label>
+          <app-location-autocomplete
+            formControlName="location"
+            inputId="location"
+            placeholder="Lake Tahoe, CA"
+            inputClass="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+            (coordsChange)="pickedCoords.set($event)"
+          />
+          <!-- Confirms a fresh pick and nothing else: picking a suggestion
+               captures exact coordinates, and any keystroke afterwards discards
+               them — a mechanic that was previously invisible. `polite`, not
+               role="alert": recomputed guidance about input, not a refusal
+               (F-240). -->
+          @if (pickedCoords()) {
+            <p aria-live="polite" class="text-xs text-emerald-700 dark:text-emerald-400 mt-1">
+              📍 Pinned to the map — this exact spot will show on your trip.
+            </p>
+          }
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="startDate">Start date</label>
+            <input
+              id="startDate"
+              type="date"
+              formControlName="startDate"
+              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+            />
+            @if (form.controls.startDate.invalid && form.controls.startDate.touched) {
+              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Pick a start date.</p>
+            }
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="endDate">End date</label>
+            <input
+              id="endDate"
+              type="date"
+              formControlName="endDate"
+              [attr.min]="form.controls.startDate.value || null"
+              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+            />
+            @if (form.errors?.['dateRange'] && form.controls.endDate.touched) {
+              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">End date can't be before the start date.</p>
+            }
+          </div>
+        </div>
+
+        <!-- What the dates MEAN, said before submit: a blank end date silently
+             becomes a one-day trip. `polite` for the F-240 reason above. -->
+        @if (tripLength(); as length) {
+          <p aria-live="polite" class="text-xs text-gray-500 dark:text-gray-400 -mt-2">{{ length }}</p>
+        }
+
+        <!-- Only rendered when the user HAS friends on trippy: for everyone
+             else the share link on the trip page is the real invite path, and
+             an "add friends" detour here would abandon the half-typed form. -->
+        @if (friendsService.friends().length > 0) {
+          <fieldset>
+            <legend class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+              Who's coming?
+              <span class="font-normal text-gray-500 dark:text-gray-400">They'll get an invitation.</span>
+            </legend>
+            <div class="flex flex-wrap gap-2">
+              @for (friend of friendsService.friends(); track friend.user.id) {
+                <button
+                  type="button"
+                  (click)="toggleFriend(friend.user.id)"
+                  [attr.aria-pressed]="selectedFriendIds().has(friend.user.id)"
+                  class="inline-flex items-center gap-2 min-h-11 rounded-full border px-3 py-1.5 text-sm transition-colors"
+                  [class]="
+                    selectedFriendIds().has(friend.user.id)
+                      ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-semibold'
+                      : 'border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500'
+                  "
+                >
+                  <span
+                    class="h-6 w-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0 {{ friend.user.color }}"
+                  >
+                    {{ friend.user.initials }}
+                  </span>
+                  {{ friend.user.displayName }}
+                </button>
+              }
+            </div>
+          </fieldset>
+        }
+
+        @if (error(); as message) {
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
+        }
+
+        <div class="flex items-center gap-3 pt-2">
+          <button
+            type="submit"
+            [disabled]="submitting()"
+            class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+          >
+            {{ submitting() ? 'Creating…' : 'Create Experience' }}
+          </button>
+          <a routerLink="/dashboard" class="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 px-4 py-2.5">
+            Cancel
+          </a>
+        </div>
+      </form>
+    }
   </main>
 </div>

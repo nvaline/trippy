@@ -888,6 +888,44 @@ itinerary showing **Join**, dev1 then invited that user, and pressing Join with 
 invite / Decline** — no duplicate row written. **950 specs / 155 script tests**, lint, both
 typechecks and the build green by exit code.
 
+**Creating a trip now starts the group (2026-08-14): friend chips on the create form, the dates
+explained before submit, and the location pick confirmed.** Three owner-picked enhancements to
+`/experiences/new`, all client-only — the server side already existed. Four things worth not
+rediscovering:
+
+- **The creator can invite the instant the insert lands** — `handle_new_experience` makes them a
+  member, so `experience_member_invites` inserts pass the members-can-invite policy immediately,
+  and picking chips from the friends list satisfies the friends-only clause by construction. A
+  failed invite therefore means "the network went away", and it is NOT navigated past silently:
+  the form is replaced by a "Trip created, but N invitations couldn't be sent" panel with a Go to
+  trip link, because the one thing that must not survive that state is a still-pressable Create
+  button over a trip that already exists.
+- **With nobody invited in-app, the trip page opens its own invite modal on arrival** (router
+  state `openInvite`, cleared via `history.replaceState` because history.state survives a reload
+  in some browsers). The chips only cover people already on trippy; for everyone else the share
+  link is the invite path, and this hands it over at the moment it matters. No friends on the
+  app → the chips section does not render at all, on purpose — an "add friends" detour would
+  abandon the half-typed form.
+- **`describeTripLength` (dashboard/experience.ts) says what a blank end date means** — both forms
+  submit `endDate || startDate`, and that interpretation existed only in the submit handlers. It
+  re-derives the UTC-day-number arithmetic rather than importing `daysBetween`, because
+  calendar-months imports from experience.ts and the cycle is not worth three lines. Rendered
+  `aria-live="polite"` (F-240: recomputed guidance, not a refusal), and it yields `null` for an
+  inverted range so it never competes with the validator's error. Same line in the edit dialog,
+  where it matters more than it looks: a one-day trip reopens with a BLANK end field.
+- **The pin confirmation lives in the parent, not the autocomplete** — the component cannot know
+  whether the trip already has coordinates from an earlier session (the edit case), so a
+  component-owned line would claim "not pinned" falsely. The parent's line only confirms a fresh
+  pick; its absence claims nothing. `editPickedCoords` became a signal for it.
+
+Mutation-verified (all three behaviours knocked out in one run: exactly the six intended specs
+red), and **verified live on dev end to end**: the summary line moved through one-day → "6 days ·
+Aug 20 – 25" while typing, the pin line appeared on a real Photon pick and withdrew on the next
+keystroke, a chip-selected create sent a real invite (row confirmed in
+`experience_member_invites`, modal shows "Invited · awaiting response"), a solo create landed with
+the invite modal auto-opened and the share link ready, and a refresh did NOT re-open it. **970
+specs / 155 script tests**, lint, both typechecks and the build green by exit code.
+
 **Locations autocomplete as you type (2026-08-13), and a picked place carries its exact
 coordinates.** `src/app/shared/location-autocomplete.component.ts` (a ControlValueAccessor, so both
 forms kept `formControlName="location"`) + `location-search.service.ts`, in the create form and the

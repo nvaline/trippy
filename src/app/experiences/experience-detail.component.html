@@ -859,9 +859,18 @@
                   inputId="edit-location"
                   [modalInitialFocus]="true"
                   inputClass="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:border-indigo-500 focus:outline-none"
-                  (coordsChange)="editPickedCoords = $event"
+                  (coordsChange)="editPickedCoords.set($event)"
                 />
               </div>
+              <!-- Confirms a fresh pick only — its absence claims nothing about
+                   a trip pinned in an earlier session, which is why this lives
+                   in the parent and not the autocomplete (the component cannot
+                   know what is already persisted). -->
+              @if (editPickedCoords()) {
+                <p aria-live="polite" class="text-xs text-emerald-700 dark:text-emerald-400 mt-1">
+                  📍 Pinned to the map — this exact spot will show on your trip.
+                </p>
+              }
             </div>
 
             <div class="flex gap-3">
@@ -885,6 +894,13 @@
 
             @if (editForm.errors?.['dateRange']) {
               <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">The end date can't be before the start date.</p>
+            }
+
+            <!-- A one-day trip reopens with a BLANK end field (see
+                 openEditExperience), so without this line the blank reads as
+                 "unset" when it means "same day". `polite`, F-240. -->
+            @if (editTripLength(); as length) {
+              <p aria-live="polite" class="text-xs text-gray-500 dark:text-gray-400">{{ length }}</p>
             }
 
             <!-- A warning, not a block: the items are untouched, they just stop

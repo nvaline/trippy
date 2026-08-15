@@ -218,6 +218,45 @@ export function formatDateRange(startDate: string, endDate: string): string {
 }
 
 /**
+ * One line saying what the chosen dates MEAN: "5 days · Aug 2 – 8", or the
+ * one-day hint when the end date is blank or equal to the start.
+ *
+ * Exists because the create and edit forms interpret a blank end date silently —
+ * both submit `endDate || startDate`, so leaving the field empty creates a
+ * one-day trip with nothing on screen saying so. This is that interpretation,
+ * spoken before submit instead of discovered after.
+ *
+ * Returns null with no start date (nothing to describe yet) and for an
+ * inverted range (the dateRangeValidator's error message owns that state — two
+ * messages about the same fields would compete).
+ *
+ * The day arithmetic is the same UTC-day-number technique as
+ * `calendar-months.ts`'s daysBetween, re-derived rather than imported because
+ * that module imports from this one and the cycle is not worth three lines.
+ */
+export function describeTripLength(startDate: string, endDate: string): string | null {
+  if (!startDate) {
+    return null;
+  }
+
+  if (!endDate || endDate === startDate) {
+    return `One-day trip · ${formatDateRange(startDate, startDate)} — add an end date if it's longer.`;
+  }
+
+  if (endDate < startDate) {
+    return null;
+  }
+
+  const dayNumber = (iso: string): number => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return Date.UTC(y, m - 1, d) / 86_400_000;
+  };
+  const days = dayNumber(endDate) - dayNumber(startDate) + 1;
+
+  return `${days} days · ${formatDateRange(startDate, endDate)}`;
+}
+
+/**
  * Formats a Date as 'YYYY-MM-DD' using its *local* calendar fields.
  *
  * Deliberately not toISOString(): every date in this app is a wall-calendar
