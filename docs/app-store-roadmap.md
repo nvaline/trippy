@@ -4,6 +4,11 @@
 contract: items carry `AS-nn` ids and a Status column, updated in place and dated. The auditors
 report defects in what exists; this tracks a road being built.
 
+**The code side has its own design document: `docs/ios-technical-plan.md`** (2026-08-15) —
+file-level designs, the constraint map against existing machinery (the `emailRedirectTo`
+origin-pinning being the finding that shapes the auth design), and wave sequencing for every
+`AS-nn` that is engineering. Execute from there; track status here.
+
 **Researched 2026-08-15.** Every policy claim was fetched that day from the cited URL, not
 recalled. Apple moves its review guidelines and SDK mandates on its own schedule — re-verify dated
 claims before acting if months have passed. Prior art: `docs/mobile-evaluation.md` (PWA → Capacitor
@@ -177,5 +182,7 @@ All fetched 2026-08-15:
 
 ## Changelog
 
+- **2026-08-15 (later)** — `docs/ios-technical-plan.md` added: the engineering design for every
+  code-side `AS-nn` (WP-A1..A7, constraint map, wave sequencing).
 - **2026-08-15** — document created; research pass over nine policy surfaces; sibling to
   `docs/play-store-roadmap.md`.
