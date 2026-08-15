@@ -102,6 +102,51 @@ list failing at its one job. The full `db:*`, `audit:*` and `monitors:*` familie
   `source <(ng completion script)` line with `command -v ng` — unguarded, it printed
   `command not found: ng` in every new shell.
 
+## The two machines
+
+trippy is developed from **two machines** — a Windows desktop and a MacBook — and the assistant's
+per-session memory, plans and scratchpad are **per-machine and do not travel**. This repo is the
+only shared brain: anything both machines' sessions must know belongs in this file, never in
+session memory. Expectations are identical on both — same gates, same dev-only probe rules, same
+deploy rules, same verification standards; only the *mechanics* differ, and those differences are
+this section's subject.
+
+**Identify the machine** from the session's own environment header (`Platform: win32` vs `darwin`),
+and measure the details with **`node scripts/whereami.mjs`** — deliberately not an npm script, so
+adding it cost no deploy. It prints the machine, toolchain, `.env.audit` key names (values never;
+dev-account emails yes, because the mapping differs per machine), and machine-bound duties. Its
+own header records two Windows spawning traps it absorbs.
+
+| | **Windows desktop** (measured 2026-08-15) | **MacBook** (recorded 2026-08-09/13 — re-run `whereami` there and refresh this column) |
+|---|---|---|
+| host / OS | `DESKTOP-MD20NM9`, Windows 11 Pro | macOS (version unrecorded; App Store work needs Sequoia 15.6+, see roadmap AS-02) |
+| shell | PowerShell 5.1 primary + Git Bash (quirks throughout this file) | zsh (`~/.zshrc` guards `ng completion`) |
+| node | v22.16.0 / npm 11.4.2 via **nvm-windows** (`C:\nvm4w`) | via **nvm** (`.nvmrc` pins 22.12.0; default alias fixed 2026-08-04) |
+| gpg | Git for Windows copy, off PATH (`gpgTool()` resolves it) | works from PATH |
+| Postgres tools | on PATH | Homebrew, **off PATH** — run `db:backup` with `PG_BIN=/usr/local/opt/postgresql@17/bin` |
+| `.env.audit` | **full set**: both DB passwords, both service-role keys, `BACKUP_PASSPHRASE`, UptimeRobot; `DEV_USER_{1,2,3}` → **dev1/dev2/dev3**@trippy.local | last recorded: DB passwords + prod service role, **no dev service role**; `DEV_USER_{1,2,3}` → **dev4/dev5/dev6**@trippy.local |
+| machine-bound duties | **the nightly backup** ("trippy nightly backup" Scheduled Task, 03:30, measured registered); Chrome + claude-in-chrome sessions to date | **App Store / Xcode work** (docs/app-store-roadmap.md), the historical audit runs |
+
+Rules that follow, each learned rather than invented:
+
+- **The same `DEV_USER_n` names mean different accounts on each machine** (dev1–3 here, dev4–6
+  there). A probe transcript from one machine names accounts the other cannot sign in as; never
+  reuse recorded credentials across machines without checking `whereami`.
+- **Measurements in this file must name their machine** (standing convention, now written down):
+  "verified on the Mac" and "measured on the desktop" age differently, and two sections of this
+  file contradicted each other for days because each was true on its own machine.
+- **Two known contradictions pending reconciliation** (2026-08-15, both from Mac-era notes that
+  this desktop's measurements now contradict): the auditing section's "still absent: the dev
+  service-role key" — present here, so the F-243 cascade probe CAN run from this machine; and the
+  backup section's "`BACKUP_PASSPHRASE` absent from this machine, so offsite self-skips" —
+  present here now, so the offsite half should be running: check `backup_runs.offsite` next
+  backup review.
+- **`.env.audit` is per-machine, gitignored, LF-only** on both (the CRLF trap is
+  `check-live-schema.mjs`'s; `whereami` checks it).
+- **Line endings:** the repo checks out CRLF on Windows and LF on the Mac; `verify:deploy` exists
+  partly because a CRLF checkout silently breaks the CSP inline-script hash. Don't hand-fix
+  ending-only diffs; let git's config own it.
+
 ## Git
 
 Repo was initialized automatically by `ns create` with an initial commit; the project was later pivoted from a NativeScript mobile app (Android/iOS) to a plain Angular web app, dropping all NativeScript/native-platform scaffolding.
