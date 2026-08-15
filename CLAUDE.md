@@ -114,6 +114,14 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
   rewrite — 21 templates and 492 Tailwind attributes now exist that did not when this repo pivoted
   away from NativeScript on 2026-07-29, so that move is no longer cheap in reverse.
 
+  **The Play Store road has its own tracked plan: `docs/play-store-roadmap.md`** (researched
+  2026-08-15, nine policy surfaces fetched that day) — deliberately OUTSIDE the audit ledger, with
+  its own `PS-nn` ids and statuses. Three calendar facts from it worth knowing without opening it:
+  the closed-testing rule (12 testers, 14 continuous days) dominates the timeline and recruiting
+  starts before any build work matters; new apps must target API 36 from 2026-08-31 while the TWA
+  tooling still templates 35; and the TWA route needs a minimal service worker after all, which
+  must be designed against F-181's stale-chunk recovery rather than beside it.
+
   Four things follow from it that affect work happening now, listed here because they are easy to
   forget while doing something else:
 
