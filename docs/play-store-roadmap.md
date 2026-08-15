@@ -7,6 +7,10 @@ statuses in place and date them. The playstore auditor's reports
 (`audit/reports/playstore/`) remain its own lane and may cite this file, but nothing here is a
 finding.
 
+**The code side has its own design document: `docs/android-technical-plan.md`** (2026-08-15) —
+file-level designs, the constraint map against existing guards, and the wave sequencing for every
+`PS-nn` that is engineering. Execute from there; track status here.
+
 **Researched 2026-08-15.** Every policy claim below was fetched that day from the cited URL, not
 recalled. Play policies move on a published schedule — re-verify the dated claims before acting on
 them if months have passed. Prior art: `audit/reports/playstore/2026-08-11-playstore.md` (the gate
@@ -193,5 +197,7 @@ All fetched 2026-08-15 unless noted:
 
 ## Changelog
 
+- **2026-08-15 (later)** — `docs/android-technical-plan.md` added: the engineering design for
+  every code-side `PS-nn` (WP-1..WP-6, constraint map, wave sequencing).
 - **2026-08-15** — document created; research pass over nine policy surfaces; supersedes the
   2026-08-11 audit gate table as the tracked plan (that report remains the audit lane's record).
