@@ -370,6 +370,38 @@ export type Database = {
           },
         ]
       }
+      device_push_tokens: {
+        Row: {
+          created_at: string
+          keys: Json | null
+          platform: string
+          token: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          keys?: Json | null
+          platform: string
+          token: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          keys?: Json | null
+          platform?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "device_push_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       expense_splits: {
         Row: {
           expense_id: string
@@ -1004,6 +1036,7 @@ export type Database = {
       }
       notifications: {
         Row: {
+          actor_id: string | null
           body: string
           created_at: string
           experience_id: string | null
@@ -1012,6 +1045,7 @@ export type Database = {
           recipient_id: string
         }
         Insert: {
+          actor_id?: string | null
           body: string
           created_at?: string
           experience_id?: string | null
@@ -1020,6 +1054,7 @@ export type Database = {
           recipient_id: string
         }
         Update: {
+          actor_id?: string | null
           body?: string
           created_at?: string
           experience_id?: string | null
@@ -1028,6 +1063,13 @@ export type Database = {
           recipient_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "notifications_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "notifications_experience_id_fkey"
             columns: ["experience_id"]
@@ -1080,6 +1122,39 @@ export type Database = {
           paypal_handle?: string | null
           theme_preference?: string
           venmo_handle?: string | null
+        }
+        Relationships: []
+      }
+      push_send_runs: {
+        Row: {
+          delivered: number
+          detail: string | null
+          id: string
+          notification_id: string | null
+          outcome: string
+          pruned: number
+          ran_at: string
+          tokens_attempted: number
+        }
+        Insert: {
+          delivered?: number
+          detail?: string | null
+          id?: string
+          notification_id?: string | null
+          outcome: string
+          pruned?: number
+          ran_at?: string
+          tokens_attempted?: number
+        }
+        Update: {
+          delivered?: number
+          detail?: string | null
+          id?: string
+          notification_id?: string | null
+          outcome?: string
+          pruned?: number
+          ran_at?: string
+          tokens_attempted?: number
         }
         Relationships: []
       }
@@ -1411,6 +1486,10 @@ export type Database = {
       recent_client_report_count: {
         Args: { p_hours?: number }
         Returns: number
+      }
+      register_push_token: {
+        Args: { p_keys: Json; p_platform: string; p_token: string }
+        Returns: undefined
       }
       remove_experience_member: {
         Args: { p_experience_id: string; p_user_id: string }

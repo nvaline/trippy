@@ -62,6 +62,7 @@
     "audit:e2e:organiser-moderation": "node audit/probes/suites/organiser-moderation-e2e.mjs",
     "audit:e2e:role-management": "node audit/probes/suites/role-management-e2e.mjs",
     "audit:e2e:blocks": "node audit/probes/suites/user-blocks-e2e.mjs",
+    "audit:e2e:push-tokens": "node audit/probes/suites/push-tokens-e2e.mjs",
     "deploys:today": "node scripts/deploys-today.mjs"
   },
   "dependencies": {

@@ -83,7 +83,7 @@ shapes**:
 | id | item | detail | who | status |
 |---|---|---|---|---|
 | AS-10 | **User blocking (guideline 1.2)** | **Done 2026-08-15** (per D-A6, decided): `user_blocks` migration + `BlocksService` + filtering at every expressive-content seam, Block/Unblock in the members sheet, "Block them too" on a sent member report, a Blocked list on the profile. 11-assertion two-account e2e, mutation-verified specs, live two-account walk on dev including the realtime never-appears case. Blocking a member also pre-closes Play's public-UGC tripwire | code | **done** |
-| AS-11 | **Push delivery (guideline 4.2 answer)** | Per D-A4: APNs registration via Capacitor push plugin; a sender Edge Function fired from the existing notification triggers; deep-link taps into the right trip. Note web push inside the future TWA can share the sender — build it once, two channels benefit | code | todo |
+| AS-11 | **Push delivery (guideline 4.2 answer)** | **Web channel done 2026-08-15** (WP-A2 phase 1): `device_push_tokens` + `notifications.actor_id` + a fail-open webhook trigger → `push-sender` Edge Function (vault-wired, aes128gcm, blocked-actor suppression per AS-10, 404/410 pruning, `push_send_runs` audit) + a push-only `sw.js` and in-context permission UX. A new "you were invited" writer joined the four existing ones. **APNs remains** (phase 2, blocked on AS-01 + WP-A3): the sender gains the `platform='ios'` branch; no schema change — that was the point of the platform column | code | **web done; APNs todo** |
 | AS-12 | Review/demo account upkeep | The Play road's PS-12 account, reused: reusable, OTP-free, English notes, seeded demo trip. One account, two consoles | Nick + code | todo |
 
 ## Phase 2 — Capacitor packaging (code)

@@ -3,6 +3,8 @@ import { signal } from '@angular/core';
 import { AuthService } from './auth.service';
 import { SupabaseService } from './supabase.service';
 import { NotificationsService } from './notifications.service';
+import { BlocksService } from '../friends/blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 
 /**
  * F-143's client half. `notifications-e2e.mjs` proves the database side — who
@@ -39,6 +41,7 @@ describe('NotificationsService (F-143)', () => {
         NotificationsService,
         { provide: SupabaseService, useValue: { client: { from } } },
         { provide: AuthService, useValue: { userId: () => 'u1', profile: signal(null) } },
+        { provide: BlocksService, useValue: blocksServiceStub() },
       ],
     });
 

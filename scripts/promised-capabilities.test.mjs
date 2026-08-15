@@ -269,6 +269,32 @@ test('the privacy policy names chat archiving if and only if the archive exists'
   );
 });
 
+/**
+ * The push disclosure and the push machinery have to agree (WP-A2).
+ *
+ * Same biconditional shape as the two above. Web push routes every
+ * notification through a browser vendor's push service — a third party the
+ * policy did not previously name — with the payload end-to-end encrypted so
+ * the vendor relays ciphertext. The table without the disclosure is a policy
+ * that omits a real third party; the disclosure without the table claims a
+ * capability that does not exist.
+ */
+test('the privacy policy names push delivery if and only if the token registry exists', () => {
+  const schema = read('supabase/schema.sql');
+  const policy = read('src/app/legal/privacy.component.html');
+
+  const registryExists = /create table device_push_tokens/.test(schema);
+  const policyNamesPush = /push service/i.test(policy);
+
+  assert.equal(
+    policyNamesPush,
+    registryExists,
+    registryExists
+      ? 'device_push_tokens exists but the privacy policy does not name push delivery (WP-A2)'
+      : 'the privacy policy describes push delivery that does not exist',
+  );
+});
+
 test('the policy still refuses third-party analytics and tracking', () => {
   // The part that must survive the rewrite. "No analytics" became "no
   // third-party analytics" so the sentence could stay true — that is a

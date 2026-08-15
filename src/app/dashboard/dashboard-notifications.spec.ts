@@ -7,7 +7,8 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { AppNotification, NotificationsService } from '../core/notifications.service';
-import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
+import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub, pushServiceStub } from '../../testing/store-stubs';
+import { PushService } from '../core/push.service';
 
 /**
  * The notifications section on the dashboard (F-143) — the surface that
@@ -28,6 +29,7 @@ describe('DashboardComponent — notifications', () => {
     id: 'n1',
     body: 'The experience "Tahoe Trip 2026" was deleted and is no longer available.',
     experienceId: null,
+    actorId: null,
     readAt: null,
     createdAt: new Date('2026-08-05T10:00:00Z'),
   };
@@ -35,6 +37,7 @@ describe('DashboardComponent — notifications', () => {
     id: 'n2',
     body: '"Sushi dinner" on Tue, Aug 11 was removed from Kyoto Autumn 2026.',
     experienceId: 'e1',
+    actorId: 'u2',
     readAt: new Date('2026-08-05T11:00:00Z'),
     createdAt: new Date('2026-08-05T09:00:00Z'),
   };
@@ -48,6 +51,7 @@ describe('DashboardComponent — notifications', () => {
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
       providers: [
+        { provide: PushService, useValue: pushServiceStub() },
         provideRouter([]),
         {
           provide: ExperienceService,
@@ -62,6 +66,7 @@ describe('DashboardComponent — notifications', () => {
         {
           provide: NotificationsService,
           useValue: {
+            refresh: () => undefined,
             notifications: notifications.asReadonly(),
             unreadCount: signal(initial.filter((n) => n.readAt === null).length),
             loadFailed: signal(false),

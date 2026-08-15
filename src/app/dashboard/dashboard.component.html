@@ -155,6 +155,35 @@
       </section>
     }
 
+    @if (push.canOffer() || push.deniedJustNow()) {
+      <!-- WP-A2: the in-context permission ask. Renders only while asking is
+           possible ('default'), or once right after an in-session deny — a
+           permanently-denied browser sees no push UI at all on later visits,
+           because a recurring "here's how to change your mind" card is
+           nagging, and a dead button would be F-106's defect. -->
+      <section class="mb-8">
+        <div class="flex flex-wrap items-center gap-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm px-4 py-3">
+          @if (push.deniedJustNow()) {
+            <p class="flex-1 min-w-0 text-sm text-gray-500 dark:text-gray-400">
+              Notifications are blocked for this site. To turn them on later, allow notifications for
+              itrippy.net in your browser's site settings.
+            </p>
+          } @else {
+            <p class="flex-1 min-w-0 text-sm text-gray-600 dark:text-gray-300">
+              Get notified when trip plans change — invitations, assignments, and cancellations.
+            </p>
+            <button
+              type="button"
+              (click)="enablePush()"
+              class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors shrink-0"
+            >
+              Turn on notifications
+            </button>
+          }
+        </div>
+      </section>
+    }
+
     @if (notifications().length > 0 || notificationsLoadFailed()) {
       <section class="mb-8">
         <div class="flex items-center justify-between gap-3 mb-3">

@@ -620,10 +620,11 @@ begin
 
   -- Self-contained text: experience_id is ON DELETE SET NULL, so a body that
   -- leaned on the join would go meaningless when the experience went away.
-  insert into public.notifications (experience_id, recipient_id, body)
+  insert into public.notifications (experience_id, recipient_id, actor_id, body)
   select
     old.experience_id,
     a.user_id,
+    auth.uid(),
     '"' || old.title || '" on ' || to_char(old.item_date, 'FMDy, FMMon FMDD') ||
       ' was removed from ' || v_experience_name || '.'
   from public.itinerary_item_attendees a
@@ -659,6 +660,13 @@ create table notifications (
   id uuid primary key default gen_random_uuid(),
   experience_id uuid references experiences (id) on delete set null,
   recipient_id uuid not null references profiles (id),
+  -- WHO caused it (WP-A2). Without this the AS-10 pre-commitment — a blocked
+  -- author's activity never pushes to their blocker — was impossible: rows
+  -- carried only recipient and body. Nullable, and the report writer
+  -- deliberately never sets it: reports are anonymous by design, and an actor
+  -- on that row would deanonymize the reporter. No cascade clause: profiles
+  -- are never deleted (F-243 anonymises), so the reference cannot dangle.
+  actor_id uuid references profiles (id),
   body text not null,
   read_at timestamptz,
   created_at timestamptz not null default now()
@@ -674,8 +682,8 @@ language plpgsql
 security definer set search_path = public
 as $$
 begin
-  insert into public.notifications (experience_id, recipient_id, body)
-  select old.id, user_id, 'The experience "' || old.name || '" was deleted and is no longer available.'
+  insert into public.notifications (experience_id, recipient_id, actor_id, body)
+  select old.id, user_id, auth.uid(), 'The experience "' || old.name || '" was deleted and is no longer available.'
   from public.experience_members
   where experience_id = old.id
     and user_id <> auth.uid();
@@ -688,6 +696,187 @@ revoke execute on function public.notify_members_of_experience_deletion() from p
 create trigger on_experience_deleted
   before delete on public.experiences
   for each row execute procedure public.notify_members_of_experience_deletion();
+
+-- ============================================================
+-- push delivery (WP-A2 phase 1): device_push_tokens, the invite
+-- writer, push_send_runs, and the webhook trigger.
+-- ============================================================
+--
+-- The sender is supabase/functions/push-sender; delivery routes through the
+-- browser vendors' push services with the payload end-to-end encrypted
+-- (aes128gcm), which is what the privacy policy's push disclosure describes.
+
+-- Where a browser's push subscription lives. Written ONLY through
+-- register_push_token below: a token endpoint is per-browser-profile, so when
+-- a second account signs in on the same browser the registration must STEAL
+-- the row from the previous account — an owner-only insert policy cannot
+-- cross that user boundary, and leaving the old row standing would push one
+-- user's notifications to a device now used by someone else.
+create table device_push_tokens (
+  user_id uuid not null references profiles (id) on delete cascade,
+  platform text not null,
+  -- Web: the push service endpoint URL. iOS (phase 2): the APNs device token.
+  token text not null,
+  -- Web: {p256dh, auth} from PushSubscription.getKey(). Null for APNs.
+  keys jsonb,
+  created_at timestamptz not null default now(),
+  primary key (token),
+  constraint device_push_tokens_platform_known check (platform in ('web', 'ios', 'android')),
+  constraint device_push_tokens_token_length check (char_length(token) <= 2048),
+  constraint device_push_tokens_keys_shape check (keys is null or (keys ? 'p256dh' and keys ? 'auth'))
+);
+
+alter table device_push_tokens enable row level security;
+
+create policy "owners can view their own push tokens" on device_push_tokens for select to authenticated
+  using (user_id = auth.uid());
+
+create policy "owners can delete their own push tokens" on device_push_tokens for delete to authenticated
+  using (user_id = auth.uid());
+
+-- No insert/update policy AND the verbs revoked (F-276's double spelling) —
+-- a restore re-grants ALL, and only a declared revoke comes back (F-215).
+revoke insert, update on table device_push_tokens from anon, authenticated;
+
+-- The sender fans out per recipient.
+create index device_push_tokens_user_idx on device_push_tokens (user_id);
+
+-- The steal-on-conflict register. SECURITY DEFINER because the token being
+-- claimed may currently belong to a DIFFERENT user (same browser, new
+-- account), and no owner-scoped policy can authorize touching that row.
+create function public.register_push_token(p_platform text, p_token text, p_keys jsonb)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_user uuid := auth.uid();
+begin
+  if v_user is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  -- One statement, so the steal is atomic: the previous holder's row is
+  -- replaced, never left beside the new one.
+  insert into device_push_tokens (user_id, platform, token, keys)
+  values (v_user, p_platform, p_token, p_keys)
+  on conflict (token) do update
+    set user_id = excluded.user_id,
+        platform = excluded.platform,
+        keys = excluded.keys,
+        created_at = now();
+end;
+$$;
+
+revoke execute on function public.register_push_token(text, text, jsonb) from public, anon;
+grant execute on function public.register_push_token(text, text, jsonb) to authenticated;
+
+-- "You were invited to a trip" — the single highest-value notification, and
+-- the one the D-A4 push pitch leans on.
+create function public.notify_invitee_of_experience_invite()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_experience_name text;
+  v_inviter_name text;
+begin
+  -- Belt to the friends-only policy's braces: never notify yourself.
+  if new.invitee_id = new.invited_by then
+    return new;
+  end if;
+
+  select name into v_experience_name from experiences where id = new.experience_id;
+  select display_name into v_inviter_name from profiles where id = new.invited_by;
+
+  insert into public.notifications (experience_id, recipient_id, actor_id, body)
+  values (
+    new.experience_id,
+    new.invitee_id,
+    new.invited_by,
+    coalesce(v_inviter_name, 'Someone') || ' invited you to "' || coalesce(v_experience_name, 'a trip') || '".'
+  );
+  return new;
+end;
+$$;
+
+revoke execute on function public.notify_invitee_of_experience_invite() from public, anon, authenticated;
+
+create trigger on_experience_member_invite_notify
+  after insert on public.experience_member_invites
+  for each row execute procedure public.notify_invitee_of_experience_invite();
+
+-- What the sender did — the storage_sweep_runs pattern exactly, for the same
+-- reason: a process that sends to third parties while nobody can audit it is
+-- a process nobody should trust.
+create table push_send_runs (
+  id uuid primary key default gen_random_uuid(),
+  ran_at timestamptz not null default now(),
+  notification_id uuid,
+  -- 'sent' | 'suppressed_block' | 'no_tokens' | 'error'
+  outcome text not null,
+  tokens_attempted int not null default 0,
+  delivered int not null default 0,
+  pruned int not null default 0,
+  detail text,
+  constraint push_send_runs_counts_sane
+    check (tokens_attempted >= 0 and delivered >= 0 and pruned >= 0 and delivered <= tokens_attempted)
+);
+
+-- RLS on, zero policies, declared revoke (F-276/F-215).
+alter table push_send_runs enable row level security;
+revoke select, insert, update, delete on table public.push_send_runs from anon, authenticated;
+
+create index push_send_runs_ran_at_idx on push_send_runs (ran_at desc);
+
+-- notifications insert → push-sender, through pg_net, URL and key from vault
+-- (per-project state created at function deploy — a hard-coded ref would have
+-- production calling dev, the storage-sweep lesson).
+create function public.push_notification_webhook()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_url text;
+  v_key text;
+begin
+  -- FAIL OPEN, whole body. This fires inside shopping assignment, itinerary
+  -- deletion, experience deletion, report submission and invite creation —
+  -- an exception here fails THOSE, and push is never worth that. Missing or
+  -- rotten vault config therefore means silently-no-push, which
+  -- push_send_runs going quiet makes visible on review.
+  begin
+    select decrypted_secret into v_url from vault.decrypted_secrets where name = 'push_sender_url';
+    select decrypted_secret into v_key from vault.decrypted_secrets where name = 'push_sender_key';
+    if v_url is null or v_key is null then
+      return new;
+    end if;
+
+    -- pg_net queues asynchronously, so this cannot slow the parent insert
+    -- even when the function is down; the fail-open block above is for
+    -- configuration errors, not latency.
+    perform net.http_post(
+      url := v_url,
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'Authorization', 'Bearer ' || v_key
+      ),
+      body := jsonb_build_object('notification_id', new.id)
+    );
+  exception when others then
+    null;
+  end;
+  return new;
+end;
+$$;
+
+revoke execute on function public.push_notification_webhook() from public, anon, authenticated;
+
+create trigger on_notification_push
+  after insert on public.notifications
+  for each row execute procedure public.push_notification_webhook();
 
 -- ============================================================
 -- shopping lists (shared per-experience lists; items assignable
@@ -898,10 +1087,11 @@ begin
 
   -- Self-contained text, like the deletion triggers: experience_id on the
   -- notification is ON DELETE SET NULL, so the body cannot lean on the join.
-  insert into public.notifications (experience_id, recipient_id, body)
+  insert into public.notifications (experience_id, recipient_id, actor_id, body)
   values (
     v_experience_id,
     new.assigned_to,
+    auth.uid(),
     coalesce(v_actor_name, 'Someone') || ' assigned you "' || new.name || '" in ' || v_experience_name || '.'
   );
   return new;
@@ -3052,6 +3242,7 @@ begin
   delete from experience_member_invites where invitee_id = v_user or invited_by = v_user;
   delete from experience_invites where created_by = v_user;
   delete from notifications where recipient_id = v_user;
+  delete from device_push_tokens where user_id = v_user;
   delete from friendships where user_id_1 = v_user or user_id_2 = v_user;
   delete from user_blocks where blocker_id = v_user or blocked_id = v_user;
   delete from experience_members where user_id = v_user;

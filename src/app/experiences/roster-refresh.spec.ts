@@ -26,7 +26,9 @@ import {
   friendsServiceStub,
   itineraryStoreStub,
   memberInvitesServiceStub,
+  pushServiceStub,
 } from '../../testing/store-stubs';
+import { PushService } from '../core/push.service';
 
 /**
  * The roster re-reads itself now (F-285).
@@ -78,6 +80,7 @@ describe('the roster refreshes like everything else (F-285)', () => {
 
       TestBed.configureTestingModule({
         providers: [
+        { provide: PushService, useValue: pushServiceStub() },
           ExperienceService,
           { provide: SupabaseService, useValue: supabaseStub() },
           { provide: AuthService, useValue: { userId: () => 'me' } },
@@ -145,6 +148,7 @@ describe('the roster refreshes like everything else (F-285)', () => {
       TestBed.overrideComponent(ExperienceDetailComponent, {
         set: {
           providers: [
+        { provide: PushService, useValue: pushServiceStub() },
             {
               provide: ExperienceContext,
               useValue: {
@@ -168,6 +172,7 @@ describe('the roster refreshes like everything else (F-285)', () => {
       await TestBed.configureTestingModule({
         imports: [ExperienceDetailComponent],
         providers: [
+        { provide: PushService, useValue: pushServiceStub() },
           provideRouter([]),
           { provide: ExperienceService, useValue: experienceServiceStub({ refresh }) },
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map() as never } } },
@@ -214,6 +219,7 @@ describe('the roster refreshes like everything else (F-285)', () => {
       await TestBed.configureTestingModule({
         imports: [DashboardComponent],
         providers: [
+        { provide: PushService, useValue: pushServiceStub() },
           provideRouter([]),
           { provide: ExperienceService, useValue: experienceServiceStub({ refresh }) },
           { provide: AuthService, useValue: { profile: signal({ display_name: 'Me', avatar_url: null }) } },
@@ -222,6 +228,7 @@ describe('the roster refreshes like everything else (F-285)', () => {
           {
             provide: NotificationsService,
             useValue: {
+            refresh: () => undefined,
               notifications: signal([]),
               unreadCount: signal(0),
               loadFailed: signal(false),
