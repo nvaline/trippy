@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ExpensesTabComponent } from './expenses-tab.component';
 import { Expense, ExpensesStore } from '../expenses.store';
@@ -25,6 +25,9 @@ import { expensesStoreStub } from '../../../testing/store-stubs';
 describe('ExpensesTabComponent — deleting a settled expense warns first', () => {
   let fixture: ComponentFixture<ExpensesTabComponent>;
   let deleted: string[];
+  let loads: number;
+  let onLoad: (() => void) | undefined;
+  let expenses: WritableSignal<Expense[]>;
 
   const me: ExperienceMember = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-700', role: 'member' as const };
   const dana: ExperienceMember = { id: 'dana', displayName: 'Dana', initials: 'DA', color: 'bg-emerald-700', role: 'member' as const };
@@ -85,15 +88,20 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
     return root.querySelector('[role="alert"]');
   }
 
-  function openConfirm(description: string): HTMLElement {
+  /** Async since F-290: the Delete press re-reads before the confirm renders. */
+  async function openConfirm(description: string): Promise<HTMLElement> {
     const root = card(description);
     buttonIn(root, 'Delete').click();
+    await fixture.whenStable();
     fixture.detectChanges();
     return card(description);
   }
 
   beforeEach(async () => {
     deleted = [];
+    loads = 0;
+    onLoad = undefined;
+    expenses = signal([oneSettled, twoSettled, onlyMineSettled]);
 
     await TestBed.configureTestingModule({
       imports: [ExpensesTabComponent],
@@ -101,7 +109,15 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
         {
           provide: ExpensesStore,
           useValue: expensesStoreStub({
-            expenses: signal([oneSettled, twoSettled, onlyMineSettled]),
+            expenses,
+            // The pre-confirm re-read lands here. Counted, and overridable per
+            // spec via `onLoad` so the F-290 cases can deliver "the settlement
+            // from the other device" as the fetch result.
+            load: () => {
+              loads += 1;
+              onLoad?.();
+              return Promise.resolve();
+            },
             deleteExpense: (id: string) => {
               deleted.push(id);
               return Promise.resolve();
@@ -140,8 +156,8 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
     expect(card('Groceries')).toBeTruthy();
   });
 
-  it('names who settled and how much before a settled expense is deleted', () => {
-    const root = openConfirm('Dinner at the lodge');
+  it('names who settled and how much before a settled expense is deleted', async () => {
+    const root = await openConfirm('Dinner at the lodge');
     const warning = warningIn(root);
 
     expect(warning).not.toBeNull();
@@ -149,8 +165,8 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
     expect(warning!.textContent).toContain('erases the record');
   });
 
-  it('re-labels the confirm so the button itself admits the cost', () => {
-    const root = openConfirm('Dinner at the lodge');
+  it('re-labels the confirm so the button itself admits the cost', async () => {
+    const root = await openConfirm('Dinner at the lodge');
     const confirm = buttonIn(root, 'Delete anyway');
 
     // And the button is described by the warning, so the two travel together
@@ -159,14 +175,14 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
     expect(root.querySelector('#settled-warning-x1')).toBe(warningIn(root));
   });
 
-  it('sums and names everyone when more than one person settled', () => {
-    const warning = warningIn(openConfirm('Lift tickets'));
+  it('sums and names everyone when more than one person settled', async () => {
+    const warning = warningIn(await openConfirm('Lift tickets'));
 
     expect(warning!.textContent).toContain('Dana and Sam already settled $35.00');
   });
 
-  it('stays quiet when nothing settled would be lost', () => {
-    const root = openConfirm('Groceries');
+  it('stays quiet when nothing settled would be lost', async () => {
+    const root = await openConfirm('Groceries');
 
     // The payer's own settled share is not someone else's proof of payment —
     // warning about it would teach users the warning is noise.
@@ -175,7 +191,7 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
   });
 
   it('still deletes on confirm — this is informed consent, not a block', async () => {
-    const root = openConfirm('Dinner at the lodge');
+    const root = await openConfirm('Dinner at the lodge');
     buttonIn(root, 'Delete anyway').click();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -183,13 +199,77 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
     expect(deleted).toEqual(['x1']);
   });
 
-  it('backs out cleanly on cancel, with nothing deleted', () => {
-    const root = openConfirm('Dinner at the lodge');
+  it('backs out cleanly on cancel, with nothing deleted', async () => {
+    const root = await openConfirm('Dinner at the lodge');
     buttonIn(root, 'Cancel').click();
     fixture.detectChanges();
 
     expect(deleted).toEqual([]);
     expect(warningIn(card('Dinner at the lodge'))).toBeNull();
     expect(buttonIn(card('Dinner at the lodge'), 'Delete')).toBeTruthy();
+  });
+
+  describe('the confirm re-reads before it speaks (F-290)', () => {
+    // Both delete and mark_split_paid are payer-only, so "the other actor" is
+    // this same user on their phone — and only the acting client's store
+    // re-reads. The round-26 race catalogue fired the two together and BOTH
+    // succeeded: the settle landed, then the delete erased it under a plain
+    // "Confirm delete", because settledWarning() was computed from the
+    // snapshot taken at tab entry. These specs pin that the press itself
+    // fetches, and that the warning reflects what the fetch returns.
+
+    it('re-reads exactly once per press, before the confirm renders', async () => {
+      await openConfirm('Groceries');
+      expect(loads).toBe(1);
+    });
+
+    it('warns from the rows the press fetched, not the snapshot from tab entry', async () => {
+      // At tab entry, Dana's split is unsettled — the old code would render
+      // "Confirm delete". The load delivers the settlement made on the other
+      // device; the confirm must open already warned.
+      expenses.set([
+        expense('x9', 'Kayak rental', [{ id: 's9', memberId: dana.id, amountCents: 1500, isPaid: false }]),
+      ]);
+      fixture.detectChanges();
+
+      onLoad = () => {
+        expenses.set([
+          expense('x9', 'Kayak rental', [{ id: 's9', memberId: dana.id, amountCents: 1500, isPaid: true }]),
+        ]);
+      };
+
+      const root = await openConfirm('Kayak rental');
+
+      expect(warningIn(root)!.textContent).toContain('Dana already settled $15.00');
+      expect(buttonIn(root, 'Delete anyway')).toBeTruthy();
+    });
+
+    it('shows a disabled Checking state while the re-read is in flight', async () => {
+      // The confirm must not be reachable before the read lands — opening
+      // instantly and correcting later would flash the unwarned confirm
+      // exactly long enough to press it.
+      let release!: () => void;
+      onLoad = undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      loads = 0;
+
+      const store = fixture.debugElement.injector.get(ExpensesStore);
+      (store as { load: () => Promise<void> }).load = () => {
+        loads += 1;
+        return gate;
+      };
+
+      const root = card('Groceries');
+      buttonIn(root, 'Delete').click();
+      fixture.detectChanges();
+
+      expect(buttonIn(card('Groceries'), 'Checking…').disabled).toBeTrue();
+
+      release();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(buttonIn(card('Groceries'), 'Confirm delete')).toBeTruthy();
+    });
   });
 });

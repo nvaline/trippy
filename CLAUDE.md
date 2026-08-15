@@ -926,6 +926,26 @@ keystroke, a chip-selected create sent a real invite (row confirmed in
 the invite modal auto-opened and the share link ready, and a refresh did NOT re-open it. **970
 specs / 155 script tests**, lint, both typechecks and the build green by exit code.
 
+**2026-08-15: the delete confirm re-reads before it speaks (F-290), and the realtime binding trap
+is enforced (F-286).** The week's staleness theme closed out at its most expensive site: F-220's
+settled-expense warning was computed from a snapshot nothing refreshed, so a share settled on your
+phone was deleted on your laptop under a plain "Confirm delete" — destroying `is_paid`, the only
+record anywhere that a debt was repaid. The Delete press now awaits `expenses.load()` and only then
+reveals the confirm (a disabled "Checking…" for the round trip). Three decisions worth keeping:
+**load(), not refresh()** — the gate would swallow a re-read inside its 2s window; **reveal after
+the read** — opening instantly and correcting later would flash the unwarned confirm exactly long
+enough to press it; **fail open on a failed load** — blocking deletion on a network blip would be
+the worse bug, and the residual (stale warning when the re-read itself fails) is recorded in the
+ledger row. Verified live in the finding's own two-device scenario, the second device being a raw
+REST call with the browser's own session token.
+
+F-286's guard (`scripts/realtime-publication.test.mjs`) enforces what `ACCEPTED.md`'s publication
+entry now records: one `postgres_changes` binding on an unpublished table silences the ENTIRE
+channel while `subscribe()` reports `SUBSCRIBED`, so every binding's table must appear in an
+`alter publication` in `schema.sql`. Comment stripping is load-bearing there, not hygiene — the
+second chat binding has a comment between `.on(` and the literal, so the naive regex undercounts
+today's bindings. **973 specs / 158 script tests.**
+
 **Locations autocomplete as you type (2026-08-13), and a picked place carries its exact
 coordinates.** `src/app/shared/location-autocomplete.component.ts` (a ControlValueAccessor, so both
 forms kept `formControlName="location"`) + `location-search.service.ts`, in the create form and the

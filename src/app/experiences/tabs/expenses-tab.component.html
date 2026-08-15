@@ -282,11 +282,15 @@
                 </div>
               </div>
             } @else {
+              <!-- Async on purpose (F-290): the press re-reads the expenses so
+                   the settled warning inside the confirm reflects a settlement
+                   made on another device, not the snapshot from tab entry. -->
               <button
-                (click)="confirmingDeleteId.set(expense.id)"
-                class="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-rose-600 dark:hover:text-rose-400"
+                (click)="openDeleteConfirm(expense.id)"
+                [disabled]="checkingDeleteId() === expense.id"
+                class="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-60"
               >
-                Delete
+                {{ checkingDeleteId() === expense.id ? 'Checking…' : 'Delete' }}
               </button>
             }
           </div>
