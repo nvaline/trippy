@@ -40,6 +40,7 @@ describe('DashboardComponent — tap targets meet the 44 px floor', () => {
     inviteId: 'invite-1',
     experienceId: 'exp-9',
     experienceName: "Sarah & Michael's Wedding Weekend",
+    invitedBy: 'dana-id',
     invitedByName: 'Dana',
     createdAt: new Date('2026-08-05T12:00:00Z'),
   };

@@ -1,3 +1,5 @@
+import { BlocksService } from '../friends/blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
@@ -38,6 +40,7 @@ describe('ExperienceDetailStore — editing an experience (F-142)', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
         ExperienceDetailStore,
         provideRouter([]),
         {

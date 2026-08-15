@@ -1,3 +1,5 @@
+import { BlocksService } from '../friends/blocks.service';
+import { blocksServiceStub } from '../../testing/store-stubs';
 import { TestBed } from '@angular/core/testing';
 import { ExperienceChatStore } from './experience-chat.store';
 import { SupabaseService } from '../core/supabase.service';
@@ -68,6 +70,7 @@ describe('ExperienceChatStore paging', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        { provide: BlocksService, useValue: blocksServiceStub() },
         ExperienceChatStore,
         { provide: SupabaseService, useValue: { client } },
         { provide: AuthService, useValue: { userId: () => 'me' } },

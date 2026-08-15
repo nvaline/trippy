@@ -19,6 +19,7 @@ import { AccountDeletionService } from './account-deletion.service';
 import { ThemeService, type ThemePreference } from '../core/theme.service';
 import { initialsForName } from '../dashboard/experience';
 import { handleProblem, profileUrl, type PaymentProvider } from '../experiences/payment-links';
+import { BlocksService } from '../friends/blocks.service';
 
 /**
  * A form validator around `handleProblem`, carrying the provider's own message
@@ -57,6 +58,23 @@ export class ProfileComponent {
     return this.injector.get(AccountDeletionService);
   }
   protected readonly themeService = inject(ThemeService);
+  /**
+   * Eager, unlike accountDeletion above, and deliberately: the Blocked section
+   * renders on every profile visit, and BlocksService touches only
+   * SupabaseService/AuthService — the shallow dependency chain the comment
+   * above warns about not having. The profile suites stub it.
+   */
+  protected readonly blocks = inject(BlocksService);
+  protected readonly unblockError = signal<string | null>(null);
+
+  protected async unblock(userId: string): Promise<void> {
+    this.unblockError.set(null);
+    try {
+      await this.blocks.unblock(userId);
+    } catch (error) {
+      this.unblockError.set(describeWriteError(error, "Couldn't unblock them. Try again."));
+    }
+  }
 
   protected readonly themeOptions: { value: ThemePreference; label: string }[] = [
     { value: 'light', label: 'Light' },
@@ -158,6 +176,10 @@ export class ProfileComponent {
   protected readonly signingOut = signal(false);
 
   constructor() {
+    // Gated re-read on page entry — the Blocked section should reflect a
+    // block placed from a trip page moments ago.
+    this.blocks.refresh();
+
     // The form above is seeded from a one-time read, so it is empty whenever
     // this component is constructed before the profile has loaded. `ready`
     // now covers that for route activation (F-132), but the profile signal

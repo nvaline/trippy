@@ -1113,6 +1113,47 @@ died 0xC000013A; `-WindowStyle Hidden` now), and gpg comes from Git for Windows 
 (`offsite=false` on every row, visible not silent); passphrase escrow unverified; restores log
 users out. See the **`db-backup`** skill.
 
+**A member can block another member (2026-08-15, store roadmap AS-10 / Apple guideline 1.2), and
+dev is one migration ahead of production.** `20260815083000_user_blocks` — a directed
+blocker→blocked table, silent by design (the blocked party's view is unchanged), filtered
+**client-side at the stores' computed seams**, deliberately not an RLS rewrite; the schema comment
+records the tradeoff and the e2e suite pins it (`audit:e2e:blocks`, 11/11 — blocked-author content
+is *asserted* to stay server-readable, so a future security pass finds a decision, not a
+surprise). Hidden: chat, photos, comments, ideas, friend requests, experience invites. Visible on
+purpose: itinerary, shopping, the roster, and above all expenses — hiding a blocked member's
+splits would corrupt what everyone else owes. Blocking also pre-closes Play's public-UGC blocking
+tripwire. Five things worth not rediscovering:
+
+- **The migration must reach production before the client deploys** (F-146's ordering):
+  `BlocksService` selects `user_blocks` on construction, and `list_my_experience_invites` was
+  dropped and recreated to also return `invited_by uuid` — the client maps it. `delete_my_account`
+  now clears `user_blocks` in both directions.
+- **The seam is a private signal plus a public computed.** Each content store keeps its raw rows
+  (`allMessages`, `allPhotos`) and exposes a filtered `computed()` — so a block lands mid-session
+  with no reload, and a realtime arrival from a blocked author is *stored but never rendered*,
+  which the live two-account walk proved: the message posted while blocked appeared only after
+  the unblock, proving the channel delivered it silently.
+- **BlocksService throws the RAW Supabase error**, not a prose wrapper — the F-287 guard flagged
+  the first version's wrapped strings in its own week, and the fix is the policy, not an
+  exemption: callers route through `describeWriteError`/`isStaleStateError`, which need the code
+  a wrapper strips. A failed refresh keeps the previous block list; emptying it on a network blip
+  would unhide everything the service exists to hide.
+- **The first e2e draft leaked its probe messages into the seeded chat** — cleanup used a raw
+  `.delete()` on `chat_messages`, a table with **no delete policy** (F-146: the RPC is the only
+  write path), so RLS filtered it to zero rows and it "succeeded". Fourth instance of the probes
+  directory's founding lesson; cleanup now goes through `delete_chat_message` and verifies the
+  tombstone by re-read.
+- **Block is offered on every non-me row of the members sheet** (outside the role `@else if`
+  chain — Report renders only for non-organisers, and an owner must still be able to block), plus
+  "Block them too" on a sent member report, plus a Blocked list with Unblock on the profile. The
+  live walk covered members-sheet block → content vanishing without reload → profile unblock →
+  everything returning; the report→block flow is spec-covered only, because the browser session
+  is the trip owner and an owner is deliberately offered Remove, not Report.
+
+**986 specs / 160 script tests**, lint, both typechecks, build, `verify:deploy`, `db:check-sync`,
+`check-ledger` (294 findings), baseline 41/41, `account-deletion` 12/12 (it now exercises the
+`user_blocks` line in `delete_my_account`).
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`

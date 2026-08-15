@@ -7,6 +7,10 @@ statuses in place and date them. The playstore auditor's reports
 (`audit/reports/playstore/`) remain its own lane and may cite this file, but nothing here is a
 finding.
 
+**The code side has its own design document: `docs/android-technical-plan.md`** (2026-08-15) —
+file-level designs, the constraint map against existing guards, and the wave sequencing for every
+`PS-nn` that is engineering. Execute from there; track status here.
+
 **Researched 2026-08-15.** Every policy claim below was fetched that day from the cited URL, not
 recalled. Play policies move on a published schedule — re-verify the dated claims before acting on
 them if months have passed. Prior art: `audit/reports/playstore/2026-08-11-playstore.md` (the gate
@@ -156,7 +160,10 @@ is priced when the feature is, not discovered at review:
   `ACCEPTED.md` payment-links entry. This is the single most expensive tripwire.
 - **Public UGC of any kind** (public trip pages, shared galleries beyond invite): the UGC policy's
   public clause adds **mandatory user blocking** (`answer/9876937`) — F-271 deliberately deferred
-  blocking on the private-groups reading.
+  blocking on the private-groups reading. **Pre-closed 2026-08-15**: user blocking shipped anyway
+  (AS-10 on the App Store road, where Apple requires it unconditionally), so this tripwire no
+  longer carries engineering cost — going public would still need the reporting/flagging review
+  pass above, but the blocking clause is already met.
 - **Monetization (premium tier, F-260's area):** digital subscriptions must use **Play Billing**
   (15/30%); the P2P expense features stay exempt. Also flips the "free app" answers in PS-03/PS-31.
 - **Push notifications:** no new Play gate (web push works inside a TWA). If it arrives via
@@ -190,5 +197,7 @@ All fetched 2026-08-15 unless noted:
 
 ## Changelog
 
+- **2026-08-15 (later)** — `docs/android-technical-plan.md` added: the engineering design for
+  every code-side `PS-nn` (WP-1..WP-6, constraint map, wave sequencing).
 - **2026-08-15** — document created; research pass over nine policy surfaces; supersedes the
   2026-08-11 audit gate table as the tracked plan (that report remains the audit lane's record).
