@@ -38,33 +38,31 @@ Verified against source 2026-08-15:
 
 ## WP-A1 — user blocking (AS-10; guideline 1.2's unconditional gate)
 
-**Product work with web value today; the largest single item.** Sketch, to be sharpened by its
-own plan-mode pass:
+**SHIPPED 2026-08-15** — live on production the same day this plan merged (PR #70, migration
+`20260815083000_user_blocks`). The sketch below became the built thing with three divergences
+worth recording, because a reviewer of this plan should trust the shipped design over the sketch:
 
-- **Schema:** `user_blocks (blocker_id, blocked_id, created_at, unique pair, both FK profiles)` —
-  **global**, not per-experience: Apple's clause is "block abusive users from the *service*", and
-  a per-trip block invites re-encountering the same person in the next trip. RLS: blocker
-  inserts/deletes/selects own rows only; the F-276 double spelling for everyone else.
-- **Enforcement — store-level filtering, not CSS** (roadmap D-A6's wording): a root
-  `BlocksService` (gated refresh, the F-113 pattern) holds my blocked set; the content stores
-  filter at **map time** — blocked authors' chat messages, photos, comments, ideas and shopping
-  attributions never enter the signals, so realtime arrivals are filtered by the same line that
-  filters fetches. Deliberately *not* a sweeping RLS rewrite of ten SELECT policies: that blast
-  radius (per-table definer helpers, every probe suite, PostgREST plan cost) buys privacy the
-  threat model doesn't demand — the blocker's goal is not-seeing, not cryptographic
-  non-delivery, and the data is already private-group scoped. Record this as the deliberate
-  tradeoff in the schema comment.
-- **Surfaces:** Block/Unblock on the members sheet and on the report sheet's confirmation
-  ("Report → also block this member?") — the two places Apple's reviewer will look. A "Blocked
-  members" list in the profile for undo.
-- **Both directions, honestly:** the blocked user's view of the blocker is unchanged (Apple does
-  not require mutual invisibility, and mutual hiding in a shared expense group would corrupt the
-  money math — a blocked member still owes what they owe). `settledWarning`, balances and
-  `resolveAuthor` keep working on ids by design (F-293's shape pays off here).
-- **Tests:** store-filter specs per content kind (fetch + realtime arrival), an e2e probe for the
-  RLS boundary, members-sheet affordance specs.
+- **Shopping attributions are NOT hidden.** The sketch listed them among the filtered kinds; the
+  shipped rule is sharper — *expressive* content is hidden (chat, photos, comments, ideas, friend
+  requests, experience invites), *functional* shared state stays visible (itinerary, shopping,
+  the roster, expenses). An assigned shopping item is coordination, not expression; hiding it
+  breaks the group's plan the way hiding a split breaks the money.
+- **Filtering sits at computed seams, not map time**: each store keeps raw rows in a private
+  signal and exposes a filtered `computed()` — same intent (one line covers fetch and realtime),
+  but a block now takes effect mid-session with no reload, and a realtime arrival from a blocked
+  author is stored-but-never-rendered rather than dropped. The unblock proof falls out for free:
+  content posted while blocked appears the moment the block lifts.
+- **The pair is a composite PK** (not a separate unique), `blocker_id` defaulted-and-pinned, with
+  a named no-self-block constraint; `delete_my_account` clears both directions;
+  `list_my_experience_invites` was recreated to return `invited_by` (invite filtering needed it).
 
-**Effort: L.** Independent of everything else; can ship to the web this week if wanted.
+Everything else shipped as sketched: global not per-experience, directed and silent, store-level
+filtering with the tradeoff recorded in the schema comment **and pinned by an e2e assertion**
+(`audit:e2e:blocks`, 11/11 — blocked-author content is asserted server-readable, so a security
+pass finds a decision, not a surprise), Block/Unblock on the members sheet, "Block them too" on a
+sent member report, a Blocked list on the profile, and the money math untouched (F-293's ids).
+Verified live with two accounts, including the realtime never-renders case. Details:
+`docs/app-store-roadmap.md` AS-10/D-A6 and the CLAUDE.md entry of the same date.
 
 ## WP-A2 — push delivery (AS-11; the guideline 4.2 answer)
 
@@ -169,7 +167,7 @@ content live; the upgrade dead end (temporarily raise `min_ios_build` on dev).
 ## Sequencing for efficiency
 
 ```
-Now (web value, no Apple account needed):   WP-A1 blocking · WP-A5 lever+doctrine · WP-A2's dev-side (tables, trigger, sender vs dev)
+Now (web value, no Apple account needed):   WP-A1 blocking (DONE 2026-08-15) · WP-A5 lever+doctrine · WP-A2's dev-side (tables, trigger, sender vs dev)
 At enrollment (AS-01 + Mac ready, AS-02):   WP-A3 shell + auth spike (decides A/B) · WP-A6 · WP-A4 AASA (Team ID in hand)
 After the fork resolves:                    finish WP-A2 (real APNs) · WP-A7 device pass → TestFlight internal
 Owner-parallel:                             AS-01/02/03, D-A2..D-A6 confirmations, WP-6-style demo upkeep (shared with Play)
@@ -191,3 +189,5 @@ re-established or its loss documented.
 - **2026-08-15** — written; constraint map verified against source the same day (the
   `emailRedirectTo` origin-pinning at `auth.service.ts:429` being the finding that shaped the
   auth fork).
+- **2026-08-15, later** — WP-A1 shipped (PR #70) before this plan merged; its section now records
+  the shipped design and the three divergences from the sketch rather than the sketch itself.
