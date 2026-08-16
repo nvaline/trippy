@@ -12,6 +12,7 @@ import { routes } from './app.routes';
 import { AppErrorHandler } from './core/app-error-handler';
 import { ErrorReporter } from './core/error-reporter';
 import { PushService } from './core/push.service';
+import { VersionGateService } from './core/version-gate.service';
 import { staleChunkNavigationErrorHandler } from './core/stale-chunk-recovery';
 
 export const appConfig: ApplicationConfig = {
@@ -39,6 +40,13 @@ export const appConfig: ApplicationConfig = {
     // protected hold by construction.
     provideAppInitializer(() => {
       void inject(PushService).initialize();
+    }),
+    // WP-A5: ask the database whether this native build is too old. Web builds
+    // return immediately (never gated). Fire-and-forget, NOT awaited — a
+    // too-old native client renders for one beat and is then covered by the
+    // forced-upgrade overlay, rather than hanging boot on a DB round trip.
+    provideAppInitializer(() => {
+      void inject(VersionGateService).check();
     }),
   ],
 };

@@ -158,6 +158,24 @@ export type Database = {
           },
         ]
       }
+      client_requirements: {
+        Row: {
+          min_build: number
+          platform: string
+          updated_at: string
+        }
+        Insert: {
+          min_build?: number
+          platform: string
+          updated_at?: string
+        }
+        Update: {
+          min_build?: number
+          platform?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       comments: {
         Row: {
           author_id: string

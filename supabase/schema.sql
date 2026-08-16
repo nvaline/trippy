@@ -934,6 +934,35 @@ create trigger on_notification_push
   for each row execute procedure public.push_notification_webhook();
 
 -- ============================================================
+-- client_requirements (WP-A5 / AS-23): the version lever — a minimum
+-- native client build per store platform, read at launch.
+-- ============================================================
+--
+-- A bundled native client lives for weeks against a forward-only schema, so
+-- F-181's stale-CHUNK problem becomes a stale-CLIENT one; this is the brake.
+-- Web is unaffected (it always deploys with the database) — only native
+-- builds read it. Ships before build 1 so the first breaking migration has a
+-- runway: raise the floor, wait out the fleet, then land the change.
+create table client_requirements (
+  platform text primary key,
+  min_build int not null default 0,
+  updated_at timestamptz not null default now(),
+  constraint client_requirements_platform_known check (platform in ('ios', 'android'))
+);
+
+insert into client_requirements (platform, min_build) values ('ios', 0), ('android', 0);
+
+-- Readable signed-in OR NOT (the upgrade screen renders before sign-in, and a
+-- version floor is public by nature); writes revoked from both roles (F-276)
+-- since the value changes only by migration.
+alter table client_requirements enable row level security;
+
+create policy "anyone may read the client version floor" on client_requirements for select
+  to anon, authenticated using (true);
+
+revoke insert, update, delete on table public.client_requirements from anon, authenticated;
+
+-- ============================================================
 -- shopping lists (shared per-experience lists; items assignable
 -- to members, checkable only by the right person)
 -- ============================================================

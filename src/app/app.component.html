@@ -1,1 +1,28 @@
-<router-outlet></router-outlet>
+<!--
+  WP-A5: a native build below the version floor is replaced ENTIRELY by the
+  forced-upgrade dead end (F-106's one treatment) — the stale app is removed
+  from the tree, not just visually covered, so nothing under it stays reachable
+  to focus or a service call. `blocked()` is false on every web build (the
+  gate returns immediately when `nativeBuild` is null), so this branch never
+  renders on the web and the app boots straight into the outlet.
+-->
+@if (versionGate.blocked()) {
+  <div class="fixed inset-0 z-50 bg-white dark:bg-gray-950 flex items-center justify-center">
+    <app-dead-end
+      tone="error"
+      heading="Time to update trippy"
+      message="This version is too old to keep working safely. Update to the latest version to carry on."
+    >
+      @if (versionGate.storeUrl; as url) {
+        <a
+          [href]="url"
+          class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
+        >
+          Update trippy
+        </a>
+      }
+    </app-dead-end>
+  </div>
+} @else {
+  <router-outlet />
+}

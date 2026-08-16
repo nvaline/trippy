@@ -1409,6 +1409,13 @@ runbook:
   which then reports a credential that is plainly present as missing.
 - **A restore cannot narrow a privilege**, so it silently un-hardens the database (F-215). Any real
   restore must re-apply `schema.sql`'s grant/revoke atoms and verify them.
+- **Once a native (store) build ships, migrations become additive-first** — a bundled client lives
+  for weeks against a forward-only schema, so a drop/rename/policy-narrowing can strand every
+  installed copy (F-181 transposed). The brake is `client_requirements` (the version lever, WP-A5,
+  in place since before build 1): a breaking change is a three-step dance — ship a tolerant build,
+  raise `min_build` by migration and wait out the fleet, then land the destructive change. The web
+  is never gated (`environment.nativeBuild` is null), so this is dormant until a binary is in
+  users' hands. Full doctrine in the **`db-migrations`** skill.
 
 ## Supabase auth configuration (dashboard-only)
 
