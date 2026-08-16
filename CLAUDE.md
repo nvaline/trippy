@@ -1176,6 +1176,12 @@ things worth not rediscovering:
   same browser the row must MOVE, which no owner-scoped policy can express. Sign-out hygiene
   deletes best-effort; the steal is the load-bearing guarantee. Sender prunes on 404/410; boot
   reconciliation re-registers (never trust `pushsubscriptionchange` — it barely fires).
+  **The RPC validates the endpoint HOST against the web-push vendor allowlist (F-295) — keep
+  that check on any edit.** Without it the RPC was a blind SSRF: push-sender is service-role and
+  POSTs to whatever endpoint the row holds, so an unvalidated URL let a member drive outbound
+  requests from Supabase's network. Found and fixed the same day it shipped (never on prod); the
+  webhook also throttles the outbound send per actor→recipient (F-296, spam/quota), coalescing
+  the push while still writing the in-app row.
 - **`public/sw.js` has push handlers and NO fetch handler, and a guard pins the absence**
   (`scripts/service-worker.test.mjs`): no request ever passes through worker code, so F-181 and
   every caching invariant hold by construction — which is what let F-249's deliberate
