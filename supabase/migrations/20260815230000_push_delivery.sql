@@ -85,13 +85,48 @@ security definer set search_path = public
 as $$
 declare
   v_user uuid := auth.uid();
+  v_authority text;
+  v_host text;
 begin
   if v_user is null then
     raise exception 'Not authenticated';
   end if;
 
+  -- SSRF DEFENCE (F-295). push-sender is service-role and issues an outbound
+  -- POST to whatever endpoint sits in this row, so an unvalidated URL turns
+  -- any member into a blind SSRF driver — confirmed on dev before this
+  -- landed. The gap was a missing VALUE check on p_token, NOT a missing grant
+  -- or definer guard, which is exactly why it read as safe: search_path, the
+  -- revoke/grant pair, the auth.uid() check were all present. Any future edit
+  -- here must keep this validation.
+  --
+  -- The token must be an https web-push VENDOR endpoint. Take the authority up
+  -- to the first '/', and refuse userinfo or an explicit port outright: both
+  -- are host-spoofing vectors (https://fcm.googleapis.com@evil/ and
+  -- https://fcm.googleapis.com:@evil/ both resolve to host `evil`). With those
+  -- gone the authority IS the host, matched against the four vendor hosts every
+  -- push-capable browser uses. Anything else — another host, a private or
+  -- loopback literal, a non-https scheme — cannot be stored, which also closes
+  -- the loopback/link-local internal-SSRF case by construction.
+  v_authority := substring(p_token from '^https://([^/]+)');
+  if v_authority is null or v_authority ~ '[@:]' then
+    raise exception 'Unsupported push endpoint' using errcode = '22023';
+  end if;
+  v_host := lower(v_authority);
+  if not (
+    v_host = 'fcm.googleapis.com'
+    or v_host like '%.push.services.mozilla.com'
+    or v_host like '%.push.apple.com'
+    or v_host like '%.notify.windows.com'
+  ) then
+    raise exception 'Unsupported push endpoint' using errcode = '22023';
+  end if;
+
   -- One statement, so the steal is atomic: the previous holder's row is
-  -- replaced, never left beside the new one.
+  -- replaced, never left beside the new one. (F-297: the steal still has no
+  -- proof-of-possession, but the validation above shrinks a stolen endpoint to
+  -- a real vendor URL an attacker would have to already know, and the denial
+  -- self-heals on the victim's next reconcile.)
   insert into device_push_tokens (user_id, platform, token, keys)
   values (v_user, p_platform, p_token, p_keys)
   on conflict (token) do update
@@ -304,6 +339,26 @@ begin
     select decrypted_secret into v_url from vault.decrypted_secrets where name = 'push_sender_url';
     select decrypted_secret into v_key from vault.decrypted_secrets where name = 'push_sender_key';
     if v_url is null or v_key is null then
+      return new;
+    end if;
+
+    -- Rate-throttle the PUSH, not the in-app row (F-296). A member can loop
+    -- assignment/invite writes at PostgREST speed, and each notification would
+    -- otherwise fire one net.http_post + one OS push + one edge invocation —
+    -- lock-screen spam plus a project-wide quota drain (the egress analog of
+    -- F-173). If this same actor already caused a notification for this same
+    -- recipient within the window, skip the outbound send. The row is already
+    -- inserted and still shows in-app, so nothing is LOST — only coalesced.
+    -- A null actor (system events, anonymous reports) is never throttled: it
+    -- is not member-spammable. Inside the fail-open block, so a throttle-query
+    -- error also fails toward no-push rather than breaking the parent write.
+    if new.actor_id is not null and exists (
+      select 1 from public.notifications
+      where recipient_id = new.recipient_id
+        and actor_id = new.actor_id
+        and id <> new.id
+        and created_at > now() - interval '10 seconds'
+    ) then
       return new;
     end if;
 

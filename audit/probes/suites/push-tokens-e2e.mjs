@@ -74,7 +74,11 @@ const u1 = await signIn(1);
 const u2 = await signIn(2);
 console.log(`signed in: ${u1.email}, ${u2.email}\n`);
 
-const ENDPOINT = 'https://push.example.test/probe-endpoint-e2e';
+// A vendor-shaped endpoint (F-295): register_push_token now refuses any host
+// that is not a real web-push vendor, so the probe's own endpoint must be one.
+// The path is fake — the sender's send will fail against it, which the
+// no_tokens/suppression branches below never reach.
+const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/probe-endpoint-e2e';
 const KEYS = { p256dh: 'probe-p256dh', auth: 'probe-auth' };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -122,6 +126,61 @@ try {
       'registering an endpoint another account holds STEALS it — one device, one recipient',
       !error && (u2Row ?? []).length === 1 && (u1Row ?? []).length === 0,
     );
+  }
+
+  // ---- SSRF defence: the endpoint allowlist (F-295) -----------------------
+  {
+    // The whole finding: an arbitrary host would let push-sender POST anywhere
+    // from inside Supabase's network. Refused now, and by re-read (an RPC that
+    // raised but still wrote would be the silent-overwrite trap).
+    const attacker = 'https://attacker.example.test/collector';
+    const { error } = await u1.client.rpc('register_push_token', {
+      p_platform: 'web',
+      p_token: attacker,
+      p_keys: KEYS,
+    });
+    const { data: stored } = await u1.client.from('device_push_tokens').select('token').eq('token', attacker);
+    check(
+      'an arbitrary (non-vendor) endpoint is REFUSED and not stored — the SSRF is closed',
+      !!error && (stored ?? []).length === 0,
+      error?.message ?? 'no error',
+    );
+  }
+
+  {
+    // Host-spoofing: both userinfo and an explicit port make the URL parse to a
+    // different host than a naive prefix check would see. Both refused.
+    const spoofs = [
+      'https://fcm.googleapis.com@attacker.example.test/x',
+      'https://fcm.googleapis.com:8080@attacker.example.test/x',
+      'http://fcm.googleapis.com/x',
+      'https://169.254.169.254/latest/meta-data/',
+    ];
+    let allRefused = true;
+    for (const token of spoofs) {
+      const { error } = await u1.client.rpc('register_push_token', { p_platform: 'web', p_token: token, p_keys: KEYS });
+      const { data } = await u1.client.from('device_push_tokens').select('token').eq('token', token);
+      if (!error || (data ?? []).length > 0) allRefused = false;
+    }
+    check('userinfo, explicit-port, non-https and loopback/link-local endpoints are all refused', allRefused);
+  }
+
+  {
+    // Guard against an over-tight allowlist silently dropping a real browser:
+    // every vendor host a push-capable browser actually uses must be accepted.
+    const vendors = [
+      'https://fcm.googleapis.com/fcm/send/abc',
+      'https://updates.push.services.mozilla.com/wpush/v2/abc',
+      'https://web.push.apple.com/abc',
+      'https://db5p.notify.windows.com/w/?token=abc',
+    ];
+    let allAccepted = true;
+    for (const token of vendors) {
+      const { error } = await u1.client.rpc('register_push_token', { p_platform: 'web', p_token: token, p_keys: KEYS });
+      if (error) allAccepted = false;
+      await u1.client.from('device_push_tokens').delete().eq('token', token);
+    }
+    check('every real web-push vendor host is accepted — the allowlist is not over-tight', allAccepted);
   }
 
   // ---- the sender's refusal branches, through the real trigger path -------
@@ -184,6 +243,38 @@ try {
     );
     await admin.from('notifications').delete().eq('id', inserted.id);
     await admin.from('push_send_runs').delete().eq('notification_id', inserted.id);
+  }
+
+  // ---- the fan-out throttle (F-296) ---------------------------------------
+  {
+    // Two notifications from the same actor to the same recipient inside the
+    // window: the FIRST reaches the sender, the SECOND is throttled at the
+    // webhook and never fires an http_post — so it has NO push_send_runs row.
+    // The in-app rows both exist (the throttle coalesces the PUSH, not the
+    // notification), which is what keeps this from dropping real alerts.
+    await u1.client.from('user_blocks').delete().eq('blocked_id', u2.id); // not suppression
+
+    const first = await admin
+      .from('notifications')
+      .insert({ recipient_id: u1.id, actor_id: u2.id, body: '[push-e2e] throttle first' })
+      .select('id')
+      .single();
+    const second = await admin
+      .from('notifications')
+      .insert({ recipient_id: u1.id, actor_id: u2.id, body: '[push-e2e] throttle second' })
+      .select('id')
+      .single();
+
+    await sleep(6000);
+    const { data: firstRun } = await admin.from('push_send_runs').select('outcome').eq('notification_id', first.data.id);
+    const { data: secondRun } = await admin.from('push_send_runs').select('outcome').eq('notification_id', second.data.id);
+    check(
+      'the first push runs; the burst-follow is throttled (no send run) — in-app rows untouched',
+      (firstRun ?? []).length === 1 && (secondRun ?? []).length === 0,
+      `first=${JSON.stringify(firstRun)} second=${JSON.stringify(secondRun)}`,
+    );
+    await admin.from('notifications').delete().in('id', [first.data.id, second.data.id]);
+    await admin.from('push_send_runs').delete().eq('notification_id', first.data.id);
   }
 } finally {
   // Belt and braces, each verified where it matters above.

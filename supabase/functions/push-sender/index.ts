@@ -20,7 +20,37 @@
 // the four wrong turns that shaped it.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+// PINNED WITH REVIEW (F-299): this Deno `npm:` import is NOT in package.json,
+// so `npm audit` — the repo's only supply-chain signal — cannot see it, and it
+// does crypto + outbound HTTP. Pin the exact version, bump only after reading
+// the changelog, and re-check for advisories when touching this file.
 import webpush from 'npm:web-push@3.6.7';
+
+// The web-push vendor hosts every push-capable browser subscribes through.
+// This is the SAME allowlist register_push_token enforces (F-295); duplicated
+// here as defense-in-depth so a row that predates the RPC validation, or any
+// future write path, still cannot make the service role POST to an arbitrary
+// host. Kept deliberately in sync with the SQL — change both together.
+function isAllowedPushEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  // No userinfo, no explicit port, https only — the host-spoofing vectors the
+  // RPC also refuses.
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) {
+    return false;
+  }
+  const host = url.hostname.toLowerCase();
+  return (
+    host === 'fcm.googleapis.com' ||
+    host.endsWith('.push.services.mozilla.com') ||
+    host.endsWith('.push.apple.com') ||
+    host.endsWith('.notify.windows.com')
+  );
+}
 
 function isServiceRole(authorization: string | null): boolean {
   const token = (authorization ?? '').replace(/^Bearer\s+/i, '');
@@ -134,8 +164,19 @@ Deno.serve(async (request) => {
       row.platform === 'web' && !!row.keys,
   );
 
-  if (webTokens.length === 0) {
-    return await record(notificationId, 'no_tokens');
+  // Defense-in-depth against SSRF (F-295): never send to a non-vendor host,
+  // whatever is in the row. A blocked token is not pruned — its presence is a
+  // signal worth keeping, not tidying away.
+  const blocked = webTokens.filter((row) => !isAllowedPushEndpoint(row.token));
+  const sendable = webTokens.filter((row) => isAllowedPushEndpoint(row.token));
+
+  if (sendable.length === 0) {
+    return await record(
+      notificationId,
+      blocked.length > 0 ? 'error' : 'no_tokens',
+      { attempted: webTokens.length },
+      blocked.length > 0 ? `${blocked.length} token(s) refused: endpoint host not a push vendor` : null,
+    );
   }
 
   const vapidDetails = {
@@ -157,8 +198,11 @@ Deno.serve(async (request) => {
   let delivered = 0;
   let pruned = 0;
   const failures: string[] = [];
+  if (blocked.length > 0) {
+    failures.push(`${blocked.length} token(s) refused: endpoint host not a push vendor`);
+  }
 
-  for (const row of webTokens) {
+  for (const row of sendable) {
     try {
       await webpush.sendNotification(
         { endpoint: row.token, keys: row.keys },
