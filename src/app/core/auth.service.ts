@@ -6,6 +6,17 @@ import type { Session } from '@supabase/supabase-js';
 import { safeReturnUrl } from '../auth/return-url';
 import { SupabaseService } from './supabase.service';
 import { toThemePreference, type ThemePreference } from './theme-preference';
+import { environment } from '../../environments/environment';
+
+/**
+ * The web origin a NATIVE build pins its auth-email links to (WP-A3, AS-20).
+ * A Capacitor WebView serves from `capacitor://localhost`, which production's
+ * GoTrue refuses (its Site URL is itrippy.net) — so an email link built from
+ * `window.location.origin` would be rejected. Native builds always target
+ * production, so this is always the production web domain; universal links
+ * (WP-A4) intercept it back into the app. Web builds never use this.
+ */
+const NATIVE_AUTH_WEB_ORIGIN = 'https://itrippy.net';
 
 /**
  * The session's view of the signed-in user.
@@ -427,7 +438,14 @@ export class AuthService {
    * unchecked path is still safe.
    */
   private emailRedirectTo(redirectPath: string): string {
-    return new URL(safeReturnUrl(redirectPath), window.location.origin).toString();
+    // Option A (WP-A3): on a native build, pin to the web origin so the link
+    // is one GoTrue accepts and a universal link can reclaim; on web this is
+    // exactly window.location.origin as before. Reuses WP-A5's native flag —
+    // no Capacitor import reaches the web bundle. This is the ONE origin-pin
+    // for every auth email (signup, resend, reset), so the whole surface moves
+    // together.
+    const origin = environment.nativePlatform ? NATIVE_AUTH_WEB_ORIGIN : window.location.origin;
+    return new URL(safeReturnUrl(redirectPath), origin).toString();
   }
 
   /**
