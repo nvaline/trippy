@@ -9,6 +9,7 @@ import { FriendsService } from '../app/friends/friends.service';
 import { ExperienceService } from '../app/dashboard/experience.service';
 import { BlocksService } from '../app/friends/blocks.service';
 import { PushService } from '../app/core/push.service';
+import { ReceiptScanService } from '../app/core/receipt-scan.service';
 
 /**
  * Complete stubs for the widest injectables, so growing one does not break
@@ -407,6 +408,22 @@ export function pushServiceStub(
     initialize: () => Promise.resolve(),
     enable: unused('enable') as unknown as () => Promise<void>,
     unregisterForSignOut: () => Promise.resolve(),
+    ...overrides,
+  };
+}
+
+/**
+ * The eleventh factory (AI receipt scanning). ReceiptScanService is
+ * root-provided and injected by ExpensesTabComponent, so every suite that
+ * renders that component pulls a real one — which reaches SupabaseService and
+ * its timers — unless this stubs it. Defaults to "couldn't read it" (null), the
+ * fail-open path; a suite that wants a successful scan overrides `scan`.
+ */
+export function receiptScanServiceStub(
+  overrides: Partial<PublicSurface<ReceiptScanService>> = {},
+): PublicSurface<ReceiptScanService> {
+  return {
+    scan: () => Promise.resolve(null),
     ...overrides,
   };
 }

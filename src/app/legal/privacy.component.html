@@ -94,6 +94,13 @@
             device, so the push service relays it without being able to read it. Turning notifications
             off in your browser ends this at any time.
           </li>
+          <li>
+            <strong>OpenAI</strong> — when you tap &ldquo;Scan a receipt&rdquo; while adding an expense,
+            that one photo is sent to OpenAI to read the merchant, total, and date so we can fill the
+            expense in for you. It is used only for that; OpenAI does not train its models on it and
+            deletes it within about 30 days. Nothing else you photograph in trippy is ever sent this
+            way &mdash; only a receipt you explicitly choose to scan.
+          </li>
         </ul>
         <p class="mt-2">
           Payment links are different: trippy never handles money or payment credentials. Tapping a

@@ -4,7 +4,8 @@ import { provideRouter } from '@angular/router';
 import { ExpensesTabComponent } from './expenses-tab.component';
 import { ExpensesStore } from '../expenses.store';
 import { ExperienceContext } from '../experience-context';
-import { expensesStoreStub } from '../../../testing/store-stubs';
+import { expensesStoreStub, receiptScanServiceStub } from '../../../testing/store-stubs';
+import { ReceiptScanService } from '../../core/receipt-scan.service';
 
 /**
  * Telling the person who can actually fix it.
@@ -45,6 +46,7 @@ describe('ExpensesTabComponent — the missing-handles nudge', () => {
     await TestBed.configureTestingModule({
       imports: [ExpensesTabComponent],
       providers: [
+        { provide: ReceiptScanService, useValue: receiptScanServiceStub() },
         provideRouter([]),
         {
           provide: ExpensesStore,

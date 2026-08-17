@@ -3,7 +3,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ExpensesTabComponent } from './expenses-tab.component';
 import { ExpensesStore, MemberBalance } from '../expenses.store';
 import { ExperienceContext } from '../experience-context';
-import { expensesStoreStub } from '../../../testing/store-stubs';
+import { expensesStoreStub, receiptScanServiceStub } from '../../../testing/store-stubs';
+import { ReceiptScanService } from '../../core/receipt-scan.service';
 
 /**
  * The balance list shows people, not everybody.
@@ -43,6 +44,7 @@ describe('the balance list shows only outstanding balances', () => {
     await TestBed.configureTestingModule({
       imports: [ExpensesTabComponent],
       providers: [
+        { provide: ReceiptScanService, useValue: receiptScanServiceStub() },
         {
           provide: ExpensesStore,
           useValue: expensesStoreStub({
