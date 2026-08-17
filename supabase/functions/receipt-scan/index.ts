@@ -10,8 +10,10 @@
 //
 // The rate limit is not optional. Every call is a PAID OpenAI vision request,
 // so an unbounded user-reachable endpoint is a cost-DoS on the owner's bill
-// (F-296/F-173). receipt_scans is the meter: prune the caller's rows past the
-// window, refuse past the limit, record otherwise.
+// (F-296/F-173). The metering is ONE atomic call — record_receipt_scan() — that
+// prunes, checks a per-user AND a project-wide ceiling, and records the attempt
+// under an advisory lock, so it holds under concurrency (F-301). We do nothing
+// but obey its verdict; if it can't be reached we fail CLOSED (no spend).
 //
 // It FAILS to a manual entry, never a wall: a missing key, an OpenAI error, or
 // an unparseable receipt all return a shape the client treats as "couldn't
@@ -21,10 +23,6 @@
 // — the storage-sweep custody rule.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-
-// Per-user, per-hour. gpt-4o-mini vision is ~a fraction of a cent per receipt,
-// so this is an abuse ceiling, not a usage cap a real trip would ever meet.
-const MAX_SCANS_PER_HOUR = 20;
 
 // Defensive body cap. The client downscales to ~1600px/0.8 (~a couple hundred
 // KB, ~300 KB base64); anything far larger is not a receipt this feature took.
@@ -45,21 +43,8 @@ Deno.serve(async (request) => {
     return json({ error: 'unauthorized' }, 401);
   }
 
-  // --- rate limit (prune the caller's window, then count) ---
-  await supabase
-    .from('receipt_scans')
-    .delete()
-    .eq('user_id', user.id)
-    .lt('scanned_at', new Date(Date.now() - 60 * 60 * 1000).toISOString());
-  const { count } = await supabase
-    .from('receipt_scans')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', user.id);
-  if ((count ?? 0) >= MAX_SCANS_PER_HOUR) {
-    return json({ error: 'rate_limited', retryable: false }, 429);
-  }
-
-  // --- the image ---
+  // --- the image (validated BEFORE metering, so a malformed request costs no
+  //     meter slot and no money) ---
   let image: string | undefined;
   try {
     const body = await request.json();
@@ -71,10 +56,19 @@ Deno.serve(async (request) => {
     return json({ error: 'bad_image' }, 400);
   }
 
-  // Record the scan BEFORE the paid call — an attempt counts against the
-  // ceiling whether or not OpenAI succeeds, so a loop of failing calls still
-  // burns down the limit rather than the bill.
-  await supabase.from('receipt_scans').insert({ user_id: user.id });
+  // --- the meter: one atomic call that prunes, checks BOTH ceilings, and (on
+  //     'ok') records the attempt before the paid call below ---
+  const { data: verdict, error: meterError } = await supabase.rpc('record_receipt_scan', {
+    p_user_id: user.id,
+  });
+  if (meterError) {
+    // The cost gate can't measure, so it must not spend. The client treats any
+    // non-2xx as null and falls open to manual entry — protected bill, graceful UX.
+    return json({ error: 'meter_unavailable' }, 503);
+  }
+  if (verdict === 'user_limited' || verdict === 'global_limited') {
+    return json({ error: 'rate_limited', retryable: false, scope: verdict }, 429);
+  }
 
   const openaiKey = Deno.env.get('OPENAI_API_KEY');
   if (!openaiKey) {
