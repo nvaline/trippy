@@ -3,7 +3,8 @@ import { computed, signal } from '@angular/core';
 import { ExpensesTabComponent } from './expenses-tab.component';
 import { ExpensesStore, MemberBalance } from '../expenses.store';
 import { ExperienceContext } from '../experience-context';
-import { expensesStoreStub } from '../../../testing/store-stubs';
+import { expensesStoreStub, receiptScanServiceStub } from '../../../testing/store-stubs';
+import { ReceiptScanService } from '../../core/receipt-scan.service';
 
 /**
  * The balance card must not render a failed fetch as a fact (F-218).
@@ -62,6 +63,7 @@ describe('ExpensesTabComponent — balance card under load failure', () => {
     await TestBed.configureTestingModule({
       imports: [ExpensesTabComponent],
       providers: [
+        { provide: ReceiptScanService, useValue: receiptScanServiceStub() },
         {
           provide: ExpensesStore,
           useValue: expensesStoreStub({

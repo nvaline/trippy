@@ -4,7 +4,8 @@ import { ExpensesTabComponent } from './expenses-tab.component';
 import { ExpensesStore } from '../expenses.store';
 import { ExperienceContext } from '../experience-context';
 import { ExperienceMember } from '../../dashboard/experience';
-import { expensesStoreStub } from '../../../testing/store-stubs';
+import { expensesStoreStub, receiptScanServiceStub } from '../../../testing/store-stubs';
+import { ReceiptScanService } from '../../core/receipt-scan.service';
 
 /**
  * The add-expense form's rejection paths — the highest-consequence form in the
@@ -86,6 +87,7 @@ describe('add expense — what happens when the entry is refused', () => {
     await TestBed.configureTestingModule({
       imports: [ExpensesTabComponent],
       providers: [
+        { provide: ReceiptScanService, useValue: receiptScanServiceStub() },
         {
           provide: ExpensesStore,
           useValue: expensesStoreStub({

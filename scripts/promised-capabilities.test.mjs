@@ -295,6 +295,32 @@ test('the privacy policy names push delivery if and only if the token registry e
   );
 });
 
+/**
+ * The privacy policy names OpenAI iff receipt scanning exists.
+ *
+ * Receipt scanning sends a user's receipt photo to a third party trippy had
+ * never used — the exact kind of new data flow a "no third-party analytics, no
+ * ads, no tracking" policy must disclose. The `receipt_scans` rate-limit table
+ * exists only for this feature, so its presence is the capability's tell: the
+ * feature without the disclosure is a policy that hides a data flow; the
+ * disclosure without the feature over-claims.
+ */
+test('the privacy policy names OpenAI if and only if receipt scanning exists', () => {
+  const schema = read('supabase/schema.sql');
+  const policy = read('src/app/legal/privacy.component.html');
+
+  const featureExists = /create table receipt_scans/.test(schema);
+  const policyNamesOpenAI = /OpenAI/.test(policy);
+
+  assert.equal(
+    policyNamesOpenAI,
+    featureExists,
+    featureExists
+      ? 'receipt_scans exists but the privacy policy does not name OpenAI — the receipt image leaves the app undisclosed'
+      : 'the privacy policy names OpenAI but receipt scanning does not exist',
+  );
+});
+
 test('the policy still refuses third-party analytics and tracking', () => {
   // The part that must survive the rewrite. "No analytics" became "no
   // third-party analytics" so the sentence could stay true — that is a

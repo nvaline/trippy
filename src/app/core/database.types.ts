@@ -1215,6 +1215,32 @@ export type Database = {
           },
         ]
       }
+      receipt_scans: {
+        Row: {
+          id: string
+          scanned_at: string
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          scanned_at?: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          scanned_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "receipt_scans_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shopping_items: {
         Row: {
           added_by: string
@@ -1548,6 +1574,10 @@ export type Database = {
       set_shopping_item_checked: {
         Args: { p_checked: boolean; p_item_id: string }
         Returns: undefined
+      }
+      stalled_push_count: {
+        Args: { p_grace_minutes?: number; p_hours?: number }
+        Returns: number
       }
       transfer_experience_ownership: {
         Args: { p_experience_id: string; p_new_owner: string }

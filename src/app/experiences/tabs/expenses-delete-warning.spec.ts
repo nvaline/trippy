@@ -4,7 +4,8 @@ import { ExpensesTabComponent } from './expenses-tab.component';
 import { Expense, ExpensesStore } from '../expenses.store';
 import { ExperienceContext } from '../experience-context';
 import { ExperienceMember } from '../../dashboard/experience';
-import { expensesStoreStub } from '../../../testing/store-stubs';
+import { expensesStoreStub, receiptScanServiceStub } from '../../../testing/store-stubs';
+import { ReceiptScanService } from '../../core/receipt-scan.service';
 
 /**
  * What the delete confirm says when it is about to destroy a settled split
@@ -106,6 +107,7 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
     await TestBed.configureTestingModule({
       imports: [ExpensesTabComponent],
       providers: [
+        { provide: ReceiptScanService, useValue: receiptScanServiceStub() },
         {
           provide: ExpensesStore,
           useValue: expensesStoreStub({

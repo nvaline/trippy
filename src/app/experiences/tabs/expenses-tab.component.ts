@@ -16,6 +16,7 @@ import {
 import { Expense, ExpensesStore } from '../expenses.store';
 import { PaymentLink, paymentLinks, paymentNote } from '../payment-links';
 import { ModalDirective } from '../../shared/modal.directive';
+import { ReceiptScanService } from '../../core/receipt-scan.service';
 
 @Component({
   selector: 'app-expenses-tab',
@@ -99,6 +100,43 @@ export class ExpensesTabComponent {
   protected readonly description = signal('');
   protected readonly amount = signal<number | null>(null);
   protected readonly date = signal(todayLocalIsoDate());
+
+  // AI receipt scanning. A suggestion that pre-fills the fields above; it fails
+  // open to manual entry, never blocking the form.
+  private readonly receiptScan = inject(ReceiptScanService);
+  protected readonly scanning = signal(false);
+  protected readonly scanError = signal<string | null>(null);
+
+  protected async onReceiptSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    // Clear the value so re-picking the SAME file fires change again.
+    input.value = '';
+    if (!file) {
+      return;
+    }
+
+    this.scanError.set(null);
+    this.scanning.set(true);
+    const draft = await this.receiptScan.scan(file);
+    this.scanning.set(false);
+
+    if (!draft) {
+      this.scanError.set("Couldn't read that receipt — enter the details manually.");
+      return;
+    }
+    // Only fill what the scan actually found; a null field leaves the user's
+    // current value untouched.
+    if (draft.description) {
+      this.description.set(draft.description);
+    }
+    if (draft.amountCents !== null) {
+      this.amount.set(draft.amountCents / 100);
+    }
+    if (draft.date) {
+      this.date.set(draft.date);
+    }
+  }
   protected readonly splitMethod = signal<SplitMethod>('even');
   protected readonly participantIds = signal<ReadonlySet<string>>(new Set());
   /** Per-participant entry for the amount and percentage methods, keyed by member id. */

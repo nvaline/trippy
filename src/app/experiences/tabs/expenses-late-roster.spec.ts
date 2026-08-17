@@ -5,7 +5,8 @@ import { ExpensesTabComponent } from './expenses-tab.component';
 import { ExpensesStore } from '../expenses.store';
 import { ExperienceContext } from '../experience-context';
 import { ExperienceMember } from '../../dashboard/experience';
-import { expensesStoreStub } from '../../../testing/store-stubs';
+import { expensesStoreStub, receiptScanServiceStub } from '../../../testing/store-stubs';
+import { ReceiptScanService } from '../../core/receipt-scan.service';
 
 /**
  * An expense follows the roster instead of a snapshot of it (F-293).
@@ -67,6 +68,7 @@ describe('an expense names people the roster learns about late (F-293)', () => {
     await TestBed.configureTestingModule({
       imports: [ExpensesTabComponent],
       providers: [
+        { provide: ReceiptScanService, useValue: receiptScanServiceStub() },
         provideRouter([]),
         { provide: ExpensesStore, useValue: expensesStoreStub({ expenses: signal([expense]) }) },
         {

@@ -18,7 +18,9 @@ The differentiator vs. plain photo-sharing or expense-splitting apps: it unifies
 3. Expenses: manual entry, split evenly / by amount / by percentage, running balances
 4. Payment deep-links (Venmo/Cash App/PayPal) + mark-paid
 
-Deferred post-MVP: AI receipt scanning, AI captions/search/highlights, face grouping, stories, memory books, trip planning tools.
+Deferred post-MVP: AI captions/search/highlights, face grouping, stories, memory books, trip
+planning tools. **AI receipt scanning shipped 2026-08-17** — see the AI provider entry in Open
+decisions and the `receipt-scan` Edge Function.
 
 Built beyond the MVP list: a **map** view (`/map`, Leaflet + Nominatim geocoding — see
 `audit/ACCEPTED.md`), a **calendar** view, a **friends** graph, and four **themes** including
@@ -208,7 +210,18 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 ## Open decisions
 
 - **Payment provider integrations** — deep-links shipped 2026-08-03 (`src/app/experiences/payment-links.ts`); still **no** direct payment API integration, since each provider's policies/APIs vary and trippy deliberately handles no funds and no credentials. See the payment-link entry in `audit/ACCEPTED.md` for what leaves the app.
-- **AI provider** — not yet chosen (OpenAI suggested in original planning) for post-MVP receipt scanning/search/highlights.
+- **AI provider** — **chosen 2026-08-17: OpenAI** (`gpt-4o-mini` vision) for the first AI feature,
+  **receipt scanning**. The `receipt-scan` Edge Function (the third one) takes a downscaled receipt
+  photo, extracts `{merchant, total, date}` with structured output, and returns a draft the
+  add-expense form pre-fills — a suggestion the user edits, never an auto-save. Worth not
+  rediscovering: it is USER-called, not service-role, so its caller check is the *inverse* of
+  storage-sweep/push-sender — `auth.getUser(token)` admits any real signed-in user and rejects a
+  bare publishable key; it is **rate-limited** per user via the `receipt_scans` table (a paid call
+  reachable by any member is a cost-DoS — F-296/F-173), recording the attempt *before* the paid
+  call so a failing loop burns the ceiling not the bill; and it **fails open to manual** everywhere
+  (no key, rate limit, AI error → the form stays manual). `OPENAI_API_KEY` is a function secret
+  (owner-set). The privacy policy names OpenAI, guarded by a biconditional. Search/highlights remain
+  unchosen. `audit:e2e:receipt-scan` proves the boundary (auth/rate-limit/bad-image) without the key.
 - **Auth migration** — **done for email/password** (`docs/auth-roadmap.md`, phases 0/1/4 shipped
   2026-08-03): magic link is gone, sign-in is email + password, with signup, password reset and
   change-password. **Google (its Phase 2) is planned but skipped**, so `handle_new_user` has no

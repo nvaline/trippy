@@ -963,6 +963,27 @@ create policy "anyone may read the client version floor" on client_requirements 
 revoke insert, update, delete on table public.client_requirements from anon, authenticated;
 
 -- ============================================================
+-- receipt_scans (AI receipt scanning): the rate-limit meter.
+-- ============================================================
+--
+-- Every scan is a paid OpenAI vision call reachable by any signed-in user, so
+-- unbounded it is a cost-DoS on the owner's bill (F-296/F-173). The
+-- receipt-scan Edge Function prunes a caller's rows past the window, counts
+-- what remains, refuses past the limit, records otherwise. No image or typed
+-- text stored — only that a scan happened, and when. RLS on, zero policies,
+-- client verbs revoked (F-276): only the service-role function touches it.
+create table receipt_scans (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles (id) on delete cascade,
+  scanned_at timestamptz not null default now()
+);
+
+alter table receipt_scans enable row level security;
+revoke select, insert, update, delete on table public.receipt_scans from anon, authenticated;
+
+create index receipt_scans_user_time_idx on receipt_scans (user_id, scanned_at desc);
+
+-- ============================================================
 -- shopping lists (shared per-experience lists; items assignable
 -- to members, checkable only by the right person)
 -- ============================================================
