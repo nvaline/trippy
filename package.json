@@ -65,6 +65,7 @@
     "audit:e2e:blocks": "node audit/probes/suites/user-blocks-e2e.mjs",
     "audit:e2e:push-tokens": "node audit/probes/suites/push-tokens-e2e.mjs",
     "audit:e2e:client-requirements": "node audit/probes/suites/client-requirements-e2e.mjs",
+    "audit:e2e:push-health": "node audit/probes/suites/push-health-e2e.mjs",
     "deploys:today": "node scripts/deploys-today.mjs"
   },
   "dependencies": {
