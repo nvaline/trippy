@@ -58,15 +58,18 @@ const call = (authorization, body = { image: IMAGE }) =>
 try {
   await admin.from('receipt_scans').delete().eq('user_id', userId);
 
-  // ---- a real user, under the limit, no key configured -> not_configured ---
+  // ---- a real user, under the limit, reaches the AI step -----------------
+  // Robust to whether OPENAI_API_KEY is configured: without it the step
+  // returns not_configured (503); with it, a 200 draft (a 1x1 pixel yields all
+  // nulls). BOTH prove auth + rate-limit passed and the flow reached the AI
+  // step — which is what this asserts. A 401/429 here would be the failure.
   {
     const res = await call(`Bearer ${accessToken}`);
     const body = await res.json().catch(() => ({}));
-    check(
-      'a signed-in user under the limit reaches the AI step (not_configured without a key)',
-      res.status === 503 && body.error === 'not_configured',
-      `${res.status} ${body.error ?? ''}`,
-    );
+    const reachedAiStep =
+      (res.status === 503 && body.error === 'not_configured') ||
+      (res.status === 200 && Object.prototype.hasOwnProperty.call(body, 'description'));
+    check('a signed-in user under the limit reaches the AI step', reachedAiStep, `${res.status} ${JSON.stringify(body).slice(0, 80)}`);
   }
 
   // ---- a bare publishable key is NOT a user -> 401 ------------------------

@@ -104,7 +104,13 @@ Deno.serve(async (request) => {
             role: 'user',
             content: [
               { type: 'text', text: 'Extract the receipt fields.' },
-              { type: 'image_url', image_url: { url: image, detail: 'low' } },
+              // 'high', not 'low': receipt text is small, and 'low' downscales
+              // the image to 512px where the totals and date become illegible
+              // and the model hallucinates. High detail tiles the image so the
+              // small print is actually readable — worth the extra tokens on
+              // gpt-4o-mini, which is cheap either way. (Found the hard way: a
+              // low-detail test read a made-up merchant and total.)
+              { type: 'image_url', image_url: { url: image, detail: 'high' } },
             ],
           },
         ],
