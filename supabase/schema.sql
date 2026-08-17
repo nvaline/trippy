@@ -3468,6 +3468,42 @@ $$;
 revoke execute on function public.hours_since_last_backup() from public;
 grant execute on function public.hours_since_last_backup() to anon, authenticated;
 
+-- Push pipeline liveness alarm (F-300). push_notification_webhook FAILS OPEN,
+-- so a broken vault/VAPID config writes ZERO push_send_runs rows and an
+-- error-count alarm would never see it. The tell is a SETTLED, non-throttled
+-- notification with no push_send_runs row (the sender records one on every
+-- path). Excludes in-flight (younger than grace) and F-296-throttled
+-- burst-follows. uptime.yml reads this against production and fails at >= 3 in
+-- 24h. THIRD anon-EXECUTE exception (single integer, no user data).
+create function public.stalled_push_count(p_hours integer default 24, p_grace_minutes integer default 10)
+returns integer
+language sql
+security definer set search_path = public
+stable
+as $$
+  select count(*)::integer
+  from notifications n
+  where n.created_at >= now() - make_interval(hours => p_hours)
+    and n.created_at <= now() - make_interval(mins => p_grace_minutes)
+    and not exists (
+      select 1 from push_send_runs r where r.notification_id = n.id
+    )
+    and not (
+      n.actor_id is not null
+      and exists (
+        select 1 from notifications m
+        where m.recipient_id = n.recipient_id
+          and m.actor_id     = n.actor_id
+          and m.id <> n.id
+          and m.created_at <  n.created_at
+          and m.created_at >= n.created_at - interval '10 seconds'
+      )
+    );
+$$;
+
+revoke execute on function public.stalled_push_count(integer, integer) from public;
+grant execute on function public.stalled_push_count(integer, integer) to anon, authenticated;
+
 -- 3. Detection.
 --
 --    In SQL because that is where the join lives, and exposed as an RPC because

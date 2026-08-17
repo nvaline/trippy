@@ -235,3 +235,25 @@ jobs:
             || { echo "::error::hours_since_last_backup RPC unreachable"; exit 1; }
           echo "newest recorded backup: ${age}h ago"
           [ "$age" -le 48 ] || { echo "::error::newest backup is ${age}h old — the nightly backup task has stopped (F-169)"; exit 1; }
+
+      # The push pipeline is LIVE but fails open: a broken vault/VAPID config
+      # makes push_notification_webhook return before calling the sender, so an
+      # outage writes zero push_send_runs rows and is invisible to an error
+      # count. stalled_push_count is a LIVENESS signal — settled, non-throttled
+      # notifications the sender never wrote a run row for — read through the
+      # THIRD deliberate anon-EXECUTE exception (single integer, no user data;
+      # audit/ACCEPTED.md), same key and mechanism as the two steps above.
+      #
+      # Threshold 3 over 24h: a lone transient (one function timeout, one pg_net
+      # hiccup) is tolerated; a systemic break drops every notification and the
+      # rolling count climbs past 3, then self-clears as the un-run rows age out
+      # once delivery resumes (F-300).
+      - name: push delivery is live
+        run: |
+          count=$(curl -sf --retry 2 --retry-delay 5 \
+            -X POST "https://mbbgexgpxcljjukjkgav.supabase.co/rest/v1/rpc/stalled_push_count" \
+            -H "apikey: sb_publishable_8fMvSPx1myYVRW7nF7M5Sw_x_--TAWO" \
+            -H "Content-Type: application/json" -d '{"p_hours": 24}') \
+            || { echo "::error::stalled_push_count RPC unreachable"; exit 1; }
+          echo "stalled push notifications (24h): $count"
+          [ "$count" -lt 3 ] || { echo "::error::$count push notifications had no send in 24h — the pipeline may be broken (vault/VAPID/function). See push_send_runs (F-300)"; exit 1; }

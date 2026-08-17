@@ -983,3 +983,32 @@ needs its own argument here.
 **Revisit when:** the backup runner moves somewhere with a secrets store CI could share (at which
 point the RPC could require `authenticated` or better), or if anyone proposes widening the return
 beyond a single age.
+
+## An anonymous caller can ask how many push notifications went undelivered
+
+**What:** `stalled_push_count(p_hours, p_grace_minutes)` is executable by `anon` (added 2026-08-17,
+F-300). It returns one integer: notifications in the window that are settled (past the grace
+period), not F-296-throttled, and have no `push_send_runs` row.
+
+**Why:** it is the read side of the push pipeline's liveness alarm. `push_notification_webhook`
+fails open — a broken vault/VAPID config makes it return before calling the sender, so a real
+outage writes *zero* `push_send_runs` rows and an error count never sees it. The liveness signal is
+the only one that catches that, and `uptime.yml` alarms at ≥ 3 in 24h. That workflow holds only the
+publishable key (F-178/F-191), so anon-EXECUTE is the price of the alarm. This is the **third**
+deliberate exception to the no-anon-EXECUTE rule, on exactly the footing of the first two
+(`recent_client_report_count`, F-180; `hours_since_last_backup`, F-169): a bare integer, granted
+for one CI step.
+
+**What it discloses, honestly:** that this project sends push notifications, and a count of how many
+recently failed to reach the sender — operational health metadata. No row contents, no user ids, no
+notification bodies, no recipient information: `notifications` itself stays recipient-only (its
+select policy is unchanged), and `push_send_runs` stays unreadable (RLS on, zero policies, client
+privileges revoked). The function only counts; it returns nothing about *whom* a notification was
+for or *what* it said.
+
+**Scope:** covers exposing *that one integer* to anonymous callers. It does **not** accept exposing
+the notifications, their bodies or recipients, the `push_send_runs` rows, or a per-user breakdown —
+anything beyond an aggregate health count needs its own argument here.
+
+**Revisit when:** push moves to a monitoring path that can hold a real credential (the RPC could
+then require `authenticated`), or if anyone proposes returning more than a single aggregate count.

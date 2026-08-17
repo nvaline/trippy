@@ -192,7 +192,7 @@ test('the real schema declares exactly the known anon-executable exceptions', ()
   // own entry there — this assertion is what makes that visible.
   assert.deepEqual(
     [...real.anonExecutableFunctions].sort(),
-    ['hours_since_last_backup', 'preview_experience_invite', 'recent_client_report_count'],
+    ['hours_since_last_backup', 'preview_experience_invite', 'recent_client_report_count', 'stalled_push_count'],
   );
 });
 
