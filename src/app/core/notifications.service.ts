@@ -2,6 +2,8 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
 import { clearOnUserChange } from './user-scoped';
+import { BlocksService } from '../friends/blocks.service';
+import { RefreshGate } from '../experiences/refresh-gate';
 
 /** One notification, as the dashboard renders it. */
 export interface AppNotification {
@@ -10,6 +12,8 @@ export interface AppNotification {
   /** Null once the experience it referred to has been deleted — which is the
    *  common case, since "this experience was deleted" is a notification. */
   experienceId: string | null;
+  /** Who caused it; null for system events and (deliberately) reports. */
+  actorId: string | null;
   readAt: Date | null;
   createdAt: Date;
 }
@@ -18,6 +22,7 @@ interface NotificationRow {
   id: string;
   body: string;
   experience_id: string | null;
+  actor_id: string | null;
   read_at: string | null;
   created_at: string;
 }
@@ -38,15 +43,39 @@ interface NotificationRow {
 export class NotificationsService {
   private readonly supabase = inject(SupabaseService);
   private readonly authService = inject(AuthService);
+  private readonly blocks = inject(BlocksService);
 
+  /** Every loaded row, blocked actors included — private, the AS-10 seam. */
   private readonly _notifications = signal<AppNotification[]>([]);
-  readonly notifications = this._notifications.asReadonly();
+
+  /**
+   * What the dashboard renders: loaded rows minus blocked actors. The push
+   * sender applies the same rule server-side (suppressed_block); this is the
+   * in-app half, possible only since actor_id exists (WP-A2). A null actor —
+   * system events, reports — always passes.
+   */
+  readonly notifications = computed(() => {
+    const blocked = this.blocks.blockedIds();
+    if (blocked.size === 0) {
+      return this._notifications();
+    }
+    return this._notifications().filter((n) => !n.actorId || !blocked.has(n.actorId));
+  });
 
   private readonly _loadFailed = signal(false);
   /** Lets the UI tell "nothing to show" apart from "couldn't ask" — the F-033 class. */
   readonly loadFailed = this._loadFailed.asReadonly();
 
-  readonly unreadCount = computed(() => this._notifications().filter((n) => n.readAt === null).length);
+  readonly unreadCount = computed(() => this.notifications().filter((n) => n.readAt === null).length);
+
+  /**
+   * Gated like every other dataset (F-113's pattern, arriving late here):
+   * this service used to load once per session, so a notification landing
+   * mid-session showed nowhere until a full reload — invisible until push
+   * gave notifications a second surface that WOULD update (WP-A2), at which
+   * point the lock screen would out-date the open app.
+   */
+  private readonly refreshGate = new RefreshGate(() => void this.load());
 
   constructor() {
     void this.load();
@@ -57,6 +86,11 @@ export class NotificationsService {
     });
   }
 
+  /** Called on dashboard entry. Gated, so navigation is not a fetch storm. */
+  refresh(): void {
+    this.refreshGate.run();
+  }
+
   async load(): Promise<void> {
     if (!this.authService.userId()) {
       this._notifications.set([]);
@@ -65,7 +99,7 @@ export class NotificationsService {
 
     const { data, error } = await this.supabase.client
       .from('notifications')
-      .select('id, body, experience_id, read_at, created_at')
+      .select('id, body, experience_id, actor_id, read_at, created_at')
       .order('created_at', { ascending: false });
 
     if (error || !data) {
@@ -75,6 +109,7 @@ export class NotificationsService {
 
     this._loadFailed.set(false);
     this._notifications.set(data.map((row: NotificationRow) => this.toNotification(row)));
+    this.refreshGate.markLoaded();
   }
 
   private toNotification(row: NotificationRow): AppNotification {
@@ -82,6 +117,7 @@ export class NotificationsService {
       id: row.id,
       body: row.body,
       experienceId: row.experience_id,
+      actorId: row.actor_id,
       readAt: row.read_at ? new Date(row.read_at) : null,
       createdAt: new Date(row.created_at),
     };

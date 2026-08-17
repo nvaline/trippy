@@ -6,6 +6,7 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "build:ios": "ng build && node scripts/inject-csp-meta.mjs && npx cap sync ios",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:ci": "ng test --watch=false --browsers=ChromeHeadless",
@@ -62,6 +63,8 @@
     "audit:e2e:organiser-moderation": "node audit/probes/suites/organiser-moderation-e2e.mjs",
     "audit:e2e:role-management": "node audit/probes/suites/role-management-e2e.mjs",
     "audit:e2e:blocks": "node audit/probes/suites/user-blocks-e2e.mjs",
+    "audit:e2e:push-tokens": "node audit/probes/suites/push-tokens-e2e.mjs",
+    "audit:e2e:client-requirements": "node audit/probes/suites/client-requirements-e2e.mjs",
     "deploys:today": "node scripts/deploys-today.mjs"
   },
   "dependencies": {

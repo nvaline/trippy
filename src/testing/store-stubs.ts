@@ -8,6 +8,7 @@ import { MemberInvitesService } from '../app/experiences/member-invites.service'
 import { FriendsService } from '../app/friends/friends.service';
 import { ExperienceService } from '../app/dashboard/experience.service';
 import { BlocksService } from '../app/friends/blocks.service';
+import { PushService } from '../app/core/push.service';
 
 /**
  * Complete stubs for the widest injectables, so growing one does not break
@@ -385,6 +386,27 @@ export function blocksServiceStub(
     load: () => Promise.resolve(),
     block: unused('block'),
     unblock: unused('unblock'),
+    ...overrides,
+  };
+}
+
+/**
+ * The tenth factory, added with WP-A2 in the same motion as the ninth —
+ * PushService is root-provided and injected by the dashboard and the profile
+ * page, so every suite rendering either needs this or it constructs a real
+ * Supabase client and registers a real service worker inside Karma.
+ */
+export function pushServiceStub(
+  overrides: Partial<PublicSurface<PushService>> = {},
+): PublicSurface<PushService> {
+  return {
+    supported: false,
+    deniedJustNow: signal(false),
+    canOffer: signal(false),
+    enabled: signal(false),
+    initialize: () => Promise.resolve(),
+    enable: unused('enable') as unknown as () => Promise<void>,
+    unregisterForSignOut: () => Promise.resolve(),
     ...overrides,
   };
 }

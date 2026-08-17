@@ -46,11 +46,18 @@
   # "Canceled build due to no content change" — read that as the rule working,
   # not as a failure.
   #
+  # Widened 2026-08-16 (WP-A3) with the native project directories: ios/ (the
+  # committed Capacitor Xcode project) and android/ (its eventual counterpart).
+  # A native-only change — an Info.plist string, an icon regeneration — is
+  # packaged into the store binary, never into dist/, so it must not cost a web
+  # deploy. NOTE the Capacitor CONFIG (capacitor.config.ts) and package.json
+  # are NOT excluded and still build; only the generated platform trees are.
+  #
   # Fails toward BUILDING, deliberately. `git diff` exits non-zero both when
   # there are changes and when it errors — and it does error when
   # $CACHED_COMMIT_REF is absent, which happens on a first build and can happen
   # on a shallow clone. "I could not tell" must mean "build", never "skip".
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':(exclude)audit' ':(exclude)docs' ':(exclude)*.md' ':(exclude)supabase' ':(exclude)scripts' ':(exclude).github' ':(exclude).claude'"
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':(exclude)audit' ':(exclude)docs' ':(exclude)*.md' ':(exclude)supabase' ':(exclude)scripts' ':(exclude).github' ':(exclude).claude' ':(exclude)ios' ':(exclude)android'"
 
 [context.deploy-preview]
   command = "npm run build -- --configuration development"

@@ -7,7 +7,8 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
-import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
+import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub, pushServiceStub } from '../../testing/store-stubs';
+import { PushService } from '../core/push.service';
 
 /**
  * F-219: the dashboard rendered a failed notifications *or* invitations fetch
@@ -40,6 +41,7 @@ describe('DashboardComponent — failed loads are not empty states', () => {
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
       providers: [
+        { provide: PushService, useValue: pushServiceStub() },
         provideRouter([]),
         {
           provide: ExperienceService,
@@ -59,6 +61,7 @@ describe('DashboardComponent — failed loads are not empty states', () => {
         {
           provide: NotificationsService,
           useValue: {
+            refresh: () => undefined,
             notifications: signal([]),
             unreadCount: signal(0),
             loadFailed: notificationsFailed.asReadonly(),

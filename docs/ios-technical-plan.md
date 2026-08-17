@@ -87,7 +87,28 @@ Verified live with two accounts, including the realtime never-renders case. Deta
 **Effort: L. Needs the Apple account (APNs key) — engineering can stub the sender against dev
 first.**
 
+> **2026-08-15: phase 1 SHIPPED — everything except APNs itself.** `device_push_tokens` (written
+> only through a steal-on-conflict definer RPC — a browser endpoint changing accounts must move,
+> which owner-scoped policies cannot express), `notifications.actor_id` (the AS-10 suppression was
+> impossible without it; the report writer deliberately stays actor-less for reporter anonymity),
+> a FAIL-OPEN webhook trigger (an exception there would break shopping assignment, not push), the
+> `push-sender` function (vault-wired like storage-sweep, `npm:web-push` proven in the Edge
+> runtime by spike, blocked-actor suppression, 404/410 pruning, `push_send_runs` audit), a
+> push-only `sw.js` with NO fetch handler, boot reconciliation instead of trusting
+> `pushsubscriptionchange`, in-context permission UX with a once-only denied explanation, and a
+> new "you were invited" writer. Phase 2 here = the APNs branch keyed on `platform='ios'` plus
+> `@capacitor/push-notifications` registration into the same table.
+
 ## WP-A3 — the Capacitor shell (AS-20, AS-21, AS-22, AS-26)
+
+> **2026-08-16: Group A shipped — the platform-agnostic half, built and verified on Windows.**
+> Auth-fork **Option A** is live in `AuthService.emailRedirectTo` (pins to `https://itrippy.net`
+> when `environment.nativePlatform` is set — WP-A5's seam, no Capacitor import in the web bundle);
+> the CSP injector `scripts/inject-csp-meta.mjs` + its derivation guard `scripts/csp-meta.test.mjs`
+> re-establish the WebView CSP from `_headers` in the `build:ios` pipeline only; `capacitor.config.ts`
+> (`net.itrippy.app`), `@capacitor/core`/`cli@8`, the `build:ios` script, and `ios`/`android`
+> build-ignore exclusions are in. **Still Mac + enrollment (Group B/C):** `cap add ios`, Info.plist,
+> the device auth-fragment spike (the one true unknown), signing, the archive.
 
 - **Project:** `@capacitor/core@8` + `ios/` committed (Pods and build products ignored);
   `capacitor.config.ts` with `appId` matching Android's `net.itrippy.app` family and `webDir:
@@ -191,3 +212,9 @@ re-established or its loss documented.
   auth fork).
 - **2026-08-15, later** — WP-A1 shipped (PR #70) before this plan merged; its section now records
   the shipped design and the three divergences from the sketch rather than the sketch itself.
+- **2026-08-15, later still** — WP-A2 phase 1 shipped (everything except APNs); its section
+  carries the shipped-state note. The web channel is live product, and the Android road's WP-1
+  inherits an existing worker file rather than a blank page.
+- **2026-08-16** — WP-A3 Group A shipped (auth-fork Option A, the CSP-meta injector + guard,
+  `capacitor.config.ts` + Capacitor 8 deps + `build:ios`, native build-ignore exclusions), all
+  verified on Windows. The Mac session is now scaffold + the device auth spike, nothing more.

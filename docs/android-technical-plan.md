@@ -40,6 +40,15 @@ rediscovers one the hard way:
 
 **The crux of the road, and the only genuinely delicate piece.**
 
+> **2026-08-15, before this WP started: the worker file now EXISTS** — WP-A2 (push delivery,
+> the iOS road) shipped `public/sw.js` with `push`/`notificationclick` handlers and **no fetch
+> handler at all**, so every invariant this WP's analysis protects holds by construction today.
+> WP-1's job is therefore to ADD the offline `navigate` handler and `offline.html` to that file,
+> not to create it — and `scripts/service-worker.test.mjs` currently pins the ABSENCE of a fetch
+> handler, so this WP's PR replaces those assertions with the guards described below,
+> deliberately, in the same change. Registration (`updateViaCache: 'none'`, failure-swallowed
+> app-initializer) also already exists in `src/app/core/push.service.ts`.
+
 ### Design
 
 Three files, no build-step changes, no libraries:

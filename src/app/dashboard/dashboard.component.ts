@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { NotificationsService } from '../core/notifications.service';
+import { PushService } from '../core/push.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
@@ -54,6 +55,16 @@ export class DashboardComponent implements OnInit {
   // like "you have no notifications" (F-219).
   protected readonly notificationsLoadFailed = this.notificationsService.loadFailed;
 
+  // Web push (WP-A2): the in-context enable affordance. Permission is asked
+  // here, never at boot, and only while asking is possible — a denied browser
+  // shows nothing on later visits (the once-only explanation lives in
+  // deniedJustNow).
+  protected readonly push = inject(PushService);
+
+  enablePush(): void {
+    void this.push.enable();
+  }
+
   ngOnInit(): void {
     // The cards carry an avatar stack and a "+N" head count off the same cached
     // roster the experience page reads, and this is where you check who is on a
@@ -61,6 +72,10 @@ export class DashboardComponent implements OnInit {
     // first (F-285). Gated on the root service, so this shares its window with
     // the experience page rather than adding a second one.
     this.experienceService.refresh();
+    // Same reasoning, arriving with WP-A2: push gave notifications a second
+    // surface that updates live, so the in-app one can no longer be
+    // load-once-per-session.
+    this.notificationsService.refresh();
   }
 
   retryNotifications(): void {

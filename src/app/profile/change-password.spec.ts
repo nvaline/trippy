@@ -1,5 +1,6 @@
 import { BlocksService } from '../friends/blocks.service';
-import { blocksServiceStub } from '../../testing/store-stubs';
+import { blocksServiceStub, pushServiceStub } from '../../testing/store-stubs';
+import { PushService } from '../core/push.service';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -32,6 +33,7 @@ describe('profile change password', () => {
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [
+        { provide: PushService, useValue: pushServiceStub() },
         { provide: BlocksService, useValue: blocksServiceStub() },
         provideRouter([]),
         {

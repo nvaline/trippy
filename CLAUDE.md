@@ -1154,6 +1154,59 @@ tripwire. Five things worth not rediscovering:
 `check-ledger` (294 findings), baseline 41/41, `account-deletion` 12/12 (it now exercises the
 `user_blocks` line in `delete_my_account`).
 
+**Push delivery, web channel (2026-08-15, store roadmap AS-11 / WP-A2 phase 1), and dev is one
+migration ahead of production.** `20260815230000_push_delivery` + the `push-sender` Edge Function
++ the app's FIRST service worker. Notifications now leave the app: a `notifications` insert
+webhooks the sender through pg_net (URL and key from vault, per project), which encrypts the body
+end-to-end (aes128gcm — the browser vendors' push services relay ciphertext) and fans out to
+`device_push_tokens`. The privacy policy names push delivery, guarded by a biconditional. Six
+things worth not rediscovering:
+
+- **The webhook trigger FAILS OPEN, whole body** — it fires inside shopping assignment, itinerary
+  deletion, experience deletion, report submission and invite creation, so an exception over
+  broken vault config would break THOSE, not push. Broken config means silently-no-push, which
+  `push_send_runs` going quiet makes visible (the storage_sweep_runs pattern exactly).
+- **`notifications.actor_id` exists because suppression was impossible without it** — rows
+  carried only recipient and body. The blocked-actor rule now runs in BOTH halves: the sender
+  records `suppressed_block` (proven through the real trigger path, mutation-verified against the
+  no-block scenario), and the in-app list filters at the standard computed seam. The report
+  writer deliberately stays actor-less: an actor on that row would deanonymize the reporter.
+- **`device_push_tokens` is written only through `register_push_token`, a steal-on-conflict
+  definer RPC** — a browser endpoint is per-profile, so when a second account signs in on the
+  same browser the row must MOVE, which no owner-scoped policy can express. Sign-out hygiene
+  deletes best-effort; the steal is the load-bearing guarantee. Sender prunes on 404/410; boot
+  reconciliation re-registers (never trust `pushsubscriptionchange` — it barely fires).
+  **The RPC validates the endpoint HOST against the web-push vendor allowlist (F-295) — keep
+  that check on any edit.** Without it the RPC was a blind SSRF: push-sender is service-role and
+  POSTs to whatever endpoint the row holds, so an unvalidated URL let a member drive outbound
+  requests from Supabase's network. Found and fixed the same day it shipped (never on prod); the
+  webhook also throttles the outbound send per actor→recipient (F-296, spam/quota), coalescing
+  the push while still writing the in-app row.
+- **`public/sw.js` has push handlers and NO fetch handler, and a guard pins the absence**
+  (`scripts/service-worker.test.mjs`): no request ever passes through worker code, so F-181 and
+  every caching invariant hold by construction — which is what let F-249's deliberate
+  no-service-worker abstention end. WP-1 (Android) later ADDS the offline handler to this file
+  and replaces those assertions in the same PR. The worker suppresses the OS banner when a tab is
+  focused and messages clients instead — which forced `NotificationsService` onto a RefreshGate,
+  closing a pre-existing load-once-per-session staleness the lock screen would have exposed.
+- **`npm:web-push` runs in the Edge runtime** — proven by a deployed spike before anything was
+  built (VAPID ES256 + aes128gcm via `generateRequestDetails`, no network). VAPID keys are per
+  project: public halves in `src/environments/` (the bundle, by design — `subscribe()` runs from
+  the page), private halves in function secrets and `.env.audit`.
+- **The gateway only forwards credentials it recognises**, so the vault's `push_sender_key` must
+  be a real project secret key — storage-sweep's wrong turn #2, avoided by inheritance. A new
+  notification writer landed with the feature: "X invited you to <trip>" on
+  `experience_member_invites` insert — the highest-value push, and the D-A4 demo story.
+
+`audit:e2e:push-tokens` 10/10 (registry boundary by re-read, the steal, both sender refusal
+branches through trigger→vault→gateway→function; suppression mutation-verified red). Forced
+re-runs green: `e2e:notifications` 15/15, `account-deletion` 12/12, baseline 41/41. **1003 specs
+/ 168 script tests**, build 587.85 kB raw / 147.16 kB transfer, `verify:deploy` green. **The
+migration must reach production before the client deploys** (F-146's ordering), and production
+rollout also needs: the function deployed to prod, VAPID + vault secrets set there, and
+`push_sender_url`/`push_sender_key` created in prod's vault — the per-project state no migration
+carries.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
@@ -1356,6 +1409,13 @@ runbook:
   which then reports a credential that is plainly present as missing.
 - **A restore cannot narrow a privilege**, so it silently un-hardens the database (F-215). Any real
   restore must re-apply `schema.sql`'s grant/revoke atoms and verify them.
+- **Once a native (store) build ships, migrations become additive-first** — a bundled client lives
+  for weeks against a forward-only schema, so a drop/rename/policy-narrowing can strand every
+  installed copy (F-181 transposed). The brake is `client_requirements` (the version lever, WP-A5,
+  in place since before build 1): a breaking change is a three-step dance — ship a tolerant build,
+  raise `min_build` by migration and wait out the fleet, then land the destructive change. The web
+  is never gated (`environment.nativeBuild` is null), so this is dormant until a binary is in
+  users' hands. Full doctrine in the **`db-migrations`** skill.
 
 ## Supabase auth configuration (dashboard-only)
 

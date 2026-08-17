@@ -7,7 +7,8 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService, MyExperienceInvite } from '../experiences/member-invites.service';
 import { AppNotification, NotificationsService } from '../core/notifications.service';
-import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
+import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub, pushServiceStub } from '../../testing/store-stubs';
+import { PushService } from '../core/push.service';
 
 /**
  * The 44 px floor, measured rather than reviewed (F-227).
@@ -49,6 +50,7 @@ describe('DashboardComponent — tap targets meet the 44 px floor', () => {
     id: 'n1',
     body: 'The experience "Tahoe Trip 2026" was deleted and is no longer available.',
     experienceId: null,
+    actorId: null,
     readAt: null,
     createdAt: new Date('2026-08-05T10:00:00Z'),
   };
@@ -57,6 +59,7 @@ describe('DashboardComponent — tap targets meet the 44 px floor', () => {
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
       providers: [
+        { provide: PushService, useValue: pushServiceStub() },
         provideRouter([]),
         {
           provide: ExperienceService,
@@ -73,6 +76,7 @@ describe('DashboardComponent — tap targets meet the 44 px floor', () => {
         {
           provide: NotificationsService,
           useValue: {
+            refresh: () => undefined,
             notifications: signal([unread]),
             unreadCount: signal(1),
             loadFailed: signal(false),

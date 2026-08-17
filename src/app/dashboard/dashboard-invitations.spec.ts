@@ -7,7 +7,8 @@ import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService, MyExperienceInvite } from '../experiences/member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
-import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
+import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub, pushServiceStub } from '../../testing/store-stubs';
+import { PushService } from '../core/push.service';
 
 /**
  * The invitee's half of F-150 — the one surface the three-account e2e suite
@@ -47,6 +48,7 @@ describe('DashboardComponent — invitations', () => {
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
       providers: [
+        { provide: PushService, useValue: pushServiceStub() },
         provideRouter([]),
         {
           provide: ExperienceService,
@@ -68,6 +70,7 @@ describe('DashboardComponent — invitations', () => {
         {
           provide: NotificationsService,
           useValue: {
+            refresh: () => undefined,
             notifications: signal([]),
             unreadCount: signal(0),
             loadFailed: signal(false),

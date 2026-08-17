@@ -14,6 +14,7 @@ import { describeAuthError } from '../core/auth-error';
 import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 import { nonBlankValidator } from '../auth/non-blank.validator';
 import { describeWriteError } from '../core/supabase-error';
+import { PushService } from '../core/push.service';
 import { ModalDirective } from '../shared/modal.directive';
 import { AccountDeletionService } from './account-deletion.service';
 import { ThemeService, type ThemePreference } from '../core/theme.service';
@@ -66,6 +67,10 @@ export class ProfileComponent {
    */
   protected readonly blocks = inject(BlocksService);
   protected readonly unblockError = signal<string | null>(null);
+
+  // WP-A2: sign-out deletes this device's push registration while the session
+  // can still authorize it. The profile suites stub it.
+  private readonly push = inject(PushService);
 
   protected async unblock(userId: string): Promise<void> {
     this.unblockError.set(null);
@@ -318,6 +323,10 @@ export class ProfileComponent {
 
   async signOut(): Promise<void> {
     this.signingOut.set(true);
+    // Push hygiene BEFORE the session ends — the registry delete needs it
+    // (WP-A2). Best-effort by design: the register RPC's steal-on-conflict is
+    // the load-bearing guarantee for a device that changes hands.
+    await this.push.unregisterForSignOut();
     await this.authService.signOut();
     this.router.navigate(['/']);
   }

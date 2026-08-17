@@ -173,3 +173,32 @@ inspection query):
 - Present the complete statement in its own fenced block, not interleaved with explanation or split across multiple partial snippets, and only ask the user to run it after that block.
 - Every time you ask the user to run a migration — including a repeat ask later in the same conversation — reprint the full SQL again. Never say "run the SQL above" or "the command I gave earlier."
 
+## Additive-first once a native (store) build ships — the version-lever doctrine (WP-A5)
+
+Today every client deploys with the database: the web app is rebuilt and published from the same
+`main` a migration lands on, so a breaking schema change and the client that needs it go out
+together. **A bundled native client breaks that assumption.** An App Store / Play build lives on
+phones for weeks against a forward-only-migrating schema, so a migration that drops a column,
+renames one, or tightens a policy can strand every installed copy — F-181's stale-*chunk* problem
+transposed into a stale-*client* one.
+
+The brake is `client_requirements` (the version lever, AS-23): a per-platform `min_build` the native
+app reads at launch, blocking itself behind the forced-upgrade screen when it is below the floor. It
+exists so that, **the day the first native build ships, this becomes doctrine:**
+
+- **Migrations are additive-first.** Add columns/tables/policies; do not drop or rename anything a
+  shipped native build still reads, and do not narrow a policy a shipped build depends on, in the
+  same migration that assumes the new shape.
+- **A genuinely breaking change is a THREE-step dance, not one migration:** (1) ship a native build
+  that tolerates both shapes; (2) raise `min_build` by migration and wait out the fleet (the old
+  builds force-upgrade themselves); (3) only then land the destructive migration. Raising the floor
+  is the one legitimate write to `client_requirements`, and it is a migration — never a runtime
+  call (the table revokes writes from every client role).
+- **The web still deploys with the database and is never gated** (`environment.nativeBuild` is null
+  on web), so none of this constrains web-only work. It binds the moment a versioned binary is in
+  users' hands.
+
+Until a native build ships this is dormant — the floors sit at 0 and nothing reads them — but the
+lever is deliberately in place *first*, because the first breaking migration after launch is exactly
+when it is too late to add.
+
