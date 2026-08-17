@@ -96,6 +96,13 @@ list failing at its one job. The full `db:*`, `audit:*` and `monitors:*` familie
   risk being taken; it was accepted only after lint, both typechecks, 92 script tests, 754 specs and
   `verify:deploy` all passed with it. **Drop the override** once a CLI ships pinning sdk ≥ 1.30.0,
   and confirm `npm audit` stays at 0 when you do.
+- **Check a dependency change with `npm audit --audit-level=moderate`, never `npm audit
+  --omit=dev`.** CI's `verify` job runs the former — dev deps included — and a moderate advisory
+  anywhere in the tree fails the build before a single test runs. `--omit=dev` excludes exactly
+  the devDependency advisories that gate enforces, so it can read a comforting **0** while CI is
+  about to go red. That is precisely how the 2026-08-17 WP-A3 red happened: `@capacitor/cli` (a
+  devDep) dragged a vulnerable transitive `uuid` (via `xcode`, GHSA-w5hq-g745-h8pq), `--omit=dev`
+  said 0 locally, and the merge-blocking failure only surfaced in CI. Run the command CI runs.
 - Angular CLI 20.3.x as a **devDependency**, so every `npm run` script and CI use the local copy;
   a global `npm install -g @angular/cli` is optional convenience. `npx ng version` → CLI 20.3.32,
   Angular 20.3.27. There is **no** global `ng`, which is why `~/.zshrc` guards its
