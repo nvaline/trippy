@@ -137,5 +137,17 @@ REAL production restore. Full story in `audit/fixes/2026-08-14.md`; the operatio
 The standing lesson: **a recovery path exercises couplings nothing else exercises and decays at
 the speed of everyone else's fixes — F-243 was correct, complete, probed, and still broke the
 restore, because no probe restores.** Rehearse on a schedule, not after incidents; run 4 passed
-all four verifications and that green is the only current measurement.
+all four verifications.
+
+**2026-08-17: rehearsed again, PASSED CLEAN on the first run** — the current measurement. This was
+the first rehearsal since the push-delivery / version-lever / blocking work landed (~6 migrations
+past 2026-08-14), against a fresh production dump (`trippy-production-20260817T152547Z.dump`,
+414 kB, 128 rows across 35 tables). All 35 table counts matched the manifest across both restores,
+including the three new tables (`device_push_tokens`, `push_send_runs`, `client_requirements`); no
+restricted privilege leaked to `anon`/`authenticated` after either restore, so F-215's hardening
+survives a restore for the enlarged surface (the new definer functions + grants, the fail-open
+push trigger, the RLS-zero-policy tables); the `supabase_realtime` publication re-added; **107**
+grant/revoke atoms re-applied; dev round-tripped byte-identical (`db:check-live` green, baseline
+41/41 after). No new dormant defects — the four 2026-08-14 fixes held. Log:
+`~/trippy-backups/rehearsals/rehearsal-20260817T152619Z.json`.
 
