@@ -48,6 +48,66 @@ export function groupPhotosByDay(
 }
 
 /**
+ * The collapsed window per day (design 1d): at most this many tiles render,
+ * the featured first tile counting as one. Days with more show the last tile
+ * dimmed under a "+N" overlay that expands the day in place.
+ */
+export const MAX_COLLAPSED_TILES = 6;
+
+/**
+ * A day as the redesigned grid renders it — the presentation layer over
+ * `TimelineDay`, kept pure so the count wording, the featured threshold and
+ * the overflow arithmetic each live in exactly one testable place.
+ */
+export interface TimelineDayView {
+  date: string;
+  label: string;
+  /** "6 photos · 1 video" — each part pluralized, and omitted at zero. */
+  summary: string;
+  /** The tiles to render — the collapsed window, or everything when expanded. */
+  tiles: TimelinePhoto[];
+  /**
+   * How many photos the collapsed window hides — beyond the six shown, so the
+   * sixth photo is visible (dimmed, under the "+N" overlay) and NOT counted.
+   * 0 when nothing is hidden, which is also the "render no overlay" signal.
+   */
+  overflowCount: number;
+  /**
+   * Whether the first tile spans 2×2. Only for days with three or more photos:
+   * featuring one of one or one of two leaves nothing to fill the remaining
+   * cells, and a lone large square reads as a bug, not an emphasis.
+   */
+  featured: boolean;
+}
+
+export function dayCountSummary(photos: readonly TimelinePhoto[]): string {
+  const videos = photos.filter((photo) => photo.mediaType === 'video').length;
+  const stills = photos.length - videos;
+
+  const parts: string[] = [];
+  if (stills > 0) {
+    parts.push(`${stills} ${stills === 1 ? 'photo' : 'photos'}`);
+  }
+  if (videos > 0) {
+    parts.push(`${videos} ${videos === 1 ? 'video' : 'videos'}`);
+  }
+  return parts.join(' · ');
+}
+
+export function timelineDayView(day: TimelineDay, expanded: boolean): TimelineDayView {
+  const collapsed = !expanded && day.photos.length > MAX_COLLAPSED_TILES;
+
+  return {
+    date: day.date,
+    label: day.label,
+    summary: dayCountSummary(day.photos),
+    tiles: collapsed ? day.photos.slice(0, MAX_COLLAPSED_TILES) : [...day.photos],
+    overflowCount: collapsed ? day.photos.length - MAX_COLLAPSED_TILES : 0,
+    featured: day.photos.length >= 3,
+  };
+}
+
+/**
  * The accessible name for a photo's grid link.
  *
  * Every tile was `<a><img alt=""></a>` with nothing else in it, so a screen
