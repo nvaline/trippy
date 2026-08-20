@@ -967,11 +967,11 @@ revoke insert, update, delete on table public.client_requirements from anon, aut
 -- ============================================================
 --
 -- Every scan is a paid OpenAI vision call reachable by any signed-in user, so
--- unbounded it is a cost-DoS on the owner's bill (F-296/F-173). The
--- receipt-scan Edge Function prunes a caller's rows past the window, counts
--- what remains, refuses past the limit, records otherwise. No image or typed
--- text stored — only that a scan happened, and when. RLS on, zero policies,
--- client verbs revoked (F-276): only the service-role function touches it.
+-- unbounded it is a cost-DoS on the owner's bill (F-296/F-173). record_receipt_scan()
+-- below is the meter: it prunes past the window, checks the per-user AND global
+-- ceilings, and records the attempt atomically. No image or typed text stored —
+-- only that a scan happened, and when. RLS on, zero policies, client verbs
+-- revoked (F-276): only the service-role function touches it.
 create table receipt_scans (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (id) on delete cascade,
@@ -982,6 +982,66 @@ alter table receipt_scans enable row level security;
 revoke select, insert, update, delete on table public.receipt_scans from anon, authenticated;
 
 create index receipt_scans_user_time_idx on receipt_scans (user_id, scanned_at desc);
+
+-- The atomic meter (F-301, F-302). The first version metered across three
+-- separate PostgREST calls in the Edge Function (prune, count, insert) with
+-- nothing between them: a concurrent burst all read the count before any
+-- inserted, so the per-user ceiling never held under concurrency, and the
+-- ceiling was per-user ONLY — no project-wide bound on the paid OpenAI bill.
+-- This function is the meter now: one advisory-locked, security-definer round
+-- trip that prunes, checks BOTH ceilings, and records the attempt atomically.
+-- Returns 'ok' | 'user_limited' | 'global_limited'.
+--
+-- Service-role ONLY, and the grant is load-bearing: this is also the global-cap
+-- gate, so a user calling it directly could burn the shared 300/24h ceiling to
+-- zero for everyone (a grief-DoS that never touches OpenAI). The Edge Function
+-- authenticates the user first and is the only legitimate caller.
+create or replace function public.record_receipt_scan(p_user_id uuid)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  -- tunable: per-user hourly ceiling (far above any real trip's rate; caps one
+  -- abusive account at ~120 scans/day).
+  max_per_user_hour constant int := 5;
+  -- tunable: project-wide rolling-24h ceiling — the hard backstop on the OpenAI
+  -- bill. 300/day ≈ $35/month worst case at ~$0.0039/scan, ~3× honest use.
+  max_global_day constant int := 300;
+  v_user_count int;
+  v_global_count int;
+begin
+  -- Serialize the meter; held to transaction end, so count-then-insert is atomic
+  -- against every concurrent caller (F-301). Contention is nil.
+  perform pg_advisory_xact_lock(hashtext('receipt_scan_meter'));
+
+  -- Prune past the WIDEST window (global 24h), not just this caller's rows —
+  -- bounds the table, kills one-time rows within a day (F-302), and makes the
+  -- global count below simply "the live table".
+  delete from public.receipt_scans where scanned_at < now() - interval '24 hours';
+
+  select count(*) into v_user_count
+    from public.receipt_scans
+    where user_id = p_user_id and scanned_at >= now() - interval '1 hour';
+  if v_user_count >= max_per_user_hour then
+    return 'user_limited';
+  end if;
+
+  select count(*) into v_global_count from public.receipt_scans;
+  if v_global_count >= max_global_day then
+    return 'global_limited';
+  end if;
+
+  -- Record BEFORE the paid call: an attempt counts against both ceilings whether
+  -- or not OpenAI succeeds, so a failing loop burns the ceiling, not the bill.
+  insert into public.receipt_scans (user_id) values (p_user_id);
+  return 'ok';
+end;
+$$;
+
+revoke execute on function public.record_receipt_scan(uuid) from public, anon, authenticated;
+grant execute on function public.record_receipt_scan(uuid) to service_role;
 
 -- ============================================================
 -- shopping lists (shared per-experience lists; items assignable

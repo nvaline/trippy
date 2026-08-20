@@ -1531,6 +1531,7 @@ export type Database = {
         Args: { p_hours?: number }
         Returns: number
       }
+      record_receipt_scan: { Args: { p_user_id: string }; Returns: string }
       register_push_token: {
         Args: { p_keys: Json; p_platform: string; p_token: string }
         Returns: undefined

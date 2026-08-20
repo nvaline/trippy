@@ -18,9 +18,10 @@ export interface ReceiptDraft {
  * reviews and edits; nothing here saves anything.
  *
  * The image is downscaled with the same spec photos use (FULL_IMAGE) before it
- * leaves the device — smaller upload, and the receipt-scan function reads it at
- * `detail: 'low'` anyway. The OpenAI call happens server-side in the edge
- * function, so the provider's origin never touches the client or its CSP.
+ * leaves the device — a smaller upload that the receipt-scan function still
+ * reads at `detail: 'high'` (small receipt text needs the tiles; low detail
+ * downscales to 512px and misreads). The OpenAI call happens server-side in the
+ * edge function, so the provider's origin never touches the client or its CSP.
  */
 @Injectable({ providedIn: 'root' })
 export class ReceiptScanService {
