@@ -1,3 +1,90 @@
+<!-- ============================================================
+     View toggle + date row. The toggle is pinned left and never scrolls;
+     the date row differs per view (day chips vs. week-range + chevrons).
+     ============================================================ -->
+<div class="flex items-center gap-2.5 pt-1 pb-3">
+  <div class="shrink-0 flex rounded-full bg-gray-100 dark:bg-gray-800 p-[3px]">
+    <button
+      type="button"
+      (click)="setViewMode('agenda')"
+      [attr.aria-pressed]="viewMode() === 'agenda'"
+      aria-label="Agenda view"
+      class="h-[34px] w-[38px] flex items-center justify-center rounded-full transition-colors"
+      [class]="viewMode() === 'agenda' ? 'bg-indigo-600 text-white' : 'text-gray-500 dark:text-gray-400'"
+    >
+      <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+      </svg>
+    </button>
+    <button
+      type="button"
+      (click)="setViewMode('calendar')"
+      [attr.aria-pressed]="viewMode() === 'calendar'"
+      aria-label="Calendar view"
+      class="h-[34px] w-[38px] flex items-center justify-center rounded-full transition-colors"
+      [class]="viewMode() === 'calendar' ? 'bg-indigo-600 text-white' : 'text-gray-500 dark:text-gray-400'"
+    >
+      <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+      </svg>
+    </button>
+  </div>
+
+  @if (viewMode() === 'agenda') {
+    <!-- Native scroll, no snap: a partially clipped trailing chip is the
+         intended "more days" signal, not something to hide by snapping it
+         fully into view. -->
+    <div #chipRow class="flex-1 min-w-0 flex gap-2 overflow-x-auto">
+      @for (day of itinerary.itineraryDays(); track day.date) {
+        <button
+          type="button"
+          [attr.data-date]="day.date"
+          (click)="selectDay(day.date)"
+          [attr.aria-pressed]="selectedDay() === day.date"
+          class="shrink-0 px-4 py-2 rounded-full text-[13px] font-semibold transition-colors"
+          [class]="
+            selectedDay() === day.date
+              ? 'bg-indigo-600 text-white'
+              : 'text-gray-500 dark:text-gray-400 border border-gray-300 dark:border-gray-700'
+          "
+        >
+          {{ weekdayLabel(day.date) }} {{ dayNumber(day.date) }}
+        </button>
+      }
+    </div>
+  } @else {
+    <span data-calendar-range class="text-[13px] font-semibold text-gray-900 dark:text-gray-100">{{ calendarRangeLabel() }}</span>
+    <span class="flex-1"></span>
+    <button
+      type="button"
+      (click)="pageCalendar(-1)"
+      [disabled]="!canPageCalendarBack()"
+      aria-label="Previous days"
+      class="text-gray-500 dark:text-gray-400 disabled:opacity-30 p-2 -m-2"
+    >
+      <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+      </svg>
+    </button>
+    <button
+      type="button"
+      (click)="pageCalendar(1)"
+      [disabled]="!canPageCalendarForward()"
+      aria-label="Next days"
+      class="text-gray-500 dark:text-gray-400 disabled:opacity-30 p-2 -m-2"
+    >
+      <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+      </svg>
+    </button>
+  }
+</div>
+
+<!-- ============================================================
+     Status: notifications, error, loading, pending invites. Shown above
+     both views' bodies — hiding a pending invite because the user is
+     looking at the calendar would be a functional regression.
+     ============================================================ -->
 @if (itinerary.notifications().length > 0) {
   <div class="space-y-2 mb-4">
     @for (notification of itinerary.notifications(); track notification.id) {
@@ -57,98 +144,178 @@
   </div>
 }
 
-<div class="flex flex-wrap items-center gap-4 mb-4 pb-4 border-b border-gray-100 dark:border-gray-800">
-  @for (m of context.experience!.members; track m.id) {
-    <button
-      type="button"
-      (click)="toggleMemberFilter(m.id)"
-      [attr.aria-pressed]="isMemberVisible(m.id)"
-      [title]="(isMemberVisible(m.id) ? 'Hide' : 'Show') + ' ' + m.displayName + '\'s events'"
-      class="flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 transition-opacity py-3 -my-3 px-2 -mx-2"
-      [class.opacity-35]="!isMemberVisible(m.id)"
-    >
-      <span class="h-2.5 w-2.5 rounded-full {{ m.color }}"></span>
-      {{ m.initials }}
-    </button>
-  }
-</div>
-
-<div class="flex rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden mb-4">
-  <div class="shrink-0 w-10 border-r border-gray-100 dark:border-gray-800">
-    <div class="h-11 border-b border-gray-100 dark:border-gray-800"></div>
-    @for (hour of hours(); track hour) {
-      <div
-        class="border-b border-gray-50 dark:border-gray-800 text-[10px] text-gray-500 dark:text-gray-400 text-right pr-1 relative"
-        [style.height.px]="ROW_HEIGHT"
-      >
-        <span class="absolute -top-1.5 right-1">{{ hourLabel(hour) }}</span>
-      </div>
-    }
-  </div>
-
-  <div class="flex-1 overflow-x-auto">
-    <div class="flex min-w-full">
-      @for (day of filteredItineraryDays(); track day.date) {
-        <div class="flex-1 min-w-28 border-r border-gray-100 dark:border-gray-800 last:border-r-0">
-          <div class="h-11 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between pl-2 pr-1.5">
-            <div class="flex flex-col leading-tight">
-              <span class="text-[10px] font-medium text-gray-500 dark:text-gray-400 uppercase">{{ weekdayLabel(day.date) }}</span>
-              <span class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ dayNumber(day.date) }}</span>
-            </div>
-            <button
-              (click)="startAddItem(day.date)"
-              class="h-5 w-5 box-content rounded-full bg-indigo-600 text-white flex items-center justify-center hover:bg-indigo-700 transition-colors shrink-0 p-3 -m-3 bg-clip-content"
-              aria-label="Add event"
-            >
-              <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-              </svg>
-            </button>
+<!-- ============================================================
+     Agenda view — the selected day's events as a time-rail list.
+     ============================================================ -->
+@if (viewMode() === 'agenda') {
+  @if (selectedDayItems().length === 0) {
+    <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">Nothing planned yet.</p>
+  } @else {
+    <div class="space-y-2.5 pb-24">
+      @for (item of selectedDayItems(); track item.id) {
+        @let parts = timeParts(item.startTime);
+        <div class="flex gap-3.5">
+          <div class="shrink-0 w-[52px] text-right pt-3.5">
+            <p class="text-xs font-semibold text-gray-500 dark:text-gray-400">{{ parts.clock }}</p>
+            <p class="text-[10px] text-gray-400 dark:text-gray-500">{{ parts.period }}</p>
           </div>
-
-          <div class="relative" [style.height.px]="hours().length * ROW_HEIGHT">
-            @for (hour of hours(); track hour; let i = $index) {
-              <div
-                class="absolute left-0 right-0 border-b border-gray-50 dark:border-gray-800"
-                [style.top.px]="i * ROW_HEIGHT"
-              ></div>
-            }
-
-            @for (entry of day.items; track entry.item.id) {
-              <button
-                (click)="openItem(entry.item)"
-                class="absolute rounded-md px-1.5 py-1 text-white overflow-hidden text-left hover:brightness-110 hover:z-10 transition-[filter] {{ eventColor(entry.item) }}"
-                [style.top.px]="eventTop(entry.item)"
-                [style.height.px]="eventHeight(entry.item)"
-                [style.left]="entry.left"
-                [style.width]="entry.width"
-              >
-                <!-- 12 px title, 11 px time, both full white on the owner's
-                     -700 hue. Was 10 px / 9 px at 80 % white on -500, which
-                     composited to ~3.2:1 on the app's densest surface at phone
-                     arm's length (F-231). The time hides on short blocks
-                     rather than the type shrinking to make it fit. -->
-                <p class="text-xs font-semibold leading-tight truncate flex items-center gap-1">
-                  @if (entry.item.private) {
-                    <svg class="h-2.5 w-2.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                    </svg>
-                  }
-                  <span class="truncate">{{ entry.item.title }}</span>
-                </p>
-                @if (showsTime(entry.item)) {
-                  <p class="text-[11px] leading-tight truncate">
-                    {{ time(entry.item.startTime) }} &ndash; {{ time(entry.item.endTime) }}
-                  </p>
+          <div class="shrink-0 w-[3px] rounded-sm {{ eventColor(item) }}"></div>
+          <div
+            [attr.data-item-id]="item.id"
+            class="flex-1 min-w-0 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl px-3.5 py-3"
+            [class.opacity-75]="item.private"
+          >
+            <!-- Only title + meta open the item modal — the RSVP buttons
+                 below are deliberately outside this button, since a <button>
+                 cannot nest another <button>. -->
+            <button type="button" (click)="openItem(item)" class="block w-full text-left">
+              <p class="text-sm font-semibold text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
+                @if (item.private) {
+                  <svg class="h-3 w-3 shrink-0 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                  </svg>
                 }
-              </button>
+                <span class="truncate">{{ item.title }}</span>
+              </p>
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                {{ metaTimeRange(item) }}
+                @if (item.private) {
+                  &middot; Private — only you
+                } @else {
+                  &middot; {{ context.resolveAuthor(item.ownerId).displayName }} hosting
+                }
+              </p>
+            </button>
+
+            @if (!item.private) {
+              @if (itinerary.myPendingAttendee(item); as pending) {
+                <div class="flex items-center gap-2 mt-2">
+                  <button
+                    type="button"
+                    (click)="itinerary.respondToInvite(item, pending.id, true)"
+                    [disabled]="itinerary.isResponding(pending.id)"
+                    class="flex-1 text-center py-2 rounded-full bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition-colors disabled:opacity-60"
+                  >
+                    Accept invite
+                  </button>
+                  <button
+                    type="button"
+                    (click)="itinerary.respondToInvite(item, pending.id, false)"
+                    [disabled]="itinerary.isResponding(pending.id)"
+                    class="flex-1 text-center py-2 rounded-full border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-60"
+                  >
+                    Decline
+                  </button>
+                </div>
+              } @else if (itinerary.hasJoined(item)) {
+                <div class="flex items-center justify-between mt-2">
+                  <div class="flex">
+                    @for (m of visibleAttendees(item); track m.id) {
+                      <span class="h-[22px] w-[22px] rounded-full text-white text-[9px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900 -ml-1 first:ml-0 {{ m.color }}">
+                        {{ m.initials }}
+                      </span>
+                    }
+                    @if (extraAttendeeCount(item) > 0) {
+                      <span class="h-[22px] w-[22px] rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[9px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900 -ml-1">
+                        +{{ extraAttendeeCount(item) }}
+                      </span>
+                    }
+                  </div>
+                  <span class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">You're going</span>
+                </div>
+              }
             }
           </div>
         </div>
       }
     </div>
+  }
+}
+
+<!-- ============================================================
+     Calendar view — the trip-week hour-rail grid, 3 days visible at a
+     time. All trip days render (cheap; itinerary lists are small) so
+     paging is pure horizontal scroll plus an index computation, not a
+     data reslice.
+     ============================================================ -->
+@if (viewMode() === 'calendar') {
+  <div class="flex rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden mb-24">
+    <div class="shrink-0 w-9 border-r border-gray-100 dark:border-gray-800">
+      <div class="h-11 border-b border-gray-100 dark:border-gray-800"></div>
+      @for (hour of hours(); track hour) {
+        <div
+          class="border-b border-gray-50 dark:border-gray-800 text-[10px] text-gray-500 dark:text-gray-400 text-right pr-1 relative"
+          [style.height.px]="ROW_HEIGHT"
+        >
+          <span class="absolute -top-1.5 right-1">{{ calendarHourLabel(hour) }}</span>
+        </div>
+      }
+    </div>
+
+    <div #calendarScroller data-calendar-scroller (scroll)="onCalendarScroll($event)" class="flex-1 overflow-x-auto">
+      <div class="flex">
+        @for (day of itinerary.itineraryDays(); track day.date) {
+          <div data-day-column class="shrink-0 border-r border-gray-100 dark:border-gray-800 last:border-r-0" style="flex: 0 0 33.3333%">
+            <div class="h-11 border-b border-gray-100 dark:border-gray-800 flex items-center justify-center">
+              <div class="text-center leading-tight">
+                <span class="block text-[10px] font-medium text-gray-500 dark:text-gray-400 uppercase">{{ weekdayLabel(day.date) }}</span>
+                <span class="block text-sm font-semibold text-gray-900 dark:text-gray-100">{{ dayNumber(day.date) }}</span>
+              </div>
+            </div>
+
+            <div class="relative" [style.height.px]="hours().length * ROW_HEIGHT">
+              @for (hour of hours(); track hour; let i = $index) {
+                <div class="absolute left-0 right-0 border-b border-gray-50 dark:border-gray-800" [style.top.px]="i * ROW_HEIGHT"></div>
+              }
+
+              @for (entry of layoutDayItems(day.items); track entry.item.id) {
+                <button
+                  (click)="openItem(entry.item)"
+                  [attr.data-item-id]="entry.item.id"
+                  class="absolute rounded-md px-1.5 py-1 text-white overflow-hidden text-left hover:brightness-110 hover:z-10 transition-[filter] {{ eventColor(entry.item) }}"
+                  [style.top.px]="eventTop(entry.item)"
+                  [style.height.px]="eventHeight(entry.item)"
+                  [style.left]="entry.left"
+                  [style.width]="entry.width"
+                >
+                  <p class="text-xs font-semibold leading-tight truncate flex items-center gap-1">
+                    @if (entry.item.private) {
+                      <svg class="h-2.5 w-2.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                      </svg>
+                    }
+                    <span class="truncate">{{ entry.item.title }}</span>
+                  </p>
+                  @if (showsTime(entry.item)) {
+                    <p class="text-[11px] leading-tight truncate">
+                      {{ time(entry.item.startTime) }} &ndash; {{ time(entry.item.endTime) }}
+                    </p>
+                  }
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
   </div>
-</div>
+}
+
+<!-- ============================================================
+     Add event — a floating action button in both views, opening the
+     unchanged add-event form pre-filled for the relevant day.
+     ============================================================ -->
+<button
+  type="button"
+  (click)="openFab()"
+  [disabled]="fabTargetDate() === null"
+  aria-label="Add event"
+  class="fixed right-5 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 h-14 w-14 rounded-[18px] bg-indigo-600 text-white shadow-lg shadow-indigo-600/40 flex items-center justify-center hover:bg-indigo-700 transition-colors disabled:opacity-60"
+>
+  <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+  </svg>
+</button>
 
 @if (addingForDate(); as date) {
   <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
