@@ -35,6 +35,43 @@ export class ExpensesTabComponent {
   protected readonly adding = signal(false);
   protected readonly confirmingDeleteId = signal<string | null>(null);
 
+  // ---- leaving for a payment app -------------------------------------------
+  //
+  // Every payment link hands the user to software trippy does not run. That is
+  // the deliberate MVP position (no funds, no credentials, no payment API —
+  // see payment-links.ts), but from inside the app a tap that silently throws
+  // you into Venmo is indistinguishable from trippy taking your money. So the
+  // handover is stated before it happens, once per tap.
+
+  /** The link awaiting confirmation, or null when nothing is pending. */
+  protected readonly leavingFor = signal<PaymentLink | null>(null);
+
+  /**
+   * Intercepts the anchor rather than replacing it with a button: the `href`
+   * stays real, so the link is still copyable, still openable in a new tab by
+   * anyone who wants to, and still works if this handler never runs.
+   */
+  protected confirmLeaving(event: Event, link: PaymentLink): void {
+    event.preventDefault();
+    this.leavingFor.set(link);
+  }
+
+  protected cancelLeaving(): void {
+    this.leavingFor.set(null);
+  }
+
+  protected proceedToProvider(): void {
+    const link = this.leavingFor();
+    if (!link) {
+      return;
+    }
+    this.leavingFor.set(null);
+    // Same target and relationship the anchor carried. Opening from the
+    // confirm click keeps this inside the user's gesture, so it is not treated
+    // as an unsolicited popup.
+    window.open(link.url, '_blank', 'noopener,noreferrer');
+  }
+
   constructor() {
 
     // This component is constructed per navigation; ExpensesStore is not, so
