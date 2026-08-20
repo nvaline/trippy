@@ -1524,6 +1524,109 @@ correctly through the new agenda card, the trippy theme repainting the toggle's 
 correctly (no hardcoded gradient), and toggle persistence surviving a real page reload.
 
 
+**The profile screen is grouped, autosaved, and has real names now (2026-08-20), and it is
+client-only.** A design handoff (`design/profile/README.md`) proposed three connected parts —
+grouped identity card + payment handles (10b), a name-editor sheet (10a), a live-preview theme
+picker (8b) — on a premise that turned out to be stale: it said first/last name needed a schema
+change. They already existed (`20260809223233_real_names_replace_username`, this repo's own
+history), already flowed through `own_profile_names()`, and were already two plain fields in the
+old flat form. The whole task was UI/UX only. It also claimed the app has "profanity/URL
+rejection rules" for names — no such validator exists anywhere in this codebase; the real one is
+`nonBlankValidator` + `maxLength`, reused three times, not invented.
+
+Six things worth not rediscovering:
+
+- **`ProfileUpdate.display_name` is optional now, not required** — the one-line type change that
+  made every autosave call in this redesign trivial. `updateProfile()` was already a genuine
+  partial `.update()`; only the TypeScript interface pretended otherwise, and it had exactly one
+  call site. A payment-handle row's save is `updateProfile({ venmo_handle: value })`, full stop —
+  no need to re-read and resend the current display name just to satisfy a type that no longer
+  requires it.
+- **`first_name` is required, `last_name` is not — matching the database, not the mock.** The
+  migration's own comment explains why: a pre-migration single-token name had no surname to give,
+  so only `first_name` carries a not-blank check. The OLD flat form over-enforced both as
+  required; the new sheet narrows `lastName` back to just `maxLength(50)`, which is a narrowing to
+  what the column actually allows, not new laxity.
+- **The auto-suggest effect has a bug class the first draft of its own tests didn't catch either.**
+  `firstNameLive`/`lastNameLive` are `toSignal(control.valueChanges)` — invisible to
+  `{emitEvent:false}` writes by design, which is what keeps the sheet's own seed from being
+  mistaken for typing. But using those signals' *values* (not just their emissions) to compute the
+  suggestion was wrong: reopening the sheet reseeds both fields via `{emitEvent:false}`, and if the
+  user then types into only ONE of them, the other's `toSignal` had never seen a real emission and
+  was still empty — "Ada" instead of "Ada Name". Fixed by reading `.value` directly for the
+  computation and using the `toSignal`s only to decide *when* to recompute. A reopen-then-type-one-
+  field spec is what surfaced it — the first version of that spec was itself wrong in a way that
+  hid the bug (see below).
+- **A "recomputes fresh on reopen" spec needs the display name to actually match its own
+  suggestion at open, or the test is asserting something the component was never designed to do.**
+  The first draft opened with a profile display name that didn't equal `suggestion(first, last)`,
+  which makes the sheet correctly start dirty — then asserted the auto-suggest fires anyway. Fixed
+  by seeding a scenario where display name and suggestion agree, so "still following" is the
+  state under test rather than an artifact of mismatched fixture data.
+- **Two ordering bugs in the specs themselves, both the same shape**: `updateProfile.and
+  .rejectWith(...)` and a `namesResolve` reassignment were both set *before* calling `setup()`,
+  which recreated the spy/closure they were arming — silently discarding the override. `setup()`
+  now takes the names (and a display-name override) as parameters instead of closing over a
+  mutable outer variable, which is what made the second instance of this bug visible instead of
+  just quietly asserting the default case twice.
+- **The Trippy theme swatch reuses `styles.css`'s own precedent, not a new mechanism.** Every real
+  `html.trippy` repaint rule is anchored to the root element, so a preview swatch that isn't
+  `<html>` can't pick them up — but `.trippy-gradient-text` already existed for exactly this
+  ("previews itself, in any theme"), unscoped on purpose. Two sibling classes
+  (`.trippy-preview-page`, `.trippy-preview-chip`) reuse its real 5-stop gradients (not the design
+  mock's abbreviated 3-stop version) and the existing `trippy-drift` keyframe by name. Verified
+  live: the chip renders its real gradient correctly while the *active* theme is Dark.
+
+Payment handle rows moved from three-then-four always-editable inputs to Set/Not-set cards with
+one row open at a time (`editingHandle`, same single-active-state shape as itinerary's
+`editingItemId`), autosaving on blur, closing only on a truthy save — a rejected or invalid save
+leaves the row open with the typed value and its error, never silently discards. `handleDraft` is
+one reusable control, not four named ones, with its validator swapped per provider on open
+(`handleValidator`/`zelleValidator`) rather than kept static — Zelle's rules are not the other
+three's, and this keeps `handleProblem`/`zelleContactProblem` genuinely wired as Angular
+validators instead of manually re-invoked (which is what an unused-import lint error caught in the
+first draft).
+
+Kept in one file, matching this session's own itinerary precedent — but with a sharper reason this
+time: `report-sheet.component.ts` is its own file because *five* different parents open it; the
+experience shell's inline members-sheet and shopping's inline quantity-edit sheet stay inline
+because each has exactly one caller. The name sheet and theme sheet each have exactly one caller
+here too. `form-contract.test.mjs`'s registered form count for this file stays at two — the old
+single profile form is *replaced* by the name sheet's own form, not added alongside it, so the
+first entry was renamed rather than a third one appended.
+
+`profile-form-sync.spec.ts` and `profile-form-rejection.spec.ts` narrowed to what they still
+own — avatar upload and identity-header late-arrival, and the password form's refusal contracts —
+with the old flat-form contracts moving to three new per-surface files
+(`profile-name-sheet.spec.ts`, `profile-handle-rows.spec.ts`, `profile-theme-sheet.spec.ts`) that
+restate them scoped to whichever surface now actually owns the data: a rejected save on one
+row/field must never touch another, which is a *stronger* guarantee in the new per-field-scoped
+design than "the one shared submit didn't lose anything" ever was. One correctness gap found while
+narrowing, not by a spec first: the name sheet had no guard against saving before
+`own_profile_names()` resolves — unlike the old form's `namesLoaded()`-gated single submit, nothing
+stopped the sheet from being opened and saved before names arrived, which would have sent blank
+`first_name`/`last_name` over real ones. `saveNameSheet()` now re-checks `namesLoaded()` itself,
+the same re-checked-in-the-method shape `deleteAccount()` already uses.
+
+Mutation-verified both `{emitEvent:false}` writes that make the dirty-flag mechanism work (the
+sheet's open-time seed and the auto-suggest effect) — dropping either turns exactly the tests
+that assert "still following through the seed/suggestion" red, nothing else.
+
+**1143 specs** at the time this branch was written, against a `zelle-payment-option` that did not
+yet have the itinerary redesign. Merging onto `main` after both #83 and #84 landed brings the
+total to **1156 specs** — re-measured, twice in different random orders. Full gate green by exit
+code: lint, both typechecks, **179 script tests**, build **600.40 kB raw / 150.05 kB transfer**
+(crossed the 600 kB warning by 401 bytes — a build-time warning, not a failure; worth a look on
+the next screen but not blocking this merge), `verify:deploy`, `db:check-sync`.
+Live-walked on dev: the identity header opening the real name sheet with real seeded data (first
+"Nick", last "Valine", display "Nick" — already dirty since it didn't match the suggestion, so the
+chip correctly showed), the chip filling and saving, a Cash App row autosaving on blur and
+collapsing correctly, and the theme sheet applying Dark immediately (sheet staying open, the
+Trippy swatch still showing its real gradient) before flipping back to Trippy. Branches off
+`zelle-payment-option`, since that PR's fourth payment provider needed to already exist here
+rather than going stale the moment it merges.
+
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`

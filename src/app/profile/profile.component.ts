@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, Injector, computed, effect, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormBuilder,
@@ -22,6 +23,8 @@ import { initialsForName } from '../dashboard/experience';
 import { handleProblem, profileUrl, zelleContactProblem, type PaymentProvider } from '../experiences/payment-links';
 import { BlocksService } from '../friends/blocks.service';
 
+type HandleProvider = PaymentProvider | 'zelle';
+
 /**
  * A form validator around `handleProblem`, carrying the provider's own message
  * so the field can say which rule it broke rather than "invalid".
@@ -35,7 +38,7 @@ function handleValidator(provider: PaymentProvider): ValidatorFn {
 
 /**
  * Zelle takes an email address or a US mobile number rather than a username,
- * so it gets its own validator instead of a  entry — that
+ * so it gets its own validator instead of a PaymentProvider entry — that
  * union means "a provider we can build a payment URL for", and Zelle is not one.
  */
 function zelleValidator(): ValidatorFn {
@@ -43,6 +46,18 @@ function zelleValidator(): ValidatorFn {
     const problem = zelleContactProblem(control.value as string);
     return problem ? { handle: problem } : null;
   };
+}
+
+const HANDLE_COLUMN: Record<HandleProvider, keyof PaymentHandleRow> = {
+  venmo: 'venmo_handle',
+  cashapp: 'cashapp_handle',
+  paypal: 'paypal_handle',
+  zelle: 'zelle_handle',
+};
+
+/** "Alex Riviera" from first + last, trimmed — the name sheet's live suggestion. */
+function suggestedName(first: string, last: string): string {
+  return `${first} ${last}`.trim();
 }
 
 @Component({
@@ -96,138 +111,135 @@ export class ProfileComponent {
   protected readonly themeOptions: { value: ThemePreference; label: string }[] = [
     { value: 'light', label: 'Light' },
     { value: 'dark', label: 'Dark' },
-    { value: 'system', label: 'System' },
     { value: 'trippy', label: 'Trippy' },
+    { value: 'system', label: 'System' },
   ];
 
+  /** The current theme's label for the Appearance row — Trippy renders its own gradient text instead. */
+  protected themeLabel(): string {
+    return this.themeOptions.find((option) => option.value === this.themeService.preference())?.label ?? '';
+  }
+
   protected readonly email = this.authService.session()?.user.email ?? '';
+
+  protected readonly displayName = computed(() => this.authService.profile()?.display_name ?? '');
 
   protected readonly avatarUrl = computed(() => this.authService.profile()?.avatar_url ?? null);
 
   protected readonly initials = computed(() => {
-    const displayName = this.authService.profile()?.display_name;
-    return displayName ? initialsForName(displayName) : '';
+    const name = this.displayName();
+    return name ? initialsForName(name) : '';
   });
 
   protected readonly uploadingAvatar = signal(false);
   protected readonly avatarError = signal<string | null>(null);
 
   /**
+   * Typographic brand marks (letter on tint) — no image assets. PayPal gets a
+   * visibly different blue from Venmo's so the two don't read as the same
+   * mark; Zelle's purple matches its real brand color.
+   */
+  protected readonly handleProviders: {
+    id: HandleProvider;
+    label: string;
+    mark: string;
+    markClasses: string;
+    placeholder: string;
+  }[] = [
+    { id: 'venmo', label: 'Venmo', mark: 'V', markClasses: 'bg-sky-500/15 text-sky-500', placeholder: '@your-venmo' },
+    {
+      id: 'cashapp',
+      label: 'Cash App',
+      mark: '$',
+      markClasses: 'bg-emerald-500/15 text-emerald-500',
+      placeholder: '$your-cashtag',
+    },
+    {
+      id: 'paypal',
+      label: 'PayPal',
+      mark: 'P',
+      markClasses: 'bg-blue-700/15 text-blue-600 dark:text-blue-400',
+      placeholder: 'your-paypal.me',
+    },
+    {
+      id: 'zelle',
+      label: 'Zelle',
+      mark: 'Z',
+      markClasses: 'bg-violet-500/15 text-violet-500',
+      placeholder: 'you@example.com or 555-123-4567',
+    },
+  ];
+
+  /**
    * Own payment handles, read once when this screen opens.
    *
    * Not on `Profile`: since F-186 the columns carry no select grant and come
-   * back through payment_handles_for(). Null means "not loaded yet", which is
-   * why the sync effect below waits for it rather than seeding empty strings
-   * over real handles.
+   * back through payment_handles_for(). Null means "not loaded yet". Updated
+   * locally (not re-fetched) after a successful row save, since updateProfile
+   * only republishes the Profile signal — it has no idea this row exists.
    */
   private readonly ownHandles = signal<PaymentHandleRow | null>(null);
 
   /**
    * False when the handle read failed, as opposed to returning no handles.
    *
-   * The distinction matters on save: a failed read leaves three empty inputs
-   * that look exactly like "the user cleared them", and submitting that would
-   * wipe real handles the user never touched. When this is false the save
-   * omits the handle columns entirely instead of writing nulls.
+   * Gates every row's edit affordance: a failed read means we don't actually
+   * know whether a handle is set, so autosaving over it would risk silently
+   * replacing a real value nobody has actually seen fail.
    */
-  private readonly handlesLoaded = signal(false);
+  protected readonly handlesLoaded = signal(false);
 
   /**
    * Own real names, and whether the read succeeded — the same pair, for the
    * same reason. `first_name`/`last_name` carry no select grant either, so they
-   * arrive through own_profile_names() rather than on `Profile`, and a failed
-   * read must not let Save write blanks over them.
+   * arrive through own_profile_names() rather than on `Profile`.
    */
   private readonly ownNames = signal<ProfileNameRow | null>(null);
-  private readonly namesLoaded = signal(false);
+  protected readonly namesLoaded = signal(false);
 
-  protected readonly form = this.fb.nonNullable.group({
-    // nonBlank as well as required: '   ' passes required, trims to '' below,
-    // and used to reach the database (F-138).
-    displayName: [this.authService.profile()?.display_name ?? '', [Validators.required, nonBlankValidator]],
-    // Both required here, though the *column* allows an empty last_name: rows
-    // predating the column were backfilled by splitting display_name, and a
-    // single-token name had no surname to give. The database tolerates that
-    // history; the form does not, so a legacy account supplies one the next
-    // time it saves. That is the soft migration.
-    firstName: ['', [Validators.required, nonBlankValidator, Validators.maxLength(80)]],
-    lastName: ['', [Validators.required, nonBlankValidator, Validators.maxLength(80)]],
-    // Validated against each provider's published rules, deliberately
-    // leniently — see handleProblem(). A handle cannot be *verified* (no API,
-    // and a profile fetch is CORS-blocked and unreliable besides), so catching
-    // what is provably malformed is the honest half of the job.
-    venmoHandle: ['', handleValidator('venmo')],
-    cashappHandle: ['', handleValidator('cashapp')],
-    paypalHandle: ['', handleValidator('paypal')],
-      zelleHandle: ['', zelleValidator()],
+  protected readonly namesAvailable = computed(() => {
+    const names = this.ownNames();
+    return this.namesLoaded() && !!names?.first_name && !!names?.last_name;
   });
 
-  /** The message for a malformed handle, or null. Read by the template. */
-  protected handleError(provider: PaymentProvider | 'zelle'): string | null {
-    const control = {
-      venmo: this.form.controls.venmoHandle,
-      cashapp: this.form.controls.cashappHandle,
-      paypal: this.form.controls.paypalHandle,
-      zelle: this.form.controls.zelleHandle,
-    }[provider];
-    return control.touched ? (control.errors?.['handle'] as string | undefined) ?? null : null;
-  }
-
-  /**
-   * The provider's profile page for what is currently typed, or null.
-   *
-   * The only verification available: the user opens it and sees their own
-   * account, or does not. A profile URL rather than a payment URL, so tapping
-   * it can never start a transfer to a handle that turns out to be wrong.
-   */
-  protected testLink(provider: PaymentProvider): string | null {
-    const raw = {
-      venmo: this.form.controls.venmoHandle,
-      cashapp: this.form.controls.cashappHandle,
-      paypal: this.form.controls.paypalHandle,
-    }[provider].value;
-    return handleProblem(provider, raw) ? null : profileUrl(provider, raw);
-  }
-
-  protected readonly saving = signal(false);
-  protected readonly saved = signal(false);
-  protected readonly error = signal<string | null>(null);
-  protected readonly signingOut = signal(false);
+  protected readonly fullName = computed(() => {
+    const names = this.ownNames();
+    return names ? suggestedName(names.first_name, names.last_name) : '';
+  });
 
   constructor() {
     // Gated re-read on page entry — the Blocked section should reflect a
     // block placed from a trip page moments ago.
     this.blocks.refresh();
 
-    // The form above is seeded from a one-time read, so it is empty whenever
-    // this component is constructed before the profile has loaded. `ready`
-    // now covers that for route activation (F-132), but the profile signal
-    // also changes *after* activation — a periodic TOKEN_REFRESHED re-reads it
-    // — and a form built once can't see that. Re-sync only while pristine, so
-    // an arriving profile can never overwrite something the user has typed.
-    effect(() => {
-      const profile = this.authService.profile();
-      const handles = this.ownHandles();
-      const names = this.ownNames();
-      if (!profile || !handles || !names || !this.form.pristine) {
-        return;
-      }
-      this.form.setValue({
-        displayName: profile.display_name ?? '',
-        firstName: names.first_name ?? '',
-        lastName: names.last_name ?? '',
-        venmoHandle: handles.venmo_handle ?? '',
-        cashappHandle: handles.cashapp_handle ?? '',
-        paypalHandle: handles.paypal_handle ?? '',
-        zelleHandle: handles.zelle_handle ?? '',
-      });
-    });
-
-    // One read on open. A failure leaves the handle fields empty rather than
-    // blocking the screen — but it must not then be *saved* as a wipe, which
-    // is why loadFailed guards the patch in save().
     void this.loadHandles();
     void this.loadNames();
+
+    // Any real emission (never fires for the {emitEvent:false} seed/suggest/
+    // chip writes below) means the user typed for real — stop auto-following.
+    effect(() => {
+      if (this.displayNameTyped() !== undefined) {
+        this.displayNameDirty.set(true);
+      }
+    });
+
+    // Live-follows first/last until the user opts out (above). Also
+    // {emitEvent:false}, so this can never itself be mistaken for typing.
+    effect(() => {
+      // Read only to establish the dependency that re-runs this on typing —
+      // the suggestion itself is computed from .value directly (below), not
+      // from these, because {emitEvent:false} seeds (a fresh sheet open)
+      // never reach them: whichever of the two fields wasn't just typed into
+      // would otherwise still read its pre-seed value here.
+      this.firstNameLive();
+      this.lastNameLive();
+      if (this.displayNameDirty()) {
+        return;
+      }
+      const first = this.nameForm.controls.firstName.value;
+      const last = this.nameForm.controls.lastName.value;
+      this.nameForm.controls.displayName.setValue(suggestedName(first, last), { emitEvent: false });
+    });
   }
 
   private async loadHandles(): Promise<void> {
@@ -242,48 +254,6 @@ export class ProfileComponent {
     const row = await this.authService.loadOwnNames();
     this.ownNames.set(row ?? { first_name: '', last_name: '' });
     this.namesLoaded.set(row !== null);
-  }
-
-  async save(): Promise<void> {
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      return;
-    }
-
-    const { displayName, firstName, lastName, venmoHandle, cashappHandle, paypalHandle, zelleHandle } =
-      this.form.getRawValue();
-
-    this.saving.set(true);
-    this.saved.set(false);
-    this.error.set(null);
-
-    try {
-      await this.authService.updateProfile({
-        display_name: displayName.trim(),
-        // Guarded the same way as the handles below: only written when the
-        // read that populated them succeeded, so a failed load can never save
-        // blanks over real names.
-        ...(this.namesLoaded()
-          ? { first_name: firstName.trim(), last_name: lastName.trim() }
-          : {}),
-        // Only written when the read that populated them succeeded — see
-        // handlesLoaded. Otherwise the name still saves and the handles are
-        // left exactly as they are.
-        ...(this.handlesLoaded()
-          ? {
-              venmo_handle: venmoHandle.trim() || null,
-              cashapp_handle: cashappHandle.trim() || null,
-              paypal_handle: paypalHandle.trim() || null,
-              zelle_handle: zelleHandle.trim() || null,
-            }
-          : {}),
-      });
-      this.saved.set(true);
-    } catch (err) {
-      this.error.set(describeWriteError(err, "Couldn't save your profile. Try again."));
-    } finally {
-      this.saving.set(false);
-    }
   }
 
   async onAvatarSelected(event: Event): Promise<void> {
@@ -304,6 +274,221 @@ export class ProfileComponent {
     } finally {
       this.uploadingAvatar.set(false);
     }
+  }
+
+  // ---- payment handles: one row open for editing at a time, autosaved on blur ----
+  //
+  // Each row shows the DB-sourced value (ownHandles) while collapsed; only the
+  // currently open row reads from handleDraft, a single reusable control rather
+  // than four named ones, since only one row is ever editable at once.
+
+  protected readonly editingHandle = signal<HandleProvider | null>(null);
+  protected readonly handleDraft = this.fb.nonNullable.control('');
+  protected readonly handleSaving = signal(false);
+  protected readonly handleSaveError = signal<string | null>(null);
+
+  protected handleValue(provider: HandleProvider): string | null {
+    return this.ownHandles()?.[HANDLE_COLUMN[provider]] ?? null;
+  }
+
+  protected openHandleEditor(provider: HandleProvider): void {
+    // The validator is swapped per open rather than kept static, since this
+    // one control stands in for whichever of the four rows is currently
+    // being edited — Zelle's rules are not the other three's.
+    this.handleDraft.setValidators(provider === 'zelle' ? zelleValidator() : handleValidator(provider));
+    this.handleDraft.setValue(this.handleValue(provider) ?? '');
+    this.handleDraft.markAsPristine();
+    this.handleDraft.markAsUntouched();
+    this.handleSaveError.set(null);
+    this.editingHandle.set(provider);
+  }
+
+  protected closeHandleEditor(): void {
+    this.editingHandle.set(null);
+    this.handleSaveError.set(null);
+  }
+
+  /** The message for a malformed draft, or null. Read by the template. */
+  protected handleDraftError(): string | null {
+    return this.handleDraft.touched ? ((this.handleDraft.errors?.['handle'] as string | undefined) ?? null) : null;
+  }
+
+  /**
+   * The provider's profile page for what is currently typed, or null.
+   *
+   * The only verification available: the user opens it and sees their own
+   * account, or does not. A profile URL rather than a payment URL, so tapping
+   * it can never start a transfer to a handle that turns out to be wrong.
+   * Zelle has no such page — see payment-links.ts.
+   */
+  protected handleDraftTestLink(): string | null {
+    const provider = this.editingHandle();
+    if (!provider || provider === 'zelle' || this.handleDraft.invalid) {
+      return null;
+    }
+    return profileUrl(provider, this.handleDraft.value);
+  }
+
+  protected async saveHandleDraft(): Promise<void> {
+    const provider = this.editingHandle();
+    if (!provider) {
+      return;
+    }
+    this.handleDraft.markAsTouched();
+    if (this.handleDraft.invalid) {
+      // Stays open with the typed value and the error visible — no save.
+      return;
+    }
+
+    this.handleSaving.set(true);
+    this.handleSaveError.set(null);
+
+    const value = this.handleDraft.value.trim() || null;
+    try {
+      await this.authService.updateProfile({ [HANDLE_COLUMN[provider]]: value });
+      // updateProfile only republishes Profile, which doesn't carry this
+      // column — reflect the save locally so the collapsed row shows it now.
+      this.ownHandles.update((handles) => (handles ? { ...handles, [HANDLE_COLUMN[provider]]: value } : handles));
+      this.editingHandle.set(null);
+    } catch (err) {
+      // Left open deliberately: a rejected save should not look like a
+      // successful one, and the typed value is exactly what to retry with.
+      this.handleSaveError.set(describeWriteError(err, "Couldn't save that. Try again."));
+    } finally {
+      this.handleSaving.set(false);
+    }
+  }
+
+  // ---- name editor sheet ---------------------------------------------------
+  //
+  // first_name has a DB not-blank check; last_name does not (a pre-migration
+  // single-token name had no surname to give, and the column tolerates that
+  // history). The form mirrors exactly that asymmetry rather than requiring
+  // both, which is what the flat form did before this redesign.
+
+  protected readonly nameSheetOpen = signal(false);
+  protected readonly nameForm = this.fb.nonNullable.group({
+    firstName: ['', [Validators.required, nonBlankValidator, Validators.maxLength(50)]],
+    lastName: ['', [Validators.maxLength(50)]],
+    displayName: ['', [Validators.required, nonBlankValidator, Validators.maxLength(50)]],
+  });
+  protected readonly savingName = signal(false);
+  protected readonly nameSheetError = signal<string | null>(null);
+
+  /**
+   * True once the user has directly changed the display name, at which point
+   * the auto-suggest effect below stops following first/last. Driven by
+   * `displayName.valueChanges` rather than a template (input) handler: every
+   * programmatic write to this control (the sheet's own seed, the
+   * auto-suggest patch, the "Use First Last" chip) passes `{emitEvent:
+   * false}`, so only genuine typing ever reaches this signal — one
+   * mechanism, not a parallel DOM listener that could drift from it.
+   * `toSignal` with no initialValue starts `undefined`, which is what lets
+   * the effect below tell "never emitted" apart from "emitted an empty
+   * string" on its first run.
+   */
+  private readonly displayNameTyped = toSignal(this.nameForm.controls.displayName.valueChanges);
+  protected readonly displayNameDirty = signal(false);
+
+  private readonly firstNameLive = toSignal(this.nameForm.controls.firstName.valueChanges, { initialValue: '' });
+  private readonly lastNameLive = toSignal(this.nameForm.controls.lastName.valueChanges, { initialValue: '' });
+
+  protected openNameSheet(): void {
+    const names = this.ownNames();
+    const currentFirst = names?.first_name ?? '';
+    const currentLast = names?.last_name ?? '';
+    const currentDisplay = this.authService.profile()?.display_name ?? '';
+
+    this.nameForm.setValue(
+      { firstName: currentFirst, lastName: currentLast, displayName: currentDisplay },
+      { emitEvent: false },
+    );
+    this.nameForm.markAsPristine();
+    this.nameForm.markAsUntouched();
+
+    // Recomputed fresh on every open, not carried over from the last time the
+    // sheet was closed — this component stays alive across @if toggles, so
+    // nothing resets this signal for free (compare openDelete() below).
+this.displayNameDirty.set(currentDisplay !== suggestedName(currentFirst, currentLast));
+    this.nameSheetError.set(null);
+    this.nameSheetOpen.set(true);
+  }
+
+  protected closeNameSheet(): void {
+    this.nameSheetOpen.set(false);
+  }
+
+  protected useFullNameSuggestion(): void {
+    const suggestion = suggestedName(this.nameForm.controls.firstName.value, this.nameForm.controls.lastName.value);
+    this.nameForm.controls.displayName.setValue(suggestion, { emitEvent: false });
+    // An explicit user action, not typing — but it still opts out of further
+    // auto-following, the same as if they had typed it themselves.
+    this.displayNameDirty.set(true);
+  }
+
+  /** Shown only once first+last are both filled and differ from the current display value. */
+  protected showFullNameChip(): boolean {
+    const first = this.nameForm.controls.firstName.value.trim();
+    const last = this.nameForm.controls.lastName.value.trim();
+    if (!first || !last) {
+      return false;
+    }
+    return suggestedName(first, last) !== this.nameForm.controls.displayName.value;
+  }
+
+  /** The live preview row's initials, from whatever is currently typed. */
+  protected initialsForPreview(): string {
+    return initialsForName(this.nameForm.controls.displayName.value);
+  }
+
+  protected async saveNameSheet(): Promise<void> {
+    if (this.nameForm.invalid) {
+      this.nameForm.markAllAsTouched();
+      return;
+    }
+    // The sheet can be opened before own_profile_names() resolves — the
+    // fields would then be seeded blank, and sending that would overwrite a
+    // real first/last name with nothing. Re-checked here rather than only
+    // gating the button, the same as deleteAccount()'s own re-checked gates.
+    if (!this.namesLoaded()) {
+      this.nameSheetError.set('Still loading your name — try again in a moment.');
+      return;
+    }
+
+    const { firstName, lastName, displayName } = this.nameForm.getRawValue();
+
+    this.savingName.set(true);
+    this.nameSheetError.set(null);
+
+    try {
+      await this.authService.updateProfile({
+        display_name: displayName.trim(),
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+      });
+      // Reflect locally: own_profile_names() isn't re-fetched on every save,
+      // and the payment-handle rows' "matches First Last" line reads this.
+      this.ownNames.set({ first_name: firstName.trim(), last_name: lastName.trim() });
+      this.nameSheetOpen.set(false);
+    } catch (err) {
+      // Left open: the sheet's fields already hold exactly what was typed,
+      // nothing to preserve beyond not closing over a failure.
+      this.nameSheetError.set(describeWriteError(err, "Couldn't save your name. Try again."));
+    } finally {
+      this.savingName.set(false);
+    }
+  }
+
+  // ---- theme picker sheet --------------------------------------------------
+
+  protected readonly themeSheetOpen = signal(false);
+
+  protected openThemeSheet(): void {
+    this.themeSheetOpen.set(true);
+  }
+
+  protected closeThemeSheet(): void {
+    this.themeSheetOpen.set(false);
   }
 
   protected readonly passwordForm = this.fb.nonNullable.group({
@@ -347,6 +532,8 @@ export class ProfileComponent {
     await this.authService.signOut();
     this.router.navigate(['/']);
   }
+
+  protected readonly signingOut = signal(false);
 
   // ---- deleting the account (F-243) ---------------------------------------
   //

@@ -95,7 +95,11 @@ const FORMS = [
     what: 'send a chat message',
     covered: 'src/app/experiences/tabs/chat-composer.spec.ts',
   },
-  { file: 'profile/profile.component.html', what: 'save the profile', covered: PROFILE },
+  {
+    file: 'profile/profile.component.html',
+    what: 'save your name',
+    covered: 'src/app/profile/profile-name-sheet.spec.ts',
+  },
   { file: 'profile/profile.component.html', what: 'change the password', covered: PROFILE },
   {
     file: 'friends/friends.component.html',
