@@ -140,12 +140,17 @@ export class ExpensesStore {
     this.handles.update((current) => {
       const next = { ...current };
       for (const row of data) {
-        next[row.id] = { venmo: row.venmo_handle, cashapp: row.cashapp_handle, paypal: row.paypal_handle };
+        next[row.id] = {
+          venmo: row.venmo_handle,
+          cashapp: row.cashapp_handle,
+          paypal: row.paypal_handle,
+          zelle: row.zelle_handle,
+        };
       }
       // Record a miss as "no handles" so a payee without a profile row doesn't
       // re-query on every change detection pass.
       for (const id of missing) {
-        next[id] ??= { venmo: null, cashapp: null, paypal: null };
+        next[id] ??= { venmo: null, cashapp: null, paypal: null, zelle: null };
       }
       return next;
     });
@@ -256,7 +261,13 @@ export class ExpensesStore {
     if (!mine) {
       return false;
     }
-    return !mine.venmo && !mine.cashapp && !mine.paypal;
+    // Every value, not a list of the four we have today. A fifth payment
+    // option would otherwise have to remember to appear here, and forgetting
+    // leaves the nudge nagging someone who *can* already be paid — which no
+    // spec would catch, since every expenses spec stubs this signal rather
+    // than the store. `handles()` holds PaymentHandles objects and nothing
+    // else, so its values are exactly the handles.
+    return Object.values(mine).every((handle) => !handle);
   });
 
   readonly myBalanceCents = computed(() => {

@@ -51,6 +51,9 @@ create table profiles (
   venmo_handle text,
   cashapp_handle text,
   paypal_handle text,
+  -- Zelle: an email address or US mobile number, not a username. See
+  -- 20260820201704_add_zelle_handle.sql for why it carries no deep link.
+  zelle_handle text,
   theme_preference text not null default 'system'
     constraint profiles_theme_preference_check
     check (theme_preference in ('light', 'dark', 'system', 'trippy')),
@@ -69,7 +72,8 @@ create table profiles (
   constraint profiles_last_name_length check (char_length(last_name) <= 80),
   constraint profiles_venmo_handle_length check (venmo_handle is null or char_length(venmo_handle) <= 64),
   constraint profiles_cashapp_handle_length check (cashapp_handle is null or char_length(cashapp_handle) <= 64),
-  constraint profiles_paypal_handle_length check (paypal_handle is null or char_length(paypal_handle) <= 64)
+  constraint profiles_paypal_handle_length check (paypal_handle is null or char_length(paypal_handle) <= 64),
+  constraint profiles_zelle_handle_length check (zelle_handle is null or char_length(zelle_handle) <= 64)
 );
 
 -- ============================================================
@@ -1566,12 +1570,12 @@ grant select (id, display_name, avatar_url, theme_preference, created_at)
 -- stops being visible the moment you leave the experience that exposed it,
 -- the same rule as F-064.
 create or replace function public.payment_handles_for(user_ids uuid[])
-returns table (id uuid, venmo_handle text, cashapp_handle text, paypal_handle text)
+returns table (id uuid, venmo_handle text, cashapp_handle text, paypal_handle text, zelle_handle text)
 language sql
 security definer set search_path = public
 stable
 as $$
-  select p.id, p.venmo_handle, p.cashapp_handle, p.paypal_handle
+  select p.id, p.venmo_handle, p.cashapp_handle, p.paypal_handle, p.zelle_handle
   from profiles p
   where p.id = any(user_ids)
     and (
@@ -3421,7 +3425,8 @@ begin
       avatar_url = null,
       venmo_handle = null,
       cashapp_handle = null,
-      paypal_handle = null
+      paypal_handle = null,
+      zelle_handle = null
   where id = v_user;
 
   delete from auth.users where id = v_user;

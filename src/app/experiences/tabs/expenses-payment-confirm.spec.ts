@@ -62,7 +62,7 @@ describe('ExpensesTabComponent — leaving for a payment app', () => {
             iOwe: signal([iOweEntry]),
             myUserId: signal('me'),
             handles: signal({
-              [ada.id]: { venmo: 'ada-pays', cashapp: null, paypal: null },
+              [ada.id]: { venmo: 'ada-pays', cashapp: null, paypal: null, zelle: null },
             }),
           }),
         },

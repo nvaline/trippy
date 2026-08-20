@@ -1399,6 +1399,63 @@ tracking and history not growing, the overflow menu, the picker with a real reac
 and removed, the sheet through both detents, and the chrome toggle. **Not walked**: the swipe
 gesture itself (a synthetic touch cannot drive native scroll-snap), Download, and Delete.
 
+**Zelle is a payment option now (2026-08-20), and it is the one with no link — dev is one
+migration ahead of production.** `20260820201704_add_zelle_handle` adds `profiles.zelle_handle`,
+recreates `payment_handles_for` around the wider row, and extends `delete_my_account`'s scrub.
+Five things worth not rediscovering:
+
+- **`zelle://` cannot carry a recipient or an amount.** The directory payload that could is minted
+  server-side by Early Warning Services against a bank enrollment, and the scheme fails silently on
+  desktop and on phones without the app. So Zelle deliberately does **not** join the
+  `PaymentProvider` union — that type means "a provider we can build a payment URL for", and it
+  drives `PROVIDER_LABELS`, `PASTED_PREFIXES`, `HANDLE_RULES` and an exhaustive `profileUrl` switch
+  that Zelle has no truthful entry for. `PaymentHandles` gains the field instead, because "what did
+  they publish" is a different question from "what can we deep-link". `paymentLinks()` and
+  `PaymentLink.url` are untouched, which is what keeps `payment-link-contract.test.mjs` green by
+  construction rather than by exemption.
+- **The contact is personal information, unlike the three handles beside it.** Zelle pays an email
+  address or a US mobile number, so printing it into the settle-up list would publish a phone number
+  to everyone who opens the expenses tab. It renders **only behind a tap**, and the profile field
+  warns at entry. That is the whole design, and it is invisible to every other spec in the suite —
+  so `expenses-zelle-contact.spec.ts` asserts the contact is absent from `host.textContent` before
+  the tap and after the panel closes. Mutation-verified: leaking it as a sibling of the chip turns
+  exactly those two assertions red and nothing else.
+- **The validator rejects only what is provably wrong.** An email shape, or 10 digits (11 with a
+  leading 1) after stripping spaces, dashes, parens, dots and `+`. A validator stricter than the
+  provider blocks a real person from being paid, which is worse than storing something odd.
+- **`myHandlesMissing` enumerates nothing** — it is `Object.values(mine).every((h) => !h)`. A fifth
+  option would otherwise have to remember to appear there, and forgetting leaves the nudge nagging
+  someone who can already be paid. No spec would catch it: every expenses spec stubs that signal
+  rather than the store, which a mutation run demonstrated before the rewrite.
+- **The copy button is guarded where the invite-link copy it was modelled on is not.**
+  `writeText` rejects in an insecure context or on a refused permission, and an unhandled rejection
+  leaves the button silently reading "Copy". Confirmed live: automation cannot focus the tab, the
+  write was refused, and the panel surfaced *"Couldn't copy it — select the contact above and copy
+  it by hand."* rather than doing nothing.
+
+Legal copy moved with it: the privacy policy's "usernames for Venmo, Cash App, or PayPal" became
+false the moment an email or phone could be stored, and both it and the terms now say what a Zelle
+contact is and who can see it.
+
+Full gate green by exit code: lint, both typechecks, **1116 specs** (twice, different random
+orders), **179 script tests**, build **595.53 kB raw / 149.22 kB transfer**, `verify:deploy`,
+`db:check-sync`. Live-walked on dev end to end: the profile field refused `nickvaline`, accepted
+both `+1 (555) 867-5309` and an address, and round-tripped through `payment_handles_for`; as the
+payer the chip rendered with the contact **absent from the page**, the panel named the payee and
+the amount, and Escape closed it and took the contact with it. **Not walked**: the clipboard
+success path, for the reason above.
+
+One process note. A `git checkout --` reverting a mutation **discarded the uncommitted template
+half** of this feature, and the suite then failed in a way that read exactly like a product bug —
+the accessor returned the contact while the DOM rendered the "no payment handles" fallback. Three
+wrong theories (a stale Angular cache, a store-identity mismatch, a circular import) were tried
+before reading the file on disk. **Mutate from a committed tree, or the revert is a deletion.**
+
+**The migration must reach production before the client deploys** (F-146's ordering): the client
+reads `zelle_handle` off `payment_handles_for`, and a client deployed first would call an RPC whose
+row shape lacks the column.
+
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`

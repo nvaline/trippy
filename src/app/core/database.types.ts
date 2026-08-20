@@ -1116,6 +1116,7 @@ export type Database = {
           paypal_handle: string | null
           theme_preference: string
           venmo_handle: string | null
+          zelle_handle: string | null
         }
         Insert: {
           avatar_url?: string | null
@@ -1128,6 +1129,7 @@ export type Database = {
           paypal_handle?: string | null
           theme_preference?: string
           venmo_handle?: string | null
+          zelle_handle?: string | null
         }
         Update: {
           avatar_url?: string | null
@@ -1140,6 +1142,7 @@ export type Database = {
           paypal_handle?: string | null
           theme_preference?: string
           venmo_handle?: string | null
+          zelle_handle?: string | null
         }
         Relationships: []
       }
@@ -1508,6 +1511,7 @@ export type Database = {
           id: string
           paypal_handle: string
           venmo_handle: string
+          zelle_handle: string
         }[]
       }
       preview_experience_invite: {

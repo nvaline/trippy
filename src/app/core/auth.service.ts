@@ -46,6 +46,8 @@ export interface PaymentHandleRow {
   venmo_handle: string | null;
   cashapp_handle: string | null;
   paypal_handle: string | null;
+  /** An email address or US mobile number, not a username — see payment-links.ts. */
+  zelle_handle: string | null;
 }
 
 /**
@@ -62,6 +64,7 @@ export interface ProfileUpdate {
   venmo_handle?: string | null;
   cashapp_handle?: string | null;
   paypal_handle?: string | null;
+  zelle_handle?: string | null;
 }
 
 const PROFILE_SELECT = 'id, display_name, avatar_url, theme_preference';

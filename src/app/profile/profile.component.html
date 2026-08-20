@@ -202,6 +202,31 @@
               </p>
             }
           </div>
+
+          <!-- Zelle is the odd one out, and the field says so. There is no
+               username and no link to open: Zelle pays an email address or a
+               mobile number, which is real contact information rather than a
+               pseudonym, so the warning below is part of the field rather than
+               something buried in a policy page. -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="zelleHandle">Zelle</label>
+            <input
+              id="zelleHandle"
+              type="text"
+              formControlName="zelleHandle"
+              maxlength="64"
+              placeholder="you@example.com or 555-123-4567"
+              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+            />
+            @if (handleError('zelle'); as problem) {
+              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ problem }}</p>
+            } @else {
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                Zelle pays an email address or US mobile number. Anyone on a trip with you can see this
+                when they owe you money — leave it blank if you'd rather they didn't.
+              </p>
+            }
+          </div>
         </div>
       </div>
 
