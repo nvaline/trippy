@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>trippy — Photo detail redesign 1i (design reference)</title>
+<style>
+body{margin:0;background:#1d1b20;display:flex;justify-content:center;padding:24px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+</style>
+</head>
+<body>
+<!-- DESIGN REFERENCE ONLY — recreate in Angular + Tailwind per README.md. Peek state shown; swipe up on the comments sheet expands it, horizontal swipes change photos. -->
+<div style="position:relative;width:412px;height:892px;border-radius:18px;overflow:hidden;border:8px solid rgba(116,119,117,.5);box-shadow:0 30px 80px rgba(0,0,0,.25);box-sizing:border-box;background:#000">
+  <div style="position:absolute;inset:0;background:linear-gradient(160deg,hsl(25,70%,55%),hsl(320,55%,40%) 55%,hsl(255,55%,25%))"></div>
+  <div style="position:absolute;top:0;left:0;right:0;padding:12px 16px;display:flex;align-items:center;gap:10px;background:linear-gradient(to bottom,rgba(0,0,0,.55),transparent)">
+    <span style="height:36px;width:36px;border-radius:999px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;flex:none">
+      <svg style="height:20px;width:20px;color:#fff" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path></svg>
+    </span>
+    <div style="flex:1;min-width:0">
+      <p style="margin:0;font-size:13px;font-weight:700;color:#fff">Tahoe Trip 2026</p>
+      <p style="margin:0;font-size:11px;color:rgba(255,255,255,.75)">Sat, Aug 15 &middot; by Alex &middot; 4 of 24</p>
+    </div>
+    <span style="height:36px;width:36px;border-radius:999px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;flex:none">
+      <svg style="height:18px;width:18px;color:#fff" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+    </span>
+    <span style="height:36px;width:36px;border-radius:999px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;flex:none">
+      <svg style="height:18px;width:18px;color:#fff" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1.4" fill="currentColor" stroke="none"></circle><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"></circle><circle cx="12" cy="19" r="1.4" fill="currentColor" stroke="none"></circle></svg>
+    </span>
+  </div>
+  <div style="position:absolute;left:0;right:0;bottom:0;padding:16px 16px 10px;background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,.45) 60%,transparent)">
+    <p style="margin:0 0 10px;font-size:14px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.5)">Sunset from the dock — golden hour did not disappoint.</p>
+    <div style="display:flex;align-items:center;gap:6px;margin-bottom:12px">
+      <span style="display:flex;align-items:center;gap:4px;border-radius:999px;background:rgba(236,72,153,.3);border:1px solid #ec4899;color:#fff;padding:6px 12px;font-size:14px;box-shadow:0 0 12px rgba(236,72,153,.4)">❤️ <span style="font-size:12px;font-weight:600">4</span></span>
+      <span style="display:flex;align-items:center;gap:4px;border-radius:999px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);color:#fff;padding:6px 12px;font-size:14px">😂 <span style="font-size:12px;font-weight:600">2</span></span>
+      <span style="display:flex;align-items:center;gap:4px;border-radius:999px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);color:#fff;padding:6px 12px;font-size:14px">🔥 <span style="font-size:12px;font-weight:600">1</span></span>
+      <span style="display:flex;align-items:center;border-radius:999px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);color:#fff;padding:6px 10px;font-size:14px">＋</span>
+    </div>
+    <div style="background:rgba(22,16,40,.92);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.08);border-radius:18px 18px 0 0;padding:10px 16px 14px;margin:0 -16px -10px">
+      <div style="width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,.25);margin:0 auto 10px"></div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+        <span style="font-size:13px;font-weight:700;color:#fff">12 comments</span>
+        <span style="font-size:11px;color:rgba(255,255,255,.55)">swipe up to read all</span>
+      </div>
+      <div style="display:flex;align-items:flex-start;gap:10px">
+        <span style="height:24px;width:24px;border-radius:999px;background:#047857;color:#fff;font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none">MA</span>
+        <p style="margin:0;font-size:13px;color:rgba(255,255,255,.9);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Framing this one. Best night of the trip 🌅</p>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

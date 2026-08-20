@@ -135,7 +135,18 @@ describe('photo detail — what the three forms do with an empty field', () => {
           provide: SupabaseService,
           useValue: { client: { from: (table: string) => builder(table) }, rowGoneAt: signal(0) },
         },
-        { provide: SignedUrlCache, useValue: { sign: () => Promise.resolve('blob:signed') } },
+        {
+          provide: SignedUrlCache,
+          useValue: {
+            sign: () => Promise.resolve('blob:signed'),
+            // The viewer's neighbour preload and repair paths run whether or
+            // not this file exercises them; a thinner stub throws from inside
+            // code these specs are not testing.
+            signAll: (paths: string[]) => Promise.resolve(paths.map(() => 'blob:signed')),
+            refresh: () => Promise.resolve('blob:signed'),
+            forget: () => undefined,
+          },
+        },
       ],
     }).compileComponents();
 
@@ -184,6 +195,12 @@ describe('photo detail — what the three forms do with an empty field', () => {
 
   describe('comment edit', () => {
     beforeEach(async () => {
+      // The 1i viewer keeps the thread in a sheet that peeks. Expanding is a
+      // real step rather than a testing convenience: at peek the thread is not
+      // in the DOM at all, deliberately — markup that is off-screen but present
+      // is still reachable by Tab and by a screen reader.
+      clickByLabel('Comments');
+      await settle();
       clickByLabel('Edit');
       await settle();
     });
@@ -228,6 +245,9 @@ describe('photo detail — what the three forms do with an empty field', () => {
 
   describe('caption', () => {
     beforeEach(async () => {
+      // Editing the caption is an overflow-menu action in the 1i viewer.
+      clickByLabel('More options');
+      await settle();
       clickByLabel('Edit caption');
       await settle();
     });

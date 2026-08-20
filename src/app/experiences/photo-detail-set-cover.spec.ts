@@ -57,7 +57,11 @@ describe('photo detail — the "Set as cover" action', () => {
     return self;
   }
 
-  async function render(options: { creator: string; mediaType?: 'photo' | 'video' }): Promise<HTMLElement> {
+  async function render(options: {
+    creator: string;
+    mediaType?: 'photo' | 'video';
+    rpcFails?: boolean;
+  }): Promise<HTMLElement> {
     rpcCalls = [];
     TestBed.resetTestingModule();
 
@@ -84,13 +88,27 @@ describe('photo detail — the "Set as cover" action', () => {
               from: (table: string) => builder(table, options.mediaType ?? 'photo'),
               rpc: (name: string, args: unknown) => {
                 rpcCalls.push({ name, args });
-                return Promise.resolve({ data: null, error: null });
+                return Promise.resolve({
+                  data: null,
+                  error: options.rpcFails ? { message: 'nope' } : null,
+                });
               },
             },
             rowGoneAt: signal(0),
           },
         },
-        { provide: SignedUrlCache, useValue: { sign: () => Promise.resolve('blob:signed') } },
+        {
+          provide: SignedUrlCache,
+          useValue: {
+            sign: () => Promise.resolve('blob:signed'),
+            // signAll feeds the viewer's neighbour preload; refresh/forget are
+            // the repair and delete paths. A stub missing any of them throws
+            // from inside code this file is not even testing.
+            signAll: (paths: string[]) => Promise.resolve(paths.map(() => 'blob:signed')),
+            refresh: () => Promise.resolve('blob:signed'),
+            forget: () => undefined,
+          },
+        },
       ],
     }).compileComponents();
 
@@ -109,14 +127,30 @@ describe('photo detail — the "Set as cover" action', () => {
       | undefined;
   }
 
+  /**
+   * The viewer keeps these actions behind the overflow menu, so every
+   * assertion below has to open it first — including the two that assert the
+   * button is ABSENT. Without opening, those would pass because nothing is
+   * rendered at all, which would quietly destroy this file's own non-vacuity
+   * argument (see the video test's comment).
+   */
+  async function openMenu(host: HTMLElement): Promise<void> {
+    (host.querySelector('button[aria-label="More options"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
   it('is offered to the creator', async () => {
     const host = await render({ creator: 'me' });
+    await openMenu(host);
 
     expect(coverButton(host)).toBeDefined();
   });
 
   it('is absent for a member who is not the creator', async () => {
     const host = await render({ creator: 'someone-else' });
+    await openMenu(host);
 
     expect(coverButton(host)).toBeUndefined();
   });
@@ -126,12 +160,14 @@ describe('photo detail — the "Set as cover" action', () => {
     // above passes: with `creator: 'me'` the button would otherwise be present,
     // so its absence here is attributable to the media type alone.
     const host = await render({ creator: 'me', mediaType: 'video' });
+    await openMenu(host);
 
     expect(coverButton(host)).toBeUndefined();
   });
 
   it('calls set_experience_cover with the photo being viewed', async () => {
     const host = await render({ creator: 'me' });
+    await openMenu(host);
 
     coverButton(host)!.click();
     fixture.detectChanges();
@@ -145,13 +181,30 @@ describe('photo detail — the "Set as cover" action', () => {
 
   it('confirms, since the cover is not visible from this page', async () => {
     const host = await render({ creator: 'me' });
+    await openMenu(host);
 
     coverButton(host)!.click();
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
 
+    // The menu deliberately stays open so the confirmation is visible.
     expect(coverButton(host)!.textContent).toContain('Cover set');
     expect(coverButton(host)!.disabled).toBeTrue();
+  });
+
+  it('renders the failure where the user can see it', async () => {
+    // `coverError` was set and rendered nowhere until the 1i redesign — the one
+    // failure on this screen that was invisible to the person who caused it.
+    const host = await render({ creator: 'me', rpcFails: true });
+    await openMenu(host);
+
+    coverButton(host)!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const alerts = Array.from(host.querySelectorAll('[role="alert"]')).map((el) => el.textContent ?? '');
+    expect(alerts.some((text) => text.includes("Couldn't set that as the cover"))).toBeTrue();
   });
 });
