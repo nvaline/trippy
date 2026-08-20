@@ -1275,6 +1275,60 @@ live-verified: the carousel itself** — staging invites needed a direct databas
 session could not make, so its mechanics rest on the specs. No migration, no deploy-ordering
 constraint; the client is not deployed.
 
+**The experience screen is design 1d (2026-08-20), and it deleted more than it added.** The
+second Claude-web handoff (`design/timeline/design_handoff_experience_1d/`, committed beside the
+code): the tall collapsing hero became a fixed 120px banner (back, pencil, Invite, title,
+avatar stack → members sheet), the member row and the top pill strip are gone, every tab now
+navigates through a **bottom tab bar** (Chat, Timeline, Itinerary, Expenses, More — a sheet
+holding Ideas and Shopping, still real routes), the timeline grid gained day-count headers, a
+featured 2×2 first tile (days of ≥3), a six-tile cap with a "+N" expand-in-place button, and
+upload moved to a camera FAB. The ~400-line collapse-on-scroll apparatus and the tab-scrub
+machinery went with their spec files (`experience-header-collapse.spec.ts`,
+`tab-scrub.spec.ts`), replaced by `experience-banner.spec.ts`, `experience-bottom-bar.spec.ts`
+and `tabs/timeline-grid.spec.ts` — which also give the grid its first DOM coverage, and carry
+the invariants worth keeping: the plain-tap-navigates contract, the 44px floor for this
+screen's `<a>` items, and the F-093-class rule that the roster stays reachable (the banner
+stack must call `openMembers`, which no other spec could see fail). Six things worth not
+rediscovering:
+
+- **The bar is an in-flow `shrink-0` flex child of the `h-screen` column, NOT `position:
+  fixed`** — chat's bottom-anchored composer sits above it by construction. The camera FAB is
+  the only fixed element and is rendered by the TIMELINE TAB, because
+  `promised-capabilities.test.mjs` hard-codes that the `accept=` file input lives in
+  `timeline-tab.component.html` — hoisting the FAB into the shell fails that guard by design.
+- **Zero store-surface changes, deliberately**: `moreOpen` lives on the shell component,
+  `expandedDays` on the tab component (expansion resets on tab switch — accepted). Seven shell
+  suites hand-stub `TimelinePhotoStore` as `{ refresh }`, so the shell must never read anything
+  new off it; the bar reads only `ExpensesStore.myBalanceCents()` (the signed emerald/rose dot
+  moved over intact, aria-labels and all). `store-stubs.ts` untouched.
+- **Every `<img>` site needs its own `(error)` repair binding** — the TTL guard is satisfied by
+  ONE match per template, so a new tile variant missing it ships thumbnails that silently break
+  at the one-hour TTL. `timeline-grid.spec.ts` dispatches `error` on every rendered img and
+  counts the repair calls; the featured and "+N" tiles are the sites that would have slipped.
+- **No video duration badge, and the cost of one is a schema change**: `media` has no duration
+  column; `extractVideoPoster` computes `durationSeconds` at upload and `uploadOneVideo`
+  discards it. The play glyph stays.
+- **"+N" counts beyond the six shown** — the sixth photo is visible, dimmed under the overlay,
+  and NOT counted (8 photos → "+2"). One helper (`timelineDayView`) owns the window, the ≥3
+  featured threshold and the count wording; its spec is where to argue.
+- **F-264's inert-on-fade invariant retired with the fade itself** — a fixed banner never hides
+  chrome, so nothing is left to keep out of the tab order. Stated so it disappears
+  deliberately, not silently. `moreActive` reads the URL's last segment, seeded at construction
+  (deferred URL-update makes that safe) and refreshed by the existing NavigationEnd
+  subscription, which also closes the sheet and resets scroll.
+
+**1046 specs** (two seeds), **175 script tests** (the More sheet is the 15th `appModal`, built
+to `modal-dismiss.test.mjs`'s exact backdrop/relative/dismiss contract), lint, both typechecks,
+build **591.33 kB raw / 148.67 kB transfer** — smaller than before the redesign; the deletions
+outweighed the bar — and `verify:deploy`, green by exit code. Mutation-verified in one run: four
+breaks (featured threshold, overflow arithmetic, `moreActive` dropping shopping, dot sign),
+exactly the six predicted specs red. Live on dev: banner, bar navigation across all tabs, More
+sheet (open → Ideas → auto-close → active state), chat composer above the bar, **a real FAB
+upload end-to-end** (canvas-made PNG through the real store — "Today · 1 photo" appeared, thumb
+rendered, then deleted through the photo detail's two-step confirm), trippy and dark themes.
+Client-only; not deployed. Not live-verified: the "+N" overflow tile (no dev day holds seven
+photos) — it rests on the specs and the mutation run.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
