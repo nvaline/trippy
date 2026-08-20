@@ -138,6 +138,7 @@
                 @for (link of links; track link.provider) {
                   <a
                     [href]="link.url"
+                    (click)="confirmLeaving($event, link)"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="rounded-full border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-xs font-semibold px-3 py-1 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
@@ -217,6 +218,7 @@
                 @for (link of requestLinks(split.memberId, split.amountCents, expense.description); track link.provider) {
                   <a
                     [href]="link.url"
+                    (click)="confirmLeaving($event, link)"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 shrink-0 py-2.5 -my-2.5"
@@ -509,6 +511,49 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+}
+
+<!-- Stated before the handover, not after it (see confirmLeaving). A tap that
+     silently threw the user into another app would read as trippy moving their
+     money, which is precisely what it does not do. -->
+@if (leavingFor(); as link) {
+  <div class="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-4">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="cancelLeaving()"></button>
+    <div
+      appModal
+      (dismiss)="cancelLeaving()"
+      class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5 shadow-xl"
+    >
+      <h3 class="text-base font-bold text-gray-900 dark:text-gray-100 mb-2">Leaving trippy for {{ link.label }}</h3>
+      <p class="text-sm text-gray-600 dark:text-gray-300 mb-2">
+        {{ link.label }} is a separate service that trippy doesn't run. This opens it outside the app,
+        with the amount and a note filled in for you.
+      </p>
+      <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
+        trippy never handles the money and never sees your payment details, so it can't tell whether the
+        payment went through — come back and mark the share settled once it has.
+      </p>
+      <div class="flex flex-col gap-2">
+        <!-- Focus lands here, deliberately unlike the delete confirms: this is
+             the action the user just asked for, not a destructive one they
+             should have to reach past Cancel to take. -->
+        <button
+          type="button"
+          (click)="proceedToProvider()"
+          class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 min-h-11 hover:bg-indigo-700 transition-colors"
+        >
+          Continue to {{ link.label }}
+        </button>
+        <button
+          type="button"
+          (click)="cancelLeaving()"
+          class="w-full text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 min-h-11"
+        >
+          Cancel
+        </button>
+      </div>
     </div>
   </div>
 }
