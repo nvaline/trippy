@@ -1,0 +1,237 @@
+import {
+  PhotoHarness,
+  clickByLabel,
+  mediaRow,
+  renderPhotoDetail,
+} from '../../testing/photo-detail-harness';
+
+/**
+ * The viewer's pager (design 1i): the sequence it walks, the position it
+ * reports, and the two per-photo budgets a multi-slide viewer needs.
+ *
+ * **This file is the only thing holding the per-slide repair line.**
+ * `scripts/signed-url-ttl.test.mjs` is satisfied by a single
+ * `(error)="…repair…"` match anywhere in the template, so a slide added later
+ * without that binding passes every static check while showing an image that
+ * breaks the moment its signed URL expires. The assertion below fires `error`
+ * on *every* rendered image and counts the repairs.
+ *
+ * The keyboard tests cover a path with no coverage at all before this: the old
+ * screen navigated by `<a routerLink>` chevrons, and replacing them with a
+ * gesture would have removed keyboard navigation with nothing turning red —
+ * pointer bindings are invisible to the accessibility lint rules.
+ */
+describe('photo detail — the pager', () => {
+  let harness: PhotoHarness;
+
+  /** Four photos, newest first; the second is from a blocked uploader. */
+  const fourPhotos = [
+    mediaRow('photo-1'),
+    mediaRow('photo-2', { uploaded_by: 'blocked-user' }),
+    mediaRow('photo-3'),
+    mediaRow('photo-4'),
+  ];
+
+  const slideImages = () => Array.from(harness.host.querySelectorAll('img')) as HTMLImageElement[];
+  const subtitle = () => harness.host.textContent ?? '';
+
+  function chevronHref(label: string): string | null {
+    const link = harness.host.querySelector(`a[aria-label="${label}"]`);
+    return link?.getAttribute('href') ?? null;
+  }
+
+  it('counts the position after the block filter', async () => {
+    harness = await renderPhotoDetail({
+      media: fourPhotos,
+      photoId: 'photo-3',
+      blockedIds: new Set(['blocked-user']),
+    });
+
+    // photo-2 is filtered out, so photo-3 is the second of three — never
+    // "3 of 4", which would count a photo the viewer will never show.
+    expect(subtitle()).toContain('2 of 3');
+    expect(subtitle()).not.toContain('of 4');
+  });
+
+  it('never offers a blocked uploader as the next or previous photo', async () => {
+    harness = await renderPhotoDetail({
+      media: fourPhotos,
+      photoId: 'photo-1',
+      blockedIds: new Set(['blocked-user']),
+    });
+
+    // Before the sequence was block-filtered, Next walked straight into the
+    // blocked photo and landed on the "someone you've blocked" dead end.
+    expect(chevronHref('Next photo')).toContain('photo-3');
+    expect(chevronHref('Next photo')).not.toContain('photo-2');
+  });
+
+  it('renders an image for the active slide and its neighbours only', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+
+    // Four slides exist; only the active one and its two neighbours carry a
+    // still. Mounting every photo in the trip would download a whole album to
+    // look at one picture.
+    expect(slideImages().length).toBe(3);
+  });
+
+  it('never shows a blank frame while the next photo is still loading', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-2' });
+
+    // The frame between the route changing and loadPhoto() resolving: photo()
+    // still holds photo-2 while the pager has already moved to photo-3. The
+    // incoming slide has to fall back to the still it was showing as a
+    // neighbour a moment ago — the same signed URL, so the browser has it.
+    harness.beginNavigation('photo-3');
+
+    const sources = (Array.from(harness.host.querySelectorAll('img')) as HTMLImageElement[]).map((img) =>
+      img.getAttribute('src'),
+    );
+    expect(sources.some((src) => src?.includes('photo-3')))
+      .withContext('the incoming slide rendered nothing at all')
+      .toBeTrue();
+
+    await harness.settle();
+  });
+
+  it('carries only one neighbour at the start of the sequence', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-1' });
+
+    expect(slideImages().length).toBe(2);
+  });
+
+  it('every rendered image repairs its own signed URL', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+
+    const images = slideImages();
+    expect(images.length).toBeGreaterThan(1);
+    for (const image of images) {
+      image.dispatchEvent(new Event('error'));
+    }
+    await harness.settle();
+
+    // One repair per distinct media row — the static guard cannot see this,
+    // because it is satisfied by one binding anywhere in the file.
+    const repaired = new Set(harness.refreshCalls);
+    expect(repaired.size).toBeGreaterThanOrEqual(images.length);
+  });
+
+  it('spends one repair per photo, not one per visit', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+
+    const [first] = slideImages();
+    first.dispatchEvent(new Event('error'));
+    await harness.settle();
+    const afterFirst = harness.refreshCalls.length;
+
+    first.dispatchEvent(new Event('error'));
+    first.dispatchEvent(new Event('error'));
+    await harness.settle();
+
+    expect(harness.refreshCalls.length)
+      .withContext('a second failure on the same row spends nothing more')
+      .toBe(afterFirst);
+  });
+
+  it('does not carry the unplayable verdict to the next video', async () => {
+    harness = await renderPhotoDetail({
+      media: [
+        mediaRow('video-1', { media_type: 'video', storage_path: 'exp-1/video-1.mov' }),
+        mediaRow('video-2', { media_type: 'video', storage_path: 'exp-1/video-2.mov' }),
+      ],
+      photoId: 'video-1',
+    });
+
+    const video = harness.host.querySelector('video')!;
+    video.dispatchEvent(new Event('error'));
+    await harness.settle();
+    video.dispatchEvent(new Event('error'));
+    await harness.settle();
+    expect(harness.host.textContent).toMatch(/can.?t play/i);
+
+    await harness.navigateTo('video-2');
+
+    // A single component-wide boolean made this verdict follow the user.
+    expect(harness.host.textContent).not.toMatch(/can.?t play/i);
+    expect(harness.host.querySelector('video')).not.toBeNull();
+  });
+
+  it('moves between photos with the arrow keys', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await harness.settle();
+    expect(harness.navigateCalls.at(-1)!.path).toEqual(['/experiences', 'exp-1', 'photos', 'photo-4']);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    await harness.settle();
+    expect(harness.navigateCalls.at(-1)!.path).toEqual(['/experiences', 'exp-1', 'photos', 'photo-2']);
+  });
+
+  it('replaces history rather than stacking one entry per photo', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await harness.settle();
+
+    // Twenty swipes must not mean twenty presses of Back to leave the gallery.
+    expect(harness.navigateCalls.at(-1)!.extras).toEqual({ replaceUrl: true });
+  });
+
+  it('lets the arrow keys type in the comment box instead of navigating', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+    const before = harness.navigateCalls.length;
+
+    const input = harness.host.querySelector('input[name="draft"]') as HTMLInputElement;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await harness.settle();
+
+    expect(harness.navigateCalls.length).toBe(before);
+  });
+
+  it('bounds the sequence fetch rather than relying on a silent server cap', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos });
+
+    const listReads = harness.reads.filter((read) => read.table === 'media' && read.limit !== null);
+    expect(listReads.length).toBeGreaterThan(0);
+    expect(listReads[0].limit).toBe(1000);
+  });
+
+  it('still shows the photo when the sequence cannot be loaded', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3', sequenceFails: true });
+
+    // Degrades to one slide rather than blanking, and says so.
+    expect(harness.host.querySelectorAll('img').length).toBe(1);
+    expect(harness.host.textContent).toContain("Couldn't load the other photos in this trip.");
+  });
+
+  it('hides and shows the chrome on a tap', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+
+    const topBar = harness.host.querySelector('a[aria-label="Back to timeline"]')!.closest('div')!;
+    expect(topBar.classList).not.toContain('opacity-0');
+
+    clickByLabel(harness.host, 'Hide controls');
+    await harness.settle();
+    expect(topBar.classList).toContain('opacity-0');
+
+    clickByLabel(harness.host, 'Show controls');
+    await harness.settle();
+    expect(topBar.classList).not.toContain('opacity-0');
+  });
+
+  it('brings hidden chrome back when something in it takes focus', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+
+    clickByLabel(harness.host, 'Hide controls');
+    await harness.settle();
+    const topBar = harness.host.querySelector('a[aria-label="Back to timeline"]')!.closest('div')!;
+    expect(topBar.classList).toContain('opacity-0');
+
+    // No control may be focusable while invisible.
+    topBar.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    await harness.settle();
+
+    expect(topBar.classList).not.toContain('opacity-0');
+  });
+});

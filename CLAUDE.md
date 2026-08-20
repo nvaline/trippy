@@ -1275,6 +1275,73 @@ live-verified: the carousel itself** — staging invites needed a direct databas
 session could not make, so its mechanics rest on the specs. No migration, no deploy-ordering
 constraint; the client is not deployed.
 
+**The photo detail screen is an immersive viewer (design 1i, 2026-08-20), and swiping between
+photos is a route change, not a second source of truth.** The third Claude-web handoff
+(`design/timeline/photo viewer/`, committed beside the code) replaced the stacked page with a
+full-bleed viewer: media edge to edge on black, all chrome floating in glass, a tap toggling it,
+horizontal swipe paging between photos, the action buttons moved into an overflow menu, and
+comments in a peeking sheet with two detents. Eight things worth not rediscovering:
+
+- **The old `loadAdjacentPhotoIds` already fetched the entire ordered id list and threw away the
+  index and the length**, keeping two neighbour ids. Widening its select by four narrow columns
+  bought the position counter, the pager's slides, the block filter and the neighbour preload for
+  **zero extra round trips**. It also fixed two latent defects: the sequence was **not
+  block-filtered** (so Next could walk into a blocked uploader's photo and land on the privacy
+  dead end) and had **no `.limit()`**, silently subject to PostgREST's 1000-row cap. The cap is
+  now explicit and the counter says `1000+` rather than claiming a total it never measured.
+- **The route is the single source of truth; the gesture is an input to it.** `activeIndex`
+  derives from `photoId()`, which only the paramMap subscription writes. A parallel index signal
+  owned by the scroll handler was rejected: it diverges the moment a resolver is slow, a browser
+  Back arrives, or a block reshapes the sequence, and then "which photo am I looking at" has two
+  answers.
+- **`PAGER_SNAP_TOLERANCE_PX = 2` is the smallest and most important number here.** `Math.round`
+  alone flips at the halfway point *mid-drag*, so a naive port of the dashboard carousel's handler
+  fires a navigation and four requests while the finger is still moving. Gating on "parked on a
+  snap point" fires exactly once, on settle — no timer, no debounce, no `scrollend` (Safari 18+).
+- **The active slide renders a still whenever `photo()` has not caught up.** `showsStill` covers
+  `activeIndex ± 1` *inclusive*, so between the route changing and `loadPhoto()` resolving the
+  incoming slide shows the full-resolution still it was already displaying as a neighbour —
+  byte-identical URL (F-165), so the swap is invisible. Narrowing that to `=== 1` blanks the
+  screen for one round trip, which is exactly what the mutation run caught: the first four-way
+  mutation pass turned six specs red and **left this one green**, so a spec was added that
+  renders a single frame mid-navigation.
+- **Two per-photo budgets replaced two per-visit booleans.** `repairAttempted` is a `Set<string>`
+  and `unplayableVideoIds` a set: with three slides mounted, one shared budget lets the first
+  slide to error spend every other slide's repair, and carries a video's "can't play" verdict to
+  the next video the user swipes to.
+- **`replaceUrl: true` on every in-sequence move** (swipes, arrows, both chevrons). Twenty swipes
+  must not mean twenty presses of Back to leave a gallery; Back still means "leave the viewer".
+  Verified live: `history.length` unchanged across navigations.
+- **Three guards hardcode `photo-detail.component.html`**, which is why nothing was extracted into
+  a sub-component: `signed-url-ttl` wants `(error)="…repair…"` in that exact file (so the handler
+  must keep a name starting `repair`), `form-contract` registers that exact path **three times**
+  (the file must keep exactly 3 `<form>` tags — fewer trips `overRegistered`, more trips the
+  unregistered check), and a new `.store.ts` would drag four bare `"Try again."` strings into
+  `write-error-policy`'s scope mid-refactor. The overflow menu and the reaction picker are the
+  16th and 17th `appModal`; **the sheet deliberately is not one** — `ModalDirective` hard-sets
+  `role="dialog" aria-modal="true"`, which on a permanently visible peek sheet would tell a screen
+  reader the rest of the page is inert.
+- **The reactions row reverses F-141 deliberately** — chips only for emoji someone used, plus a
+  "+" opening all six. Six permanent chips floating over a photo is clutter; the spec says so, so
+  a future restoration has to argue with it. And `coverError` had been set since F-086 and
+  **rendered nowhere** — the one failure on this screen its author could not see. It renders now.
+
+The 36px-glass-in-a-44px-hit-box pattern (`h-11 w-11 -m-1` wrapping an `h-9 w-9` disc) satisfies
+the handoff's circles and F-227's floor at once, on all four circular controls. Five new spec
+files plus `src/testing/photo-detail-harness.ts` close gaps that were at **zero coverage**: the
+blocked-uploader dead end (a privacy boundary), Download, keyboard navigation, per-slide repair
+(the static guard passes on one match, so only a behavioural test stops a neighbour rotting), and
+focus-on-Cancel for the delete confirm.
+
+**1091 specs** (two seeds) **/ 175 script tests**, lint, both typechecks, `verify:deploy` green.
+Build **595.93 kB raw / 149.23 kB transfer**, up 3.71 kB — **all of it stylesheet**
+(42.58 → 46.24 kB): the viewer's new utilities land in Tailwind's single global CSS even though
+`photo-detail-component` stays a 51 kB lazy chunk. Nothing escaped the eager JS graph, but the
+600 kB warning now has ~4 kB of headroom. Live-walked on dev: keyboard paging with the counter
+tracking and history not growing, the overflow menu, the picker with a real reaction round-tripped
+and removed, the sheet through both detents, and the chrome toggle. **Not walked**: the swipe
+gesture itself (a synthetic touch cannot drive native scroll-snap), Download, and Delete.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
