@@ -141,6 +141,16 @@ function templates(dir) {
 }
 
 /**
+ * House rule: a guard that reads source must strip prose first. A template
+ * comment *mentioning* `<form>` is not a form — the dashboard's search box
+ * carries exactly such a comment, explaining why it is deliberately not one.
+ * Comments keep their newlines so the line numbers reported below stay true.
+ */
+function stripHtmlComments(source) {
+  return source.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ''));
+}
+
+/**
  * Every `<form …>` opening tag in the app, with its file, line and full tag
  * text. Tags wrap across lines, so this scans to the closing `>` rather than
  * reading line by line — the chat composer and the photo comment form both put
@@ -149,7 +159,7 @@ function templates(dir) {
 function formTags() {
   const found = [];
   for (const path of templates(ROOT)) {
-    const source = readFileSync(path, 'utf8');
+    const source = stripHtmlComments(readFileSync(path, 'utf8'));
     for (const match of source.matchAll(/<form\b/g)) {
       const end = source.indexOf('>', match.index);
       found.push({
@@ -168,6 +178,14 @@ test('the scan finds forms at all, so nothing below passes vacuously', () => {
   // Guards the test itself: a change to ROOT or to the tag regex that returns
   // nothing would make every assertion below trivially true.
   assert.ok(tags.length >= 15, `expected the app's forms, scanned ${tags.length}`);
+});
+
+test('a comment merely mentioning a form is not a form', () => {
+  // Guards the stripper both ways: the mention is dropped, the real tag and
+  // the line count survive.
+  const stripped = stripHtmlComments('<!-- wrapping it in a <form> would -->\n<form (ngSubmit)="x()">');
+  assert.equal([...stripped.matchAll(/<form\b/g)].length, 1);
+  assert.equal(stripped.split('\n').length, 2);
 });
 
 test('no submit handler clears its own form', () => {

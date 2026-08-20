@@ -1,159 +1,49 @@
+<!-- Design 6a (design/dashboard/README.md): single centered column at every
+     width, invitations as a one-card-tall carousel, the next trip as an
+     "Up next" hero, the rest as compact rows, create as a FAB, and
+     Calendar/Map/Friends in a fixed bottom nav. Accent surfaces use the
+     literal classes the trippy theme repaints (bg-indigo-600,
+     text-indigo-600 dark:text-indigo-400) — never hardcoded gradients. -->
 <div class="min-h-screen bg-gray-50 dark:bg-gray-950">
   <header class="sticky top-0 z-10 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
-    <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+    <div class="max-w-2xl mx-auto px-5 h-14 flex items-center justify-between">
       <a routerLink="/dashboard" class="shrink-0">
         <app-brand-mark size="sm" />
       </a>
-
-      <!-- Visible on phones since 2026-08-07 (F-103). It was `hidden sm:block`,
-           so F-024's fix — find a trip without scrolling a long list — was absent
-           on the device with the shortest viewport and the longest list.
-
-           `min-w-0` is load-bearing: a flex item will not shrink below its
-           `min-content` width, and an `<input>`'s is its default ~20-character
-           size (~170px) whatever `w-full` says. Without it this box refuses to
-           give up space it is not using and pushes the profile avatar off the
-           right edge of the header — measured at 416px in a 390px row. -->
-      <div class="relative flex-1 min-w-0 max-w-md">
-        <svg class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.35-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
-        </svg>
-        <input
-          [ngModel]="searchQuery()"
-          (ngModelChange)="searchQuery.set($event)"
-          type="search"
-          maxlength="100"
-          placeholder="Search experiences"
-          aria-label="Search experiences"
-          class="w-full bg-gray-100 dark:bg-gray-800 rounded-full pl-10 pr-4 py-2 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-        />
-      </div>
-
-      <div class="flex items-center gap-3 shrink-0">
-        <!-- Icon-only below `sm`, where there is no room for the label beside a
-             search box and an avatar. `h-11 w-11` keeps it on the 44px floor
-             (F-233) in the collapsed form; the label returns at `sm`. -->
-        <button
-          (click)="createExperience()"
-          aria-label="New experience"
-          class="bg-indigo-600 text-white text-sm font-semibold rounded-lg h-11 w-11 sm:w-auto sm:px-4 flex items-center justify-center hover:bg-indigo-700 transition-colors shrink-0"
-        >
-          <svg class="h-5 w-5 sm:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-          </svg>
-          <span class="hidden sm:inline">+ New experience</span>
-        </button>
-        <a routerLink="/profile" title="Your profile" class="h-9 w-9 rounded-full shrink-0 hover:opacity-90 transition-opacity">
-          @if (myAvatarUrl(); as url) {
-            <img [src]="url" alt="" class="h-9 w-9 rounded-full object-cover" />
-          } @else {
-            <div class="h-9 w-9 rounded-full bg-indigo-500 text-white flex items-center justify-center text-sm font-semibold">
-              {{ myInitials() }}
-            </div>
-          }
-        </a>
-      </div>
+      <a routerLink="/profile" title="Your profile" class="h-9 w-9 rounded-full shrink-0 hover:opacity-90 transition-opacity">
+        @if (myAvatarUrl(); as url) {
+          <img [src]="url" alt="" class="h-9 w-9 rounded-full object-cover" />
+        } @else {
+          <div class="h-9 w-9 rounded-full bg-indigo-500 text-white flex items-center justify-center text-sm font-semibold">
+            {{ myInitials() }}
+          </div>
+        }
+      </a>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-6 py-8">
-    <div class="flex items-start gap-5 sm:gap-8 overflow-x-auto pb-2 mb-8">
-      <a routerLink="/calendar" class="flex flex-col items-center gap-1.5 shrink-0 group">
-        <div class="h-14 w-14 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:bg-indigo-100 dark:group-hover:bg-indigo-950/70 transition-colors">
-          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-        </div>
-        <span class="text-xs font-medium text-gray-600 dark:text-gray-400">Calendar</span>
-      </a>
+  <!-- Bottom padding clears the fixed nav (~60px + safe-area) plus the FAB
+       hovering above it, so the last row can scroll fully into view. -->
+  <main class="max-w-2xl mx-auto px-5 pt-3 pb-[calc(9rem+env(safe-area-inset-bottom))]">
+    <h1 class="sr-only">Your experiences</h1>
 
-      <a routerLink="/map" class="flex flex-col items-center gap-1.5 shrink-0 group">
-        <div class="h-14 w-14 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 flex items-center justify-center group-hover:bg-emerald-100 dark:group-hover:bg-emerald-950/70 transition-colors">
-          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-          </svg>
-        </div>
-        <span class="text-xs font-medium text-gray-600 dark:text-gray-400">Map</span>
-      </a>
-
-      <a routerLink="/friends" class="flex flex-col items-center gap-1.5 shrink-0 group">
-        <div class="relative h-14 w-14 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:bg-amber-100 dark:group-hover:bg-amber-950/70 transition-colors">
-          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-3.13a4 4 0 10-4-4 4 4 0 004 4zm6 4a4 4 0 10-4-4" />
-          </svg>
-          @if (pendingFriendRequestCount() > 0) {
-            <span class="absolute -top-1 -right-1 min-w-[1.25rem] h-5 px-1 rounded-full bg-rose-600 text-white text-[11px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900">
-              {{ pendingFriendRequestCount() }}
-            </span>
-          }
-        </div>
-        <span class="text-xs font-medium text-gray-600 dark:text-gray-400">Friends</span>
-      </a>
-
-      <!-- Three dashed "Coming soon" circles used to sit here (F-095). They
-           promised nothing in particular, and the only thing explaining them
-           was a `title` tooltip — which does not exist on a touch device, i.e.
-           the primary one. Removed rather than labelled: the row is a launcher
-           for things that exist. -->
+    <!-- A bare input on purpose: wrapping it in a <form> would make it a
+         registrable form in scripts/form-contract.test.mjs for no behaviour
+         gain — filtering is live per keystroke, there is nothing to submit. -->
+    <div class="relative mb-4">
+      <svg class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.35-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+      </svg>
+      <input
+        [ngModel]="searchQuery()"
+        (ngModelChange)="searchQuery.set($event)"
+        type="search"
+        maxlength="100"
+        placeholder="Search experiences"
+        aria-label="Search experiences"
+        class="w-full bg-gray-100 dark:bg-gray-800 rounded-full pl-10 pr-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+      />
     </div>
-
-    @if (myInvites().length > 0 || invitesLoadFailed()) {
-      <section class="mb-8">
-        <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">Invitations</h2>
-        @if (invitesLoadFailed()) {
-          <div
-            class="flex flex-wrap items-center gap-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm px-4 py-3"
-          >
-            <p class="flex-1 min-w-0 text-sm text-gray-500 dark:text-gray-400">
-              Couldn't check your invitations. Check your connection.
-            </p>
-            <button
-              type="button"
-              (click)="retryInvites()"
-              class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors shrink-0"
-            >
-              Try again
-            </button>
-          </div>
-        }
-        <div class="space-y-3">
-          @for (invite of myInvites(); track invite.inviteId) {
-            <div class="flex flex-wrap items-center gap-3 bg-white dark:bg-gray-900 rounded-2xl border border-indigo-100 dark:border-indigo-950 shadow-sm px-4 py-3">
-              <!-- basis-full below sm, so the name gets its own line and the
-                   buttons drop beneath it. Sharing a row, the text block could
-                   shrink to zero before the button group ever wrapped, which
-                   cut a 30-character trip name to 13 on a phone — on the one
-                   card whose entire job is telling you which trip to accept
-                   (F-226). Names still truncate at two lines rather than
-                   pushing the buttons off the card. -->
-              <div class="basis-full sm:basis-auto sm:flex-1 min-w-0">
-                <p class="font-semibold text-gray-800 dark:text-gray-200 line-clamp-2">{{ invite.experienceName }}</p>
-                <p class="text-sm text-gray-500 dark:text-gray-400 truncate">Invited by {{ invite.invitedByName }}</p>
-              </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <button
-                  (click)="acceptInvite(invite.inviteId)"
-                  [disabled]="respondingInviteIds().has(invite.inviteId)"
-                  class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
-                >
-                  Accept
-                </button>
-                <button
-                  (click)="declineInvite(invite.inviteId)"
-                  [disabled]="respondingInviteIds().has(invite.inviteId)"
-                  class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-semibold rounded-lg px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-60"
-                >
-                  Decline
-                </button>
-              </div>
-            </div>
-          }
-        </div>
-        @if (inviteError(); as error) {
-          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-2">{{ error }}</p>
-        }
-      </section>
-    }
 
     @if (push.canOffer() || push.deniedJustNow()) {
       <!-- WP-A2: the in-context permission ask. Renders only while asking is
@@ -187,7 +77,7 @@
     @if (notifications().length > 0 || notificationsLoadFailed()) {
       <section class="mb-8">
         <div class="flex items-center justify-between gap-3 mb-3">
-          <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+          <h2 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
             Notifications
             @if (unreadCount() > 0) {
               <span class="ml-1.5 inline-flex items-center justify-center rounded-full bg-indigo-600 text-white text-[11px] font-bold px-2 py-0.5 align-middle">
@@ -282,7 +172,102 @@
       </section>
     }
 
-    <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-6">Your experiences</h1>
+    <!-- The word "Invitations" may appear ONLY inside this @if:
+         dashboard-load-failures.spec.ts pins that an empty healthy dashboard
+         never says it, because rendering the label over nothing reads as
+         "you have no invitations" — which a failed load must never claim. -->
+    @if (myInvites().length > 0 || invitesLoadFailed()) {
+      <section class="mb-6">
+        <div class="flex items-baseline justify-between mb-2.5">
+          <h2 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+            Invitations
+            @if (myInvites().length > 0) {
+              <span class="ml-1 inline-flex items-center justify-center rounded-full bg-indigo-600 text-white text-[11px] font-bold px-2 py-0.5 align-middle">
+                {{ myInvites().length }}
+              </span>
+            }
+          </h2>
+          <!-- "1 of 1" is noise: position and dots render only when there is
+               something to swipe to. -->
+          @if (myInvites().length > 1) {
+            <span class="text-xs font-semibold text-gray-500 dark:text-gray-400">
+              {{ inviteIndex() + 1 }} of {{ myInvites().length }}
+            </span>
+          }
+        </div>
+
+        @if (invitesLoadFailed()) {
+          <div
+            class="flex flex-wrap items-center gap-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm px-4 py-3 mb-3"
+          >
+            <p class="flex-1 min-w-0 text-sm text-gray-500 dark:text-gray-400">
+              Couldn't check your invitations. Check your connection.
+            </p>
+            <button
+              type="button"
+              (click)="retryInvites()"
+              class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors shrink-0"
+            >
+              Try again
+            </button>
+          </div>
+        }
+
+        <!-- One card tall no matter how many invites wait. -mx-5/px-5 bleeds
+             the scroller to the screen edge so the next card peeks in from
+             the right; scroll-px-5 keeps the snap aligned back to the 20px
+             content margin. Scrollbar chrome is hidden globally (styles.css). -->
+        <div
+          (scroll)="onInviteScroll($event)"
+          class="flex gap-2.5 overflow-x-auto snap-x snap-mandatory -mx-5 px-5 scroll-px-5 pb-1"
+        >
+          @for (invite of myInvites(); track invite.inviteId) {
+            <div
+              class="snap-start shrink-0 w-[300px] bg-white dark:bg-gray-900 rounded-2xl border border-indigo-100 dark:border-indigo-950 shadow-sm px-4 py-3.5 transition-opacity"
+              [class.opacity-70]="$index !== inviteIndex()"
+            >
+              <p class="text-sm font-semibold text-gray-800 dark:text-gray-200 truncate">{{ invite.experienceName }}</p>
+              <p class="text-xs text-gray-500 dark:text-gray-400 truncate mb-3">{{ invite.invitedByName }} invited you</p>
+              <!-- Exact bare-text buttons: dashboard-invitations.spec.ts finds
+                   them by textContent and dashboard-tap-targets.spec.ts names
+                   them the same way, so no aria-label here. py-3 + text-sm
+                   keeps the 44px floor. -->
+              <div class="flex gap-2">
+                <button
+                  (click)="acceptInvite(invite.inviteId)"
+                  [disabled]="respondingInviteIds().has(invite.inviteId)"
+                  class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-full px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+                >
+                  Accept
+                </button>
+                <button
+                  (click)="declineInvite(invite.inviteId)"
+                  [disabled]="respondingInviteIds().has(invite.inviteId)"
+                  class="flex-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-semibold rounded-full px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-60"
+                >
+                  Decline
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+
+        @if (myInvites().length > 1) {
+          <div class="flex justify-center gap-1.5 mt-2.5" aria-hidden="true">
+            @for (invite of myInvites(); track invite.inviteId) {
+              <span
+                class="h-1.5 rounded-full transition-all"
+                [class]="$index === inviteIndex() ? 'w-4 bg-indigo-600' : 'w-1.5 bg-gray-300 dark:bg-gray-700'"
+              ></span>
+            }
+          </div>
+        }
+
+        @if (inviteError(); as error) {
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-2">{{ error }}</p>
+        }
+      </section>
+    }
 
     <app-experience-load-state>
       @if (hasExperiences() && experiences().length === 0) {
@@ -295,7 +280,7 @@
            dashed outline, no heading, no sentence — the moment a user most
            needs telling what this app is, spent on a dotted rectangle (F-088).
            Only for a genuinely empty account; a search that matches nothing
-           keeps the grid and the line above, because the trips still exist. -->
+           keeps the line above, because the trips still exist. -->
       @if (!hasExperiences()) {
         <div
           class="text-center bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm px-6 py-14"
@@ -322,64 +307,143 @@
         </div>
       } @else {
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-        @for (exp of experiences(); track exp.id) {
+      @if (heroExperience(); as hero) {
+        <section class="mb-7">
+          <h2 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2.5">Up next</h2>
           <a
-            [routerLink]="['/experiences', exp.id]"
-            class="group block bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm hover:shadow-md transition-shadow overflow-hidden"
+            [routerLink]="['/experiences', hero.id]"
+            class="relative block aspect-[16/10] rounded-[20px] overflow-hidden shadow-lg bg-gray-100 dark:bg-gray-800"
           >
-            <div class="relative aspect-[4/3] bg-gray-100 dark:bg-gray-800">
-              <app-experience-cover [experience]="exp" size="lg" />
-              <div class="absolute bottom-2 right-2 bg-black/60 backdrop-blur-sm text-white text-xs font-medium rounded-full px-2 py-1 flex items-center gap-1">
-                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 17a4 4 0 100-8 4 4 0 000 8z" />
-                </svg>
-                {{ exp.photoCount }}
-              </div>
-            </div>
-
-            <div class="p-4">
-              <h2 class="font-bold text-indigo-600 dark:text-indigo-400 truncate">{{ exp.name }}</h2>
-              <p class="text-sm text-gray-500 dark:text-gray-400 mb-3 truncate">@if (exp.location) { {{ exp.location }} &middot; } {{ exp.dateRange }}</p>
-
-              <!-- -space-x-1, not -2: the overlap sat on top of the second initial, so a
-                   two-letter avatar read as one letter (F-096). A +N chip carries the
-                   rest, as the experience header has always done — dropping members
-                   silently made a 9-person trip look like a 4-person one. -->
-              <div class="flex -space-x-1">
-                @for (m of exp.members.slice(0, 4); track m.id) {
-                  <div
-                    class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900 {{ m.color }}"
-                    [title]="m.displayName"
-                  >
-                    {{ m.initials }}
-                  </div>
-                }
-                @if (exp.members.length > 4) {
-                  <div
-                    class="h-7 w-7 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[11px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900"
-                  >
-                    +{{ exp.members.length - 4 }}
-                  </div>
-                }
+            <!-- The hero writes the name over the scrim itself, so the
+                 gradient fallback's own centred label is suppressed. -->
+            <app-experience-cover [experience]="hero" size="lg" [showName]="false" />
+            <!-- The scrim is what keeps white text readable over any cover —
+                 photo or generated gradient — strong at the bottom, gone by
+                 the top half. -->
+            <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 via-45% to-transparent" aria-hidden="true"></div>
+            @if (heroCountdown(); as countdown) {
+              <span class="absolute top-3 left-3 bg-black/60 backdrop-blur-sm text-white text-xs font-semibold rounded-full px-2.5 py-1">
+                {{ countdown }}
+              </span>
+            }
+            <span class="absolute top-3 right-3 bg-black/60 backdrop-blur-sm text-white text-xs font-medium rounded-full px-2.5 py-1 flex items-center gap-1">
+              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 17a4 4 0 100-8 4 4 0 000 8z" />
+              </svg>
+              {{ hero.photoCount }}
+            </span>
+            <div class="absolute left-4 right-4 bottom-3.5">
+              <h3 class="text-2xl font-bold text-white line-clamp-2 [text-shadow:0_1px_3px_rgba(0,0,0,0.5)]">{{ hero.name }}</h3>
+              <div class="flex items-center justify-between gap-3 mt-1">
+                <p class="text-[13px] text-white/85 truncate">@if (hero.location) { {{ hero.location }} &middot; } {{ hero.dateRange }}</p>
+                <!-- ring-black/50 rather than ring-white: these sit on a photo,
+                     and the dark ring is what separates them from it (the
+                     mock's box-shadow). Identity colors stay unthemed. -->
+                <div class="flex -space-x-1 shrink-0">
+                  @for (m of hero.members.slice(0, 3); track m.id) {
+                    <div
+                      class="h-6 w-6 rounded-full text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-black/50 {{ m.color }}"
+                      [title]="m.displayName"
+                    >
+                      {{ m.initials }}
+                    </div>
+                  }
+                  @if (hero.members.length > 3) {
+                    <div class="h-6 w-6 rounded-full bg-white/25 backdrop-blur-sm text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-black/50">
+                      +{{ hero.members.length - 3 }}
+                    </div>
+                  }
+                </div>
               </div>
             </div>
           </a>
-        }
+        </section>
+      }
 
-        <button
-          (click)="createExperience()"
-          class="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-indigo-400 hover:text-indigo-500 transition-colors min-h-[220px]"
-        >
-          <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-          </svg>
-          <span class="text-sm font-medium">New experience</span>
-        </button>
-      </div>
+      @if (restExperiences().length > 0) {
+        <section>
+          <h2 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2.5">All experiences</h2>
+          <div class="space-y-3">
+            @for (exp of restExperiences(); track exp.id) {
+              <a
+                [routerLink]="['/experiences', exp.id]"
+                class="flex items-center gap-3.5 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm hover:shadow-md transition-shadow p-2.5"
+              >
+                <div class="h-16 w-16 rounded-xl overflow-hidden shrink-0">
+                  <app-experience-cover [experience]="exp" size="sm" />
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-[15px] font-bold text-indigo-600 dark:text-indigo-400 truncate">{{ exp.name }}</p>
+                  <p class="text-[13px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
+                    @if (exp.location) { {{ exp.location }} &middot; } {{ exp.dateRange }} &middot; {{ exp.members.length }} {{ exp.members.length === 1 ? 'person' : 'people' }}
+                  </p>
+                </div>
+                <span class="text-xs text-gray-500 dark:text-gray-400 shrink-0">{{ exp.photoCount }} {{ exp.photoCount === 1 ? 'photo' : 'photos' }}</span>
+              </a>
+            }
+          </div>
+        </section>
+      }
 
       }
     </app-experience-load-state>
   </main>
+
+  <!-- 56px FAB, 16px above the nav bar (60px nav + 16px = 4.75rem), replacing
+       the old header button — same handler, same accessible name. -->
+  <button
+    (click)="createExperience()"
+    aria-label="New experience"
+    class="fixed right-5 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 h-14 w-14 rounded-[18px] bg-indigo-600 text-white shadow-lg shadow-indigo-600/40 flex items-center justify-center hover:bg-indigo-700 transition-colors"
+  >
+    <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+    </svg>
+  </button>
+
+  <!-- Deliberately no Home item: this screen is home. All three render in the
+       inactive style here. The badge stays bg-rose-600 in every theme —
+       semantic red, off-limits to the trippy repaint. -->
+  <nav
+    aria-label="Primary"
+    class="fixed bottom-0 inset-x-0 z-20 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 pb-[env(safe-area-inset-bottom)]"
+  >
+    <div class="max-w-2xl mx-auto flex">
+      <a
+        routerLink="/calendar"
+        class="flex-1 min-h-11 py-2 flex flex-col items-center justify-center gap-0.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
+      >
+        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+        <span class="text-[10px] font-medium">Calendar</span>
+      </a>
+      <a
+        routerLink="/map"
+        class="flex-1 min-h-11 py-2 flex flex-col items-center justify-center gap-0.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
+      >
+        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+        </svg>
+        <span class="text-[10px] font-medium">Map</span>
+      </a>
+      <a
+        routerLink="/friends"
+        class="flex-1 min-h-11 py-2 flex flex-col items-center justify-center gap-0.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
+      >
+        <span class="relative">
+          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-3.13a4 4 0 10-4-4 4 4 0 004 4zm6 4a4 4 0 10-4-4" />
+          </svg>
+          @if (pendingFriendRequestCount() > 0) {
+            <span class="absolute -top-1.5 -right-2 min-w-[1rem] h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-semibold flex items-center justify-center">
+              {{ pendingFriendRequestCount() }}
+            </span>
+          }
+        </span>
+        <span class="text-[10px] font-medium">Friends</span>
+      </a>
+    </div>
+  </nav>
 </div>
