@@ -4,7 +4,11 @@
   <meta charset="utf-8">
   <title>trippy — every trip, memory, and experience, together</title>
   <base href="/">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- viewport-fit=cover: lets the page paint into the iOS home-indicator area,
+       which is what makes env(safe-area-inset-bottom) non-zero — the dashboard's
+       fixed bottom nav pads itself with it. Without this token the env() reads
+       0px and the nav sits under the gesture bar. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
   <!-- What a link to trippy looks like when someone pastes it (F-246).
        Before this block, six real crawler user-agents fetching the live

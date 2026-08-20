@@ -75,6 +75,19 @@ describe('ExperienceCoverComponent', () => {
     );
   });
 
+  it('withholds the gradient label when the caller prints the name itself', () => {
+    // The dashboard hero writes the name over its scrim; a second centred copy
+    // behind it reads as a rendering mistake. The gradient itself stays.
+    fixture = TestBed.createComponent(ExperienceCoverComponent);
+    fixture.componentRef.setInput('experience', experienceWith(null));
+    fixture.componentRef.setInput('showName', false);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(host.textContent).not.toContain('Kyoto Autumn 2026');
+    expect(host.querySelector<HTMLElement>('[style*="background-image"]')).not.toBeNull();
+  });
+
   it('scales the name with the tile, so a list row stays legible', () => {
     // Two call sites render at wildly different sizes — a 56px calendar row and
     // a full-width dashboard card. One font size cannot serve both.

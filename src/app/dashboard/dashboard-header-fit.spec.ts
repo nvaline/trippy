@@ -14,35 +14,26 @@ import { createViewport, Viewport } from '../../testing/viewport';
 /**
  * The dashboard header has to fit on a phone.
  *
- * Reported by the user: the profile avatar was **cut off on the right** at small
- * widths. It was a regression from F-103 — the search input had been
- * `hidden sm:block`, and making it visible on phones (correctly: that is the
- * device that needs it) put four items in a row that had comfortably held
- * three, with no instruction about which one gives way.
- *
- * Two separate causes, and fixing either alone leaves it broken:
- *
- * 1. **A flex item will not shrink below its `min-content` width**, and an
- *    `<input>`'s is its default ~20-character size — roughly 170px regardless of
- *    the `w-full` on it. The search box therefore refused to give up space it
- *    was never using. `min-w-0` is what lets a flex child shrink past that.
- * 2. The right-hand group is `shrink-0` and contained a full-width text button.
- *    Even with a fully collapsible search, brand + "+ New experience" + avatar
- *    exceeded 390px on their own.
+ * Reported by the user (pre-6a layout): the profile avatar was **cut off on
+ * the right** at small widths, because four flex items shared a row that had
+ * comfortably held three. The 6a redesign slimmed the header to brand + avatar
+ * and moved the search box to its own row in `<main>`, so the historical
+ * overflow is structurally unlikely now — but "unlikely" was also true the day
+ * it happened, so the measurements stay.
  *
  * These specs measure boxes rather than reading classes, like
  * `dashboard-tap-targets.spec.ts` — Karma loads `src/styles.css`, so Tailwind
  * actually applies and `getBoundingClientRect` means something.
  *
- * **It measures in a 390px iframe, not a 390px `<div>`, and that distinction is
- * the whole spec** (see `src/testing/viewport.ts`). The first version narrowed
- * the fixture's host element, which does nothing to the media queries: `sm:`
- * and up still applied, so it measured the desktop header crammed into a phone
- * box — a layout no device renders, with 9.94px of slack. It passed on Windows
- * and failed in CI, where Chrome has no Segoe UI and drew the wordmark ~4.6px
- * wider. That was a broken harness reporting a product bug that did not exist,
- * so this file now opens a real viewport and `phone layout is in effect` below
- * fails loudly if it ever stops being one.
+ * **It measures in a 390px iframe, not a 390px `<div>`, and that distinction
+ * is the whole spec** (see `src/testing/viewport.ts`). An earlier version
+ * narrowed the fixture's host element, which does nothing to media queries or
+ * to `position: fixed` — it measured a desktop layout crammed into a phone box,
+ * a layout no device renders, and passed on Windows while failing in CI where
+ * Chrome has no Segoe UI. The 6a layout has no breakpoint variants, so the
+ * harness tell is fixed positioning instead: `viewport is real` below anchors
+ * the bottom nav and the FAB to the iframe's 390px, which only holds when the
+ * mount is genuinely a viewport.
  */
 describe('DashboardComponent — the header fits on a phone', () => {
   let fixture: ComponentFixture<DashboardComponent>;
@@ -55,7 +46,7 @@ describe('DashboardComponent — the header fits on a phone', () => {
     return fixture.nativeElement.querySelector('header');
   }
 
-  /** The flex row inside the header, which is what actually overflows. */
+  /** The flex row inside the header, which is what would overflow. */
   function headerRow(): HTMLElement {
     return header().firstElementChild as HTMLElement;
   }
@@ -103,7 +94,7 @@ describe('DashboardComponent — the header fits on a phone', () => {
     fixture.detectChanges();
 
     // Move the rendered component into a viewport that is actually a phone, so
-    // the `sm:` variants resolve the way they do on the device.
+    // fixed positioning and viewport units resolve the way they do on the device.
     viewport = createViewport(PHONE_WIDTH);
     viewport.mount(fixture.nativeElement);
     fixture.detectChanges();
@@ -121,16 +112,19 @@ describe('DashboardComponent — the header fits on a phone', () => {
     expect(avatarLink()).not.toBeNull();
   });
 
-  it('measures the phone layout, not the desktop one in a narrow box', () => {
-    // The failure this file was rewritten for. Constraining an *element* leaves
-    // `sm:` applying, and the header measured then is one no phone renders. The
-    // button is the tell: `h-11 w-11` with an icon below `sm`, `sm:w-auto
-    // sm:px-4` with the "+ New experience" label above it.
-    const label = fixture.nativeElement.querySelector('button[aria-label="New experience"] span');
+  it('measures a real viewport, not a narrow box', () => {
+    // The failure this file was once rewritten for: constraining an *element*
+    // leaves the layout a desktop one. The 6a layout has no breakpoints, so
+    // the tell is `position: fixed`, which resolves against the viewport —
+    // in the Karma window the nav would span the full window width and the
+    // FAB's right edge would sit far past 390.
+    const nav = fixture.nativeElement.querySelector('nav');
+    const fab = fixture.nativeElement.querySelector('button[aria-label="New experience"]');
 
-    expect(viewport.document.defaultView!.getComputedStyle(label).display)
-      .withContext('the desktop button label is visible, so this is not a phone viewport')
-      .toBe('none');
+    expect(nav.getBoundingClientRect().width)
+      .withContext('the fixed bottom nav does not span the iframe, so this is not a real viewport')
+      .toBe(PHONE_WIDTH);
+    expect(fab.getBoundingClientRect().right).toBeLessThanOrEqual(PHONE_WIDTH);
   });
 
   it('does not overflow its own row', () => {
@@ -142,8 +136,8 @@ describe('DashboardComponent — the header fits on a phone', () => {
   });
 
   it('keeps the whole profile avatar inside the header', () => {
-    // The reported symptom, stated as a measurement: the avatar's right edge
-    // must not sit past the header's.
+    // The originally reported symptom, stated as a measurement: the avatar's
+    // right edge must not sit past the header's.
     const avatar = avatarLink().getBoundingClientRect();
     const bounds = header().getBoundingClientRect();
 
@@ -154,9 +148,9 @@ describe('DashboardComponent — the header fits on a phone', () => {
     expect(avatar.width).toBeGreaterThanOrEqual(32);
   });
 
-  it('still shows the search box it exists to make room for', () => {
-    // The lazy fix would be to hide the search again, which un-fixes F-103.
-    const search: HTMLInputElement = fixture.nativeElement.querySelector('input[name="searchQuery"], input[type="search"]');
+  it('still shows the search box, now on its own row under the header', () => {
+    // The lazy fix would be to hide the search on phones, which un-fixes F-103.
+    const search: HTMLInputElement = fixture.nativeElement.querySelector('input[type="search"]');
 
     expect(search).not.toBeNull();
     expect(search.getBoundingClientRect().width).toBeGreaterThan(0);

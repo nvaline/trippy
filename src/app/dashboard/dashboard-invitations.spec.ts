@@ -104,7 +104,7 @@ describe('DashboardComponent — invitations', () => {
     const text = fixture.nativeElement.textContent;
     expect(text).toContain('Invitations');
     expect(text).toContain('Tahoe Trip 2026');
-    expect(text).toContain('Invited by Dana');
+    expect(text).toContain('Dana invited you');
   });
 
   it('accepts, refreshes the cache, then navigates into the experience', async () => {

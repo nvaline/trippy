@@ -1227,6 +1227,54 @@ rollout also needs: the function deployed to prod, VAPID + vault secrets set the
 `push_sender_url`/`push_sender_key` created in prod's vault — the per-project state no migration
 carries.
 
+**The dashboard is design 6a (2026-08-19), and the change is client-only.** The signed-in home
+screen was rebuilt to the owner's Claude-web handoff (`design/dashboard/README.md`, committed
+beside the code): brand + avatar in a slim header, search on its own row, pending invitations as
+a one-card-tall scroll-snap carousel (count badge, "N of M", dots — all three derived from one
+clamped index signal, so a handled invite leaving the list can never strand the position), the
+next upcoming trip promoted to an "Up next" hero (cover + scrim + `describeCountdown` chip +
+ringed identity-color avatar stack), every other trip a compact row, create moved to a 56px FAB,
+and Calendar/Map/Friends from launcher circles into a fixed bottom nav. One centered column
+(`max-w-2xl`) at every width — the multi-column grid is gone. Five things worth not
+rediscovering:
+
+- **The hero/rows ordering lives in dashboard computeds, never the service.** The handoff
+  claimed "the same ordering the dashboard uses today"; it was not — the service sorts plain
+  ascending and calendar/map consume that, so `heroExperience`/`restExperiences` re-order a
+  copy (upcoming soonest-first, then past most-recent-first). Search filters the hero exactly
+  like the rows: both derive from the filtered list.
+- **Every new accent surface is a literal repainted class** (`bg-indigo-600`,
+  `text-indigo-600 dark:text-indigo-400`), so trippy/light/dark all worked with zero theme-layer
+  changes — verified live in all three. The Friends badge stays `bg-rose-600` (semantic red),
+  and the hero's avatar stack rings `ring-black/50` because it sits on photos, where the usual
+  white ring vanishes.
+- **`ExperienceCoverComponent` gained `showName`** (default true, other call sites untouched):
+  the hero prints the name over its own scrim, and the gradient fallback's centred label
+  rendered it twice. Found only in the live walk — invisible to every spec, because each half
+  was individually correct.
+- **`env(safe-area-inset-bottom)` reads 0 until the viewport meta carries `viewport-fit=cover`**
+  — added to `src/index.html` for the bottom nav's padding; first safe-area usage in the app.
+- **A seventh guard read prose**: `form-contract.test.mjs` counted a template comment
+  *mentioning* `<form>` as a form. It strips HTML comments now (newline-preserving, so reported
+  line numbers stay true), with a guard-the-guard test.
+
+`dashboard-header-fit.spec.ts` was rewritten, not patched — its breakpoint probe dereferenced
+the deleted header button (`getComputedStyle(null)` throws), and the 6a layout has no
+breakpoints left to probe, so the harness tell is now fixed positioning: the nav must span the
+390px iframe exactly, which no narrowed element can fake. Three new spec files pin the hero
+pick (in-progress beats future; all-past falls back to most recent with no chip), row ordering,
+the carousel's indicator/dots/clamp via programmatic scroll, and the bottom nav — whose `<a>`
+items the button-only tap-target spec cannot see, so the 44px floor is asserted there.
+Mutation-verified in one run: three breaks, exactly the five predicted specs red.
+
+**1039 specs / 175 script tests**, lint, both typechecks, build **592.22 kB raw / 148.76 kB
+transfer** (under the 600 kB warning), `verify:deploy` — green by exit code. Verified live on
+dev: FAB → create → the new trip as hero with "In 3 days", search filtering the hero and the
+no-match state, both theme flips, and the two-step delete cleaning up the probe trip. **Not
+live-verified: the carousel itself** — staging invites needed a direct database write this
+session could not make, so its mechanics rest on the specs. No migration, no deploy-ordering
+constraint; the client is not deployed.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
