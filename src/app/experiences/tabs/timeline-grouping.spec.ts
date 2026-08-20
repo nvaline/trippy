@@ -1,4 +1,11 @@
-import { groupPhotosByDay, photoLinkLabel } from './timeline-grouping';
+import {
+  MAX_COLLAPSED_TILES,
+  TimelineDay,
+  dayCountSummary,
+  groupPhotosByDay,
+  photoLinkLabel,
+  timelineDayView,
+} from './timeline-grouping';
 import { TimelinePhoto } from '../timeline-photo.store';
 
 /**
@@ -82,6 +89,61 @@ describe('timeline grouping', () => {
 
   it('handles an empty timeline', () => {
     expect(groupPhotosByDay([], '2026-08-07')).toEqual([]);
+  });
+
+  describe('day view (design 1d)', () => {
+    function video(createdAt: string): TimelinePhoto {
+      return { ...photo(createdAt), mediaType: 'video' };
+    }
+
+    function day(items: TimelinePhoto[]): TimelineDay {
+      return { date: '2026-08-06', label: 'Yesterday', photos: items };
+    }
+
+    const at = localIso('2026-08-06', '09:00');
+
+    it('words the summary naturally: pluralized, video part omitted at zero', () => {
+      expect(dayCountSummary([photo(at), photo(at), photo(at)])).toBe('3 photos');
+      expect(dayCountSummary([photo(at)])).toBe('1 photo');
+      expect(dayCountSummary([photo(at), video(at), video(at)])).toBe('1 photo · 2 videos');
+      expect(dayCountSummary([video(at)])).toBe('1 video');
+      // An all-video day omits the photo part the same way.
+      expect(dayCountSummary([video(at), video(at)])).toBe('2 videos');
+    });
+
+    it('features the first tile only when a day has three or more', () => {
+      // Featuring one of two leaves nothing to fill the remaining cells; a
+      // lone large square reads as a bug, not an emphasis.
+      expect(timelineDayView(day([photo(at), photo(at)]), false).featured).toBeFalse();
+      expect(timelineDayView(day([photo(at), photo(at), photo(at)]), false).featured).toBeTrue();
+    });
+
+    it('caps a collapsed day at six tiles and counts what is hidden', () => {
+      const eight = Array.from({ length: 8 }, () => photo(at));
+      const view = timelineDayView(day(eight), false);
+
+      expect(view.tiles.length).toBe(MAX_COLLAPSED_TILES);
+      // The sixth photo stays visible (dimmed under the overlay), so the count
+      // is what lies beyond the six shown — not six-minus-one.
+      expect(view.overflowCount).toBe(2);
+    });
+
+    it('a day at exactly the cap renders whole, with no overlay', () => {
+      const six = Array.from({ length: 6 }, () => photo(at));
+      const view = timelineDayView(day(six), false);
+
+      expect(view.tiles.length).toBe(6);
+      expect(view.overflowCount).toBe(0);
+    });
+
+    it('expansion shows everything and keeps the featured tile', () => {
+      const eight = Array.from({ length: 8 }, () => photo(at));
+      const view = timelineDayView(day(eight), true);
+
+      expect(view.tiles.length).toBe(8);
+      expect(view.overflowCount).toBe(0);
+      expect(view.featured).toBeTrue();
+    });
   });
 
   describe('accessible names', () => {

@@ -39,36 +39,22 @@
   </div>
 } @else {
   <div class="h-screen bg-gray-50 dark:bg-gray-950 flex flex-col overflow-hidden">
-    <div
-      #coverContainer
-      class="relative w-full aspect-[16/9] sm:aspect-[21/9] bg-gray-200 dark:bg-gray-800 shrink-0 overflow-hidden"
-      [style.height.px]="coverHeightPx()"
-    >
-      <app-experience-cover [experience]="experience" size="lg" />
-      <!-- The scrim reaches further up and stays darker through the middle
-           than `via-black/10` did: a 2-3 line name at `bottom-4` climbs
-           straight out of the old gradient and lands white-on-near-white
-           over a bright cover (F-092). The name is also clamped, so a very
-           long one cannot outrun any scrim. -->
-      <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
+    <!-- Design 1d: a compact fixed banner replaces the tall collapsing hero
+         AND the member row beneath it. The ~400-line collapse-on-scroll
+         apparatus went with it — a fixed 120px banner never clips its own
+         chrome, so the F-093 reachability and F-264 inert-on-fade machinery
+         have nothing left to guard; that retirement is deliberate. -->
+    <div class="relative w-full h-[120px] bg-gray-200 dark:bg-gray-800 shrink-0 overflow-hidden">
+      <!-- showName off: the banner prints the name over the scrim itself, and
+           the gradient fallback's centred label would double it. -->
+      <app-experience-cover [experience]="experience" size="lg" [showName]="false" />
+      <!-- Strong at the bottom, easing upward: every control and the title sit
+           on this scrim, over any cover (F-092's lesson carried forward). -->
+      <div class="absolute inset-0 bg-gradient-to-t from-black/75 to-black/30"></div>
 
-      <!-- Exempt from `chromeOpacity`, unlike its two neighbours below.
-           `chromeOpacity` hits zero at 40% of the collapse gesture, so the only
-           way out of an experience vanished for most of the range — and getting
-           it back meant scrolling the content to its own top and then scrolling
-           further up to re-expand the header, which is a lot of gesture to ask
-           for "go back".
-
-           The fade's stated reason is that it must outrun the height collapse so
-           nothing is seen half-clipped. That holds for the member row, whose
-           height collapses to zero. It does not hold here: the cover keeps 34%
-           of its height (HEADER_SHRINK_FRACTION), ~74px on a 390px phone, and
-           this button ends at top-4 + h-9 = 52px. It never reaches the clip
-           edge at any point in the gesture — asserted in
-           experience-header-collapse.spec.ts rather than left as arithmetic. -->
       <a
         routerLink="/dashboard"
-        class="absolute top-4 left-4 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
+        class="absolute top-3 left-3 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
         aria-label="Back to dashboard"
       >
         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -76,26 +62,23 @@
         </svg>
       </a>
 
-      <!-- Delete used to sit here, one 36px tap from Edit, on an image people
-           swipe past. It now lives at the bottom of the edit dialog behind a
-           typed confirmation — the action destroys everything in the trip for
-           everyone, and a mis-tap should not be able to start it. -->
-      <div class="absolute top-4 right-4 flex items-center">
-        <!-- Invite is EXEMPT from `chromeOpacity`, on the back button's
-             argument above and for a stronger reason.
-
-             It used to live in the member row, which collapses to zero height —
-             so recovering it meant scrolling the content back to its own top
-             and then scrolling further up to re-expand the header. On Chat that
-             is an entire conversation (3,244px on the seed fixture), which made
-             the app's invite loop effectively unreachable on its busiest screen
-             (F-093).
-
-             The exemption is safe here for the same measured reason as the back
-             button: the cover keeps 34% of its height (HEADER_SHRINK_FRACTION),
-             ~74px on a 390px phone, and this pill ends at top-4 + h-9 = 52px.
-             Asserted in experience-header-collapse.spec.ts rather than left as
-             arithmetic in a comment. -->
+      <!-- Delete stays at the bottom of the edit dialog behind a typed
+           confirmation — the action destroys everything in the trip for
+           everyone, and a mis-tap on an image people swipe past must not be
+           able to start it. Pencil left of Invite, both always-on glass:
+           nothing in a fixed banner needs to fade out of anything's way. -->
+      <div class="absolute top-3 right-3 flex items-center gap-2">
+        @if (isCreator()) {
+          <button
+            (click)="openEditExperience()"
+            class="h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
+            aria-label="Edit experience"
+          >
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+          </button>
+        }
         <button
           (click)="store.openInviteModal()"
           class="h-9 pl-2.5 pr-3 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center gap-1.5 text-sm font-semibold hover:bg-black/60 transition-colors"
@@ -105,237 +88,182 @@
           </svg>
           Invite
         </button>
+      </div>
 
-      @if (isCreator()) {
-        <!-- The faded Edit must stop holding its 44px of space, or Invite sits
-             parked inboard of an invisible button instead of against `right-4`.
-             Opacity alone does not do that: an `opacity: 0` element keeps its
-             layout box.
-
-             Collapsed with a GRID rather than `display: none` or a width, so the
-             space closes smoothly and Invite glides right instead of jumping.
-             `1fr -> 0fr` on a grid column animates from the content's own width
-             to zero **without anyone having to hardcode what that width is** —
-             which matters here because a second control has lived in this group
-             before (Delete, until it moved into the edit dialog) and could
-             again. The inset lives on the inner element as `pl-2`, so the gap
-             is clipped away with everything else rather than surviving at zero
-             width.
-
-             Where `grid-template-columns` cannot be animated, it snaps instead —
-             which is exactly the behaviour this replaces, so it degrades to no
-             worse than before.
-
-             `inert` is kept alongside rather than letting the clipping do the
-             job. F-264 is a statement about the TAB ORDER, and it should not
-             quietly become a side effect of a layout technique someone later
-             swaps out. -->
-        <div
-          class="grid transition-[grid-template-columns] duration-200 motion-reduce:transition-none"
-          [style.grid-template-columns]="chromeOpacity() === 0 ? '0fr' : '1fr'"
-        >
-          <div
-            class="overflow-hidden min-w-0 flex items-center gap-2 transition-opacity"
-            [style.opacity]="chromeOpacity()"
-            [class.pointer-events-none]="chromeOpacity() === 0"
-            [attr.inert]="chromeOpacity() === 0 ? '' : null"
-          >
-          <!-- `ml-2` here rather than padding on the clipped parent: with
-               border-box sizing, padding cannot compress below itself, so a
-               `pl-2` left 8px of the gap behind at zero width — measured, the
-               inset came to rest at 24px instead of 16px. A margin on the child
-               is inside the clipped area and goes with it. -->
-          <button
-            (click)="openEditExperience()"
-            class="ml-2 h-9 w-9 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60 transition-colors"
-            aria-label="Edit experience"
-          >
-            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-            </svg>
-          </button>
-          </div>
+      <!-- One row at the banner's foot: identity left, people right. The
+           avatar stack replaces the old full-width member row as the way into
+           the roster — F-093's lesson applies: the tap target lives in chrome
+           that can never scroll away. -->
+      <div class="absolute bottom-2.5 left-4 right-4 flex items-end justify-between gap-3 text-white">
+        <div class="min-w-0">
+          <h1 class="text-[19px] font-bold drop-shadow-md truncate">{{ experience.name }}</h1>
+          <!-- Location is optional in the form, so the separator is too — an
+               experience created without one rendered a leading "· Sep 11 – 12"
+               (F-232). -->
+          <p class="text-xs text-white/85">
+            @if (experience.location) {
+              {{ experience.location }} &middot;
+            }
+            {{ experience.dateRange }}
+          </p>
         </div>
-      }
-      </div>
-
-      <!-- Measured, because how far the cover may collapse depends on how tall
-           this is: it is anchored to the bottom and climbs as the cover shrinks,
-           and the back button above no longer fades out of its way. A one-line
-           name and a `line-clamp-2` one differ by a whole line. -->
-      <div #coverTitle class="absolute bottom-4 left-4 right-4 text-white">
-        <h1 class="text-2xl font-bold drop-shadow-md line-clamp-2">{{ experience.name }}</h1>
-        <!-- Location is optional in the form, so the separator is too — an
-             experience created without one rendered a leading "· Sep 11 – 12"
-             (F-232). -->
-        <p class="text-sm text-white/85">
-          @if (experience.location) {
-            {{ experience.location }} &middot;
-          }
-          {{ experience.dateRange }}
-        </p>
-      </div>
-    </div>
-
-    <div
-      #memberRow
-      class="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-6 flex items-center justify-between shrink-0 overflow-hidden transition-opacity"
-      [style.opacity]="chromeOpacity()"
-      [style.height.px]="memberRowHeightPx()"
-      [style.padding-top.px]="memberRowPaddingPx()"
-      [style.padding-bottom.px]="memberRowPaddingPx()"
-      [class.pointer-events-none]="chromeOpacity() === 0"
-      [attr.inert]="chromeOpacity() === 0 ? '' : null"
-    >
-      <!-- The stack was decoration until now. Making it the way into the
-           roster gives "who is actually in this trip" the obvious tap target,
-           and gives leaving somewhere to live that is not the creator-only
-           edit modal. -->
-      <button
-        type="button"
-        (click)="store.openMembers()"
-        [attr.aria-label]="'View members (' + experience.members.length + ')'"
-        class="flex -space-x-1 py-3 -my-3 px-1 -mx-1 rounded-lg hover:opacity-80 transition-opacity"
-      >
-        @for (m of experience.members.slice(0, 6); track m.id) {
-          <span
-            class="h-8 w-8 rounded-full text-white text-xs font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900 {{ m.color }}"
-            [title]="m.displayName"
-          >
-            {{ m.initials }}
-          </span>
-        }
-        @if (extraMembers() > 0) {
-          <span class="h-8 w-8 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold flex items-center justify-center ring-2 ring-white dark:ring-gray-900">
-            +{{ extraMembers() }}
-          </span>
-        }
-      </button>
-
-    </div>
-
-    <div class="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-3 sm:px-6 py-2 shrink-0">
-      <!-- Segmented pill control. The active pill is bg-indigo-600, which the
-           trippy theme repaints as an animated gradient for free. -->
-      <!-- Slide-to-select: a finger can scrub along the bar, the highlight
-           previews under it (pillClass), and the selection commits once on
-           release. touch-pan-y turns a horizontal touch drag into pointer
-           events instead of a native scroll attempt; vertical swipes stay
-           native. Plain taps go through the anchors' routerLink untouched. -->
-      <nav
-        #tabNav
-        class="relative max-w-3xl mx-auto flex gap-1 overflow-x-auto rounded-full bg-gray-100 dark:bg-gray-800 p-1 touch-pan-y"
-        (pointerdown)="onNavPointerDown($event)"
-        (pointermove)="onNavPointerMove($event)"
-        (pointerup)="onNavPointerUp($event)"
-        (pointercancel)="onNavPointerCancel($event)"
-      >
-        <!-- The gliding highlight. One element sliding via transform is what
-             makes the scrub smooth: the class-swap highlight moves color
-             between separate pills and has nothing continuous to animate, which
-             read as snapping. Positioned from the pills' own offsets (the nav
-             is `relative`), painted under the anchors (they are `relative`
-             too, later in the tree), and the glide is disabled under reduced
-             motion — the selection still works, it just steps. -->
-        @if (scrubbing() && thumbBox(); as box) {
-          <div
-            aria-hidden="true"
-            class="absolute rounded-full bg-indigo-600 shadow-sm pointer-events-none transition-[transform,width,height] duration-150 ease-out motion-reduce:transition-none"
-            [style.transform]="'translateX(' + box.left + 'px)'"
-            [style.top.px]="box.top"
-            [style.width.px]="box.width"
-            [style.height.px]="box.height"
-            style="left: 0"
-          ></div>
-        }
-        <a
-          routerLink="chat"
-          routerLinkActive
-          #chatActive="routerLinkActive"
-          class="relative flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
-          [class]="pillClass(0, chatActive.isActive)"
+        <!-- ring-black/40, not ring-white: these sit on a photo, where a dark
+             ring is what separates them. Identity colors stay unthemed. -->
+        <button
+          type="button"
+          (click)="store.openMembers()"
+          [attr.aria-label]="'View members (' + experience.members.length + ')'"
+          class="flex shrink-0 -space-x-1 py-2 -my-2 px-1 -mx-1 rounded-lg hover:opacity-80 transition-opacity"
         >
-          <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-          </svg>
-          <!-- Inactive tabs collapse to icon-only on phones so all five fit
-               without scrolling; the active tab always keeps its label. -->
-          <span [class]="labelClass(chatActive.isActive)">Chat</span>
-        </a>
-        <a
-          routerLink="timeline"
-          routerLinkActive
-          #timelineActive="routerLinkActive"
-          class="relative flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
-          [class]="pillClass(1, timelineActive.isActive)"
-        >
-          <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-          <span [class]="labelClass(timelineActive.isActive)">Timeline</span>
-        </a>
-        <a
-          routerLink="itinerary"
-          routerLinkActive
-          #itineraryActive="routerLinkActive"
-          class="relative flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
-          [class]="pillClass(2, itineraryActive.isActive)"
-        >
-          <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-          <span [class]="labelClass(itineraryActive.isActive)">Itinerary</span>
-        </a>
-        <a
-          routerLink="ideas"
-          routerLinkActive
-          #ideasActive="routerLinkActive"
-          class="relative flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
-          [class]="pillClass(3, ideasActive.isActive)"
-        >
-          <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-          </svg>
-          <span [class]="labelClass(ideasActive.isActive)">Ideas</span>
-        </a>
-        <a
-          routerLink="expenses"
-          routerLinkActive
-          #expensesActive="routerLinkActive"
-          class="relative flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
-          [class]="pillClass(4, expensesActive.isActive)"
-        >
-          <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span [class]="labelClass(expensesActive.isActive)">Expenses</span>
-          <!-- The balance dot stays visible even icon-only: it's the signal. -->
-          @if (expenses.myBalanceCents() !== 0) {
+          @for (m of experience.members.slice(0, bannerAvatarLimit); track m.id) {
             <span
-              class="h-1.5 w-1.5 rounded-full"
-              [class]="expenses.myBalanceCents() > 0 ? 'bg-emerald-500' : 'bg-rose-500'"
-              [attr.aria-label]="expenses.myBalanceCents() > 0 ? 'Money owed to you' : 'You owe money'"
-            ></span>
+              class="h-6 w-6 rounded-full text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-black/40 {{ m.color }}"
+              [title]="m.displayName"
+            >
+              {{ m.initials }}
+            </span>
           }
-        </a>
-        <a
-          routerLink="shopping"
-          routerLinkActive
-          #shoppingActive="routerLinkActive"
-          class="relative flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
-          [class]="pillClass(5, shoppingActive.isActive)"
-        >
-          <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
-          </svg>
-          <span [class]="labelClass(shoppingActive.isActive)">Shopping</span>
-        </a>
-      </nav>
+          @if (extraMembers() > 0) {
+            <span class="h-6 w-6 rounded-full bg-white/25 backdrop-blur-sm text-[10px] font-semibold flex items-center justify-center ring-2 ring-black/40">
+              +{{ extraMembers() }}
+            </span>
+          }
+        </button>
+      </div>
     </div>
 
     <main #scrollArea class="max-w-3xl mx-auto px-6 py-8 w-full flex-1 min-h-0 overflow-y-auto overscroll-contain">
       <router-outlet></router-outlet>
     </main>
+
+    <!-- Design 1d: the experience's shared navigation, one bar for every tab.
+         An in-flow flex child rather than position:fixed, so chat's
+         bottom-anchored composer sits above it by construction. Active items
+         use the literal accent classes the trippy theme repaints. Deliberately
+         no Chat dot: no unread signal exists to drive one. -->
+    <nav
+      aria-label="Primary"
+      class="shrink-0 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 pb-[env(safe-area-inset-bottom)]"
+    >
+      <div class="max-w-3xl mx-auto flex">
+        <a
+          routerLink="chat"
+          routerLinkActive
+          #chatActive="routerLinkActive"
+          class="flex-1 min-h-11 py-2 flex flex-col items-center justify-center gap-0.5 transition-colors"
+          [class]="barItemClass(chatActive.isActive)"
+        >
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+          </svg>
+          <span [class]="barLabelClass(chatActive.isActive)">Chat</span>
+          @if (chatActive.isActive) {
+            <span aria-hidden="true" class="h-[3px] w-4 rounded-full bg-indigo-600 dark:bg-indigo-400"></span>
+          }
+        </a>
+        <a
+          routerLink="timeline"
+          routerLinkActive
+          #timelineActive="routerLinkActive"
+          class="flex-1 min-h-11 py-2 flex flex-col items-center justify-center gap-0.5 transition-colors"
+          [class]="barItemClass(timelineActive.isActive)"
+        >
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span [class]="barLabelClass(timelineActive.isActive)">Timeline</span>
+          @if (timelineActive.isActive) {
+            <span aria-hidden="true" class="h-[3px] w-4 rounded-full bg-indigo-600 dark:bg-indigo-400"></span>
+          }
+        </a>
+        <a
+          routerLink="itinerary"
+          routerLinkActive
+          #itineraryActive="routerLinkActive"
+          class="flex-1 min-h-11 py-2 flex flex-col items-center justify-center gap-0.5 transition-colors"
+          [class]="barItemClass(itineraryActive.isActive)"
+        >
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span [class]="barLabelClass(itineraryActive.isActive)">Itinerary</span>
+          @if (itineraryActive.isActive) {
+            <span aria-hidden="true" class="h-[3px] w-4 rounded-full bg-indigo-600 dark:bg-indigo-400"></span>
+          }
+        </a>
+        <a
+          routerLink="expenses"
+          routerLinkActive
+          #expensesActive="routerLinkActive"
+          class="flex-1 min-h-11 py-2 flex flex-col items-center justify-center gap-0.5 transition-colors"
+          [class]="barItemClass(expensesActive.isActive)"
+        >
+          <span class="relative">
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <!-- The signed balance dot, moved from the old pill. Semantic
+                 emerald/rose — never repainted by themes. -->
+            @if (expenses.myBalanceCents() !== 0) {
+              <span
+                class="absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full"
+                [class]="expenses.myBalanceCents() > 0 ? 'bg-emerald-500' : 'bg-rose-500'"
+                [attr.aria-label]="expenses.myBalanceCents() > 0 ? 'Money owed to you' : 'You owe money'"
+              ></span>
+            }
+          </span>
+          <span [class]="barLabelClass(expensesActive.isActive)">Expenses</span>
+          @if (expensesActive.isActive) {
+            <span aria-hidden="true" class="h-[3px] w-4 rounded-full bg-indigo-600 dark:bg-indigo-400"></span>
+          }
+        </a>
+        <button
+          type="button"
+          (click)="openMore()"
+          [attr.aria-expanded]="moreOpen()"
+          class="flex-1 min-h-11 py-2 flex flex-col items-center justify-center gap-0.5 transition-colors"
+          [class]="barItemClass(moreActive())"
+        >
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7" />
+          </svg>
+          <span [class]="barLabelClass(moreActive())">More</span>
+          @if (moreActive()) {
+            <span aria-hidden="true" class="h-[3px] w-4 rounded-full bg-indigo-600 dark:bg-indigo-400"></span>
+          }
+        </button>
+      </div>
+    </nav>
+
+    @if (moreOpen()) {
+      <!-- The two tabs that did not fit five slots, still real routes. -->
+      <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+        <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="closeMore()"></button>
+        <div appModal (dismiss)="closeMore()" class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-2">
+          <h3 class="sr-only">More</h3>
+          <a
+            routerLink="ideas"
+            (click)="closeMore()"
+            class="flex items-center gap-3 min-h-11 px-3 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+          >
+            <svg class="h-5 w-5 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+            </svg>
+            Ideas
+          </a>
+          <a
+            routerLink="shopping"
+            (click)="closeMore()"
+            class="flex items-center gap-3 min-h-11 px-3 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+          >
+            <svg class="h-5 w-5 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+            </svg>
+            Shopping
+          </a>
+        </div>
+      </div>
+    }
 
     <!-- The two states a selected item can be in besides "here it is" (F-114).
          Chat is live while the itinerary tab is not, so an announcement can
