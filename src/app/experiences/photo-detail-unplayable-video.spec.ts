@@ -148,7 +148,15 @@ describe('photo detail — a video this browser cannot play', () => {
   it('re-signs at most once, however many times the media errors', async () => {
     // Before the fix this is unbounded — ten errors, ten signed-URL requests,
     // and a real page errors for as long as it is open.
-    await render();
+    const host = await render();
+
+    // Guards this file: `videoErrors()` returns silently when it finds no
+    // <video>, so a restructure that removed the player would make several
+    // tests below pass for the wrong reason. One slide, one player.
+    expect(host.querySelectorAll('video').length)
+      .withContext('the viewer renders exactly one player for a single-photo sequence')
+      .toBe(1);
+
     await videoErrors(10);
 
     expect(refreshCalls.filter((p) => p.endsWith('.mov')).length)

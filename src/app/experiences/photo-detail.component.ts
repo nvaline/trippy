@@ -20,9 +20,15 @@ import type { Subscription } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { describeWriteError } from '../core/supabase-error';
-import { toMediaType } from '../core/db-enums';
+import { REACTION_EMOJI, toMediaType } from '../core/db-enums';
 import { ExperienceService } from '../dashboard/experience.service';
-import { Experience, ExperienceMember, isExperienceOrganiser } from '../dashboard/experience';
+import {
+  Experience,
+  ExperienceMember,
+  dayLabel,
+  isExperienceOrganiser,
+  toLocalIsoDate,
+} from '../dashboard/experience';
 // Shared with the timeline grid so the two signed-URL paths can't drift apart —
 // this page had its own copy still set to one hour after the grid's was raised.
 import { SIGNED_URL_TTL_SECONDS, SignedUrlCache } from './signed-url-cache';
@@ -31,8 +37,37 @@ import { browserDecodesHevc, isQuickTimePath } from './video-codecs';
 import { ReactionTally, summarizeReactions } from './reaction-summary';
 import { BlocksService } from '../friends/blocks.service';
 import { DeadEndComponent } from '../shared/dead-end.component';
+import { ModalDirective } from '../shared/modal.directive';
 import { DepartedProfiles } from './departed-profiles';
 
+
+/**
+ * The sequence fetch's ceiling. PostgREST silently caps an unlimited select at
+ * 1000 rows (see `page-query.ts`), which this query has always been subject to
+ * without saying so. Stating it makes the truncation visible — `positionLabel`
+ * renders "1000+" rather than quietly claiming a total it did not measure.
+ */
+const SEQUENCE_LIMIT = 1000;
+
+/**
+ * How close to a snap point the pager must be sitting before a scroll event is
+ * treated as "the swipe landed".
+ *
+ * This is the smallest and most important number in the viewer. `Math.round`
+ * on its own flips at the halfway point of a drag, so a handler without this
+ * gate fires a navigation — and four network requests — while the finger is
+ * still moving, and again on the way back if the user changes their mind.
+ * Gating on "we are parked on a snap point" makes the handler fire exactly
+ * once, when the snap settles, with no timer, no debounce and no dependence on
+ * `scrollend` (which Safari only shipped in 18).
+ */
+const PAGER_SNAP_TOLERANCE_PX = 2;
+
+/**
+ * Vertical travel that commits a change of sheet detent. Below it, the press
+ * is a tap and the sheet's own click handler owns it.
+ */
+const SHEET_SWIPE_THRESHOLD_PX = 32;
 
 interface PhotoDetail {
   id: string;
@@ -46,6 +81,28 @@ interface PhotoDetail {
   uploadedBy: string;
   /** Photo or video (F-140): decides `<img>` against `<video controls>`. */
   mediaType: 'photo' | 'video';
+  /**
+   * When it was uploaded, for the viewer's subtitle. Nullable because a row
+   * fetched without the column must not become "Invalid Date" on screen — the
+   * subtitle drops the date rather than printing nonsense.
+   */
+  createdAt: Date | null;
+}
+
+/**
+ * One entry in the experience's photo sequence — the ordered list the viewer
+ * pages through, and the source of "N of M".
+ *
+ * Narrower than `PhotoDetail` on purpose: this is fetched for every photo in
+ * the trip, so it carries only what a slide needs to render a still and what
+ * the block filter needs to judge it.
+ */
+interface PhotoRef {
+  id: string;
+  storagePath: string;
+  thumbPath: string | null;
+  mediaType: 'photo' | 'video';
+  uploadedBy: string;
 }
 
 interface PhotoComment {
@@ -64,7 +121,11 @@ interface PhotoComment {
 @Component({
   selector: 'app-photo-detail',
   templateUrl: './photo-detail.component.html',
-  imports: [RouterLink, FormsModule, DatePipe, ReportSheetComponent, DeadEndComponent],
+  imports: [RouterLink, FormsModule, DatePipe, ReportSheetComponent, DeadEndComponent, ModalDirective],
+  // Window-scoped so the arrows work wherever focus happens to be in a
+  // full-screen viewer — the handler itself declines when focus is in a field
+  // or a dialog is open.
+  host: { '(window:keydown)': 'onKeydown($event)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PhotoDetailComponent implements OnInit, OnDestroy {
@@ -83,7 +144,13 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   // reactively, not just once at construction, or Next/Previous would show
   // stale data.
   private experienceId = '';
-  private photoId = '';
+  /**
+   * A signal, not a field: `sequenceIndex` and everything derived from it —
+   * the position counter, prev/next, which slide is active — are computeds
+   * over this, so the whole viewer follows the route rather than tracking it
+   * in parallel.
+   */
+  private readonly photoId = signal('');
   private paramsSubscription: Subscription | null = null;
 
   private readonly injector = inject(Injector);
@@ -111,16 +178,354 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   protected readonly loading = signal(true);
   protected readonly photo = signal<PhotoDetail | null>(null);
   /**
-   * This browser could not play the video (F-265). Set only after a repair has
-   * already been spent, so it means "not the URL" rather than "first failure".
+   * Media rows this browser could not play (F-265), by id. Set only after a
+   * repair has already been spent, so it means "not the URL" rather than
+   * "first failure" — and keyed by id so the verdict cannot follow the viewer
+   * to the next video.
    */
-  protected readonly videoUnplayable = signal(false);
+  private readonly unplayableVideoIds = signal<ReadonlySet<string>>(new Set());
+  protected isUnplayable(id: string): boolean {
+    return this.unplayableVideoIds().has(id);
+  }
   /**
    * One repair per media row, per visit. See `repairMediaUrl` — the cache's own
    * guard covers signing failures and nothing else, which left the retry
    * unbounded for every other cause.
    */
-  private repairAttempted = false;
+  private readonly repairAttempted = new Set<string>();
+  /**
+   * Signed stills for the slides either side of the active one — the preload
+   * that keeps a swipe from landing on a blank frame. Full resolution rather
+   * than thumbnails: the landing slide signs the same path, `SignedUrlCache`
+   * returns the byte-identical memoised URL (F-165), and the browser serves it
+   * from cache instead of visibly swapping a blurry thumb for a sharp photo.
+   */
+  private readonly stillUrls = signal<ReadonlyMap<string, string>>(new Map());
+  protected stillUrl(id: string): string | null {
+    return this.stillUrls().get(id) ?? null;
+  }
+  /**
+   * Which slides render a still image: the active one and both neighbours.
+   *
+   * Including the active slide is what makes a swipe seamless. Between the
+   * route changing and `loadPhoto()` resolving, `photo()` still holds the
+   * previous photo, so the newly-active slide has no live element yet — it
+   * falls to this still, which is the same signed URL it was already showing
+   * as a neighbour (F-165) and therefore already downloaded. Without this the
+   * slide would be blank for one round trip.
+   */
+  protected showsStill(index: number): boolean {
+    return Math.abs(index - this.activeIndex()) <= 1;
+  }
+
+  // ---- viewer chrome, sheet and menus (design 1i) --------------------------
+
+  /** Starts visible; a tap on the photo toggles it. */
+  protected readonly chromeVisible = signal(true);
+  protected readonly captionExpanded = signal(false);
+  protected readonly sheetExpanded = signal(false);
+  protected readonly menuOpen = signal(false);
+  protected readonly pickerOpen = signal(false);
+
+  protected toggleChrome(): void {
+    this.chromeVisible.update((visible) => !visible);
+  }
+
+  protected expandSheet(): void {
+    this.sheetExpanded.set(true);
+  }
+
+  protected collapseSheet(): void {
+    this.sheetExpanded.set(false);
+    // The track's overflow flips back on; re-park it on the active slide in
+    // case toggling overflow-x moved scrollLeft.
+    this.syncPagerToActive('auto');
+  }
+
+  protected onSheetHeaderClick(): void {
+    // A committed swipe is followed by a click the browser still delivers;
+    // without this it would toggle straight back.
+    if (this.suppressNextSheetClick) {
+      return;
+    }
+    this.sheetExpanded.update((expanded) => !expanded);
+  }
+
+  protected openMenu(): void {
+    this.menuOpen.set(true);
+  }
+
+  protected closeMenu(): void {
+    this.menuOpen.set(false);
+    this.confirmingPhotoDelete.set(false);
+  }
+
+  protected openPicker(): void {
+    this.pickerOpen.set(true);
+  }
+
+  protected closePicker(): void {
+    this.pickerOpen.set(false);
+  }
+
+  protected pickReaction(emoji: string): void {
+    const tally = this.reactions().find((candidate) => candidate.emoji === emoji);
+    this.pickerOpen.set(false);
+    if (tally) {
+      void this.toggleReaction(tally);
+    }
+  }
+
+  /** All six, for the picker — the row itself shows only what has been used. */
+  protected readonly allEmoji = REACTION_EMOJI;
+
+  /**
+   * The chips the row renders: emoji someone has actually used, plus any the
+   * current user picked.
+   *
+   * This **reverses F-141**, which made all six render including zero-count
+   * ones. That was right for a boxed row under a photo; floating six chips
+   * over the photo itself is clutter, and the "+" pill beside them is a
+   * shorter path to an unused emoji than scanning a row of blanks.
+   */
+  protected readonly visibleReactions = computed(() =>
+    this.reactions().filter((tally) => tally.count > 0 || tally.mine),
+  );
+
+  protected readonly commentCount = computed(() => this.comments().length);
+  /** Comments arrive oldest-first, so the newest — the one the peek shows — is last. */
+  protected readonly latestComment = computed(() => this.comments().at(-1) ?? null);
+
+  // The sheet's swipe. Modelled on the tab-scrub gesture: a threshold before
+  // anything commits, the dominant axis decides, and pointer capture is
+  // attempted inside a try/catch because synthetic events in specs have no
+  // real pointer to capture.
+  private sheetPointerId: number | null = null;
+  private sheetStartX = 0;
+  private sheetStartY = 0;
+  private sheetGestureCommitted = false;
+  private suppressNextSheetClick = false;
+
+  protected onSheetPointerDown(event: PointerEvent): void {
+    if (!event.isPrimary || event.button !== 0) {
+      return;
+    }
+    this.sheetPointerId = event.pointerId;
+    this.sheetStartX = event.clientX;
+    this.sheetStartY = event.clientY;
+    this.sheetGestureCommitted = false;
+  }
+
+  protected onSheetPointerMove(event: PointerEvent): void {
+    if (event.pointerId !== this.sheetPointerId || this.sheetGestureCommitted) {
+      return;
+    }
+
+    const dx = event.clientX - this.sheetStartX;
+    const dy = event.clientY - this.sheetStartY;
+    // Vertical, decisively: a mostly-horizontal drag across the handle is
+    // someone reaching for the pager, not asking for the thread.
+    if (Math.abs(dy) < SHEET_SWIPE_THRESHOLD_PX || Math.abs(dy) <= Math.abs(dx)) {
+      return;
+    }
+
+    this.sheetGestureCommitted = true;
+    try {
+      (event.currentTarget as HTMLElement | null)?.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic pointer events (specs) have no active pointer to capture.
+    }
+
+    if (dy < 0) {
+      this.expandSheet();
+    } else {
+      this.collapseSheet();
+    }
+  }
+
+  protected onSheetPointerUp(event: PointerEvent): void {
+    if (event.pointerId !== this.sheetPointerId) {
+      return;
+    }
+    if (this.sheetGestureCommitted) {
+      this.suppressNextSheetClick = true;
+      setTimeout(() => (this.suppressNextSheetClick = false));
+    }
+    this.endSheetGesture();
+  }
+
+  protected onSheetPointerCancel(event: PointerEvent): void {
+    if (event.pointerId !== this.sheetPointerId) {
+      return;
+    }
+    this.endSheetGesture();
+  }
+
+  private endSheetGesture(): void {
+    this.sheetPointerId = null;
+    this.sheetGestureCommitted = false;
+  }
+
+  private readonly pagerTrack = viewChild<ElementRef<HTMLElement>>('pagerTrack');
+  /**
+   * The index a scroll just settled on, held only until the resulting
+   * navigation comes back through the params subscription. It is how the warm
+   * load knows the DOM is already in the right place and must not be scrolled
+   * again underneath the user's finger.
+   */
+  private scrollDrivenIndex: number | null = null;
+
+  /**
+   * The pager settled on a slide. See `PAGER_SNAP_TOLERANCE_PX` for why this
+   * ignores everything except a landing.
+   */
+  protected onPagerScroll(event: Event): void {
+    const track = event.currentTarget as HTMLElement | null;
+    if (!track || track.children.length < 2) {
+      return;
+    }
+
+    // Measured from the slides themselves rather than assumed to be the
+    // viewport width, so a styling change cannot desynchronise the arithmetic
+    // from what is on screen (the dashboard carousel's rule).
+    const stride =
+      (track.children[1] as HTMLElement).offsetLeft - (track.children[0] as HTMLElement).offsetLeft;
+    if (stride <= 0) {
+      return;
+    }
+
+    const index = Math.round(track.scrollLeft / stride);
+    if (Math.abs(track.scrollLeft - index * stride) > PAGER_SNAP_TOLERANCE_PX) {
+      return;
+    }
+
+    const clamped = Math.max(0, Math.min(index, this.slides().length - 1));
+    if (clamped === this.activeIndex()) {
+      return;
+    }
+
+    this.scrollDrivenIndex = clamped;
+    this.goToIndex(clamped, false);
+  }
+
+  /**
+   * Move to a slide. `scrollThere` is false when a gesture already did the
+   * scrolling and true when something else asked (keyboard, a chevron).
+   *
+   * The route is the single source of truth: this navigates, and the params
+   * subscription is what actually changes which photo is showing.
+   */
+  protected goToIndex(index: number, scrollThere: boolean): void {
+    const slides = this.slides();
+    if (index < 0 || index >= slides.length || index === this.activeIndex()) {
+      return;
+    }
+
+    if (scrollThere) {
+      this.syncPagerTo(index, 'smooth');
+    }
+
+    // replaceUrl, not push: twenty swipes must not mean twenty presses of Back
+    // to escape a gallery. Back still means "leave the viewer", and a refresh
+    // or a shared link still lands on the photo being looked at.
+    void this.router.navigate(['/experiences', this.experienceId, 'photos', slides[index].id], {
+      replaceUrl: true,
+    });
+  }
+
+  private syncPagerTo(index: number, behavior: ScrollBehavior): void {
+    const track = this.pagerTrack()?.nativeElement;
+    if (!track) {
+      return;
+    }
+    try {
+      track.scrollTo({ left: index * track.clientWidth, behavior });
+    } catch {
+      // jsdom and older engines have no scrollTo options object; the pager is
+      // an enhancement over a route that already works.
+    }
+  }
+
+  private syncPagerToActive(behavior: ScrollBehavior): void {
+    afterNextRender(() => this.syncPagerTo(this.activeIndex(), behavior), { injector: this.injector });
+  }
+
+  /**
+   * Sign the active slide and its two neighbours in one batched request.
+   *
+   * `SignedUrlCache` memoises by path, so the paths the timeline grid already
+   * signed cost nothing, and the URL the neighbour renders is byte-identical
+   * to the one the live element will use when the swipe lands.
+   */
+  private async signWindow(): Promise<void> {
+    const slides = this.slides();
+    if (slides.length === 0) {
+      return;
+    }
+
+    const active = this.activeIndex();
+    const wanted = [slides[active - 1], slides[active], slides[active + 1]].filter(
+      (ref): ref is PhotoRef => !!ref,
+    );
+    // A video's still is its poster; a photo's is the full-resolution file, so
+    // the landing swap reuses an image the browser has already downloaded.
+    const paths = wanted
+      .map((ref) => ({ id: ref.id, path: ref.mediaType === 'video' ? ref.thumbPath : ref.storagePath }))
+      .filter((entry): entry is { id: string; path: string } => !!entry.path)
+      .filter((entry) => !this.stillUrls().has(entry.id));
+    if (paths.length === 0) {
+      return;
+    }
+
+    const signed = await this.signedUrls.signAll(paths.map((entry) => entry.path));
+    if (!signed) {
+      return;
+    }
+
+    this.stillUrls.update((urls) => {
+      const next = new Map(urls);
+      paths.forEach((entry, i) => {
+        const url = signed[i];
+        if (url) {
+          next.set(entry.id, url);
+        }
+      });
+      return next;
+    });
+  }
+
+  /**
+   * Left/Right move between photos for anyone on a hardware keyboard — the
+   * path a pure-gesture viewer would silently remove, and one no lint rule and
+   * no existing test can see.
+   */
+  protected onKeydown(event: KeyboardEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    ) {
+      return;
+    }
+
+    if (event.key === 'Escape' && this.sheetExpanded()) {
+      this.collapseSheet();
+      return;
+    }
+
+    // A dialog on top owns the arrows; ModalDirective owns its own Escape.
+    if (this.menuOpen() || this.pickerOpen() || this.reportingPhoto() || this.reportingCommentId()) {
+      return;
+    }
+
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.goToIndex(this.activeIndex() - 1, true);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.goToIndex(this.activeIndex() + 1, true);
+    }
+  }
   /**
    * The photo fetch (row or signed URL) failed — as opposed to the row
    * genuinely not existing. Without this split, a dropped connection rendered
@@ -146,8 +551,105 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     const current = this.photo();
     return !!current && this.blocks.blockedIds().has(current.uploadedBy);
   });
-  protected readonly prevPhotoId = signal<string | null>(null);
-  protected readonly nextPhotoId = signal<string | null>(null);
+  /**
+   * Every photo in the experience, newest first — the same order the timeline
+   * grid renders. One query already fetched this list to work out two
+   * neighbour ids and threw the rest away; keeping it pays for the position
+   * counter, the pager and the neighbour preload at no extra cost.
+   */
+  private readonly allSequence = signal<PhotoRef[]>([]);
+  /**
+   * The sequence minus blocked uploaders (AS-10), matching what the grid
+   * shows. Before this filter existed, Next could walk you into a blocked
+   * member's photo and land on the dead end — the filter had a hole in it one
+   * navigation wide.
+   */
+  protected readonly sequence = computed(() => {
+    const blocked = this.blocks.blockedIds();
+    if (blocked.size === 0) {
+      return this.allSequence();
+    }
+    return this.allSequence().filter((ref) => !blocked.has(ref.uploadedBy));
+  });
+  /** The sequence hit SEQUENCE_LIMIT, so the total is a floor rather than a count. */
+  protected readonly sequenceTruncated = computed(() => this.allSequence().length === SEQUENCE_LIMIT);
+  /**
+   * What the pager renders. Falls back to the single loaded photo when the
+   * sequence is empty — still in flight, failed, or a photo reached by a link
+   * that is not in this trip's list — so the viewer degrades to one slide
+   * rather than blanking.
+   */
+  protected readonly slides = computed<PhotoRef[]>(() => {
+    const sequence = this.sequence();
+    if (sequence.length > 0) {
+      return sequence;
+    }
+    const current = this.photo();
+    return current
+      ? [
+          {
+            id: current.id,
+            storagePath: current.storagePath,
+            thumbPath: current.thumbPath,
+            mediaType: current.mediaType,
+            uploadedBy: current.uploadedBy,
+          },
+        ]
+      : [];
+  });
+  /** Position in the block-filtered sequence, or -1 when it is not in there. */
+  private readonly sequenceIndex = computed(() => this.sequence().findIndex((ref) => ref.id === this.photoId()));
+  /**
+   * Which slide is showing. Clamped, like the dashboard carousel's index: a
+   * sequence that shrinks under a block must not strand the pager past its end.
+   */
+  protected readonly activeIndex = computed(() => {
+    const index = this.slides().findIndex((ref) => ref.id === this.photoId());
+    return Math.max(0, index);
+  });
+  protected readonly prevPhotoId = computed(() => {
+    const index = this.sequenceIndex();
+    return index > 0 ? this.sequence()[index - 1].id : null;
+  });
+  protected readonly nextPhotoId = computed(() => {
+    const sequence = this.sequence();
+    const index = this.sequenceIndex();
+    return index >= 0 && index < sequence.length - 1 ? sequence[index + 1].id : null;
+  });
+  /** "4 of 24", or null when this photo is not in the sequence to be counted. */
+  protected readonly positionLabel = computed(() => {
+    const index = this.sequenceIndex();
+    const total = this.sequence().length;
+    if (index < 0 || total === 0) {
+      return null;
+    }
+    return `${index + 1} of ${total}${this.sequenceTruncated() ? '+' : ''}`;
+  });
+  /**
+   * The viewer's second line: "Sat, Aug 15 · by Alex · 4 of 24". Parts that
+   * cannot be known are dropped rather than faked — a row fetched without
+   * `created_at` loses the date, not the whole line.
+   *
+   * Reading `resolveAuthor` from a computed is deliberate: `DepartedProfiles`
+   * defers its signal write past the render pass and caps at one lookup per
+   * id, so a late profile lands and this re-renders (F-294).
+   */
+  protected readonly subtitle = computed(() => {
+    const current = this.photo();
+    if (!current) {
+      return '';
+    }
+    const parts: string[] = [];
+    if (current.createdAt) {
+      parts.push(dayLabel(toLocalIsoDate(current.createdAt)));
+    }
+    parts.push(`by ${this.resolveAuthor(current.uploadedBy).displayName}`);
+    const position = this.positionLabel();
+    if (position) {
+      parts.push(position);
+    }
+    return parts.join(' · ');
+  });
 
   /** All six tallies, in palette order — zero-count ones included (F-141). */
   protected readonly reactions = signal<ReactionTally[]>(summarizeReactions([], null));
@@ -188,11 +690,20 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
    */
   protected readonly commentsLoadFailed = signal(false);
   /** The prev/next arrows couldn't be resolved; the photo and comments are fine. */
-  protected readonly adjacentLoadFailed = signal(false);
+  protected readonly sequenceLoadFailed = signal(false);
   // See ChatTabComponent: assigned after an await to restore a failed comment.
   protected readonly draft = signal('');
 
   constructor() {
+    // Keep the active slide and its neighbours signed, so a swipe never lands
+    // on a blank frame. Reads `slides` and `activeIndex`; writes `stillUrls`,
+    // which it does not read — no cycle.
+    effect(() => {
+      this.slides();
+      this.activeIndex();
+      void untracked(() => this.signWindow());
+    });
+
     // The photo half of F-115. A photo deleted while this page is open left it
     // fully rendered — caption, Download, comments, Edit/Delete — with every
     // action failing "Try again" forever. `loadPhoto` already tells a genuinely
@@ -252,10 +763,27 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.paramsSubscription = this.route.paramMap.subscribe((params) => {
-      this.experienceId = params.get('id')!;
-      this.photoId = params.get('photoId')!;
+      const nextExperienceId = params.get('id')!;
+      const nextPhotoId = params.get('photoId')!;
+
+      // Moving within the sequence we already hold — a swipe, an arrow key, a
+      // chevron — is the warm path: the pager's slides, the preloaded stills
+      // and the repair budgets all stay valid, and only this photo's own state
+      // is re-read. Anything else (deep link, refresh, a different trip, or a
+      // photo that is not in this list) rebuilds from nothing.
+      const inSequence =
+        nextExperienceId === this.experienceId &&
+        this.sequence().some((ref) => ref.id === nextPhotoId);
+
+      this.experienceId = nextExperienceId;
+      this.photoId.set(nextPhotoId);
       this.experience.set(this.experienceService.getById(this.experienceId));
-      this.loadForCurrentParams();
+
+      if (inSequence) {
+        void this.loadForPhotoChange();
+      } else {
+        void this.loadForCurrentParams();
+      }
     });
   }
 
@@ -263,18 +791,74 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.paramsSubscription?.unsubscribe();
   }
 
+  /**
+   * The cold path: everything is unknown, so everything resets and the
+   * sequence is refetched. Runs on a deep link, a refresh, arrival from the
+   * timeline, a different experience, or a photo that is not in the sequence
+   * we already hold.
+   */
   private async loadForCurrentParams(): Promise<void> {
     this.loading.set(true);
     this.photo.set(null);
+    this.allSequence.set([]);
+    this.sequenceLoadFailed.set(false);
+    // Per-photo, keyed by media id: one shared budget would let the first
+    // slide to fail consume every other slide's repair, and would carry the
+    // "can't play" verdict to the next video the viewer swipes to.
+    this.repairAttempted.clear();
+    this.unplayableVideoIds.set(new Set());
+    this.resetPerPhotoState();
+
+    if (!this.experience()) {
+      this.loading.set(false);
+      return;
+    }
+
+    await Promise.all([
+      this.loadPhoto(),
+      this.loadComments(),
+      this.loadReactions(),
+      this.loadSequence(),
+    ]);
+    this.loading.set(false);
+  }
+
+  /**
+   * The warm path: the user moved to another photo in the sequence we already
+   * hold.
+   *
+   * Deliberately does NOT flip `loading` or clear `photo()`. Between here and
+   * `loadPhoto()` resolving, `photo()` still holds the *previous* photo — and
+   * the active slide's `photo()?.id === ref.id` guard means that slide falls
+   * back to the still it was already showing as a neighbour. The still is the
+   * same signed URL the live element is about to use (F-165), so the swap is
+   * invisible; blanking the screen for the round trip would not be.
+   *
+   * The sequence is not refetched: it is the thing that told us this move was
+   * in-sequence in the first place.
+   */
+  private async loadForPhotoChange(): Promise<void> {
+    this.resetPerPhotoState();
+
+    // The DOM is already where the route says it should be when a scroll drove
+    // the navigation; anything else (keyboard, chevron, Back) has to be caught
+    // up. One comparison is the whole anti-fight guard between the pager and
+    // the router.
+    if (this.scrollDrivenIndex !== this.activeIndex()) {
+      this.syncPagerToActive('smooth');
+    }
+    this.scrollDrivenIndex = null;
+
+    await Promise.all([this.loadPhoto(), this.loadComments(), this.loadReactions()]);
+  }
+
+  /**
+   * The state that belongs to *this photo* rather than to this visit. Shared
+   * by both load paths so the warm one cannot drift from the cold one.
+   */
+  private resetPerPhotoState(): void {
     this.photoLoadFailed.set(false);
-    // Per-photo, not per-page: prev/next navigate without re-creating the
-    // component, so a stale verdict would follow the viewer to the next video.
-    this.repairAttempted = false;
-    this.videoUnplayable.set(false);
     this.allComments.set([]);
-    this.prevPhotoId.set(null);
-    this.nextPhotoId.set(null);
-    this.adjacentLoadFailed.set(false);
     this.photoDownloadError.set(null);
     this.deletePhotoError.set(null);
     this.commentError.set(null);
@@ -286,19 +870,8 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.confirmingCommentDeleteId.set(null);
     this.commentDeleteError.set(null);
     this.deletedWhileOpen.set(false);
-
-    if (!this.experience()) {
-      this.loading.set(false);
-      return;
-    }
-
-    await Promise.all([
-      this.loadPhoto(),
-      this.loadComments(),
-      this.loadReactions(),
-      this.loadAdjacentPhotoIds(),
-    ]);
-    this.loading.set(false);
+    this.coverError.set(null);
+    this.coverSet.set(false);
   }
 
   private async loadPhoto(): Promise<void> {
@@ -308,8 +881,8 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     // comment insert carry a mismatched experience_id/media_id pair.
     const { data, error } = await this.supabase.client
       .from('media')
-      .select('id, storage_path, thumb_path, caption, uploaded_by, media_type')
-      .eq('id', this.photoId)
+      .select('id, storage_path, thumb_path, caption, uploaded_by, media_type, created_at')
+      .eq('id', this.photoId())
       .eq('experience_id', this.experienceId)
       .single();
 
@@ -349,6 +922,9 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       thumbUrl: thumbUrl || null,
       uploadedBy: data.uploaded_by,
       mediaType: toMediaType(data.media_type),
+      // Guarded rather than trusted: a row fetched without the column would
+      // otherwise become "Invalid Date" in the subtitle.
+      createdAt: data.created_at ? new Date(data.created_at) : null,
     });
   }
 
@@ -369,29 +945,57 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
    * ten signed-URL requests, and a real page keeps going for as long as it is
    * open. So the bound lives here, per media row, keyed on "we already tried"
    * rather than on why.
+   *
+   * **Keyed by media id, not by page visit.** The viewer renders the active
+   * slide and its two neighbours, so a single component-level flag would let
+   * whichever slide errored first spend the only repair every other slide had
+   * — and would carry a video's "can't play" verdict to the next video the
+   * user swiped to.
    */
-  protected async repairMediaUrl(): Promise<void> {
-    const photo = this.photo();
-    if (!photo || this.repairAttempted) {
+  protected async repairMediaUrl(id: string): Promise<void> {
+    const active = this.photo();
+    const isActive = active?.id === id;
+    const ref = isActive ? null : this.sequence().find((candidate) => candidate.id === id) ?? null;
+    if (!isActive && !ref) {
+      return;
+    }
+
+    const storagePath = isActive ? active!.storagePath : ref!.storagePath;
+    const thumbPath = isActive ? active!.thumbPath : ref!.thumbPath;
+    const mediaType = isActive ? active!.mediaType : ref!.mediaType;
+
+    if (this.repairAttempted.has(id)) {
       // A second failure on a URL we just re-signed was never about the URL.
       // For a video that is the only signal available that this browser cannot
       // play the file: MediaError.code reports SRC_NOT_SUPPORTED both for a
       // missing decoder and for a source that would not load, so the codes
       // cannot separate them and the sequence can.
-      if (photo?.mediaType === 'video') {
-        this.videoUnplayable.set(true);
+      //
+      // Only for the active slide: a neighbour renders a still image, never a
+      // player, so it has nothing to say about whether a codec is decodable.
+      if (isActive && mediaType === 'video') {
+        this.unplayableVideoIds.update((ids) => new Set(ids).add(id));
       }
       return;
     }
-    this.repairAttempted = true;
+    this.repairAttempted.add(id);
 
-    const url = await this.signedUrls.refresh(photo.storagePath);
-    const thumbUrl = photo.thumbPath ? await this.signedUrls.refresh(photo.thumbPath) : null;
+    const url = await this.signedUrls.refresh(storagePath);
+    const thumbUrl = thumbPath ? await this.signedUrls.refresh(thumbPath) : null;
     if (!url && !thumbUrl) {
       return;
     }
 
-    this.photo.set({ ...photo, url: url ?? photo.url, thumbUrl: thumbUrl ?? photo.thumbUrl });
+    if (isActive && active) {
+      this.photo.set({ ...active, url: url ?? active.url, thumbUrl: thumbUrl ?? active.thumbUrl });
+    }
+
+    // The neighbour still, if this row has one on screen, is re-pointed too —
+    // otherwise a repaired photo stays broken until it becomes active.
+    const still = mediaType === 'video' ? thumbUrl : url;
+    if (still) {
+      this.stillUrls.update((urls) => new Map(urls).set(id, still));
+    }
   }
 
   /**
@@ -453,34 +1057,48 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     await this.experienceService.load();
   }
 
-  private async loadAdjacentPhotoIds(): Promise<void> {
-    // Same ordering as the Timeline grid (ExperienceDetailStore.loadPhotos):
-    // newest first. Only ids are needed here, not signed URLs.
+  /**
+   * The experience's whole photo sequence, newest first — the list the viewer
+   * pages through.
+   *
+   * This query used to select only `id`, compute the two neighbouring ids, and
+   * discard the index and the length it had just worked out. Widening it by
+   * four narrow columns costs no extra round trip and pays for the position
+   * counter, the pager's slides, the block filter and the neighbour preload.
+   */
+  private async loadSequence(): Promise<void> {
+    // Same ordering as the Timeline grid (TimelinePhotoStore.loadPhotos):
+    // newest first, and no media_type filter (F-140) — the viewer walks the
+    // same stream the grid shows, so skipping videos would make a swipe jump
+    // over tiles the user can see.
     const { data, error } = await this.supabase.client
       .from('media')
-      .select('id')
+      .select('id, storage_path, thumb_path, media_type, uploaded_by')
       .eq('experience_id', this.experienceId)
-      // No media_type filter (F-140): the arrows walk the same stream the grid
-      // shows, and skipping videos would make next/prev jump over tiles the
-      // user can see.
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(SEQUENCE_LIMIT);
 
     if (error || !data) {
-      // Losing these arrows silently reads as "this is the only photo" — but
+      // Losing the sequence silently reads as "this is the only photo" — but
       // it's a navigation failure, not a comments failure, so it gets its own
       // signal: loadComments runs concurrently and clears its flag on success.
-      this.adjacentLoadFailed.set(true);
+      // `slides` falls back to the single loaded photo, so the viewer still
+      // shows what the user came for.
+      this.sequenceLoadFailed.set(true);
+      this.allSequence.set([]);
       return;
     }
 
-    const ids = data.map((row) => row.id);
-    const index = ids.indexOf(this.photoId);
-    if (index === -1) {
-      return;
-    }
-
-    this.prevPhotoId.set(index > 0 ? ids[index - 1] : null);
-    this.nextPhotoId.set(index < ids.length - 1 ? ids[index + 1] : null);
+    this.sequenceLoadFailed.set(false);
+    this.allSequence.set(
+      data.map((row) => ({
+        id: row.id,
+        storagePath: row.storage_path,
+        thumbPath: row.thumb_path,
+        mediaType: toMediaType(row.media_type),
+        uploadedBy: row.uploaded_by,
+      })),
+    );
   }
 
   /**
@@ -500,7 +1118,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     const { data, error } = await this.supabase.client
       .from('comments')
       .select('id, body, author_id, created_at, edited_at, deleted_at')
-      .eq('media_id', this.photoId)
+      .eq('media_id', this.photoId())
       .order('created_at', { ascending: true });
 
     if (error || !data) {
@@ -525,7 +1143,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     const { data, error } = await this.supabase.client
       .from('reactions')
       .select('emoji, user_id')
-      .eq('media_id', this.photoId);
+      .eq('media_id', this.photoId());
 
     if (error || !data) {
       // Unlike comments this has no "couldn't load" state of its own: an empty
@@ -560,12 +1178,12 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
         ? await this.supabase.client
             .from('reactions')
             .delete()
-            .eq('media_id', this.photoId)
+            .eq('media_id', this.photoId())
             .eq('user_id', userId)
             .eq('emoji', tally.emoji)
         : await this.supabase.client
             .from('reactions')
-            .insert({ media_id: this.photoId, user_id: userId, emoji: tally.emoji });
+            .insert({ media_id: this.photoId(), user_id: userId, emoji: tally.emoji });
 
       if (error) {
         this.reactionError.set("Couldn't save that reaction. Try again.");
@@ -839,7 +1457,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.commentError.set(null);
     const { error } = await this.supabase.client.from('comments').insert({
       experience_id: this.experienceId,
-      media_id: this.photoId,
+      media_id: this.photoId(),
       author_id: userId,
       body: text,
     });

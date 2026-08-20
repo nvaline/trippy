@@ -35,9 +35,11 @@ import { coverGradient } from './experience-cover';
         class="w-full h-full flex items-center justify-center text-center px-3"
         [style.background-image]="gradient()"
       >
-        <span class="text-white font-semibold drop-shadow-sm" [class]="labelClass()">
-          {{ experience().name }}
-        </span>
+        @if (showName()) {
+          <span class="text-white font-semibold drop-shadow-sm" [class]="labelClass()">
+            {{ experience().name }}
+          </span>
+        }
       </span>
     }
   `,
@@ -48,6 +50,13 @@ export class ExperienceCoverComponent {
 
   /** `sm` for list rows, `lg` for the dashboard card and the detail hero. */
   readonly size = input<'sm' | 'lg'>('lg');
+
+  /**
+   * The gradient's name label. Off only where the caller prints the name
+   * itself — the dashboard's "Up next" hero writes it over the scrim, and a
+   * second copy centred behind it reads as a rendering mistake.
+   */
+  readonly showName = input(true);
 
   protected readonly gradient = computed(() => coverGradient(this.experience().id));
 

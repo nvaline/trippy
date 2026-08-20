@@ -3,6 +3,7 @@ import { ExperienceCoverComponent } from './experience-cover.component';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { describeCountdown } from '../calendar/calendar-months';
 import { AuthService } from '../core/auth.service';
 import { NotificationsService } from '../core/notifications.service';
 import { PushService } from '../core/push.service';
@@ -10,7 +11,7 @@ import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
 import { ExperienceLoadStateComponent } from '../shared/experience-load-state.component';
-import { filterExperiences, initialsForName } from './experience';
+import { Experience, filterExperiences, initialsForName, isCompleted, isUpcoming, todayLocalIsoDate } from './experience';
 import { ExperienceService } from './experience.service';
 
 @Component({
@@ -34,6 +35,35 @@ export class DashboardComponent implements OnInit {
   );
   protected readonly hasExperiences = computed(() => this.experienceService.experiences().length > 0);
   protected readonly pendingFriendRequestCount = computed(() => this.friendsService.incomingRequests().length);
+
+  // The "Up next" hero: the soonest-starting upcoming trip — isUpcoming reads
+  // endDate, so today and in-progress both count — or the most recent trip when
+  // nothing is ahead. Derived from the *filtered* list so search applies to the
+  // hero too, and the service's ascending-startDate order makes the first
+  // upcoming match the soonest one.
+  protected readonly heroExperience = computed<Experience | null>(() => {
+    const list = this.experiences();
+    if (list.length === 0) {
+      return null;
+    }
+    return list.find(isUpcoming) ?? list[list.length - 1];
+  });
+
+  // Everything but the hero: upcoming soonest-first (the service order), then
+  // past trips most-recent-first. The service's own sort stays strictly
+  // ascending — calendar and map consume it, so this ordering lives here.
+  protected readonly restExperiences = computed<Experience[]>(() => {
+    const heroId = this.heroExperience()?.id;
+    const rest = this.experiences().filter((exp) => exp.id !== heroId);
+    return [...rest.filter(isUpcoming), ...rest.filter(isCompleted).reverse()];
+  });
+
+  // null once the hero has ended (the all-past fallback), so the chip simply
+  // does not render rather than counting down to a trip that happened.
+  protected readonly heroCountdown = computed<string | null>(() => {
+    const hero = this.heroExperience();
+    return hero ? describeCountdown(hero, todayLocalIsoDate()) : null;
+  });
 
   protected readonly myInitials = computed(() => {
     const displayName = this.authService.profile()?.display_name;
@@ -76,6 +106,12 @@ export class DashboardComponent implements OnInit {
     // surface that updates live, so the in-app one can no longer be
     // load-once-per-session.
     this.notificationsService.refresh();
+    // The bottom nav's Friends badge and the invitations carousel both render
+    // here, so both datasets get the same arrive-refresh. FriendsService is
+    // RefreshGate-gated; the invites service has no gate, so that one is a
+    // plain re-read (it keeps the old list on failure).
+    this.friendsService.refresh();
+    void this.memberInvitesService.loadMyInvites();
   }
 
   retryNotifications(): void {
@@ -109,6 +145,28 @@ export class DashboardComponent implements OnInit {
   // Same as notifications above: an invitation nobody sees is an invitation
   // nobody accepts (F-219).
   protected readonly invitesLoadFailed = this.memberInvitesService.loadFailed;
+
+  // Carousel position. The raw index tracks the scroller; the clamped computed
+  // is what the template reads, so a handled invite leaving the list can never
+  // strand a "4 of 3" indicator or an out-of-range active dot.
+  private readonly inviteScrollIndex = signal(0);
+  protected readonly inviteIndex = computed(() =>
+    Math.min(this.inviteScrollIndex(), Math.max(0, this.myInvites().length - 1)),
+  );
+
+  protected onInviteScroll(event: Event): void {
+    const scroller = event.currentTarget as HTMLElement;
+    if (scroller.children.length < 2) {
+      return;
+    }
+    // Stride measured from the cards themselves (width + gap), so a styling
+    // change cannot silently desynchronise the dots from the snap points.
+    const stride = (scroller.children[1] as HTMLElement).offsetLeft - (scroller.children[0] as HTMLElement).offsetLeft;
+    if (stride <= 0) {
+      return;
+    }
+    this.inviteScrollIndex.set(Math.max(0, Math.round(scroller.scrollLeft / stride)));
+  }
 
   retryInvites(): void {
     void this.memberInvitesService.loadMyInvites();

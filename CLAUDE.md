@@ -1227,6 +1227,178 @@ rollout also needs: the function deployed to prod, VAPID + vault secrets set the
 `push_sender_url`/`push_sender_key` created in prod's vault — the per-project state no migration
 carries.
 
+**The dashboard is design 6a (2026-08-19), and the change is client-only.** The signed-in home
+screen was rebuilt to the owner's Claude-web handoff (`design/dashboard/README.md`, committed
+beside the code): brand + avatar in a slim header, search on its own row, pending invitations as
+a one-card-tall scroll-snap carousel (count badge, "N of M", dots — all three derived from one
+clamped index signal, so a handled invite leaving the list can never strand the position), the
+next upcoming trip promoted to an "Up next" hero (cover + scrim + `describeCountdown` chip +
+ringed identity-color avatar stack), every other trip a compact row, create moved to a 56px FAB,
+and Calendar/Map/Friends from launcher circles into a fixed bottom nav. One centered column
+(`max-w-2xl`) at every width — the multi-column grid is gone. Five things worth not
+rediscovering:
+
+- **The hero/rows ordering lives in dashboard computeds, never the service.** The handoff
+  claimed "the same ordering the dashboard uses today"; it was not — the service sorts plain
+  ascending and calendar/map consume that, so `heroExperience`/`restExperiences` re-order a
+  copy (upcoming soonest-first, then past most-recent-first). Search filters the hero exactly
+  like the rows: both derive from the filtered list.
+- **Every new accent surface is a literal repainted class** (`bg-indigo-600`,
+  `text-indigo-600 dark:text-indigo-400`), so trippy/light/dark all worked with zero theme-layer
+  changes — verified live in all three. The Friends badge stays `bg-rose-600` (semantic red),
+  and the hero's avatar stack rings `ring-black/50` because it sits on photos, where the usual
+  white ring vanishes.
+- **`ExperienceCoverComponent` gained `showName`** (default true, other call sites untouched):
+  the hero prints the name over its own scrim, and the gradient fallback's centred label
+  rendered it twice. Found only in the live walk — invisible to every spec, because each half
+  was individually correct.
+- **`env(safe-area-inset-bottom)` reads 0 until the viewport meta carries `viewport-fit=cover`**
+  — added to `src/index.html` for the bottom nav's padding; first safe-area usage in the app.
+- **A seventh guard read prose**: `form-contract.test.mjs` counted a template comment
+  *mentioning* `<form>` as a form. It strips HTML comments now (newline-preserving, so reported
+  line numbers stay true), with a guard-the-guard test.
+
+`dashboard-header-fit.spec.ts` was rewritten, not patched — its breakpoint probe dereferenced
+the deleted header button (`getComputedStyle(null)` throws), and the 6a layout has no
+breakpoints left to probe, so the harness tell is now fixed positioning: the nav must span the
+390px iframe exactly, which no narrowed element can fake. Three new spec files pin the hero
+pick (in-progress beats future; all-past falls back to most recent with no chip), row ordering,
+the carousel's indicator/dots/clamp via programmatic scroll, and the bottom nav — whose `<a>`
+items the button-only tap-target spec cannot see, so the 44px floor is asserted there.
+Mutation-verified in one run: three breaks, exactly the five predicted specs red.
+
+**1039 specs / 175 script tests**, lint, both typechecks, build **592.22 kB raw / 148.76 kB
+transfer** (under the 600 kB warning), `verify:deploy` — green by exit code. Verified live on
+dev: FAB → create → the new trip as hero with "In 3 days", search filtering the hero and the
+no-match state, both theme flips, and the two-step delete cleaning up the probe trip. **Not
+live-verified: the carousel itself** — staging invites needed a direct database write this
+session could not make, so its mechanics rest on the specs. No migration, no deploy-ordering
+constraint; the client is not deployed.
+
+**The experience screen is design 1d (2026-08-20), and it deleted more than it added.** The
+second Claude-web handoff (`design/timeline/design_handoff_experience_1d/`, committed beside the
+code): the tall collapsing hero became a fixed 120px banner (back, pencil, Invite, title,
+avatar stack → members sheet), the member row and the top pill strip are gone, every tab now
+navigates through a **bottom tab bar** (Chat, Timeline, Itinerary, Expenses, More — a sheet
+holding Ideas and Shopping, still real routes), the timeline grid gained day-count headers, a
+featured 2×2 first tile (days of ≥3), a six-tile cap with a "+N" expand-in-place button, and
+upload moved to a camera FAB. The ~400-line collapse-on-scroll apparatus and the tab-scrub
+machinery went with their spec files (`experience-header-collapse.spec.ts`,
+`tab-scrub.spec.ts`), replaced by `experience-banner.spec.ts`, `experience-bottom-bar.spec.ts`
+and `tabs/timeline-grid.spec.ts` — which also give the grid its first DOM coverage, and carry
+the invariants worth keeping: the plain-tap-navigates contract, the 44px floor for this
+screen's `<a>` items, and the F-093-class rule that the roster stays reachable (the banner
+stack must call `openMembers`, which no other spec could see fail). Six things worth not
+rediscovering:
+
+- **The bar is an in-flow `shrink-0` flex child of the `h-screen` column, NOT `position:
+  fixed`** — chat's bottom-anchored composer sits above it by construction. The camera FAB is
+  the only fixed element and is rendered by the TIMELINE TAB, because
+  `promised-capabilities.test.mjs` hard-codes that the `accept=` file input lives in
+  `timeline-tab.component.html` — hoisting the FAB into the shell fails that guard by design.
+- **Zero store-surface changes, deliberately**: `moreOpen` lives on the shell component,
+  `expandedDays` on the tab component (expansion resets on tab switch — accepted). Seven shell
+  suites hand-stub `TimelinePhotoStore` as `{ refresh }`, so the shell must never read anything
+  new off it; the bar reads only `ExpensesStore.myBalanceCents()` (the signed emerald/rose dot
+  moved over intact, aria-labels and all). `store-stubs.ts` untouched.
+- **Every `<img>` site needs its own `(error)` repair binding** — the TTL guard is satisfied by
+  ONE match per template, so a new tile variant missing it ships thumbnails that silently break
+  at the one-hour TTL. `timeline-grid.spec.ts` dispatches `error` on every rendered img and
+  counts the repair calls; the featured and "+N" tiles are the sites that would have slipped.
+- **No video duration badge, and the cost of one is a schema change**: `media` has no duration
+  column; `extractVideoPoster` computes `durationSeconds` at upload and `uploadOneVideo`
+  discards it. The play glyph stays.
+- **"+N" counts beyond the six shown** — the sixth photo is visible, dimmed under the overlay,
+  and NOT counted (8 photos → "+2"). One helper (`timelineDayView`) owns the window, the ≥3
+  featured threshold and the count wording; its spec is where to argue.
+- **F-264's inert-on-fade invariant retired with the fade itself** — a fixed banner never hides
+  chrome, so nothing is left to keep out of the tab order. Stated so it disappears
+  deliberately, not silently. `moreActive` reads the URL's last segment, seeded at construction
+  (deferred URL-update makes that safe) and refreshed by the existing NavigationEnd
+  subscription, which also closes the sheet and resets scroll.
+
+**1046 specs** (two seeds), **175 script tests** (the More sheet is the 15th `appModal`, built
+to `modal-dismiss.test.mjs`'s exact backdrop/relative/dismiss contract), lint, both typechecks,
+build **591.33 kB raw / 148.67 kB transfer** — smaller than before the redesign; the deletions
+outweighed the bar — and `verify:deploy`, green by exit code. Mutation-verified in one run: four
+breaks (featured threshold, overflow arithmetic, `moreActive` dropping shopping, dot sign),
+exactly the six predicted specs red. Live on dev: banner, bar navigation across all tabs, More
+sheet (open → Ideas → auto-close → active state), chat composer above the bar, **a real FAB
+upload end-to-end** (canvas-made PNG through the real store — "Today · 1 photo" appeared, thumb
+rendered, then deleted through the photo detail's two-step confirm), trippy and dark themes.
+Client-only; not deployed. Not live-verified: the "+N" overflow tile (no dev day holds seven
+photos) — it rests on the specs and the mutation run.
+**The photo detail screen is an immersive viewer (design 1i, 2026-08-20), and swiping between
+photos is a route change, not a second source of truth.** The third Claude-web handoff
+(`design/timeline/photo viewer/`, committed beside the code) replaced the stacked page with a
+full-bleed viewer: media edge to edge on black, all chrome floating in glass, a tap toggling it,
+horizontal swipe paging between photos, the action buttons moved into an overflow menu, and
+comments in a peeking sheet with two detents. Eight things worth not rediscovering:
+
+- **The old `loadAdjacentPhotoIds` already fetched the entire ordered id list and threw away the
+  index and the length**, keeping two neighbour ids. Widening its select by four narrow columns
+  bought the position counter, the pager's slides, the block filter and the neighbour preload for
+  **zero extra round trips**. It also fixed two latent defects: the sequence was **not
+  block-filtered** (so Next could walk into a blocked uploader's photo and land on the privacy
+  dead end) and had **no `.limit()`**, silently subject to PostgREST's 1000-row cap. The cap is
+  now explicit and the counter says `1000+` rather than claiming a total it never measured.
+- **The route is the single source of truth; the gesture is an input to it.** `activeIndex`
+  derives from `photoId()`, which only the paramMap subscription writes. A parallel index signal
+  owned by the scroll handler was rejected: it diverges the moment a resolver is slow, a browser
+  Back arrives, or a block reshapes the sequence, and then "which photo am I looking at" has two
+  answers.
+- **`PAGER_SNAP_TOLERANCE_PX = 2` is the smallest and most important number here.** `Math.round`
+  alone flips at the halfway point *mid-drag*, so a naive port of the dashboard carousel's handler
+  fires a navigation and four requests while the finger is still moving. Gating on "parked on a
+  snap point" fires exactly once, on settle — no timer, no debounce, no `scrollend` (Safari 18+).
+- **The active slide renders a still whenever `photo()` has not caught up.** `showsStill` covers
+  `activeIndex ± 1` *inclusive*, so between the route changing and `loadPhoto()` resolving the
+  incoming slide shows the full-resolution still it was already displaying as a neighbour —
+  byte-identical URL (F-165), so the swap is invisible. Narrowing that to `=== 1` blanks the
+  screen for one round trip, which is exactly what the mutation run caught: the first four-way
+  mutation pass turned six specs red and **left this one green**, so a spec was added that
+  renders a single frame mid-navigation.
+- **Two per-photo budgets replaced two per-visit booleans.** `repairAttempted` is a `Set<string>`
+  and `unplayableVideoIds` a set: with three slides mounted, one shared budget lets the first
+  slide to error spend every other slide's repair, and carries a video's "can't play" verdict to
+  the next video the user swipes to.
+- **`replaceUrl: true` on every in-sequence move** (swipes, arrows, both chevrons). Twenty swipes
+  must not mean twenty presses of Back to leave a gallery; Back still means "leave the viewer".
+  Verified live: `history.length` unchanged across navigations.
+- **Three guards hardcode `photo-detail.component.html`**, which is why nothing was extracted into
+  a sub-component: `signed-url-ttl` wants `(error)="…repair…"` in that exact file (so the handler
+  must keep a name starting `repair`), `form-contract` registers that exact path **three times**
+  (the file must keep exactly 3 `<form>` tags — fewer trips `overRegistered`, more trips the
+  unregistered check), and a new `.store.ts` would drag four bare `"Try again."` strings into
+  `write-error-policy`'s scope mid-refactor. The overflow menu and the reaction picker are the
+  16th and 17th `appModal`; **the sheet deliberately is not one** — `ModalDirective` hard-sets
+  `role="dialog" aria-modal="true"`, which on a permanently visible peek sheet would tell a screen
+  reader the rest of the page is inert.
+- **The reactions row reverses F-141 deliberately** — chips only for emoji someone used, plus a
+  "+" opening all six. Six permanent chips floating over a photo is clutter; the spec says so, so
+  a future restoration has to argue with it. And `coverError` had been set since F-086 and
+  **rendered nowhere** — the one failure on this screen its author could not see. It renders now.
+
+The 36px-glass-in-a-44px-hit-box pattern (`h-11 w-11 -m-1` wrapping an `h-9 w-9` disc) satisfies
+the handoff's circles and F-227's floor at once, on all four circular controls. Five new spec
+files plus `src/testing/photo-detail-harness.ts` close gaps that were at **zero coverage**: the
+blocked-uploader dead end (a privacy boundary), Download, keyboard navigation, per-slide repair
+(the static guard passes on one match, so only a behavioural test stops a neighbour rotting), and
+focus-on-Cancel for the delete confirm.
+
+**1098 specs / 175 script tests** measured on the merge of this work with design 1d above, lint,
+both typechecks, `verify:deploy` green. Build **595.50 kB raw / 149.17 kB transfer**, against
+1d's 591.33 — and the increase is **stylesheet, not JavaScript**: `photo-detail-component`
+remains a 51 kB lazy chunk, while the viewer's new utilities land in Tailwind's single global
+CSS, which ships eagerly no matter which component asked for them. Measured directly against the
+pre-1d base, that comparison was +3.71 kB total with +3.66 kB of it in `styles.css`. Nothing
+escaped the eager JS graph, but the 600 kB warning now has **~4.5 kB of headroom** — worth
+knowing before the next screen, since a per-chunk budget does not exist and only this number
+moves. Live-walked on dev: keyboard paging with the counter
+tracking and history not growing, the overflow menu, the picker with a real reaction round-tripped
+and removed, the sheet through both detents, and the chrome toggle. **Not walked**: the swipe
+gesture itself (a synthetic touch cannot drive native scroll-snap), Download, and Delete.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`

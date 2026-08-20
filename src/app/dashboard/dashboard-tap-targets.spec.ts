@@ -111,6 +111,9 @@ describe('DashboardComponent — tap targets meet the 44 px floor', () => {
     expect(names).toContain('Mark read');
     expect(names.some((n) => n.startsWith('Dismiss notification'))).toBeTrue();
     expect(names).toContain('Accept');
+    // The FAB (design 6a): measured deliberately, not incidentally — it is the
+    // only way to create an experience from this screen now.
+    expect(names).toContain('New experience');
   });
 
   it('gives the stylesheet to the test, so the measurements mean something', () => {

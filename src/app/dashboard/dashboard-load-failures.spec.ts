@@ -76,6 +76,10 @@ describe('DashboardComponent — failed loads are not empty states', () => {
 
     fixture = TestBed.createComponent(DashboardComponent);
     fixture.detectChanges();
+    // ngOnInit re-reads invitations on arrival (carousel freshness), which
+    // would satisfy the retry assertion below before the button is pressed.
+    // Reset so a "Try again" click is the only caller these specs can see.
+    loadMyInvites.calls.reset();
   }
 
   const text = () => fixture.nativeElement.textContent as string;
