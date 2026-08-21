@@ -5,7 +5,18 @@ import { SupabaseService } from '../core/supabase.service';
 import { ExperienceMember } from '../dashboard/experience';
 import { ExperienceContext } from './experience-context';
 import { toSplitMethod } from '../core/db-enums';
-import { Share, SplitMethod, balanceParticipants, netBalances, outstandingOnly, toCents } from './expense-math';
+import {
+  ExpenseForSettleUp,
+  Share,
+  SplitMethod,
+  balanceParticipants,
+  isFullySettled,
+  netBalances,
+  outstandingOnly,
+  settleUpPairs,
+  settledShareProgress,
+  toCents,
+} from './expense-math';
 import { PaymentHandles } from './payment-links';
 import { RefreshGate } from './refresh-gate';
 
@@ -275,6 +286,47 @@ export class ExpensesStore {
     return this.balances().find((balance) => balance.member.id === userId)?.cents ?? 0;
   });
 
+  /** The rows reshaped for the pure settle-up math (design 1f). */
+  private readonly forSettleUp = computed<ExpenseForSettleUp[]>(() =>
+    this.expenses().map((expense) => ({
+      description: expense.description,
+      paidBy: expense.paidById,
+      splits: expense.splits.map((split) => ({
+        id: split.id,
+        userId: split.memberId,
+        amountCents: split.amountCents,
+        isPaid: split.isPaid,
+      })),
+    })),
+  );
+
+  /**
+   * The who-pays-whom cards (design 1f): everything outstanding between me and
+   * each counterparty, aggregated per person and per direction. Never netted
+   * across directions — `settleUpPairs` documents why.
+   */
+  readonly settlePairs = computed(() => settleUpPairs(this.forSettleUp(), this.authService.userId() ?? ''));
+
+  /** Group settling progress for the headline's bar: settled vs total non-payer shares. */
+  readonly settledProgress = computed(() => settledShareProgress(this.forSettleUp()));
+
+  /** Total spend across every expense — the tab's quiet context line. */
+  readonly tripTotalCents = computed(() =>
+    this.expenses().reduce((sum, expense) => sum + expense.amountCents, 0),
+  );
+
+  /** Expenses with anything still unsettled — the default "All expenses" list. */
+  readonly activeExpenses = computed(() => {
+    const shaped = this.forSettleUp();
+    return this.expenses().filter((_, i) => !isFullySettled(shaped[i]));
+  });
+
+  /** Fully-settled expenses — the History view. */
+  readonly settledExpenses = computed(() => {
+    const shaped = this.forSettleUp();
+    return this.expenses().filter((_, i) => isFullySettled(shaped[i]));
+  });
+
   /**
    * Unsettled shares the current user owes someone else — the settle-up list.
    *
@@ -357,9 +409,9 @@ export class ExpensesStore {
    */
   readonly settling = signal<ReadonlySet<string>>(new Set());
 
-  async markSplitPaid(splitId: string): Promise<void> {
+  async markSplitPaid(splitId: string): Promise<boolean> {
     if (this.settling().has(splitId)) {
-      return;
+      return false;
     }
 
     this.error.set(null);
@@ -382,10 +434,11 @@ export class ExpensesStore {
           await this.load();
         }
         this.error.set(describeRpcWriteError(error, "Couldn't mark that as paid. Try again."));
-        return;
+        return false;
       }
 
       await this.load();
+      return true;
     } finally {
       // Released in a finally so a thrown error cannot leave the row stuck
       // disabled with no way back.
@@ -394,6 +447,26 @@ export class ExpensesStore {
         next.delete(splitId);
         return next;
       });
+    }
+  }
+
+  /**
+   * Settles every split behind an aggregated who-pays-whom card (design 1f).
+   *
+   * Sequential rather than parallel because each success re-loads, and
+   * parallel calls would race their re-reads; it stops on the first failure —
+   * the error is on screen, the failed split and everything after it stay
+   * unsettled, and the card simply recomputes with the remainder. In-flight
+   * ids are skipped rather than aborting, matching the per-split guard.
+   */
+  async markSplitsPaid(splitIds: readonly string[]): Promise<void> {
+    for (const splitId of splitIds) {
+      if (this.settling().has(splitId)) {
+        continue;
+      }
+      if (!(await this.markSplitPaid(splitId))) {
+        return;
+      }
     }
   }
 

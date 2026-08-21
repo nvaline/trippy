@@ -60,6 +60,16 @@ describe('ExpensesTabComponent — leaving for a payment app', () => {
           useValue: expensesStoreStub({
             expenses: signal([iOweEntry.expense]),
             iOwe: signal([iOweEntry]),
+            // The pair card (design 1f) is what renders the pay links now.
+            settlePairs: signal([
+              {
+                counterpartyId: ada.id,
+                direction: 'iOwe' as const,
+                totalCents: 4000,
+                splitIds: ['s1'],
+                descriptions: ['Dinner'],
+              },
+            ]),
             myUserId: signal('me'),
             handles: signal({
               [ada.id]: { venmo: 'ada-pays', cashapp: null, paypal: null, zelle: null },
@@ -73,6 +83,7 @@ describe('ExpensesTabComponent — leaving for a payment app', () => {
             experience: { id: 'e1', name: 'Kyoto', members: [me, ada] },
             isMe: (m: { id: string }) => m.id === 'me',
             isDeparted: () => false,
+            me: () => me,
             resolveAuthor: (id: string) => [me, ada].find((m) => m.id === id) ?? me,
           },
         },

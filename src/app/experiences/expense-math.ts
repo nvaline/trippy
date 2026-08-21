@@ -194,3 +194,117 @@ export function netBalances(expenses: readonly ExpenseForBalance[]): Map<string,
 
   return balances;
 }
+
+/** What the settle-up aggregation needs to know about an expense (design 1f). */
+export interface ExpenseForSettleUp {
+  description: string;
+  paidBy: string;
+  splits: readonly { id: string; userId: string; amountCents: number; isPaid: boolean }[];
+}
+
+/**
+ * One aggregated settle-up card: everything outstanding between the viewer and
+ * one other person, in one direction.
+ *
+ * Aggregated per counterparty rather than per share (owner decision, design
+ * 1f): "You pay Maya $64" across two dinners is one Venmo transaction, not two.
+ * The per-split granularity the settlement RPC needs is preserved in
+ * `splitIds` — a Mark-paid on the aggregated card settles each of them — and
+ * the per-split controls survive inside the expense's expanded detail, so
+ * nothing about HOW settlement is recorded changed, only how it is offered.
+ */
+export interface SettlePair {
+  counterpartyId: string;
+  /** 'iOwe': the viewer pays them. 'owesMe': they pay the viewer. */
+  direction: 'iOwe' | 'owesMe';
+  totalCents: number;
+  /** Every unsettled split behind this card, for Mark paid to walk. */
+  splitIds: string[];
+  /** Distinct expense descriptions, in input order (the store loads newest first). */
+  descriptions: string[];
+}
+
+/**
+ * The who-pays-whom cards: unsettled shares grouped by counterparty.
+ *
+ * Sorted debts-you-owe first (largest first), then debts owed to you (largest
+ * first) — the actionable direction leads. Ties break on counterparty id so
+ * the order is stable between loads.
+ */
+export function settleUpPairs(expenses: readonly ExpenseForSettleUp[], myUserId: string): SettlePair[] {
+  const pairs = new Map<string, SettlePair>();
+
+  const pairFor = (counterpartyId: string, direction: SettlePair['direction']): SettlePair => {
+    const key = `${direction}:${counterpartyId}`;
+    let pair = pairs.get(key);
+    if (!pair) {
+      pair = { counterpartyId, direction, totalCents: 0, splitIds: [], descriptions: [] };
+      pairs.set(key, pair);
+    }
+    return pair;
+  };
+
+  for (const expense of expenses) {
+    for (const split of expense.splits) {
+      if (split.isPaid || split.userId === expense.paidBy) {
+        continue;
+      }
+      let pair: SettlePair;
+      if (split.userId === myUserId) {
+        pair = pairFor(expense.paidBy, 'iOwe');
+      } else if (expense.paidBy === myUserId) {
+        pair = pairFor(split.userId, 'owesMe');
+      } else {
+        continue;
+      }
+      pair.totalCents += split.amountCents;
+      pair.splitIds.push(split.id);
+      if (!pair.descriptions.includes(expense.description)) {
+        pair.descriptions.push(expense.description);
+      }
+    }
+  }
+
+  return [...pairs.values()].sort((a, b) => {
+    if (a.direction !== b.direction) {
+      return a.direction === 'iOwe' ? -1 : 1;
+    }
+    return b.totalCents - a.totalCents || a.counterpartyId.localeCompare(b.counterpartyId);
+  });
+}
+
+/**
+ * Group settling progress: settled vs total across every NON-payer share.
+ *
+ * The payer's own share is excluded from both counts — it is a no-op debt
+ * (they are credited the amount and charged their portion of it), so counting
+ * it would put permanently-unsettleable shares in the denominator and the bar
+ * could never fill.
+ */
+export function settledShareProgress(expenses: readonly ExpenseForSettleUp[]): { settled: number; total: number } {
+  let settled = 0;
+  let total = 0;
+  for (const expense of expenses) {
+    for (const split of expense.splits) {
+      if (split.userId === expense.paidBy) {
+        continue;
+      }
+      total += 1;
+      if (split.isPaid) {
+        settled += 1;
+      }
+    }
+  }
+  return { settled, total };
+}
+
+/**
+ * Whether an expense belongs in History (design 1f): every non-payer share is
+ * paid, so nothing about it is actionable.
+ *
+ * Vacuously true for an expense split only to its payer — no debt ever
+ * existed, so there is nothing to act on and it files straight into History.
+ */
+export function isFullySettled(expense: ExpenseForSettleUp): boolean {
+  return expense.splits.every((split) => split.isPaid || split.userId === expense.paidBy);
+}

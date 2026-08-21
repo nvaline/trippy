@@ -67,12 +67,22 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
 
   /** The expense card whose description matches, so queries stay per-card. */
   function card(description: string): HTMLElement {
-    const cards = Array.from(fixture.nativeElement.querySelectorAll('.rounded-xl')) as HTMLElement[];
+    const cards = Array.from(fixture.nativeElement.querySelectorAll('.rounded-2xl')) as HTMLElement[];
     const match = cards.find((el) => el.textContent!.includes(description));
     if (!match) {
       throw new Error(`no card renders "${description}"`);
     }
     return match;
+  }
+
+  /** Design 1f: the split detail and Delete live one tap deeper, behind the row. */
+  function expand(description: string): HTMLElement {
+    const toggle = card(description).querySelector('button[aria-expanded]') as HTMLButtonElement;
+    if (toggle.getAttribute('aria-expanded') !== 'true') {
+      toggle.click();
+      fixture.detectChanges();
+    }
+    return card(description);
   }
 
   function buttonIn(root: HTMLElement, label: string): HTMLButtonElement {
@@ -91,7 +101,7 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
 
   /** Async since F-290: the Delete press re-reads before the confirm renders. */
   async function openConfirm(description: string): Promise<HTMLElement> {
-    const root = card(description);
+    const root = expand(description);
     buttonIn(root, 'Delete').click();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -112,6 +122,12 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
           provide: ExpensesStore,
           useValue: expensesStoreStub({
             expenses,
+            // Aliased so every fixture expense renders in the one visible list —
+            // this suite is about the delete confirm, not the History filter,
+            // which has its own math specs and expenses-history.spec.ts. (In
+            // the real store the fully-settled "Lift tickets" would live in
+            // History; its Delete flow there is identical.)
+            activeExpenses: expenses,
             // The pre-confirm re-read lands here. Counted, and overridable per
             // spec via `onLoad` so the F-290 cases can deliver "the settlement
             // from the other device" as the fetch result.
@@ -261,7 +277,7 @@ describe('ExpensesTabComponent — deleting a settled expense warns first', () =
         return gate;
       };
 
-      const root = card('Groceries');
+      const root = expand('Groceries');
       buttonIn(root, 'Delete').click();
       fixture.detectChanges();
 

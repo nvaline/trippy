@@ -70,7 +70,11 @@ describe('an expense names people the roster learns about late (F-293)', () => {
       providers: [
         { provide: ReceiptScanService, useValue: receiptScanServiceStub() },
         provideRouter([]),
-        { provide: ExpensesStore, useValue: expensesStoreStub({ expenses: signal([expense]) }) },
+        {
+          provide: ExpensesStore,
+          // Both signals: the compact rows render from activeExpenses (design 1f).
+          useValue: expensesStoreStub({ expenses: signal([expense]), activeExpenses: signal([expense]) }),
+        },
         {
           provide: ExperienceContext,
           useValue: {
@@ -105,6 +109,12 @@ describe('an expense names people the roster learns about late (F-293)', () => {
 
   const text = (): string => (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
 
+  /** Design 1f: the split rows live one tap deeper, behind the compact row. */
+  function expand(): void {
+    (fixture.nativeElement.querySelector('button[aria-expanded]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+  }
+
   beforeEach(async () => {
     await render();
   });
@@ -112,7 +122,7 @@ describe('an expense names people the roster learns about late (F-293)', () => {
   it('shows the placeholder while the payer is genuinely unknown', () => {
     // The starting state, asserted so the correction below cannot pass vacuously
     // against a spec that never showed a placeholder in the first place.
-    expect(text()).toContain('paid by Unknown user');
+    expect(text()).toContain('Unknown user paid');
   });
 
   it('names the payer once the roster catches up, without re-loading', () => {
@@ -122,13 +132,14 @@ describe('an expense names people the roster learns about late (F-293)', () => {
     members.set([me, late]);
     fixture.detectChanges();
 
-    expect(text()).toContain('paid by Dev One');
+    expect(text()).toContain('Dev One paid');
     expect(text()).not.toContain('Unknown user');
   });
 
   it('names the split member too, not just the payer', () => {
     // `splits[].member` had the identical eager capture, and it is the surface
     // that renders "(no longer a member)" beside a live debt (F-285).
+    expand();
     members.set([me, late]);
     fixture.detectChanges();
 
@@ -139,6 +150,7 @@ describe('an expense names people the roster learns about late (F-293)', () => {
   it('marks the payer departed only while they are actually off the roster', () => {
     // Guard against the opposite failure: resolving reactively must not also
     // suppress the departed marker for someone who really did leave.
+    expand();
     expect(text()).toContain('no longer a member');
   });
 });
