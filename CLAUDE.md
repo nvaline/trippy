@@ -2395,6 +2395,42 @@ Mark paid** — the aggregated row included a real unsettled expense of the owne
 would have altered real data; it rests on the reworked spec and 1f's own prior live proof. Dev left
 as found (probes deleted, handles reset; the owner's own data untouched).
 
+**Expenses re-reads stopped unmounting the tab (2026-08-21, owner-reported) — client-only.** The
+report was "the screen does a reload of some sort before allowing the user to confirm delete", and
+the diagnosis matters more than the fix: F-290's pre-confirm re-read was CORRECT (the settled-share
+warning must be computed from fresh rows before `is_paid` can be destroyed) — what was wrong is
+that `load()` flipped the store's global `loading` flag, and the template unmounts the headline,
+both settle sections and the entire expense list while it is true. Every re-read blinked the whole
+tab into skeletons: tab entry (F-113), every post-mutation reconcile, and the F-290 check — where
+it fired mid-gesture, under the user's finger, which is why it was the one that got reported.
+Three things worth not rediscovering:
+
+- **`loading` now means "fetching with nothing trustworthy to show", not "fetching".** A re-read
+  keeps the rows already on screen — which is what the user was looking at anyway — and swaps them
+  in one change-detection pass. Two cases stay LOUD, and each is an invariant, not a nicety: a
+  first-ever load (rendering an empty store would show "$0.00 · settled up" built from nothing,
+  F-229), and a re-read after a FAILED load ("Balances unavailable" marks the rows stale, and a
+  quiet retry would swap that marker for the stale numbers themselves for the length of the fetch,
+  F-218). The gate is `everLoaded && !loadFailed()` — "ever loaded", not "has rows", so an empty
+  trip doesn't flash "Loading balances…" over "Nothing to split yet" on every tab entry.
+- **Only a real store over a DEFERRED fetch can hold this contract.** Every component suite stubs
+  `loading`, and the existing real-store harness resolves instantly — during-the-fetch assertions
+  need a thenable whose resolve is held. Four specs in `expenses-store-derived.spec.ts` now pin
+  loud-first / quiet-re-read / loud-after-failure / quiet-when-empty; both gate mutations (always
+  loud; quiet even after failure) turned exactly their own specs red.
+- **The live proof was a MutationObserver on the reported gesture**: expand → Delete → confirm,
+  watching for the skeleton strings and headline unmount across every DOM mutation in between —
+  zero skeletons, headline never unmounted, the row stayed expanded, the confirm appeared in
+  place. The same store pattern (loud flip on every re-read) exists in the OTHER stores; expenses
+  is the one with a mid-gesture re-read, but the itinerary/shopping/photos flashes on tab entry
+  are the same disease, unfixed here on scope.
+
+**1311 specs** (up from 1307), **181 script tests**, lint, both typechecks, build **606.23 kB raw /
+150.97 kB transfer**, `verify:deploy`, `db:check-sync` — green by exit code. The lint-pipeline trap
+fired AGAIN (`lint | tail` exits with tail's code, letting a commit chain past a lint error) —
+second time today; check lint's own tail line before chaining, or commit separately. Dev left as
+found.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
