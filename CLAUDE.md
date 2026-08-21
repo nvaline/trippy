@@ -1962,10 +1962,20 @@ transfer**, `verify:deploy` (11 origins), `db:check-sync`, `check-ledger` — gr
 Live-walked on dev: the modal's calendar row on a seeded event (Google href verified prefilled;
 the real `.ics` blob captured in-page — floating DTSTART, escaped `LOCATION:Kyoto\, Japan`, UID,
 filename), and the feed sheet end to end (mint on open, URL + warning + cid/webcal links, Reset
-swapping the URL in place through the real RPC). **Production is untouched**: the migration, the
-function deploy (`--no-verify-jwt`), and only then the client — F-146's ordering, awaiting the
-owner. **Not verified anywhere: a real calendar app's poll cycle** — Google's "From URL" flow
-against dev's feed is a by-hand check worth doing once.
+swapping the URL in place through the real RPC). **Production caught up the same day** (owner-approved): backup first
+(`trippy-production-20260821T185607Z.dump`, 432 kB, 828 TOC entries, 182 rows across 37 tables —
+up from 176/36 that morning), dry-run confirmed (banner + `dryRun: true`, exactly the one
+migration), pushed, then verified three ways — `db:check-live` **225 columns, 77 policies, 29
+indexes** on production matching dev, parity **70/70 both ways**, and the grants read DIRECTLY
+(`has_function_privilege`/`has_table_privilege`, since grants are outside check-live's scope):
+both RPCs authenticated-only, the token table dark to both client roles, `delete_my_account`'s
+body carrying the cleanup. The function deployed to production `--no-verify-jwt` while the link
+was still there, and its boundary smoke-tested anonymously: bogus/malformed/missing token all
+**404 through the gateway** (so the public deploy took), POST 405. The link was switched back to
+dev afterward. **The client is not deployed** — it rides the PR merge (F-146's safe direction:
+the RPCs it calls now exist on both projects). **Not verified anywhere: a real calendar app's
+poll cycle** — Google's "From URL" flow against either project's feed is a by-hand check worth
+doing once.
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
