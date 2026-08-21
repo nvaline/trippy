@@ -39,15 +39,24 @@
        themes. The two exceptions are deliberate and carry the accent the theme
        repaints — the composer's send button and a reaction chip that is yours. -->
   <div class="fixed inset-0 bg-black overflow-hidden select-none">
-    <!-- The pager. Native scroll-snap does the 1:1 finger tracking, the
-         momentum and the rubber-band at the ends; no JS runs during the drag.
-         `overscroll-x-contain` stops a swipe past the last photo from becoming
-         a browser back-navigation. -->
+    <!-- The pager, vertical. Native scroll-snap does the 1:1 finger tracking,
+         the momentum and the rubber-band at the ends; no JS runs during the
+         drag.
+
+         `overscroll-y-contain` is load-bearing on this axis in a way its
+         horizontal predecessor was not: unconstrained, a pull past the FIRST
+         photo chains to the document and Chrome on Android turns it into
+         pull-to-refresh — reloading the app out from under someone looking at
+         a picture. It also still stops a flick past the last one from becoming
+         a browser navigation.
+
+         The slides are a flex COLUMN, so `h-full` is the stride and the
+         arithmetic in onPagerScroll measures it off the slides themselves. -->
     <div
       #pagerTrack
       (scroll)="onPagerScroll($event)"
-      class="absolute inset-0 flex snap-x snap-mandatory overscroll-x-contain"
-      [class]="sheetExpanded() ? 'overflow-x-hidden' : 'overflow-x-auto'"
+      class="absolute inset-0 flex flex-col snap-y snap-mandatory overscroll-y-contain"
+      [class]="sheetExpanded() ? 'overflow-y-hidden' : 'overflow-y-auto'"
     >
       @for (ref of slides(); track ref.id; let i = $index) {
         <div class="relative shrink-0 w-full h-full snap-center flex items-center justify-center">
@@ -219,41 +228,55 @@
       </p>
     }
 
-    <!-- Removed on phones per the design, kept from `sm` up: a desktop mouse
-         with no trackpad and no horizontal scroll would otherwise have no way
-         at all to change photos, and no test in this repo can see that. -->
-    @if (prevPhotoId(); as prevId) {
-      <a
-        [routerLink]="['/experiences', experience()!.id, 'photos', prevId]"
-        [replaceUrl]="true"
-        aria-label="Previous photo"
-        class="absolute left-3 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-black/40 backdrop-blur-sm text-white hidden sm:flex items-center justify-center hover:bg-black/60 transition-opacity duration-150 motion-reduce:transition-none"
+    <!-- Removed on phones per the design, kept from `sm` up. The original
+         reason has genuinely weakened with the axis — a mouse wheel scrolls
+         vertically, so a trackpad-less desktop is no longer stranded the way
+         it was with a horizontal pager. They stay because they are the only
+         VISIBLE way to change photos on a desktop (a wheel is discoverable
+         only by trying it), and because they are real `<a href>`s: they work
+         with JS off, which no gesture does.
+
+         Stacked in one column on the right edge rather than split left/right:
+         up is up, and the bottom of the screen is already spoken for by the
+         caption block and the sheet's peek. -->
+    @if (prevPhotoId() || nextPhotoId()) {
+      <div
+        class="absolute right-3 top-1/2 -translate-y-1/2 z-20 hidden sm:flex flex-col gap-2 transition-opacity duration-150 motion-reduce:transition-none"
         [class.opacity-0]="!chromeVisible()"
         [class.pointer-events-none]="!chromeVisible()"
       >
-        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-        </svg>
-      </a>
-    }
-    @if (nextPhotoId(); as nextId) {
-      <a
-        [routerLink]="['/experiences', experience()!.id, 'photos', nextId]"
-        [replaceUrl]="true"
-        aria-label="Next photo"
-        class="absolute right-3 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-black/40 backdrop-blur-sm text-white hidden sm:flex items-center justify-center hover:bg-black/60 transition-opacity duration-150 motion-reduce:transition-none"
-        [class.opacity-0]="!chromeVisible()"
-        [class.pointer-events-none]="!chromeVisible()"
-      >
-        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-        </svg>
-      </a>
+        @if (prevPhotoId(); as prevId) {
+          <a
+            [routerLink]="['/experiences', experience()!.id, 'photos', prevId]"
+            [replaceUrl]="true"
+            aria-label="Previous photo"
+            class="h-11 w-11 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60"
+          >
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+            </svg>
+          </a>
+        }
+        @if (nextPhotoId(); as nextId) {
+          <a
+            [routerLink]="['/experiences', experience()!.id, 'photos', nextId]"
+            [replaceUrl]="true"
+            aria-label="Next photo"
+            class="h-11 w-11 rounded-full bg-black/40 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/60"
+          >
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </a>
+        }
+      </div>
     }
 
     <!-- Collapsing the sheet by tapping the photo above it. Rendered only when
-         expanded, and it is also what stops a horizontal swipe reaching the
-         pager while the sheet owns the screen. -->
+         expanded, and it is also what stops a swipe reaching the pager while
+         the sheet owns the screen — which matters more now that both use the
+         same axis: without it, flicking up over the photo to get back to the
+         thread would page to the next photo instead. -->
     @if (sheetExpanded()) {
       <button
         type="button"

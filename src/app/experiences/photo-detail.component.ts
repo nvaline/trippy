@@ -238,7 +238,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
   protected collapseSheet(): void {
     this.sheetExpanded.set(false);
     // The track's overflow flips back on; re-park it on the active slide in
-    // case toggling overflow-x moved scrollLeft.
+    // case toggling overflow-y moved scrollTop.
     this.syncPagerToActive('auto');
   }
 
@@ -323,8 +323,13 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
 
     const dx = event.clientX - this.sheetStartX;
     const dy = event.clientY - this.sheetStartY;
-    // Vertical, decisively: a mostly-horizontal drag across the handle is
-    // someone reaching for the pager, not asking for the thread.
+    // Vertical, decisively — and since the pager went vertical too, the
+    // dominance test is no longer about telling two axes apart. The sheet and
+    // the pager now share a gesture and are separated by WHERE it starts: the
+    // sheet is a z-30 sibling of the track, not a descendant, so a drag begun
+    // on the handle never reaches the pager's scroll container and a drag
+    // begun on the photo never reaches this handler. What survives here is the
+    // threshold — an idle wobble on a tap must not toggle the detent.
     if (Math.abs(dy) < SHEET_SWIPE_THRESHOLD_PX || Math.abs(dy) <= Math.abs(dx)) {
       return;
     }
@@ -386,16 +391,16 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     }
 
     // Measured from the slides themselves rather than assumed to be the
-    // viewport width, so a styling change cannot desynchronise the arithmetic
+    // viewport height, so a styling change cannot desynchronise the arithmetic
     // from what is on screen (the dashboard carousel's rule).
     const stride =
-      (track.children[1] as HTMLElement).offsetLeft - (track.children[0] as HTMLElement).offsetLeft;
+      (track.children[1] as HTMLElement).offsetTop - (track.children[0] as HTMLElement).offsetTop;
     if (stride <= 0) {
       return;
     }
 
-    const index = Math.round(track.scrollLeft / stride);
-    if (Math.abs(track.scrollLeft - index * stride) > PAGER_SNAP_TOLERANCE_PX) {
+    const index = Math.round(track.scrollTop / stride);
+    if (Math.abs(track.scrollTop - index * stride) > PAGER_SNAP_TOLERANCE_PX) {
       return;
     }
 
@@ -439,7 +444,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       return;
     }
     try {
-      track.scrollTo({ left: index * track.clientWidth, behavior });
+      track.scrollTo({ top: index * track.clientHeight, behavior });
     } catch {
       // jsdom and older engines have no scrollTo options object; the pager is
       // an enhancement over a route that already works.
@@ -518,10 +523,15 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (event.key === 'ArrowLeft') {
+    // Up/Down match the axis the pager actually moves on; Left/Right are kept
+    // as aliases rather than retired. Dropping them would remove a working
+    // path for no gain — and `preventDefault` matters more now than it did
+    // horizontally, because Up/Down would ALSO scroll the track natively, so
+    // without it one press moves two slides.
+    if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
       event.preventDefault();
       this.goToIndex(this.activeIndex() - 1, true);
-    } else if (event.key === 'ArrowRight') {
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
       event.preventDefault();
       this.goToIndex(this.activeIndex() + 1, true);
     }
