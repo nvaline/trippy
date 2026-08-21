@@ -2448,6 +2448,65 @@ store-refusal path (both spec- and mutation-covered), and everything PR C owns �
 ship dormant, server-side only. **The migration must reach production before any Getting-there
 client merges** (F-146's ordering); production has NOT been pushed as of this entry.
 
+**Getting there surfaces (PR B, 2026-08-21): chat cards and derived itinerary rows — client-only,
+stacked on PR A.** The share trigger's system line ("X's flight was added to the itinerary") is
+now true and tappable: chat renders travel lines as cards, and the itinerary derives read-only
+travel rows onto the agenda rail plus marker chips onto the calendar grid. Six things worth not
+rediscovering:
+
+- **Resolution failing is a state, not an error.** The card resolves from `TravelPlansStore`
+  (shell-provided, no per-card fetch); a plan that is removed — or UNSHARED, which the select
+  policy then hides from everyone else — simply stops resolving, and the row falls back to its
+  own text, which still reads true. One refresh attempt per unresolved plan id
+  (`attemptedTravelRefresh`), so a deleted plan's card settles on the pill instead of polling —
+  needed because the system line arrives over realtime and the plans store deliberately has no
+  realtime binding (F-286). Both halves proven live: a REST-inserted drive's card appeared and
+  resolved through that one-shot refresh, and after its plan was deleted the card degraded to
+  the pill on the next tab entry.
+- **Both footer actions withdraw once my plan covers that direction+day (F-106)** — the unique
+  constraint's client mirror. "I'm on this flight too" copies the flight as my own SHARED plan
+  in one tap (an insert, never an edit of theirs; refusals surface through the store's
+  `actionError`, now rendered on the chat tab — an error signal nothing renders is a silent
+  failure); "Add yours" opens the board with the sheet preset via router state (the openInvite
+  precedent, consumed with replaceState). Live: one tap on the copy produced "Your flight"
+  through the realtime line and BOTH cards' footers withdrew.
+- **The sheet's direction is fixed at OPEN time now** (`sheetDirection`), not read from the chip
+  at submit — PR A's shape, subtly wrong twice over: a background refresh can reshape the chip
+  list mid-edit, and a sheet opened from a chat card can target a chip that does not exist yet.
+  The entry-state spec presets a MID-TRIP day for exactly that reason: on a boundary day the
+  chip always resolves and the mutation is invisible.
+- **Derived rows are never `itinerary_items` rows**, so the calendar feed (server-side, reads
+  itinerary_items) and the RSVP machinery cannot see them by construction, and the agenda's
+  empty state counts them (travel rows with zero events must not read "Nothing planned yet").
+  The calendar's hour rail widens to reach an off-hours landing — without that a 6 AM arrival
+  renders above the grid's top edge. Known cosmetic limit: two plans at the SAME minute stack
+  their full-width markers (the agenda shows both).
+- **A blocked member's plan stays visible on every surface, pinned by spec** — the blocks
+  feature's functional-data doctrine (the expenses-splits reasoning): who arrives when is
+  coordination data the group depends on. The travel system line is author-less, so chat's
+  block filter passes it by the same rule as every system message.
+- **`ChatMessage` gained `travelPlanId`, and the realtime mapping is pinned in the REAL store**
+  (`chat-message-order.spec.ts`): a payload with the column dropped would render as a pill on
+  every open tab while a reload showed the card — the F-146 delete-column shape. Adding the
+  field to the interface broke six spec fixture factories (compile errors, F-152 working as
+  designed), and the two new injections (TravelPlansStore into both tabs, Router/ActivatedRoute
+  into the itinerary tab) broke 74 specs across 14 suites — F-285's shape for the third
+  release running; `travelPlansStoreStub` already existed, so the fix was providers, not a new
+  factory.
+
+Mutation run from the committed tree, five breaks, each caught by exactly its predicted spec:
+the copy action's coverage check dropped, the copy landing private, the timeless-row sink
+inverted, the hour-rail widening removed, and the submit direction read from the chip again.
+Full gate green by exit code: lint, both typechecks, **1363 specs** (twice, different random
+orders), **181 script tests**, build **607.72 kB raw / 151.14 kB transfer** (the standing 600 kB
+warning), `verify:deploy`, `db:check-sync`. Live-walked on dev with two accounts on a throwaway
+trip, end to end: card → copy → F-106 withdrawal, agenda interleave (8:00 event above the two
+9:48 landings), calendar marker, "Add yours" → board with the Leaving chip selected and the
+sheet on 08/28 with history.state consumed, the deleted-plan pill fallback, and the trip's
+cascade verified clean by re-read. **Not live-verified**: the blocked-plan doctrine (spec-only —
+the walk's two accounts have no block between them) and the refused-copy error line (spec-only).
+No migration; rides PR A's, so the same production-first ordering gates the merge.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
