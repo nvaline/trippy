@@ -1626,6 +1626,149 @@ Trippy swatch still showing its real gradient) before flipping back to Trippy. B
 `zelle-payment-option`, since that PR's fourth payment provider needed to already exist here
 rather than going stale the moment it merges.
 
+**The chat tab is design 11a/11b (2026-08-20): event cards, reactions, a real composer menu,
+and a keyboard-docking bottom nav — and dev is one migration ahead of production.** The third
+Claude-web handoff for this tab (`design/chat/README.md` + two mocks) asked for more than a
+reskin: chat had zero reaction support, zero attachment actions, and no keyboard-aware layout at
+all, confirmed by reading the code before building rather than assumed from the mock. All three
+got built in full, per the owner's own choice at each decision point rather than deferred.
+`20260821014633_add_chat_message_reactions.sql` adds `chat_message_reactions` — id, message_id,
+user_id, emoji, a `unique(message_id, user_id, emoji)`, the same six-emoji check constraint
+`reactions` already carries — with three RLS policies mirroring `reactions`' own (membership
+redirected through `chat_messages.experience_id`) and, critically, an `alter publication
+supabase_realtime add table` entry in the same migration: F-286's rule is that one binding on an
+unpublished table silences the *entire* channel it joins, and reactions bind onto chat's existing
+single channel.
+
+Seven things worth not rediscovering:
+
+- **"Share an event" needed zero schema change.** `chat_messages.itinerary_item_id` carries no FK
+  and its INSERT policy places no constraint on the column, and the sync/tombstone triggers were
+  already written expecting a member's own message to link an item —
+  `sync_chat_with_itinerary_item()`'s own comment says so. The card's rendering key just widened
+  from `authorId === null` (system-generated only) to `itineraryItemId !== null` (system or
+  member-shared alike), and the card reads the title/time/actor line from the **resolved
+  `ItineraryItem`**, never from `message.text` — the placeholder body a share writes is never
+  displayed. Two new modal-free `ItineraryStore` methods carry this:
+  `resolveItemForCard`/`joinItemById`, both built from the store's existing private
+  `fetchItineraryItem()` and `findConflicts()`/`addAttendee()` so a card's Join button routes a
+  conflict through the shell's *existing* `pendingConflict` dialog with no new UI.
+- **The widened key broke something the mock never showed a picture of, and the live walk is what
+  caught it.** A card ignores `message.text` by design — so once `delete_chat_message` tombstones a
+  member's own share (`text` → null), the card kept rendering exactly as before: title, meta, a
+  live Join button, forever. The confirm dialog's "everyone will see 'Message deleted'" was a lie.
+  Two fixes, both mutation-verified and live-verified: the card branch first checks
+  `message.text === null && message.itineraryItemId` and renders a dashed-border tombstone instead
+  (system cards never reach it — `delete_chat_message` refuses a null-author row, so `text` can
+  only go null on a share); and the card itself gained the same outside-bubble delete button the
+  per-person bubbles already had, gated by the same `canDelete()` — which a system card never
+  passes, since `!message.authorId` refuses it before the role check.
+- **Reactions follow chat's own no-optimism convention, not the photo viewer's.** `toggleReaction`
+  writes the insert/delete and stops; the badge updates only when the realtime INSERT/DELETE comes
+  back over the channel, the same one-code-path reasoning `sendMessage()` already uses. Live
+  cross-account proof: a raw REST insert as `dev1` (bypassing the UI entirely) put a 👍 badge on
+  Nick's already-open tab with no reload, and the matching DELETE removed it the same way — both
+  realtime bindings confirmed working, not just the fetch-then-render path.
+- **The composer's "+" menu collapses to one photo action, matching Timeline's own precedent.**
+  `TimelineTabComponent`'s existing upload input carries no `capture` attribute — the native picker
+  already offers library-or-camera through one input — so "Add photos" reuses
+  `TimelinePhotoStore.uploadPhotos()` verbatim (same store, same shell-level provider, zero new
+  wiring) rather than the mock's three-way split. The chat announcement
+  (`📷 Shared N photo(s)`) is posted only when `!photos.photoError()` after the upload resolves —
+  a partial or failed batch says nothing happened, because claiming a share that didn't fully land
+  is worse than staying silent.
+- **`composerFocused` lives on `ExperienceChatStore`, not a new service**, because that store is
+  already provided at the shell level for the realtime channel's sake — so the tab (which sets it
+  on focus/blur) and the shell (which reads it to gate the bottom nav) share one instance for free.
+  The nav is gated with `@if`, not a CSS class: an in-flow `shrink-0` flex child has to stop
+  occupying layout space for the composer to actually dock down, not merely go invisible in place.
+  A `visualViewport` resize listener — the first anywhere in this app — measures the real keyboard
+  inset and pushes the composer up by exactly that gap, `DestroyRef`-scoped so navigating to
+  another tab doesn't strand the nav hidden.
+- **Eight specs broke on a store gaining a signal nothing new — F-285's exact shape, one release
+  later.** `ExperienceChatStore` had no factory in `store-stubs.ts`; eight `ExperienceDetailComponent`
+  suites hand-wrote `{ refresh: jasmine.createSpy('refresh') }` for it (a method it doesn't even
+  have, copied from a sibling store's stub) and four `ChatTabComponent` suites hand-rolled a
+  partial store inline. All twelve broke the moment the shell template started reading
+  `composerFocused()`. `experienceChatStoreStub()` is the store's ninth factory now; the four
+  direct-mount suites also gained `TimelinePhotoStore`/`ItineraryStore` stubs they'd never needed
+  before, since the composer's new menu reads both.
+- **A stub's channel matcher keyed on event type alone, and a second binding of the same type broke
+  it silently.** `chat-message-order.spec.ts` and `user-blocking.spec.ts` both hand-roll a
+  `channel.on()` stub that captured the chat_messages INSERT handler by `filter.event === 'INSERT'`
+  — correct while only one INSERT binding existed. The new reactions INSERT binding, registered
+  after it on the same channel, silently overwrote the captured reference in both suites. Fixed by
+  matching on `filter.table` too, the same fix in both files.
+
+Mutation-verified: the widened event-card key (a member-authored share rendering as a bubble
+instead of a card turns exactly the one intended spec red) and the `composerFocused`-gates-the-nav
+wiring (an unconditional `@if (true)` turns exactly the two nav-visibility specs red), each run,
+confirmed, and reverted before the real fix landed.
+
+Full gate green by exit code: lint, both typechecks, **1179 specs** (twice, different random
+orders — up from 1156), **179 script tests**, build **600.99 kB raw / 150.09 kB transfer** (990
+bytes over the 600 kB warning — a build-time warning, not a failure), `verify:deploy`,
+`db:check-sync`. Live-walked on dev end to end: a real reaction round-tripped through the picker
+and the per-emoji chip, the attach menu's "Share an event" picker posting a real card that
+resolved with a live "Going ✓", the keyboard-docking nav hiding on composer focus and restoring on
+blur, and the two bugs above caught and fixed inside the same walk rather than shipped and found
+later. **Not live-verified**: the photo-upload half of the composer menu (rests on
+`TimelinePhotoStore.uploadPhotos()`'s own prior live verification plus this feature's spec
+coverage of the glue) and the real on-screen-keyboard `visualViewport` shrink (no physical keyboard
+to drive from this automation surface — same limitation prior mobile-only checks have hit).
+
+**The migration reached production the same day** — backup first
+(`trippy-production-20260821T025822Z.dump`, 426 kB, 816 TOC entries, 176 rows across 36 tables),
+dry-run confirmed (banner + `dryRun: true`, exactly the one migration), pushed, then verified:
+`db:check-parity` **69/69 both ways**, `db:check-live` **221 columns, 77 policies, 29 indexes** on
+production matching dev exactly. The link was switched back to dev afterward. **The client is not
+deployed**, so it trails the database rather than leading it (F-146's safe direction) — the
+`chat_message_reactions` select and the `itinerary_item_id`-carrying insert both need the migration
+in place before a build reading them ships.
+
+**The dashboard's "Up next" section now holds every upcoming trip, not just the hero
+(2026-08-20), and "All experiences" is "Past Experiences" — client-only.** Owner-requested: the
+hero stays exactly as it was, but the small cards for every OTHER upcoming trip now render inside
+the same "Up next" section rather than a catch-all list mixed with past ones. What used to be
+`restExperiences` (upcoming-then-past, one list) split into `upcomingRestExperiences` (soonest
+first, rendered under the hero) and `pastExperiences` (most-recent-first, under the renamed
+heading) — both still reading the service's own strictly-ascending order, so calendar and map stay
+untouched. Three things worth not rediscovering:
+
+- **The small cards gained a third row, and it needed its own helper.** Title / location / dates
+  were two lines before (location and dates sharing one, separated by a middot); the owner asked
+  for three, with the location line dropping a trailing "United States" — most of this dashboard's
+  trips are domestic, so spelling the country out on every row was noise a domestic-only group
+  never needed. `locationForCard()` (`dashboard/experience.ts`) strips exactly a trailing `,
+  United States` (or the bare string, for a location that's just a country with nothing else),
+  never a mid-string match — matching how `location-search.service.ts` builds the string as
+  trailing comma-joined parts, so an actual place named "United States" mid-string (an embassy, a
+  shop) survives untouched. **Deliberately scoped to the small cards only** — the hero's own
+  location line was not asked to change and still shows the full string; a spec pins that split so
+  a future "let's just always use this" pass doesn't quietly widen it back onto the hero.
+- **A DOM query that reads a whole section, not a card, is a trap once a section holds two card
+  shapes.** `dashboard-hero.spec.ts`'s row-name helper used to be `a p:first-child`, which was safe
+  when a card's `<p>` was the only kind in the section — one it stopped being here, since the hero
+  itself has a `<p>` (its location/date line) that is *also* the first child of its own parent.
+  Scoped to `a .flex-1 > p:first-child` instead, which only the small card's name paragraph
+  matches. Caught immediately by the rewrite, not silently: three specs failed with 'Aug 14 – 17'
+  (the hero's own dateRange) leaking into what should have been small-card titles.
+- **Splitting one list into two changed what "no section" means**, and the existing spec suite had
+  to be re-derived rather than patched: "falls back to the most recent trip when nothing is
+  upcoming" used to assert one row list under "All experiences"; now it asserts an EMPTY upcoming
+  list under "Up next" (nothing else is upcoming) and the other past trips under "Past
+  Experiences" — two assertions standing in for the one there used to be, because the two are now
+  independently possible to get wrong.
+
+**1163 specs** (twice, different random orders), **179 script tests**, lint, both typechecks,
+build **600.49 kB raw / 150.10 kB transfer**, `verify:deploy`, `db:check-sync` — green by exit
+code. Live-walked on dev: a second upcoming trip (created live, "Second Upcoming Trip" in Joshua
+Tree) rendered as a small card directly under the hero inside "Up next", its location line reading
+"Joshua Tree, California" with "United States" dropped while the hero above it kept "Citrus
+Heights, California, United States" in full, and "Past Experiences" held the three existing past
+trips each showing their own three rows. The test trip was deleted afterward to leave dev as it
+was found. No migration — client-only, no dev/production ordering constraint.
+
 **The expenses tab is design 1f (2026-08-20): person-first settle-up — and it is client-only.**
 The fourth Claude-web handoff (`design/expenses/README.md` + one mock): the balance card +
 settle-up card + expense-card stack became a huge signed balance headline with a group

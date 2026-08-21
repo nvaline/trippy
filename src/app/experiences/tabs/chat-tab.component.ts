@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -13,13 +14,16 @@ import {
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ChatMessage } from '../../dashboard/experience';
+import { ChatMessage, ItineraryItem, formatDayHeader, formatTime } from '../../dashboard/experience';
 import { chatRows } from './chat-grouping';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
 import { ReportSheetComponent } from '../../shared/report-sheet.component';
 import { ItineraryStore } from '../itinerary.store';
+import { TimelinePhotoStore } from '../timeline-photo.store';
 import { ModalDirective } from '../../shared/modal.directive';
+import { REACTION_EMOJI, ReactionEmoji } from '../../core/db-enums';
+import { totalReactions } from '../reaction-summary';
 
 @Component({
   selector: 'app-chat-tab',
@@ -31,11 +35,18 @@ import { ModalDirective } from '../../shared/modal.directive';
 export class ChatTabComponent {
   protected readonly chat = inject(ExperienceChatStore);
   protected readonly context = inject(ExperienceContext);
+  protected readonly itinerary = inject(ItineraryStore);
+  protected readonly photos = inject(TimelinePhotoStore);
+  protected readonly REACTION_EMOJI = REACTION_EMOJI;
+  protected readonly dayHeader = formatDayHeader;
+  protected readonly time = formatTime;
 
   /** F-271: which message the report sheet is open for. */
   protected readonly reportingMessageId = signal<string | null>(null);
   /** F-146: which message the delete confirmation is open for. */
   protected readonly confirmingDeleteId = signal<string | null>(null);
+  /** Which message's reaction picker is open. */
+  protected readonly reactingToId = signal<string | null>(null);
   // Only for selectItineraryItem below. The component mediates the chat ->
   // itinerary click-through so neither store has to know the other exists.
   private readonly itineraryStore = inject(ItineraryStore);
@@ -66,6 +77,20 @@ export class ChatTabComponent {
    * deliberately scrolled up into history.
    */
   private static readonly PINNED_TO_BOTTOM_PX = 50;
+  /** How close to the top counts as "at the start of the conversation". */
+  private static readonly PINNED_TO_TOP_PX = 20;
+
+  // ---- event cards (widened key: any message with an itineraryItemId, not
+  // just author-less system rows — see shareItineraryItem()) --------------
+  //
+  // Resolved lazily, keyed by item id, from ItineraryStore.resolveItemForCard
+  // — a modal-free fetch that never pops the item-detail modal open behind
+  // this tab. Until a card's item resolves, the row falls back to rendering
+  // its own message.text (the system-generated summary, or the share
+  // placeholder), so there is no loading skeleton to design.
+  protected readonly resolvedItems = signal<ReadonlyMap<string, ItineraryItem>>(new Map());
+  protected readonly joiningItemId = signal<string | null>(null);
+  protected readonly joinError = signal<string | null>(null);
 
   constructor() {
     // Messages load oldest-first into a container that starts at scrollTop 0,
@@ -87,7 +112,201 @@ export class ChatTabComponent {
       // render that this signal read is about to trigger.
       afterNextRender(() => this.scrollToBottom(), { injector: this.injector });
     });
+
+    // Resolves every event-card row's item as it appears. Reads rows() so a
+    // newly-arrived shared-event or itinerary-announcement message is picked
+    // up the same way an older one already in the map is skipped.
+    effect(() => {
+      const ids: string[] = [];
+      for (const row of this.rows()) {
+        if (row.kind === 'message' && row.message.itineraryItemId) {
+          ids.push(row.message.itineraryItemId);
+        }
+      }
+      const known = this.resolvedItems();
+      const missing = [...new Set(ids)].filter((id) => !known.has(id));
+      if (missing.length === 0) {
+        return;
+      }
+      void this.resolveEventCards(missing);
+    });
+
+    this.setUpKeyboardDocking();
   }
+
+  private async resolveEventCards(ids: string[]): Promise<void> {
+    const resolved = await Promise.all(ids.map((id) => this.itinerary.resolveItemForCard(id)));
+    this.resolvedItems.update((current) => {
+      const next = new Map(current);
+      resolved.forEach((item, i) => {
+        if (item) {
+          next.set(ids[i], item);
+        }
+      });
+      return next;
+    });
+  }
+
+  protected async joinEventCard(itemId: string): Promise<void> {
+    if (this.joiningItemId()) {
+      return;
+    }
+    this.joinError.set(null);
+    this.joiningItemId.set(itemId);
+    try {
+      const outcome = await this.itinerary.joinItemById(itemId);
+      // 'conflict' needs nothing further here: joinItemById already set the
+      // store's pendingConflict, and the shell renders that dialog regardless
+      // of which tab triggered it. 'joined' needs nothing either — the card
+      // reads hasJoined() off the resolved item, which the join just changed.
+      if (outcome === 'error') {
+        this.joinError.set("Couldn't join that event. Try again.");
+      }
+    } finally {
+      this.joiningItemId.set(null);
+    }
+  }
+
+  protected eventCardMeta(item: ItineraryItem): string {
+    const owner = this.context.resolveAuthor(item.ownerId).displayName;
+    return `${owner} added · ${formatDayHeader(item.date)} · ${formatTime(item.startTime)} – ${formatTime(item.endTime)}`;
+  }
+
+  // ---- reactions -----------------------------------------------------------
+
+  protected reactionTallies(messageId: string) {
+    return this.chat.reactionsFor(messageId);
+  }
+
+  protected hasReactions(messageId: string): boolean {
+    return totalReactions(this.chat.reactionsFor(messageId)) > 0;
+  }
+
+  protected async toggleReaction(messageId: string, emoji: ReactionEmoji): Promise<void> {
+    await this.chat.toggleReaction(messageId, emoji);
+  }
+
+  // ---- composer "+" menu: photo upload, share an event ---------------------
+
+  protected readonly attachMenuOpen = signal(false);
+  protected readonly shareEventPickerOpen = signal(false);
+  protected readonly sharingEventId = signal<string | null>(null);
+
+  protected openAttachMenu(): void {
+    this.attachMenuOpen.set(true);
+  }
+
+  protected closeAttachMenu(): void {
+    this.attachMenuOpen.set(false);
+  }
+
+  protected openShareEventPicker(): void {
+    this.attachMenuOpen.set(false);
+    this.shareEventPickerOpen.set(true);
+  }
+
+  protected closeShareEventPicker(): void {
+    this.shareEventPickerOpen.set(false);
+  }
+
+  protected async onPhotosSelected(event: Event): Promise<void> {
+    this.attachMenuOpen.set(false);
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (files.length === 0) {
+      return;
+    }
+
+    await this.photos.uploadPhotos(files);
+
+    // Only a clean, fully-successful batch gets an announcement. A partial or
+    // failed batch reports through Timeline's own error surface, which
+    // already tells the truth about what landed — posting a guessed count
+    // into chat here would risk being wrong about it.
+    if (!this.photos.photoError()) {
+      const label = files.length === 1 ? '1 photo' : `${files.length} photos`;
+      await this.chat.sendMessage(`📷 Shared ${label}`);
+    }
+  }
+
+  protected hasAnyItineraryItems(): boolean {
+    return this.itinerary.itineraryDays().some((day) => day.items.length > 0);
+  }
+
+  protected async shareEvent(item: ItineraryItem): Promise<void> {
+    if (this.sharingEventId()) {
+      return;
+    }
+    this.sharingEventId.set(item.id);
+    try {
+      const shared = await this.chat.shareItineraryItem(item.id, item.title);
+      if (shared) {
+        this.closeShareEventPicker();
+      }
+    } finally {
+      this.sharingEventId.set(null);
+    }
+  }
+
+  // ---- keyboard docking (design 11b) ----------------------------------------
+  //
+  // `composerFocused` lives on ExperienceChatStore (already shell-scoped, so
+  // the shell's bottom nav can read the same signal this sets) rather than a
+  // new service. The visualViewport listener is owned here, active only
+  // while this tab is mounted: on iOS Safari the layout viewport does not
+  // shrink under an open keyboard the way the visual one does, so a plain
+  // `bottom: 0` on the composer would sit it behind the keyboard — this
+  // listener measures the real gap and exposes it as a CSS custom property
+  // the composer wrapper's inline style reads.
+  protected readonly keyboardInsetPx = signal(0);
+
+  protected onComposerFocus(): void {
+    this.chat.composerFocused.set(true);
+  }
+
+  protected onComposerBlur(): void {
+    this.chat.composerFocused.set(false);
+    this.keyboardInsetPx.set(0);
+  }
+
+  private setUpKeyboardDocking(): void {
+    const viewport = window.visualViewport;
+    if (!viewport) {
+      return;
+    }
+
+    const measure = () => {
+      if (!this.chat.composerFocused()) {
+        this.keyboardInsetPx.set(0);
+        return;
+      }
+      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      this.keyboardInsetPx.set(inset);
+    };
+
+    viewport.addEventListener('resize', measure);
+    viewport.addEventListener('scroll', measure);
+    inject(DestroyRef).onDestroy(() => {
+      viewport.removeEventListener('resize', measure);
+      viewport.removeEventListener('scroll', measure);
+      // The store outlives this tab (provided at the shell), so leaving this
+      // true after navigating away would strand the nav hidden on every
+      // other tab.
+      this.chat.composerFocused.set(false);
+    });
+  }
+
+  // ---- locked-room note: shown only at the true start of history -----------
+
+  protected readonly scrolledToTop = signal(true);
+
+  protected onScroll(event: Event): void {
+    const element = event.target as HTMLElement;
+    this.scrolledToTop.set(element.scrollTop <= ChatTabComponent.PINNED_TO_TOP_PX);
+  }
+
+  protected readonly showLockedRoomNote = computed(() => this.scrolledToTop() && !this.chat.hasOlder());
 
   private isPinnedToBottom(element: HTMLElement): boolean {
     return (

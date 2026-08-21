@@ -11,6 +11,7 @@ import { ExperienceChatStore } from './experience-chat.store';
 import { ShoppingStore } from './shopping.store';
 import { ExperienceService } from '../dashboard/experience.service';
 import {
+  experienceChatStoreStub,
   experienceDetailStoreStub,
   experienceServiceStub,
   expensesStoreStub,
@@ -63,7 +64,7 @@ describe('experience page — the invite modal opens itself after a solo create'
           { provide: ExpensesStore, useValue: expensesStoreStub() },
           { provide: IdeasStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
-          { provide: ExperienceChatStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+          { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
           { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
         ],
       },

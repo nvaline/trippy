@@ -1,7 +1,7 @@
 <div class="flex flex-col h-full min-h-0">
   <!-- No `space-y`: the gap is now per-row, tight inside a run and open
        between them (F-102). -->
-  <div #messageList class="flex-1 min-h-0 overflow-y-auto pr-1">
+  <div #messageList (scroll)="onScroll($event)" class="flex-1 min-h-0 overflow-y-auto pr-1">
     @if (chat.hasOlder()) {
       <div class="flex justify-center pb-1">
         <button
@@ -14,6 +14,18 @@
         </button>
       </div>
     }
+    @if (showLockedRoomNote()) {
+      <!-- Moved here from under the composer (design 11a/11b): it only means
+           something at the true start of the conversation, which is the top
+           of the scroll, not a fixed spot beneath an input that scrolls away
+           from it under a keyboard. -->
+      <p class="text-xs text-gray-500 dark:text-gray-400 mb-3 flex items-center justify-center gap-1.5 text-center px-4">
+        <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+        Only people invited to this experience can see and post here.
+      </p>
+    }
     @for (row of rows(); track row.key) {
       @if (row.kind === 'day') {
         <!-- The thread had no date anywhere: forty messages spanning a week
@@ -25,7 +37,92 @@
         </div>
       } @else {
       @let message = row.message;
-      @if (message.authorId; as authorId) {
+      @if (message.text === null && message.itineraryItemId) {
+        <!-- A deleted "share an event" message (found live: a card reading
+             from the resolved ItineraryItem rather than message.text kept
+             rendering the full card after deletion — the confirm dialog's
+             "everyone will see Message deleted" would have been a lie).
+             System cards never reach here: delete_chat_message refuses a
+             null-author message, so text can only go null on a share. -->
+        <div class="flex justify-center py-1">
+          <div class="max-w-[85%] rounded-2xl px-3 py-2 text-sm italic text-gray-500 dark:text-gray-400 border border-dashed border-gray-300 dark:border-gray-700">
+            Message deleted
+          </div>
+        </div>
+      } @else if (message.itineraryItemId && !message.itineraryItemDeletedAt && resolvedItems().get(message.itineraryItemId); as item) {
+        <!-- The event card (design 11a/11b). Widened key: renders identically
+             for a system-generated summary and a member's own "share an
+             event" message, keyed on itineraryItemId alone, not authorship
+             — the card reads from the resolved ItineraryItem, never from
+             message.text, so who wrote the message is irrelevant to what
+             it shows. -->
+        <div class="flex justify-center py-1 px-1">
+          <div class="w-full max-w-[85%] rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
+            <div class="flex items-start gap-1 px-3 py-2.5">
+              <button
+                type="button"
+                (click)="openItineraryItem(message)"
+                class="flex-1 min-w-0 flex items-start gap-2.5 text-left hover:opacity-90 transition-opacity"
+              >
+                <div class="h-8 w-8 rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <svg class="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">{{ item.title }}</p>
+                  <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ eventCardMeta(item) }}</p>
+                </div>
+              </button>
+              @if (canDelete(message)) {
+                <!-- Only a shared message reaches here with an author (a
+                     system-generated card has none, and canDelete refuses a
+                     null author) — so this is "delete MY share", never the
+                     event itself. -->
+                <button
+                  type="button"
+                  (click)="confirmingDeleteId.set(message.id)"
+                  aria-label="Delete this message"
+                  class="shrink-0 h-6 w-6 rounded-full text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center transition-colors"
+                >
+                  <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              }
+            </div>
+            <div class="border-t border-gray-100 dark:border-gray-800 px-3 py-2">
+              <button
+                type="button"
+                (click)="joinEventCard(item.id)"
+                [disabled]="joiningItemId() === item.id"
+                [attr.aria-pressed]="itinerary.hasJoined(item)"
+                class="w-full text-xs font-semibold rounded-lg px-3 py-1.5 transition-colors disabled:opacity-60"
+                [class]="
+                  itinerary.hasJoined(item)
+                    ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400'
+                    : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                "
+              >
+                {{ itinerary.hasJoined(item) ? 'Going ✓' : joiningItemId() === item.id ? 'Joining…' : 'Join' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      } @else if (message.itineraryItemId) {
+        <!-- Either the item was deleted (openItineraryItem shows why), or it
+             hasn't resolved yet — no loading skeleton, this is the same pill
+             that has always rendered here, just reached from a wider key. -->
+        <div class="flex justify-center">
+          <button
+            type="button"
+            (click)="openItineraryItem(message)"
+            class="max-w-[85%] text-center text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800/60 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-full px-3 py-1 transition-colors"
+          >
+            {{ message.text }}
+          </button>
+        </div>
+      } @else if (message.authorId; as authorId) {
         <!-- Resolved HERE, not in the store (F-294): the context re-resolves
              when the roster lands, so an author who arrived after the message
              did gets their real name without a reload. -->
@@ -64,32 +161,75 @@
                 Message deleted
               </div>
             } @else {
-              <div
-                class="rounded-2xl px-3 py-2 text-sm"
-                [class]="isMe(author) ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-sm'"
-              >
-                {{ message.text }}
+              <div class="flex flex-col" [class]="isMe(author) ? 'items-end' : 'items-start'">
+                <div
+                  class="rounded-2xl px-3 py-2 text-sm"
+                  [class]="isMe(author) ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-sm'"
+                >
+                  {{ message.text }}
+                </div>
+                @if (hasReactions(message.id)) {
+                  <!-- Existing reactions only (reverse-F-141, same reasoning
+                       chat inherits from the photo viewer): a permanent row of
+                       six blank chips under every bubble is worse clutter than
+                       a trigger button next to the bubble that opens the full
+                       picker. -->
+                  <div class="flex items-center gap-1 mt-1 flex-wrap" [class]="isMe(author) ? 'justify-end' : 'justify-start'">
+                    @for (tally of reactionTallies(message.id); track tally.emoji) {
+                      @if (tally.count > 0) {
+                        <button
+                          type="button"
+                          (click)="toggleReaction(message.id, tally.emoji)"
+                          [disabled]="chat.togglingReaction() === message.id + ':' + tally.emoji"
+                          [attr.aria-pressed]="tally.mine"
+                          [attr.aria-label]="tally.emoji + ', ' + tally.count + (tally.count === 1 ? ' reaction' : ' reactions')"
+                          class="flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[11px] disabled:opacity-60"
+                          [class]="
+                            tally.mine
+                              ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/60'
+                              : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60'
+                          "
+                        >
+                          <span aria-hidden="true">{{ tally.emoji }}</span>
+                          <span class="tabular-nums text-gray-600 dark:text-gray-300">{{ tally.count }}</span>
+                        </button>
+                      }
+                    }
+                  </div>
+                }
               </div>
-              @if (canDelete(message)) {
-                <!-- Per-message, unlike Report on the timestamp row below, and
-                     the difference is not inconsistency. That row renders once
-                     per RUN of messages, which is a fine target for "report
-                     this person" and a broken one for delete: send three
-                     messages and you could only take back the third. This sits
-                     outside the bubble so it neither joins the text nor breaks
-                     select-to-copy, and appears only on messages you may
-                     actually remove. -->
+            }
+            @if (message.text !== null) {
+              <!-- Both sit outside the bubble, per-message, for the reason the
+                   delete button already documented here: neither should join
+                   the text or break select-to-copy, and this is the one row
+                   where a control belongs on every line rather than once per
+                   group. -->
+              <div class="flex flex-col gap-1 shrink-0">
                 <button
                   type="button"
-                  (click)="confirmingDeleteId.set(message.id)"
-                  [attr.aria-label]="'Delete this message'"
-                  class="shrink-0 h-6 w-6 rounded-full text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center transition-colors"
+                  (click)="reactingToId.set(message.id)"
+                  [attr.aria-label]="'React to this message'"
+                  aria-haspopup="dialog"
+                  class="h-6 w-6 rounded-full text-gray-400 dark:text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center transition-colors"
                 >
-                  <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
                 </button>
-              }
+                @if (canDelete(message)) {
+                  <button
+                    type="button"
+                    (click)="confirmingDeleteId.set(message.id)"
+                    [attr.aria-label]="'Delete this message'"
+                    class="h-6 w-6 rounded-full text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center transition-colors"
+                  >
+                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                }
+              </div>
             }
           </div>
           @if (row.endsGroup) {
@@ -114,20 +254,13 @@
           }
         </div>
       } @else {
+        <!-- Unreached today (every author-less message carries an
+             itineraryItemId), kept as a defensive fallback rather than an
+             assumption. -->
         <div class="flex justify-center">
-          @if (message.itineraryItemId) {
-            <button
-              type="button"
-              (click)="openItineraryItem(message)"
-              class="max-w-[85%] text-center text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800/60 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-full px-3 py-1 transition-colors"
-            >
-              {{ message.text }}
-            </button>
-          } @else {
-            <p class="max-w-[85%] text-center text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800/60 rounded-full px-3 py-1">
-              {{ message.text }}
-            </p>
-          }
+          <p class="max-w-[85%] text-center text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800/60 rounded-full px-3 py-1">
+            {{ message.text }}
+          </p>
         </div>
       }
       }
@@ -137,46 +270,66 @@
   @if (chat.chatError(); as error) {
     <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-3 text-center">{{ error }}</p>
   }
+  @if (joinError(); as error) {
+    <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-3 text-center">{{ error }}</p>
+  }
+  @if (photos.photoError(); as error) {
+    <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-3 text-center">{{ error }}</p>
+  }
 
-  <!--
-    No resetForm() here: it sets the bound model to null, which lands in the
-    draft signal and makes the disabled binding below evaluate null.trim().
-    That throws inside change detection and wedges the whole view, so a sent
-    message stops rendering until a reload. sendMessage() clears the draft
-    itself, and restores it if the send failed.
-  -->
-  <form
-    (ngSubmit)="sendMessage()"
-    class="mt-3 flex items-center gap-2 border-t border-gray-200 dark:border-gray-800 pt-3"
-  >
-    <input
-      [ngModel]="draft()"
-      (ngModelChange)="draft.set($event)"
-      name="draft"
-      type="text"
-      placeholder="Message this experience…"
-      aria-label="Message this experience"
-      maxlength="2000"
-      class="flex-1 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-    />
-    <button
-      type="submit"
-      [disabled]="!draft().trim()"
-      class="h-9 w-9 rounded-full bg-indigo-600 text-white flex items-center justify-center hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600 transition-colors shrink-0"
-      aria-label="Send message"
+  <!-- Docks to the real keyboard (design 11b), not to `bottom: 0` — the
+       layout viewport doesn't shrink under an open keyboard on iOS Safari the
+       way the visual one does, so a naive fixed/sticky element would sit
+       behind it. keyboardInsetPx is measured from visualViewport and pushes
+       this wrapper up by exactly the covered gap; it is 0 whenever the
+       composer isn't focused, so this is a no-op the rest of the time. -->
+  <div [style.marginBottom.px]="keyboardInsetPx()">
+    <!--
+      No resetForm() here: it sets the bound model to null, which lands in the
+      draft signal and makes the disabled binding below evaluate null.trim().
+      That throws inside change detection and wedges the whole view, so a sent
+      message stops rendering until a reload. sendMessage() clears the draft
+      itself, and restores it if the send failed.
+    -->
+    <form
+      (ngSubmit)="sendMessage()"
+      class="mt-3 flex items-center gap-2 border-t border-gray-200 dark:border-gray-800 pt-3"
     >
-      <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0l-6 6m6-6l6 6" />
-      </svg>
-    </button>
-  </form>
-
-  <p class="text-xs text-gray-500 dark:text-gray-400 mt-3 flex items-center justify-center gap-1.5">
-    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-      <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-    </svg>
-    Only people invited to this experience can see and post here.
-  </p>
+      <button
+        type="button"
+        (click)="openAttachMenu()"
+        aria-label="Add to this message"
+        aria-haspopup="dialog"
+        class="h-9 w-9 rounded-full border border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
+      >
+        <svg class="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+      </button>
+      <input
+        [ngModel]="draft()"
+        (ngModelChange)="draft.set($event)"
+        (focus)="onComposerFocus()"
+        (blur)="onComposerBlur()"
+        name="draft"
+        type="text"
+        placeholder="Message this experience…"
+        aria-label="Message this experience"
+        maxlength="2000"
+        class="flex-1 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+      />
+      <button
+        type="submit"
+        [disabled]="!draft().trim()"
+        class="h-9 w-9 rounded-full bg-indigo-600 text-white flex items-center justify-center hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600 transition-colors shrink-0"
+        aria-label="Send message"
+      >
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0l-6 6m6-6l6 6" />
+        </svg>
+      </button>
+    </form>
+  </div>
 </div>
 
 @if (removedEventInfo(); as info) {
@@ -263,4 +416,106 @@
     label="this message"
     (closed)="reportingMessageId.set(null)"
   />
+}
+
+@if (reactingToId(); as messageId) {
+  <div class="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-4">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="reactingToId.set(null)"></button>
+    <div appModal (dismiss)="reactingToId.set(null)" class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-3">
+      <h2 class="sr-only">Add a reaction</h2>
+      <div class="flex items-center justify-between gap-1">
+        @for (emoji of REACTION_EMOJI; track emoji) {
+          <button
+            type="button"
+            (click)="toggleReaction(messageId, emoji); reactingToId.set(null)"
+            [attr.aria-label]="emoji"
+            class="flex items-center justify-center min-h-11 min-w-11 rounded-full text-2xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          >
+            <span aria-hidden="true">{{ emoji }}</span>
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+}
+
+@if (attachMenuOpen()) {
+  <div class="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-4">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="closeAttachMenu()"></button>
+    <div appModal (dismiss)="closeAttachMenu()" class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-3">
+      <h2 class="sr-only">Add to this message</h2>
+      <div class="flex flex-col gap-1">
+        <!-- One "Add photos" action, not photo-library-vs-camera split: the
+             native file input already offers both, matching the Timeline
+             tab's own upload input, which carries no `capture` attribute
+             either. -->
+        <label
+          class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer transition-colors"
+          [class.opacity-60]="photos.uploadingPhotos()"
+        >
+          <span class="h-9 w-9 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <svg class="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 17a4 4 0 100-8 4 4 0 000 8z" />
+            </svg>
+          </span>
+          {{ photos.uploadingPhotos() ? 'Uploading…' : 'Add photos' }}
+          <input
+            type="file"
+            accept="image/*,video/mp4,video/quicktime"
+            multiple
+            class="sr-only"
+            aria-label="Add photos"
+            [disabled]="photos.uploadingPhotos()"
+            (change)="onPhotosSelected($event)"
+          />
+        </label>
+        <button
+          type="button"
+          (click)="openShareEventPicker()"
+          class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-left"
+        >
+          <span class="h-9 w-9 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <svg class="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </span>
+          Share an event
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (shareEventPickerOpen()) {
+  <div class="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-4">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="closeShareEventPicker()"></button>
+    <div appModal (dismiss)="closeShareEventPicker()" class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm max-h-[70vh] flex flex-col p-4">
+      <h2 class="text-base font-bold text-gray-900 dark:text-gray-100 mb-3 shrink-0">Share an event</h2>
+      <div class="overflow-y-auto -mx-1 px-1">
+        @if (itinerary.itineraryDays().length === 0 || !hasAnyItineraryItems()) {
+          <p class="text-sm text-gray-500 dark:text-gray-400 py-4 text-center">No itinerary items yet.</p>
+        } @else {
+          @for (day of itinerary.itineraryDays(); track day.date) {
+            @if (day.items.length > 0) {
+              <p class="text-[11px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mt-3 mb-1 first:mt-0">
+                {{ dayHeader(day.date) }}
+              </p>
+              @for (item of day.items; track item.id) {
+                <button
+                  type="button"
+                  (click)="shareEvent(item)"
+                  [disabled]="sharingEventId() === item.id"
+                  class="w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors disabled:opacity-60"
+                >
+                  <span class="text-sm text-gray-800 dark:text-gray-200 truncate">{{ item.title }}</span>
+                  <span class="text-xs text-gray-500 dark:text-gray-400 shrink-0">{{ sharingEventId() === item.id ? 'Sharing…' : time(item.startTime) }}</span>
+                </button>
+              }
+            }
+          }
+        }
+      </div>
+    </div>
+  </div>
 }

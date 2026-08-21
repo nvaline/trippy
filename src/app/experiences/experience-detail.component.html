@@ -140,7 +140,13 @@
          An in-flow flex child rather than position:fixed, so chat's
          bottom-anchored composer sits above it by construction. Active items
          use the literal accent classes the trippy theme repaints. Deliberately
-         no Chat dot: no unread signal exists to drive one. -->
+         no Chat dot: no unread signal exists to drive one.
+
+         Gated out entirely (design 11b), not just hidden visually: an in-flow
+         element has to stop occupying layout space for the composer below it
+         to actually move down and dock against the keyboard, not merely
+         become invisible in place. -->
+    @if (!chat.composerFocused()) {
     <nav
       aria-label="Primary"
       class="shrink-0 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 pb-[env(safe-area-inset-bottom)]"
@@ -236,6 +242,7 @@
         </button>
       </div>
     </nav>
+    }
 
     @if (moreOpen()) {
       <!-- The two tabs that did not fit five slots, still real routes. -->

@@ -5,7 +5,9 @@ import { ChatTabComponent } from './chat-tab.component';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
 import { ItineraryStore } from '../itinerary.store';
+import { TimelinePhotoStore } from '../timeline-photo.store';
 import { ChatMessage, ExperienceMember, MemberRole } from '../../dashboard/experience';
+import { experienceChatStoreStub, itineraryStoreStub, timelinePhotoStoreStub } from '../../../testing/store-stubs';
 
 /**
  * Deleting a chat message, from the thread's side (F-146).
@@ -55,20 +57,13 @@ describe('chat — deleting a message', () => {
         provideRouter([]),
         {
           provide: ExperienceChatStore,
-          useValue: {
+          useValue: experienceChatStoreStub({
             messages: signal(messages),
-            chatLoading: signal(false),
-            chatLoadFailed: signal(false),
-            chatError: signal(null),
-            hasOlder: signal(false),
-            loadingOlder: signal(false),
-            loadOlderMessages: () => Promise.resolve(),
-            sendMessage: () => Promise.resolve(true),
             deleteMessage: (id: string) => {
               deleted.push(id);
               return Promise.resolve(true);
             },
-          },
+          }),
         },
         {
           provide: ExperienceContext,
@@ -82,7 +77,8 @@ describe('chat — deleting a message', () => {
             isOrganiser: () => myRole === 'owner' || myRole === 'admin',
           },
         },
-        { provide: ItineraryStore, useValue: { items: signal([]), selectItem: () => undefined } },
+        { provide: ItineraryStore, useValue: itineraryStoreStub() },
+        { provide: TimelinePhotoStore, useValue: timelinePhotoStoreStub() },
       ],
     }).compileComponents();
 

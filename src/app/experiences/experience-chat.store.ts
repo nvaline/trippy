@@ -7,6 +7,8 @@ import { ExperienceContext } from './experience-context';
 import { fetchPage } from './page-query';
 import { describeWriteError } from '../core/supabase-error';
 import { BlocksService } from '../friends/blocks.service';
+import { ReactionEmoji } from '../core/db-enums';
+import { ReactionRow, ReactionTally, summarizeReactions } from './reaction-summary';
 
 interface ChatMessageRow {
   id: string;
@@ -21,6 +23,17 @@ interface ChatMessageRow {
   itinerary_item_id: string | null;
   itinerary_item_deleted_by: string | null;
   itinerary_item_deleted_at: string | null;
+}
+
+/**
+ * A stored reaction, `ReactionRow`-shaped (so `summarizeReactions()` needs no
+ * chat-specific variant) plus its own `id`. The id is carried because a
+ * realtime DELETE payload gives only the replica identity — id, not
+ * message_id — so removing the right entry means matching on it, not on
+ * (message_id, emoji, user_id).
+ */
+interface ChatReactionRow extends ReactionRow {
+  id: string;
 }
 
 /**
@@ -105,6 +118,31 @@ export class ExperienceChatStore implements OnDestroy {
 
   readonly chatError = signal<string | null>(null);
 
+  /**
+   * True while the composer's message field is focused — the shared channel
+   * between the chat tab and the experience shell's bottom nav (design
+   * 11a/11b). Lives here rather than on a new service because this store is
+   * already provided at the shell level for the realtime channel's sake, so
+   * both the tab (which sets it) and the shell (which reads it to hide the
+   * nav) can already inject the exact same instance.
+   */
+  readonly composerFocused = signal(false);
+
+  /**
+   * Reactions for every currently-loaded message, keyed by message id. Raw
+   * rows only — nothing here filters by block, unlike `messages` above: a
+   * blocked author's own messages are already hidden entirely, so their
+   * reactions on someone else's message would be an odd thing to hide
+   * separately, and the six-emoji count would silently disagree with what a
+   * non-blocking member sees on the same bubble.
+   */
+  private readonly reactionRows = signal<Map<string, ChatReactionRow[]>>(new Map());
+
+  /** What a bubble renders — six tallies, `mine` reflecting the signed-in user. */
+  reactionsFor(messageId: string): ReactionTally[] {
+    return summarizeReactions(this.reactionRows().get(messageId) ?? [], this.authService.userId());
+  }
+
   /** Whether messages older than the oldest currently loaded exist (F-163). */
   readonly hasOlder = signal(false);
   /** True while a "load earlier" fetch is in flight, to bar a double-load. */
@@ -162,6 +200,7 @@ export class ExperienceChatStore implements OnDestroy {
 
     this.chatError.set(null);
     this.mergeRows(page.rows);
+    void this.loadReactionsFor(page.rows.map((row) => row.id));
 
     if (wasEmpty) {
       this.hasOlder.set(page.hasOlder);
@@ -197,6 +236,7 @@ export class ExperienceChatStore implements OnDestroy {
       }
 
       this.mergeRows(page.rows);
+      void this.loadReactionsFor(page.rows.map((row) => row.id));
       this.hasOlder.set(page.hasOlder);
       this.oldestCreatedAt = page.rows.at(-1)?.created_at ?? this.oldestCreatedAt;
     } finally {
@@ -236,6 +276,121 @@ export class ExperienceChatStore implements OnDestroy {
       deletedById: row.deleted_by,
       deletedAt: row.deleted_at ? new Date(row.deleted_at) : null,
     };
+  }
+
+  /**
+   * One-time bulk load for a set of messages — the initial page and each
+   * "load earlier" page. Not re-run on a timer or a poll: once a message's
+   * reactions are loaded, the two realtime bindings above keep them current
+   * for the rest of the session, the same division of labour the message
+   * list itself uses (fetch once, then trust the channel).
+   */
+  private async loadReactionsFor(messageIds: string[]): Promise<void> {
+    if (messageIds.length === 0) {
+      return;
+    }
+
+    const { data, error } = await this.supabase.client
+      .from('chat_message_reactions')
+      .select('id, message_id, emoji, user_id')
+      .in('message_id', messageIds);
+
+    if (error || !data) {
+      // No error surface of its own, matching loadReactions() on the photo
+      // side: an empty reaction row is still a usable one, and a failed read
+      // here shouldn't put an error above a conversation the user came to
+      // read. The realtime bindings still work even if this fetch failed.
+      return;
+    }
+
+    this.reactionRows.update((byMessage) => {
+      const next = new Map(byMessage);
+      for (const row of data) {
+        const existing = next.get(row.message_id) ?? [];
+        if (existing.some((r) => r.id === row.id)) {
+          continue;
+        }
+        next.set(row.message_id, [...existing, { id: row.id, emoji: row.emoji, user_id: row.user_id }]);
+      }
+      return next;
+    });
+  }
+
+  /**
+   * Adds the reaction, or removes it if it is already mine. Not optimistic,
+   * matching sendMessage()'s own philosophy: nothing is written to local
+   * state here directly — the insert/delete lands, and the realtime INSERT/
+   * DELETE binding above updates this tab the same way it updates every
+   * other member's, so there is exactly one code path to get right rather
+   * than a local guess that must later agree with the server's answer.
+   */
+  /** `"messageId:emoji"` of the reaction currently being toggled, or null. */
+  readonly togglingReaction = signal<string | null>(null);
+
+  async toggleReaction(messageId: string, emoji: ReactionEmoji): Promise<void> {
+    const userId = this.authService.userId();
+    const key = `${messageId}:${emoji}`;
+    if (!userId || this.togglingReaction() === key) {
+      return;
+    }
+
+    const mine = (this.reactionRows().get(messageId) ?? []).some(
+      (r) => r.emoji === emoji && r.user_id === userId,
+    );
+
+    this.togglingReaction.set(key);
+    try {
+      const { error } = mine
+        ? await this.supabase.client
+            .from('chat_message_reactions')
+            .delete()
+            .eq('message_id', messageId)
+            .eq('user_id', userId)
+            .eq('emoji', emoji)
+        : await this.supabase.client
+            .from('chat_message_reactions')
+            .insert({ message_id: messageId, user_id: userId, emoji });
+
+      if (error) {
+        this.chatError.set(describeWriteError(error, "Couldn't save that reaction. Try again."));
+      }
+    } finally {
+      this.togglingReaction.set(null);
+    }
+  }
+
+  /**
+   * Posts an existing itinerary item into chat as a card, from the composer's
+   * "share an event" action. Deliberately a direct insert, not an RPC: the
+   * INSERT policy on chat_messages already permits any member to link an
+   * existing item (`author_id = auth.uid()`, no constraint on
+   * itinerary_item_id), and the sync/tombstone triggers were written with
+   * this in mind — sync_chat_with_itinerary_item()'s own WHERE clause already
+   * excludes `author_id is not null` rows ("a member's own message that
+   * links to the item is theirs, not ours to rewrite"), and the delete
+   * tombstone trigger has no author filter at all. `body` is a placeholder
+   * only, to satisfy chat_messages_body_present_unless_deleted — the card
+   * renders from the resolved ItineraryItem, never from this text.
+   */
+  async shareItineraryItem(itemId: string, itemTitle: string): Promise<boolean> {
+    const userId = this.authService.userId();
+    if (!this.experience || !userId) {
+      return false;
+    }
+
+    const { error } = await this.supabase.client.from('chat_messages').insert({
+      experience_id: this.experience.id,
+      author_id: userId,
+      body: `shared "${itemTitle}" from the itinerary`,
+      itinerary_item_id: itemId,
+    });
+
+    if (error) {
+      this.chatError.set(describeWriteError(error, "Couldn't share that event. Try again."));
+      return false;
+    }
+
+    return true;
   }
 
   private subscribeToChatMessages(): void {
@@ -297,6 +452,64 @@ export class ExperienceChatStore implements OnDestroy {
           this.allMessages.update((messages) =>
             messages.map((m) => (m.id === row.id ? this.toMessage(row) : m)),
           );
+        },
+      )
+      .on(
+        // No `filter` here: chat_message_reactions carries no experience_id
+        // of its own to filter on, only message_id. RLS already scopes what
+        // this channel can be sent (the schema's own comment on the
+        // chat_messages publication entry says so), so an event for a
+        // message we have never loaded is simply discarded below rather
+        // than fetched — cheap at this app's message volume, and avoids a
+        // denormalized column that would exist only to narrow a
+        // subscription hint, not a security boundary.
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'chat_message_reactions' },
+        (payload) => {
+          const row = payload.new as { id: string; message_id: string; emoji: string; user_id: string };
+          if (!this.allMessages().some((m) => m.id === row.message_id)) {
+            return;
+          }
+          this.reactionRows.update((byMessage) => {
+            const existing = byMessage.get(row.message_id) ?? [];
+            // De-duped by id: the toggle's own optimistic-free path and this
+            // event both land for the person who just reacted, but only once
+            // the row's real id is known does either write agree with the
+            // other — matching by (emoji, user_id) would also collide with a
+            // stale row from a fast unreact-then-react.
+            if (existing.some((r) => r.id === row.id)) {
+              return byMessage;
+            }
+            const next = new Map(byMessage);
+            next.set(row.message_id, [...existing, { id: row.id, emoji: row.emoji, user_id: row.user_id }]);
+            return next;
+          });
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'chat_message_reactions' },
+        (payload) => {
+          // DELETE payloads carry only the replica identity — id here, not
+          // message_id — so removal has to search every message's list
+          // rather than key straight in. Cheap: reactions per message are a
+          // handful at most.
+          const deletedId = (payload.old as { id?: string }).id;
+          if (!deletedId) {
+            return;
+          }
+          this.reactionRows.update((byMessage) => {
+            let changed = false;
+            const next = new Map(byMessage);
+            for (const [messageId, rows] of next) {
+              const filtered = rows.filter((r) => r.id !== deletedId);
+              if (filtered.length !== rows.length) {
+                next.set(messageId, filtered);
+                changed = true;
+              }
+            }
+            return changed ? next : byMessage;
+          });
         },
       )
       .subscribe((status) => {
