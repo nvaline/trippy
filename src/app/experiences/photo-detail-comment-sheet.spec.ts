@@ -123,14 +123,17 @@ describe('photo detail — the comment sheet', () => {
     expect(sheetHeader().getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('stops the pager taking horizontal swipes while expanded', async () => {
+  it('stops the pager taking swipes while expanded', async () => {
+    // Sharper since the pager went vertical: the sheet and the pager now want
+    // the same gesture, so an expanded sheet that left the track scrollable
+    // would page the photo out from under the thread being read.
     harness = await renderPhotoDetail({ media: [mediaRow('photo-1'), mediaRow('photo-2')], comments: three });
 
     sheetHeader().click();
     await harness.settle();
 
-    const track = harness.host.querySelector('.snap-x')!;
-    expect(track.classList).toContain('overflow-x-hidden');
+    const track = harness.host.querySelector('.snap-y')!;
+    expect(track.classList).toContain('overflow-y-hidden');
     // And the photo above becomes the way back down.
     expect(harness.host.querySelector('button[aria-label="Collapse comments"]')).not.toBeNull();
   });
