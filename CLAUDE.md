@@ -1901,56 +1901,69 @@ confirm cleaning the probe up. Dev left as found. **Not live-verified**: the all
 celebration and the empty-shop state (would have required checking off another member's real
 dev items — both rest on specs).
 
-**The password has its own sheet, behind a server-verified gate (2026-08-21), and it is
-client-only.** The change-password form sat open at the bottom of the profile screen; it is now a
-Security row opening a full-height sheet with the theme picker's chrome exactly — owner-requested
-("its own page similar to Appearance", and Appearance is a sheet that presents as a page, so that
-is the pattern matched rather than a new route). Two steps, plus a confirmation field. Five things
-worth not rediscovering:
+**The password has its own sheet, and the gate on it measures length rather than truth
+(2026-08-21) — client-only.** The change-password form sat open at the bottom of the profile
+screen; it is now a Security row opening a full-height sheet with the theme picker's chrome exactly
+(owner-requested "its own page similar to Appearance", and Appearance is a sheet that presents as a
+page, so that is the pattern matched rather than a new route). One form, three fields: the two
+new-password fields are **disabled** until the current password is at least `MIN_PASSWORD_LENGTH`
+characters, submit requires all three filled and the two new ones matching, and a wrong current
+password comes back from the server on submit. Five things worth not rediscovering:
 
-- **The gate is verified against the server, by owner decision at the fork.** The cheap version —
-  enabling the new-password fields once the current-password box is non-empty — reports a wrong
-  password only after three fields *nobody can read back* have been filled in. Verifying up front
-  costs one extra auth request per password change, which is a rare action, against a per-IP
-  sign-in budget of 30 per 5 minutes.
-- **`changePassword` still verifies too, and that is not redundant.** `verifyCurrentPassword` was
-  extracted from it rather than moved out of it. An unlocked UI is an affordance, not a boundary,
-  and the affordance can go stale — the password can change elsewhere between the two steps.
-  Keeping the check inside the write is what makes `changePassword` safe to call on its own, which
-  is what **F-131** is actually about. The spec that pins this is the one asserting it is still
-  handed BOTH passwords.
-- **The match rule is a validator on the GROUP, not on the confirm control.** A mismatch is a
-  relationship between two values, and a validator attached to one field re-runs only when *that*
-  field changes — so editing the first box would leave a stale "these don't match" under the
-  second, or a stale absence of one. An empty confirm returns null rather than a mismatch, because
-  its own `required` already owns that case and two messages under one empty box is F-240's shape.
-- **The current password stays in its own control after step one advances**, rather than being
-  copied into a component field. One place a plaintext password lives, one thing to clear — and an
-  unmounted control cannot be edited into disagreeing with what was actually verified.
-- **A mutation exposed a spec that could not fail.** "Locks again and forgets the password when the
-  sheet is closed" asserted a DOM-observable property that `openPasswordSheet`'s own reset already
-  guarantees, so **deleting the close-side reset turned nothing red**. Both paths reset, which is
-  correct — the open one is UX (never resume mid-flow), the close one is hygiene (don't hold
-  plaintext in a still-mounted page). The fix was to split it: one spec for reopening locked, and
-  one that reaches past the template to the form controls, because once the fields unmount there is
-  no DOM left to read the value from. Re-run alone, that mutation now turns exactly that one spec
-  red. **A property guaranteed by two independent paths is invisible to a spec that watches only
-  their shared effect.**
+- **The gate and `currentPassword`'s `minLength` validator are ONE mechanism, and this is the
+  trap.** Angular excludes a *disabled* control from its group's validity — so with the new fields
+  disabled and empty, the form would report **valid**, and submitting would call `changePassword`
+  with nothing to change the password to. `currentPassword` therefore carries the same minimum the
+  gate uses. Removing either alone breaks the other, and only one spec notices: dropping the
+  validator turns exactly `refuses a too-short current password without calling the server` red and
+  nothing else.
+- **It cannot lock anyone out, but that is a property of two other files.** Signup and password
+  reset both enforce `MIN_PASSWORD_LENGTH`, so no account can hold a password shorter than the
+  gate. Raise that constant above what the Supabase dashboard enforces and this is where it starts
+  refusing people who did nothing wrong.
+- **The copy never says "confirmed" or "verified", and a spec asserts the absence.** Nothing on
+  this screen has asked the server anything — the gate measured how long the string is. The earlier
+  design of this feature had a Continue button that really did verify, and its "Identity confirmed"
+  banner would now be a claim the app cannot back up until submit (F-100). The line reads *"It is
+  checked when you submit."*
+- **Closing the gate keeps what was typed behind it.** Deleting a character from the current
+  password to fix a typo re-disables the new fields; clearing them would destroy a new password
+  already entered, in the one form where nothing on screen is readable (F-239's neighbourhood).
+- **A real `disable()` rather than a `[disabled]` binding.** Reactive forms own that property; the
+  binding both warns and leaves `control.disabled` disagreeing with the DOM. `{emitEvent: false}`,
+  because the only listener watches a control this never touches — an emission would be noise now
+  and a loop the day something else listens.
 
-`form-contract.test.mjs` gains a second `profile.component.html` entry — both steps refuse for
-their own reasons (step one on the server's verdict, step two on the form's), and
-`profile-form-rejection.spec.ts` covers both. Mutation-verified across two runs, seven predicted
-specs red in the first and one in the second, each traced to its own mutation.
+`AuthService` is untouched: `changePassword` already verifies the current password against the
+server on an isolated client before it writes, which is the whole check and is what F-131 is about.
+An earlier draft of this work extracted that into a public `verifyCurrentPassword` for a two-step
+UI; when the owner replaced the step with a length gate, the extraction had no second caller and
+went back.
 
-**1234 specs** (up from 1223), **179 script tests**, lint, both typechecks, build **601.97 kB raw
-/ 150.38 kB transfer** (the standing 600 kB warning), `verify:deploy`, `db:check-sync` — green by
-exit code. Live-walked on dev at 360px: the Security row beside Appearance, the sheet opening with
-focus on the field, an empty submit refused, a **real** wrong-password round trip refused with
-"Email or password is incorrect." while the typed value survived and the new-password fields stayed
-absent, Escape dismissing, reopening clean and locked with the stale error gone, and the light
-theme. **Not live-walked: step two at all** — reaching it needs a correct password typed into a
-field, which this session does not do. Its rendering and the match rule rest on the specs and the
-mutation runs.
+**A mutation exposed a spec that could not fail** (kept from that draft, because the lesson
+outlived it). "Locks again and forgets the password when the sheet is closed" asserted a
+DOM-observable property that `openPasswordSheet`'s own reset already guarantees, so **deleting the
+close-side reset turned nothing red**. Both paths resetting is correct — open is UX (never resume
+mid-flow), close is hygiene (don't hold plaintext in a still-mounted page) — so the fix was to
+split it: one spec for reopening clean, and one that reaches past the template to the form
+controls, since once the sheet unmounts there is no DOM left to read the values from. **A property
+guaranteed by two independent paths is invisible to a spec that watches only their shared effect.**
+
+Mutation-verified across two runs: four predicted specs red in the first (the gate accepting any
+text rather than the minimum, the match rule disabled, the gate clearing what it locks, the
+close-side reset deleted), and the validator-coupling mutation **run alone** in the second —
+together with the gate mutation it masks itself, since an open gate makes the new fields' own
+`required` keep the form invalid.
+
+**1234 specs** (up from 1223), **179 script tests**, lint, both typechecks, build **601.88 kB raw /
+150.34 kB transfer** (the standing 600 kB warning), `verify:deploy`, `db:check-sync` — green by
+exit code. Live-walked on dev at 360px, end to end and with no real credential typed: the Security
+row, focus landing on the current-password field, both new fields disabled with the unlock hint,
+the gate opening **on exactly the eighth keystroke** (7 locked, 8 open, hint withdrawn), a
+mismatched pair refused with "These don't match." and all three entries intact, then a matching
+pair submitted with a deliberately wrong current password producing a **real server round trip** —
+"Email or password is incorrect.", nothing claimed changed, every field kept — and Back then
+reopening clean, locked, with the stale error gone. Both themes.
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
