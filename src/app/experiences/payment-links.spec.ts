@@ -1,6 +1,6 @@
 import { normalizeHandle, paymentLinks, paymentNote, PaymentHandles } from './payment-links';
 
-const NONE: PaymentHandles = { venmo: null, cashapp: null, paypal: null };
+const NONE: PaymentHandles = { venmo: null, cashapp: null, paypal: null, zelle: null };
 
 describe('payment links', () => {
   describe('the thing that must never break', () => {
@@ -53,7 +53,7 @@ describe('payment links', () => {
   });
 
   describe('paymentLinks', () => {
-    const all: PaymentHandles = { venmo: '@nick', cashapp: '$nick', paypal: 'nick' };
+    const all: PaymentHandles = { venmo: '@nick', cashapp: '$nick', paypal: 'nick', zelle: 'nick@example.com' };
 
     it('builds the documented URL for each provider', () => {
       const links = paymentLinks(all, 1250, 'Kyoto');

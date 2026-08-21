@@ -14,7 +14,7 @@ import {
   toCents,
 } from '../expense-math';
 import { Expense, ExpensesStore } from '../expenses.store';
-import { PaymentLink, paymentLinks, paymentNote } from '../payment-links';
+import { PaymentLink, normalizeZelleContact, paymentLinks, paymentNote } from '../payment-links';
 import { ModalDirective } from '../../shared/modal.directive';
 import { ReceiptScanService } from '../../core/receipt-scan.service';
 
@@ -129,6 +129,56 @@ export class ExpensesTabComponent {
   /** True once we've looked and found nothing, so "no handles yet" isn't shown while loading. */
   protected handlesKnown(userId: string): boolean {
     return userId in this.expenses.handles();
+  }
+
+  // ---- Zelle -----------------------------------------------------------------
+  //
+  // Zelle carries no deep link — `zelle://` cannot encode a recipient or an
+  // amount — so it is the one payment option the payer finishes by hand: copy
+  // the contact, open your banking app, send it there.
+  //
+  // The contact is an email address or a mobile number, which is real personal
+  // information rather than a pseudonym like the other three. So it is NOT
+  // printed into the settle-up list: it renders only after a deliberate tap,
+  // and `zelleFor` holding null is what keeps it out of the DOM entirely.
+
+  protected readonly zelleFor = signal<{ name: string; contact: string; amountCents: number } | null>(null);
+  protected readonly zelleCopied = signal(false);
+  protected readonly zelleCopyFailed = signal(false);
+
+  /** The payee's Zelle contact, or null — decides whether the chip renders at all. */
+  protected zelleContact(userId: string): string | null {
+    return normalizeZelleContact(this.expenses.handles()[userId]?.zelle);
+  }
+
+  protected showZelle(userId: string, amountCents: number): void {
+    const contact = this.zelleContact(userId);
+    if (!contact) {
+      return;
+    }
+    this.zelleCopied.set(false);
+    this.zelleCopyFailed.set(false);
+    this.zelleFor.set({ name: this.context.resolveAuthor(userId).displayName, contact, amountCents });
+  }
+
+  protected hideZelle(): void {
+    this.zelleFor.set(null);
+  }
+
+  protected async copyZelleContact(): Promise<void> {
+    const pending = this.zelleFor();
+    if (!pending) {
+      return;
+    }
+    // Guarded, unlike the invite-link copy this is modelled on: writeText
+    // rejects in an insecure context or when permission is refused, and an
+    // unhandled rejection would leave the button silently reading "Copy".
+    try {
+      await navigator.clipboard.writeText(pending.contact);
+      this.zelleCopied.set(true);
+    } catch {
+      this.zelleCopyFailed.set(true);
+    }
   }
 
   // Signals rather than plain ngModel fields because previewShares below is a

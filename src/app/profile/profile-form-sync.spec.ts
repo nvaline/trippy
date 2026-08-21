@@ -44,6 +44,7 @@ describe('profile form sync', () => {
     venmo_handle: 'my-venmo',
     cashapp_handle: '$my-cashapp',
     paypal_handle: 'my-paypal',
+    zelle_handle: 'me@example.com',
   };
 
   function value(id: string): string {
@@ -127,6 +128,7 @@ describe('profile form sync', () => {
       venmo_handle: 'my-venmo',
       cashapp_handle: '$my-cashapp',
       paypal_handle: 'my-paypal',
+      zelle_handle: 'me@example.com',
     });
   });
 

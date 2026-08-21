@@ -19,13 +19,28 @@
 
 import { fromCents } from './expense-math';
 
+/**
+ * A provider trippy can build a *payment URL* for.
+ *
+ * Zelle is deliberately not one, and the omission is the honest answer rather
+ * than an oversight — see `zelleContactProblem` below. Everything keyed by this
+ * type (labels, pasted-URL prefixes, handle rules, `profileUrl`) exists to
+ * construct or verify a link, and Zelle has no truthful entry for any of them.
+ */
 export type PaymentProvider = 'venmo' | 'cashapp' | 'paypal';
 
-/** What the payee has published on their profile. Any of them may be absent. */
+/**
+ * What the payee has published on their profile. Any of them may be absent.
+ *
+ * Wider than `PaymentProvider` on purpose: this answers "what did they give us
+ * to work with", which is a different question from "what can we deep-link".
+ */
 export interface PaymentHandles {
   venmo: string | null;
   cashapp: string | null;
   paypal: string | null;
+  /** An email address or US mobile number — see `zelleContactProblem`. */
+  zelle: string | null;
 }
 
 export interface PaymentLink {
@@ -166,6 +181,68 @@ export function profileUrl(provider: PaymentProvider, raw: string | null | undef
     case 'paypal':
       return `https://paypal.me/${encoded}`;
   }
+}
+
+/**
+ * Zelle, and why it is shaped nothing like the three above.
+ *
+ * There is no payment URL to build. `zelle://` links exist but cannot carry a
+ * recipient or an amount, the directory payload that could is generated
+ * server-side by Early Warning Services and bound to a bank enrollment, and the
+ * scheme fails silently on desktop and on phones without the app. Zelle also
+ * identifies people by email address or US mobile number rather than by a
+ * username. So trippy stores the contact and shows it to the payer to copy;
+ * the payment itself happens in the payer's own banking app.
+ *
+ * That makes this the one payment field holding *personal contact
+ * information* rather than a pseudonymous handle, which is why the profile
+ * form warns before it is saved and settle-up reveals it on tap rather than
+ * printing it in a list.
+ *
+ * (Checked 2026-08-20: zellepay.com publishes no third-party deep link or
+ * payment-request API. Revisit if that changes — a real prefilled URL would
+ * belong with the three above, not here.)
+ */
+
+/** Trimmed and nothing else: this gets copied verbatim into a banking app. */
+export function normalizeZelleContact(raw: string | null | undefined): string | null {
+  const trimmed = raw?.trim();
+  return trimmed ? trimmed : null;
+}
+
+/** The same shape `presentableName` uses to recognise an address. */
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * What is wrong with this Zelle contact, or null if nothing detectably is.
+ *
+ * Lenient for the same reason the handle rules above are: a validator stricter
+ * than Zelle blocks a real person from being paid, which is worse than the
+ * dead contact it was trying to prevent. So this rejects only what cannot be
+ * either of the two things Zelle accepts — an email address, or a US mobile
+ * number (ten digits, or eleven starting with the country code).
+ */
+export function zelleContactProblem(raw: string | null | undefined): string | null {
+  const contact = normalizeZelleContact(raw);
+  if (!contact) {
+    // Every handle is optional; "you left it blank" is not a problem.
+    return null;
+  }
+
+  const message = 'Enter the email address or US mobile number your Zelle is registered to.';
+
+  if (contact.includes('@')) {
+    return EMAIL_SHAPE.test(contact) ? null : message;
+  }
+
+  // Written however people write phone numbers: +1 (555) 123-4567, dots, spaces.
+  const digits = contact.replace(/[\s().+-]/g, '');
+  if (!/^\d+$/.test(digits)) {
+    return message;
+  }
+  const national = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
+
+  return national.length === 10 ? null : message;
 }
 
 /** Dollars, two decimals, no separators — what every one of these URLs expects. */

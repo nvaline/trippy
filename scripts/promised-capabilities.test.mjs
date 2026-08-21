@@ -161,6 +161,10 @@ test('delete_my_account scrubs every identifying column and ends the auth user',
     'venmo_handle',
     'cashapp_handle',
     'paypal_handle',
+    // The one that is not a pseudonym: Zelle stores an email address or a
+    // mobile number, so leaving it behind would survive account deletion as
+    // real contact information.
+    'zelle_handle',
   ]) {
     // String.raw, because a plain template literal turns `\s` into `s` — the
     // first version of this line asserted /display_names*=/ and failed against

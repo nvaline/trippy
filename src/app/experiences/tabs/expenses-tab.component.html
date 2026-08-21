@@ -94,7 +94,7 @@
         <a
           routerLink="/profile"
           class="font-semibold underline hover:no-underline"
-        >Add Venmo, Cash App or PayPal</a>
+        >Add Venmo, Cash App, PayPal or Zelle</a>
         to your profile.
       </p>
     </div>
@@ -133,7 +133,13 @@
             </div>
 
             @let links = payLinks(entry.expense.paidById, entry.split.amountCents, entry.expense.description);
-            @if (links.length > 0) {
+            <!-- Zelle sits beside the deep links but is a button, not an anchor:
+                 there is no URL to give it. The contact itself is deliberately
+                 NOT bound here — only the word "Zelle" — because an email
+                 address or phone number printed into this list is visible to
+                 anyone who opens the tab. It renders behind the tap instead. -->
+            @let zelle = zelleContact(entry.expense.paidById);
+            @if (links.length > 0 || zelle) {
               <div class="mt-2 flex flex-wrap gap-2 pl-9">
                 @for (link of links; track link.provider) {
                   <a
@@ -145,6 +151,15 @@
                   >
                     Pay with {{ link.label }}
                   </a>
+                }
+                @if (zelle) {
+                  <button
+                    type="button"
+                    (click)="showZelle(entry.expense.paidById, entry.split.amountCents)"
+                    class="rounded-full border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-xs font-semibold px-3 py-1 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
+                  >
+                    Pay with Zelle
+                  </button>
                 }
               </div>
             } @else if (handlesKnown(entry.expense.paidById)) {
@@ -554,6 +569,67 @@
           Cancel
         </button>
       </div>
+    </div>
+  </div>
+}
+
+<!-- Paying by Zelle: the contact, revealed.
+     A separate panel from the add-expense modal, and deliberately not the
+     "you are leaving trippy" confirmation above either — nothing is being
+     opened, so that copy would be a lie. The panel exists because Zelle
+     publishes no deep link: the payer copies the contact and finishes in
+     their own banking app, which is also why nothing here can know whether
+     the money arrived. -->
+@if (zelleFor(); as pending) {
+  <div class="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-4">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="hideZelle()"></button>
+    <div
+      appModal
+      (dismiss)="hideZelle()"
+      class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm max-h-[85vh] overflow-y-auto p-5"
+    >
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400">Pay {{ pending.name }} with Zelle</h3>
+        <button (click)="hideZelle()" aria-label="Close" class="text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="rounded-lg bg-gray-50 dark:bg-gray-800 p-3 mb-3">
+        <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Their Zelle contact</p>
+        <div class="flex items-center gap-2">
+          <p class="text-sm font-medium text-gray-900 dark:text-gray-100 flex-1 min-w-0 break-all">{{ pending.contact }}</p>
+          <button
+            type="button"
+            (click)="copyZelleContact()"
+            class="shrink-0 rounded-lg border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-xs font-semibold px-3 py-2 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
+          >
+            {{ zelleCopied() ? 'Copied!' : 'Copy' }}
+          </button>
+        </div>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">Amount owed: {{ formatCents(pending.amountCents) }}</p>
+      </div>
+
+      @if (zelleCopyFailed()) {
+        <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3">
+          Couldn't copy it — select the contact above and copy it by hand.
+        </p>
+      }
+
+      <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+        Zelle can't be opened with the details filled in, so open your banking app and send it there. trippy never
+        handles the money and can't tell whether it arrived — {{ pending.name }} marks the share settled once it has.
+      </p>
+
+      <button
+        type="button"
+        (click)="hideZelle()"
+        class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
+      >
+        Done
+      </button>
     </div>
   </div>
 }

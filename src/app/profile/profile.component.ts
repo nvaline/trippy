@@ -19,7 +19,7 @@ import { ModalDirective } from '../shared/modal.directive';
 import { AccountDeletionService } from './account-deletion.service';
 import { ThemeService, type ThemePreference } from '../core/theme.service';
 import { initialsForName } from '../dashboard/experience';
-import { handleProblem, profileUrl, type PaymentProvider } from '../experiences/payment-links';
+import { handleProblem, profileUrl, zelleContactProblem, type PaymentProvider } from '../experiences/payment-links';
 import { BlocksService } from '../friends/blocks.service';
 
 /**
@@ -29,6 +29,18 @@ import { BlocksService } from '../friends/blocks.service';
 function handleValidator(provider: PaymentProvider): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
     const problem = handleProblem(provider, control.value as string);
+    return problem ? { handle: problem } : null;
+  };
+}
+
+/**
+ * Zelle takes an email address or a US mobile number rather than a username,
+ * so it gets its own validator instead of a  entry — that
+ * union means "a provider we can build a payment URL for", and Zelle is not one.
+ */
+function zelleValidator(): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const problem = zelleContactProblem(control.value as string);
     return problem ? { handle: problem } : null;
   };
 }
@@ -147,14 +159,16 @@ export class ProfileComponent {
     venmoHandle: ['', handleValidator('venmo')],
     cashappHandle: ['', handleValidator('cashapp')],
     paypalHandle: ['', handleValidator('paypal')],
+      zelleHandle: ['', zelleValidator()],
   });
 
   /** The message for a malformed handle, or null. Read by the template. */
-  protected handleError(provider: PaymentProvider): string | null {
+  protected handleError(provider: PaymentProvider | 'zelle'): string | null {
     const control = {
       venmo: this.form.controls.venmoHandle,
       cashapp: this.form.controls.cashappHandle,
       paypal: this.form.controls.paypalHandle,
+      zelle: this.form.controls.zelleHandle,
     }[provider];
     return control.touched ? (control.errors?.['handle'] as string | undefined) ?? null : null;
   }
@@ -205,6 +219,7 @@ export class ProfileComponent {
         venmoHandle: handles.venmo_handle ?? '',
         cashappHandle: handles.cashapp_handle ?? '',
         paypalHandle: handles.paypal_handle ?? '',
+        zelleHandle: handles.zelle_handle ?? '',
       });
     });
 
@@ -218,7 +233,7 @@ export class ProfileComponent {
   private async loadHandles(): Promise<void> {
     const row = await this.authService.loadOwnPaymentHandles();
     this.ownHandles.set(
-      row ?? { id: '', venmo_handle: null, cashapp_handle: null, paypal_handle: null },
+      row ?? { id: '', venmo_handle: null, cashapp_handle: null, paypal_handle: null, zelle_handle: null },
     );
     this.handlesLoaded.set(row !== null);
   }
@@ -235,7 +250,8 @@ export class ProfileComponent {
       return;
     }
 
-    const { displayName, firstName, lastName, venmoHandle, cashappHandle, paypalHandle } = this.form.getRawValue();
+    const { displayName, firstName, lastName, venmoHandle, cashappHandle, paypalHandle, zelleHandle } =
+      this.form.getRawValue();
 
     this.saving.set(true);
     this.saved.set(false);
@@ -258,6 +274,7 @@ export class ProfileComponent {
               venmo_handle: venmoHandle.trim() || null,
               cashapp_handle: cashappHandle.trim() || null,
               paypal_handle: paypalHandle.trim() || null,
+              zelle_handle: zelleHandle.trim() || null,
             }
           : {}),
       });
