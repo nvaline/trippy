@@ -1970,6 +1970,57 @@ rAF-driven — smooth scrolling, CSS animation callbacks, `scrollIntoView({behav
 cannot be verified from this browser automation surface**, and appears as a silent no-op rather
 than an error.
 
+**The timeline FAB asks camera-or-library before the picker opens (2026-08-21), and the answer
+is a media query rather than a user-agent guess — client-only.** The FAB was a `<label>` around
+one file input with no `capture`, on the reasoning that the OS picker already offers both. It
+does — but only as the OS chooses to present it, and only after a tap that hints at neither.
+Two hidden inputs now (a `multiple` library one, a `capture="environment"` camera one) with a
+small `appModal` sheet between them, the 18th in the app. Five things worth not rediscovering:
+
+- **The whole feature hangs on one platform fact: `capture` is ignored outright by desktop
+  browsers.** So on a desktop "Take a photo" is not a degraded feature, it is a button that
+  opens the file picker under a label promising a camera — F-106's shape. There is no capability
+  query for `capture`, so `primaryPointerIsCoarse()` asks the closest honest question the
+  platform *does* answer, which is F-274's rule (ask the device in front of you, never the user
+  agent string). It is a proxy, and the failure directions are deliberately lopsided: a false
+  negative costs the shortcut and leaves the library path, which still reaches the camera through
+  the OS sheet; a false positive costs nothing, because `capture` is ignored and the user gets
+  the picker — the very thing the other option does.
+- **Read once at construction, deliberately.** A `computed()` would query the media engine on
+  every change-detection pass for an answer that cannot move mid-session. The cost is that a spec
+  must install its `matchMedia` spy **before** `TestBed.createComponent`, or it silently asserts
+  the desktop path while claiming to test the phone — the spec helper's comment says so.
+- **The camera input carries no `multiple`.** `capture` hands back exactly one recording, so
+  offering it would promise a selection the camera cannot make.
+- **Both inputs carry the bucket's full accept list, and that is load-bearing rather than
+  symmetry.** `promised-capabilities.test.mjs` reads **every** `accept=` in
+  `timeline-tab.component.html` and requires each to admit every video MIME the media bucket
+  stores — so a camera input narrowed to `image/*` fails the guard by design. Same reason the FAB
+  could not be hoisted into the shell during design 1d: that guard hard-codes this file path.
+- **Both sheet actions close the sheet BEFORE clicking the input.** The click still counts as
+  inside the user's gesture, which is what lets a file dialog open at all; closing afterwards
+  would strand the sheet behind a modal OS picker with no way to reach it.
+
+Mutation-verified with three breaks — dropping the desktop fork, pointing `takePhoto()` at the
+library input, and deleting `capture` — turning exactly the three predicted specs red; the
+wrong-input mutation was then **re-run alone**, because in the combined run its spec died on the
+missing-`capture` query rather than on its own assertion. `timeline-grid.spec.ts`'s three
+`<label>`-era upload specs were reworked (the accept assertion now loops over both inputs) and a
+`choosing where the media comes from` block covers the sheet, both destinations and the desktop
+bypass. **1227 specs / 179 script tests**, lint, both typechecks, `verify:deploy`,
+`db:check-sync` — green by exit code. Build **601.85 kB raw / 150.33 kB transfer**, still over
+the 600 kB warning (a build-time warning, not a failure).
+
+Live-walked on dev, with one deliberate substitution worth recording: **a real OS file dialog is
+modal and hangs the automation**, so `HTMLInputElement.prototype.click` was patched to record
+which input the app reached instead of opening it. Desktop measured as shipped (no
+`aria-haspopup`, no sheet in the DOM, both inputs correct); the coarse branch was then forced by
+patching `matchMedia` and re-entering the tab, which is a genuine test of the read-once
+behaviour — `aria-haspopup` flipped to `dialog` only after the component reconstructed. The sheet
+opened with focus on "Take a photo", each action reached its own input and closed first, Escape
+dismissed it opening nothing and returned focus to the FAB, and it renders correctly in both the
+trippy and light themes. **Not live-verified**: an actual camera capture and an actual file
+selection, for the reason above — the OS picker cannot be driven from here.
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
