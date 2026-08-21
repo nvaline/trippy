@@ -343,10 +343,26 @@ export class ExpensesTabComponent {
     this.customValues.set({});
     this.formError.set(null);
     this.expenses.error.set(null);
+    this.discarding.set(false);
     this.adding.set(true);
   }
 
+  /**
+   * Asks before throwing away a half-entered expense.
+   *
+   * An in-sheet step rather than a second modal over the first: nesting
+   * dialogs is what the two-step delete confirms already avoid, and appModal
+   * marks its host `aria-modal`, so two of them would tell a screen reader the
+   * page is inert twice over.
+   *
+   * Every dismissal route lands here — the ✕, the backdrop and Escape all call
+   * it — so the guard cannot be walked around by choosing a different one.
+   */
   protected closeAdd(): void {
+    if (this.dirty()) {
+      this.discarding.set(true);
+      return;
+    }
     this.adding.set(false);
   }
 
@@ -382,6 +398,84 @@ export class ExpensesTabComponent {
   protected shareFor(memberId: string): number | null {
     const share = this.preview().shares.find((entry) => entry.userId === memberId);
     return share ? share.amountCents : null;
+  }
+
+  // ---- the sheet's summary line and commit gate (design 1g) ----------------
+
+  /** "SPLIT BETWEEN · 4 of 6" — included over roster size. */
+  protected readonly includedCount = computed(() => this.participantIds().size);
+
+  /**
+   * The one line between the member list and the button, always present.
+   *
+   * It carries more than the handoff asked for, and deliberately: the handoff's
+   * version only covered share math, but the button is **disabled** until the
+   * form is valid, and a disabled button beside a line that does not mention
+   * the actual blocker is a dead end (F-106). So a missing description or
+   * amount speaks here too.
+   *
+   * `todo` is not `error`. Nothing is wrong with a form nobody has filled in
+   * yet, and painting it rose the moment the sheet opens is the shouting F-240
+   * is about — that tone is reserved for shares that genuinely disagree with
+   * the total.
+   */
+  protected readonly commitProblem = computed<{ text: string; tone: 'ok' | 'todo' | 'error' }>(() => {
+    if (toCents(this.amount() ?? 0) <= 0) {
+      return { text: 'Enter an amount to get started.', tone: 'todo' };
+    }
+    if (!this.description().trim()) {
+      return { text: 'Add a description.', tone: 'todo' };
+    }
+    if (this.participants().length === 0) {
+      return { text: 'Choose at least one person to split with.', tone: 'todo' };
+    }
+    const { error } = this.preview();
+    if (error) {
+      // The math module's own wording, which names the gap AND its direction
+      // ("$20.00 short of the total"). The handoff proposed a terser "«$Δ» left
+      // to assign"; this is strictly more informative and already spec-covered,
+      // so it stays — nothing about the math or its messages drifts here.
+      return { text: error, tone: 'error' };
+    }
+    return { text: 'Shares add up to the full amount.', tone: 'ok' };
+  });
+
+  protected readonly canCommit = computed(() => this.commitProblem().tone === 'ok');
+
+  /** The commit button summarises what it will do: "Add expense · $312.00". */
+  protected readonly commitLabel = computed(() => {
+    const cents = toCents(this.amount() ?? 0);
+    return cents > 0 ? `Add expense · ${formatCents(cents)}` : 'Add expense';
+  });
+
+  /**
+   * Whether anything has been entered worth losing. Compared against what
+   * `openAdd()` seeds rather than against emptiness — everyone starts included,
+   * so a narrowed list is itself a choice somebody made.
+   */
+  protected readonly dirty = computed(() => {
+    if (this.description().trim() || (this.amount() ?? 0) > 0) {
+      return true;
+    }
+    if (this.date() !== todayLocalIsoDate()) {
+      return true;
+    }
+    if (Object.values(this.customValues()).some((value) => value !== null && value !== undefined)) {
+      return true;
+    }
+    return this.participantIds().size !== this.members().length;
+  });
+
+  /** Shown in place of the form when a dirty sheet is dismissed. */
+  protected readonly discarding = signal(false);
+
+  protected keepEditing(): void {
+    this.discarding.set(false);
+  }
+
+  protected discardAndClose(): void {
+    this.discarding.set(false);
+    this.adding.set(false);
   }
 
   async submit(): Promise<void> {

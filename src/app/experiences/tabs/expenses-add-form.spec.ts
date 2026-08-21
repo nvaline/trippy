@@ -157,9 +157,11 @@ describe('add expense — what happens when the entry is refused', () => {
   it('refuses an expense with nobody to split it with', async () => {
     type('expense-description', 'Dinner');
     type('expense-amount', '40');
-    // Everyone is a participant by default; remove them all.
-    for (const id of ['participant-me', 'participant-dana']) {
-      (fixture.nativeElement.querySelector(`#${id}`) as HTMLInputElement).click();
+    // Everyone is a participant by default; remove them all. The row is a
+    // toggle button rather than a checkbox since design 1g — it has to be, in
+    // the two modes where the row also holds a share input.
+    for (const label of ['Exclude you', 'Exclude Dana']) {
+      (fixture.nativeElement.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement).click();
     }
     fixture.detectChanges();
     await submit();
