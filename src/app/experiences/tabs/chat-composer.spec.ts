@@ -5,7 +5,9 @@ import { ChatTabComponent } from './chat-tab.component';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
 import { ItineraryStore } from '../itinerary.store';
+import { TimelinePhotoStore } from '../timeline-photo.store';
 import { ChatMessage } from '../../dashboard/experience';
+import { experienceChatStoreStub, itineraryStoreStub, timelinePhotoStoreStub } from '../../../testing/store-stubs';
 
 /**
  * The composer's reset path.
@@ -74,20 +76,17 @@ describe('chat composer', () => {
       providers: [
         {
           provide: ExperienceChatStore,
-          useValue: {
+          useValue: experienceChatStoreStub({
             messages,
-            chatError: signal<string | null>(null),
-            hasOlder: signal(false),
-            loadingOlder: signal(false),
-            loadOlderMessages: () => Promise.resolve(),
             sendMessage: (text: string) => {
               sentBodies.push(text);
               return Promise.resolve(sendResult);
             },
-          },
+          }),
         },
         { provide: ExperienceContext, useValue: { isMe: (m: { id: string }) => m.id === 'me', resolveAuthor: () => author } },
-        { provide: ItineraryStore, useValue: { selectItineraryItem: jasmine.createSpy('selectItineraryItem') } },
+        { provide: ItineraryStore, useValue: itineraryStoreStub() },
+        { provide: TimelinePhotoStore, useValue: timelinePhotoStoreStub() },
         { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
         { provide: ActivatedRoute, useValue: {} },
       ],
