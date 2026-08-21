@@ -196,6 +196,21 @@ export function filterExperiences(experiences: Experience[], query: string): Exp
   );
 }
 
+/**
+ * A location for display on the dashboard's compact cards, with a trailing
+ * "United States" dropped. `location-search.service.ts` builds the string as
+ * comma-joined parts ("Austin, Texas, United States"), and most of this
+ * dashboard's trips are domestic — spelling out the country on every row is
+ * noise a domestic-only group never needed; an international trip still
+ * names its own country untouched.
+ */
+export function locationForCard(location: string): string {
+  if (location === 'United States') {
+    return '';
+  }
+  return location.replace(/,\s*United States$/, '');
+}
+
 /** Ascending by start date — startDate is always an ISO 'YYYY-MM-DD' string, so a plain string compare is chronologically correct. */
 export function sortByStartDate(experiences: Experience[]): Experience[] {
   return [...experiences].sort((a, b) => a.startDate.localeCompare(b.startDate));

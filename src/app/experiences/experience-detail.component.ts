@@ -73,6 +73,11 @@ export class ExperienceDetailComponent implements OnInit, OnDestroy {
   private readonly ideas = inject(IdeasStore);
   private readonly photos = inject(TimelinePhotoStore);
   private readonly shoppingStore = inject(ShoppingStore);
+  // Read here only for composerFocused() — the nav-hiding half of the
+  // keyboard-docking behavior (design 11b). The realtime channel this store
+  // owns is unaffected either way, since it's already provided (and thus
+  // constructed) at this level regardless of who injects it.
+  protected readonly chat = inject(ExperienceChatStore);
   protected readonly context = inject(ExperienceContext);
   private readonly router = inject(Router);
 

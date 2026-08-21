@@ -64,10 +64,9 @@ describe('add expense — scanning a receipt', () => {
 
     fixture = TestBed.createComponent(ExpensesTabComponent);
     fixture.detectChanges();
-    // Open the add-expense modal (the scan button lives inside it).
-    (Array.from(fixture.nativeElement.querySelectorAll('button')).find(
-      (b) => (b as HTMLButtonElement).textContent!.trim() === 'Add expense',
-    ) as HTMLButtonElement).click();
+    // Open the add-expense modal (the scan button lives inside it) via the
+    // FAB's accessible name (design 1f).
+    (fixture.nativeElement.querySelector('button[aria-label="Add expense"]') as HTMLButtonElement).click();
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();

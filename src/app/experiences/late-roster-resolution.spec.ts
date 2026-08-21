@@ -9,10 +9,16 @@ import { IdeasTabComponent } from './tabs/ideas-tab.component';
 import { ExperienceChatStore } from './experience-chat.store';
 import { IdeasStore } from './ideas.store';
 import { ItineraryStore } from './itinerary.store';
+import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceContext } from './experience-context';
 import { DepartedProfiles } from './departed-profiles';
 import { BlocksService } from '../friends/blocks.service';
-import { blocksServiceStub } from '../../testing/store-stubs';
+import {
+  blocksServiceStub,
+  experienceChatStoreStub,
+  itineraryStoreStub,
+  timelinePhotoStoreStub,
+} from '../../testing/store-stubs';
 
 /**
  * Chat, ideas and the itinerary name people the roster learns about late
@@ -82,7 +88,7 @@ describe('late-arriving rosters resolve where they render (F-294)', () => {
           provideRouter([]),
           {
             provide: ExperienceChatStore,
-            useValue: {
+            useValue: experienceChatStoreStub({
               messages: signal([
                 {
                   id: 'm1',
@@ -96,16 +102,11 @@ describe('late-arriving rosters resolve where they render (F-294)', () => {
                   deletedAt: null,
                 },
               ]),
-              chatError: signal(null),
-              hasOlder: signal(false),
-              loadingOlder: signal(false),
-              loadOlderMessages: () => Promise.resolve(),
-              sendMessage: () => Promise.resolve(true),
-              deleteMessage: () => Promise.resolve(true),
-            },
+            }),
           },
           { provide: ExperienceContext, useValue: contextStub() },
-          { provide: ItineraryStore, useValue: { selectItineraryItem: () => undefined } },
+          { provide: ItineraryStore, useValue: itineraryStoreStub() },
+          { provide: TimelinePhotoStore, useValue: timelinePhotoStoreStub() },
         ],
       }).compileComponents();
 

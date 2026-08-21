@@ -1,4 +1,4 @@
-<div class="space-y-4">
+<div class="space-y-5 pb-24">
   <!-- Not while the add modal is open: the modal renders the same signal, and
        both are in the DOM at once, so an assertive announcement would say it
        twice (F-240). -->
@@ -6,80 +6,81 @@
     <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 text-center">{{ message }}</p>
   }
 
-  <!-- Where the current user stands, then everyone else. The loading and
-       loadFailed guards come first, in that order: myBalanceCents() reads 0
-       both while the fetch is in flight and after it failed, and
-       "Everyone's settled up" is the exact sentence a user would act on by
-       not paying (F-229 loading, F-218 failed). It matches the list below,
-       which has always guarded both. -->
-  <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-6">
+  <!-- The mock's tab header minus the chrome the shell banner already owns
+       (back, trip identity — the chat redesign's precedent). What survives is
+       what was new: the trip's total spend as quiet context, and History. -->
+  @if (!expenses.loading() && !expenses.loadFailed() && expenses.expenses().length > 0) {
+    <div class="flex items-center justify-between gap-3">
+      <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ formatCents(expenses.tripTotalCents()) }} total</p>
+      <button
+        type="button"
+        (click)="toggleHistory()"
+        [attr.aria-pressed]="showHistory()"
+        class="text-xs font-semibold rounded-full border px-4 min-h-11 transition-colors"
+        [class]="
+          showHistory()
+            ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400'
+            : 'border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+        "
+      >
+        History
+      </button>
+    </div>
+  }
+
+  <!-- The headline (design 1f): your net position, huge and signed. The
+       loading and loadFailed guards come first, in that order: myBalanceCents()
+       reads 0 both while the fetch is in flight and after it failed, and a
+       settled-up claim is the exact sentence a user would act on by not paying
+       (F-229 loading, F-218 failed). -->
+  <div class="text-center pt-1">
     @if (expenses.loading()) {
-      <p class="text-lg font-semibold text-gray-500 dark:text-gray-400 text-center mb-1">Loading balances…</p>
+      <p class="text-lg font-semibold text-gray-500 dark:text-gray-400">Loading balances…</p>
     } @else if (expenses.loadFailed()) {
-      <p class="text-lg font-semibold text-gray-500 dark:text-gray-400 text-center mb-1">Balances unavailable</p>
-    } @else if (expenses.myBalanceCents() > 0) {
-      <p class="text-lg font-semibold text-emerald-700 dark:text-emerald-400 text-center mb-1">
-        You're owed {{ formatCents(expenses.myBalanceCents()) }}
-      </p>
-    } @else if (expenses.myBalanceCents() < 0) {
-      <p class="text-lg font-semibold text-rose-600 dark:text-rose-400 text-center mb-1">
-        You owe {{ formatCents(-expenses.myBalanceCents()) }}
-      </p>
+      <p class="text-lg font-semibold text-gray-500 dark:text-gray-400">Balances unavailable</p>
     } @else if (expenses.expenses().length === 0) {
       <!-- "Everyone's settled up" is a *result*, and with zero expenses there is
-           no result yet — it sat directly above "No expenses yet", each denying
-           the other (F-100). -->
-      <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 text-center mb-1">Nothing to split yet</p>
-      <p class="text-sm text-gray-500 dark:text-gray-400 text-center">
+           no result yet (F-100). -->
+      <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-1">Nothing to split yet</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400">
         Add the first expense and trippy works out who owes what.
       </p>
     } @else {
-      <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 text-center mb-1">Everyone's settled up</p>
-    }
+      <p class="text-xs font-bold uppercase tracking-[.08em] text-gray-500 dark:text-gray-400 mb-1">Your balance</p>
+      @if (expenses.myBalanceCents() > 0) {
+        <p class="text-[40px] leading-tight font-extrabold tracking-tight text-emerald-700 dark:text-emerald-400">
+          +{{ formatCents(expenses.myBalanceCents()) }}
+        </p>
+      } @else if (expenses.myBalanceCents() < 0) {
+        <p class="text-[40px] leading-tight font-extrabold tracking-tight text-rose-600 dark:text-rose-400">
+          &minus;{{ formatCents(-expenses.myBalanceCents()) }}
+        </p>
+      } @else {
+        <p class="text-[40px] leading-tight font-extrabold tracking-tight text-gray-900 dark:text-gray-100">$0.00</p>
+      }
+      <p class="text-[13px] text-gray-500 dark:text-gray-400 mt-1.5">
+        {{ balanceSubline() ?? "Everyone's settled up" }}
+      </p>
 
-    <!-- Only people who owe or are owed. A settled member used to contribute a
-         row reading "settled", so a five-person trip with one debt between two
-         of them showed three rows of nothing — and this card is a summary. -->
-    @if (!expenses.loading() && !expenses.loadFailed() && expenses.outstandingBalances().length > 0) {
-      <!-- Named, because a bare list of people and amounts is announced as
-           "list, 2 items" with no indication of what it is a list of — and the
-           expense list further down is another. -->
-      <ul aria-label="Outstanding balances" class="mt-4 space-y-2">
-        @for (balance of expenses.outstandingBalances(); track balance.member.id) {
-          <li class="flex items-center gap-2.5">
-            <span
-              class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ balance.member.color }}"
-            >
-              {{ balance.member.initials }}
-            </span>
-            <span class="text-sm text-gray-700 dark:text-gray-300 flex-1 min-w-0 truncate">
-              {{ isMe(balance.member) ? 'You' : balance.member.displayName
-              }}@if (context.isDeparted(balance.member.id)) {
-                <span class="text-xs text-gray-400 dark:text-gray-500 font-normal"> (no longer a member)</span>
-              }
-            </span>
-            @if (balance.cents > 0) {
-              <span class="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-                +{{ formatCents(balance.cents) }}
-              </span>
-            } @else {
-              <!-- Negative by elimination: a zero balance is filtered out
-                   upstream, so there is no third case left to render. -->
-              <span class="text-sm font-semibold text-rose-600 dark:text-rose-400">
-                &minus;{{ formatCents(-balance.cents) }}
-              </span>
-            }
-          </li>
-        }
-      </ul>
+      @if (expenses.settledProgress().total > 0) {
+        <div
+          role="progressbar"
+          aria-label="Shares settled"
+          [attr.aria-valuenow]="expenses.settledProgress().settled"
+          aria-valuemin="0"
+          [attr.aria-valuemax]="expenses.settledProgress().total"
+          class="mx-auto mt-3.5 max-w-[240px] h-1.5 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden"
+        >
+          <div
+            class="h-full rounded-full bg-indigo-600 transition-[width] duration-300 motion-reduce:transition-none"
+            [style.width.%]="progressPercent()"
+          ></div>
+        </div>
+        <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5">
+          {{ expenses.settledProgress().settled }} of {{ expenses.settledProgress().total }} shares settled
+        </p>
+      }
     }
-
-    <button
-      (click)="openAdd()"
-      class="mt-5 w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
-    >
-      Add expense
-    </button>
   </div>
 
   <!-- The mirror of "No payment handles yet — ask them to add one", which is
@@ -100,54 +101,94 @@
     </div>
   }
 
-  <!-- Settle up: what you owe, with deep links into the payee's payment apps.
-       Links only — trippy never touches the money, and tapping one settles
-       nothing here, which the copy below says plainly. -->
-  @if (expenses.iOwe().length > 0) {
-    <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-6">
-      <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">Settle up</p>
-      <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
-        Paying opens the other app with the amount filled in. Your friend marks it received here once the money
-        lands.
-      </p>
-
-      <ul class="space-y-4">
-        @for (entry of expenses.iOwe(); track entry.split.id) {
-          <!-- Resolved here rather than carried on the row, so the name and
-               avatar follow the roster instead of a snapshot taken when the
-               expense was fetched (F-293). -->
-          @let payer = context.resolveAuthor(entry.expense.paidById);
-          <li>
-            <div class="flex items-center gap-2.5">
-              <span
-                class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ payer.color }}"
-              >
-                {{ payer.initials }}
-              </span>
-              <span class="text-sm text-gray-700 dark:text-gray-300 flex-1 min-w-0 truncate">
-                {{ entry.expense.description }}
-              </span>
-              <span class="text-sm font-semibold text-rose-600 dark:text-rose-400 shrink-0">
-                {{ formatCents(entry.split.amountCents) }}
-              </span>
+  <!-- Who pays whom (design 1f): one card per counterparty and direction,
+       aggregated — "You pay Maya $64" across two dinners is one Venmo
+       transaction. Links only — trippy never touches the money; the payee
+       marks shares received here once it lands. -->
+  @if (!expenses.loading() && !expenses.loadFailed() && expenses.settlePairs().length > 0) {
+    <ul aria-label="Settle up" class="space-y-2.5">
+      @for (pair of expenses.settlePairs(); track pair.direction + ':' + pair.counterpartyId) {
+        <!-- Resolved here rather than carried on the pair, so the name and
+             avatar follow the roster instead of a snapshot (F-293). -->
+        @let counterparty = context.resolveAuthor(pair.counterpartyId);
+        @let mine = context.me();
+        <li class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm px-4 py-3.5">
+          <div class="flex items-center gap-3">
+            @if (pair.direction === 'iOwe') {
+              <span class="h-9 w-9 rounded-full text-white text-[13px] font-semibold flex items-center justify-center shrink-0 {{ mine.color }}">{{ mine.initials }}</span>
+              <svg class="h-4 w-4 text-rose-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+              </svg>
+              <span class="h-9 w-9 rounded-full text-white text-[13px] font-semibold flex items-center justify-center shrink-0 {{ counterparty.color }}">{{ counterparty.initials }}</span>
+            } @else {
+              <span class="h-9 w-9 rounded-full text-white text-[13px] font-semibold flex items-center justify-center shrink-0 {{ counterparty.color }}">{{ counterparty.initials }}</span>
+              <svg class="h-4 w-4 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+              </svg>
+              <span class="h-9 w-9 rounded-full text-white text-[13px] font-semibold flex items-center justify-center shrink-0 {{ mine.color }}">{{ mine.initials }}</span>
+            }
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">
+                {{ pair.direction === 'iOwe' ? 'You pay ' + counterparty.displayName : counterparty.displayName + ' owes you'
+                }}@if (context.isDeparted(pair.counterpartyId)) {
+                  <span class="text-xs text-gray-400 dark:text-gray-500 font-normal"> (no longer a member)</span>
+                }
+              </p>
+              <p class="text-[11px] text-gray-500 dark:text-gray-400 truncate">{{ pairContext(pair) }}</p>
             </div>
+            @if (pair.direction === 'iOwe') {
+              <span class="text-[17px] font-bold text-rose-600 dark:text-rose-400 shrink-0">{{ formatCents(pair.totalCents) }}</span>
+            } @else {
+              <div class="text-right shrink-0">
+                <p class="text-[17px] font-bold text-emerald-700 dark:text-emerald-400">{{ formatCents(pair.totalCents) }}</p>
+                <div class="flex items-center justify-end gap-3 mt-0.5">
+                  <!-- Venmo is the only provider with a request URL, so this is
+                       at most one link; the others are pay-only. -->
+                  @for (link of requestLinks(pair.counterpartyId, pair.totalCents, pairContext(pair)); track link.provider) {
+                    <a
+                      [href]="link.url"
+                      (click)="confirmLeaving($event, link)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="text-[11px] font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2.5 -my-2.5"
+                    >
+                      Request
+                    </a>
+                  }
+                  <button
+                    (click)="markPairPaid(pair)"
+                    [disabled]="pairSettling(pair)"
+                    class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 py-2.5 -my-2.5 disabled:opacity-40 disabled:hover:text-indigo-600 dark:disabled:hover:text-indigo-400"
+                  >
+                    {{ pairSettling(pair) ? 'Marking…' : 'Mark paid' }}
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
 
-            @let links = payLinks(entry.expense.paidById, entry.split.amountCents, entry.expense.description);
+          @if (pair.direction === 'iOwe') {
+            @let links = payLinks(pair.counterpartyId, pair.totalCents, pairContext(pair));
             <!-- Zelle sits beside the deep links but is a button, not an anchor:
                  there is no URL to give it. The contact itself is deliberately
                  NOT bound here — only the word "Zelle" — because an email
                  address or phone number printed into this list is visible to
                  anyone who opens the tab. It renders behind the tap instead. -->
-            @let zelle = zelleContact(entry.expense.paidById);
+            @let zelle = zelleContact(pair.counterpartyId);
             @if (links.length > 0 || zelle) {
-              <div class="mt-2 flex flex-wrap gap-2 pl-9">
+              <div class="mt-3 flex flex-wrap gap-2">
                 @for (link of links; track link.provider) {
                   <a
                     [href]="link.url"
                     (click)="confirmLeaving($event, link)"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="rounded-full border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-xs font-semibold px-3 py-1 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
+                    class="flex-1 min-w-fit text-center rounded-full text-[13px] font-semibold px-4 py-2.5 transition-colors"
+                    [class]="
+                      $first
+                        ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                        : 'border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
+                    "
                   >
                     Pay with {{ link.label }}
                   </a>
@@ -155,22 +196,27 @@
                 @if (zelle) {
                   <button
                     type="button"
-                    (click)="showZelle(entry.expense.paidById, entry.split.amountCents)"
-                    class="rounded-full border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-xs font-semibold px-3 py-1 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
+                    (click)="showZelle(pair.counterpartyId, pair.totalCents)"
+                    class="flex-1 min-w-fit text-center rounded-full text-[13px] font-semibold px-4 py-2.5 transition-colors"
+                    [class]="
+                      links.length === 0
+                        ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                        : 'border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
+                    "
                   >
                     Pay with Zelle
                   </button>
                 }
               </div>
-            } @else if (handlesKnown(entry.expense.paidById)) {
-              <p class="mt-2 pl-9 text-xs text-gray-500 dark:text-gray-400">
+            } @else if (handlesKnown(pair.counterpartyId)) {
+              <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
                 No payment handles yet — ask them to add one in their profile.
               </p>
             }
-          </li>
-        }
-      </ul>
-    </div>
+          }
+        </li>
+      }
+    </ul>
   }
 
   @if (expenses.loading()) {
@@ -190,136 +236,196 @@
       </button>
     </div>
   } @else {
-    @for (expense of expenses.expenses(); track expense.id) {
-      <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 shadow-sm px-4 py-3">
-        <div class="flex items-start gap-3">
-          <div class="flex-1 min-w-0">
-            <p class="text-sm font-medium text-gray-900 dark:text-gray-100 break-words">{{ expense.description }}</p>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-              {{ dayHeader(expense.date) }} &middot; paid by
-              {{ iPaid(expense) ? 'you' : context.resolveAuthor(expense.paidById).displayName }}
-              &middot; {{ splitMethodLabel(expense.splitMethod) }}
-            </p>
-          </div>
-          <p class="text-sm font-semibold text-gray-900 dark:text-gray-100 shrink-0">
-            {{ formatCents(expense.amountCents) }}
-          </p>
-        </div>
-
-        <ul class="mt-2 space-y-1.5">
-          @for (split of expense.splits; track split.id) {
-            @let who = context.resolveAuthor(split.memberId);
-            <li class="flex items-center gap-2">
-              <span
-                class="h-5 w-5 rounded-full text-white text-[9px] font-semibold flex items-center justify-center shrink-0 {{ who.color }}"
-              >
-                {{ who.initials }}
-              </span>
-              <span class="text-xs text-gray-600 dark:text-gray-400 flex-1 min-w-0 truncate">
-                {{ isMe(who) ? 'You' : who.displayName
-                }}@if (context.isDeparted(split.memberId)) {
-                  <span class="text-xs text-gray-400 dark:text-gray-500"> (no longer a member)</span>
-                }
-                @if (split.isPaid) {
-                  <span class="text-emerald-700 dark:text-emerald-400">&middot; settled</span>
-                }
-              </span>
-              <span class="text-xs text-gray-600 dark:text-gray-400 shrink-0">{{ formatCents(split.amountCents) }}</span>
-
-              <!-- Only the payer can settle a share: they're the one who knows the money arrived. -->
-              @if (iPaid(expense) && !split.isPaid && !isMe(who)) {
-                <!-- Venmo is the only provider with a request URL, so this is
-                     at most one link; the others are pay-only. -->
-                @for (link of requestLinks(split.memberId, split.amountCents, expense.description); track link.provider) {
-                  <a
-                    [href]="link.url"
-                    (click)="confirmLeaving($event, link)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 shrink-0 py-2.5 -my-2.5"
-                  >
-                    Request
-                  </a>
-                }
-                <button
-                  (click)="expenses.markSplitPaid(split.id)"
-                  [disabled]="expenses.settling().has(split.id)"
-                  class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 shrink-0 py-2.5 -my-2.5 disabled:opacity-40 disabled:hover:text-indigo-600 dark:disabled:hover:text-indigo-400"
-                >
-                  {{ expenses.settling().has(split.id) ? 'Marking…' : 'Mark paid' }}
-                </button>
-              }
-            </li>
-          }
-        </ul>
-
-        @if (iPaid(expense)) {
-          <div class="mt-2 flex justify-end">
-            @if (confirmingDeleteId() === expense.id) {
-              <div class="flex flex-col items-end gap-2">
-                <!-- The confirm used to read "Confirm delete" whether or not the
-                     delete would also destroy settled splits — the one record
-                     anywhere that a debt was repaid, which the debtor cannot see,
-                     keep, or be told about (F-220). ACCEPTED.md's delete-and-re-add
-                     entry accepts the data loss only when it is not silent; this
-                     is where it stops being silent. `role="alert"`: the warning
-                     answers the Delete press, and a screen-reader user confirming
-                     without hearing it is exactly the silent path. -->
-                @if (settledWarning(expense); as warning) {
-                  <p
-                    role="alert"
-                    [id]="'settled-warning-' + expense.id"
-                    class="w-full text-left text-xs text-amber-700 dark:text-amber-500 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-3 py-2"
-                  >
-                    {{ warning }}
-                  </p>
-                }
-                <div class="flex items-center gap-3">
-                  <button
-                    (click)="deleteExpense(expense.id)"
-                    [disabled]="expenses.deletingExpenseId() === expense.id"
-                    [attr.aria-describedby]="settledWarning(expense) ? 'settled-warning-' + expense.id : null"
-                    class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60"
-                  >
-                    {{
-                      expenses.deletingExpenseId() === expense.id
-                        ? 'Deleting…'
-                        : settledWarning(expense)
-                          ? 'Delete anyway'
-                          : 'Confirm delete'
-                    }}
-                  </button>
-                  <button
-                    (click)="confirmingDeleteId.set(null)"
-                    [disabled]="expenses.deletingExpenseId() === expense.id"
-                    class="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-60"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            } @else {
-              <!-- Async on purpose (F-290): the press re-reads the expenses so
-                   the settled warning inside the confirm reflects a settlement
-                   made on another device, not the snapshot from tab entry. -->
-              <button
-                (click)="openDeleteConfirm(expense.id)"
-                [disabled]="checkingDeleteId() === expense.id"
-                class="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-60"
-              >
-                {{ checkingDeleteId() === expense.id ? 'Checking…' : 'Delete' }}
-              </button>
-            }
-          </div>
-        }
-      </div>
-    } @empty {
-      <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">
-        No expenses yet — add the first one to start tracking who owes what.
+    @if (expenses.expenses().length > 0) {
+      <p class="text-xs font-bold uppercase tracking-[.08em] text-gray-500 dark:text-gray-400 !mt-7">
+        {{ showHistory() ? 'History' : 'All expenses' }}
       </p>
     }
+    <div class="space-y-2.5 !mt-2.5">
+      @for (expense of showHistory() ? expenses.settledExpenses() : expenses.activeExpenses(); track expense.id) {
+        <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
+          <!-- The whole resting row is the expand control: the redesign
+               compresses the split detail one tap deeper, it does not remove
+               it. -->
+          <button
+            type="button"
+            (click)="toggleExpanded(expense.id)"
+            [attr.aria-expanded]="expandedExpenseId() === expense.id"
+            class="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors"
+          >
+            @if (showHistory()) {
+              <span class="h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <svg class="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </span>
+            } @else {
+              <span class="h-9 w-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <svg class="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </span>
+            }
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">{{ expense.description }}</p>
+              <p class="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                {{ iPaid(expense) ? 'You' : context.resolveAuthor(expense.paidById).displayName }} paid
+                &middot; {{ expense.splits.length }} {{ expense.splits.length === 1 ? 'person' : 'people' }}
+                @if (showHistory()) {
+                  &middot; {{ dayHeader(expense.date) }}
+                } @else if (shareProgress(expense); as progress) {
+                  &middot; {{ progress.settled }} of {{ progress.total }} settled
+                }
+              </p>
+            </div>
+            <span class="text-sm font-bold text-gray-900 dark:text-gray-100 shrink-0">{{ formatCents(expense.amountCents) }}</span>
+          </button>
+
+          @if (expandedExpenseId() === expense.id) {
+            <div class="border-t border-gray-100 dark:border-gray-800 px-4 py-3">
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                {{ dayHeader(expense.date) }} &middot; {{ splitMethodLabel(expense.splitMethod) }}
+              </p>
+
+              <ul class="mt-2 space-y-1.5">
+                @for (split of expense.splits; track split.id) {
+                  @let who = context.resolveAuthor(split.memberId);
+                  <li class="flex items-center gap-2">
+                    <span
+                      class="h-5 w-5 rounded-full text-white text-[9px] font-semibold flex items-center justify-center shrink-0 {{ who.color }}"
+                    >
+                      {{ who.initials }}
+                    </span>
+                    <span class="text-xs text-gray-600 dark:text-gray-400 flex-1 min-w-0 truncate">
+                      {{ isMe(who) ? 'You' : who.displayName
+                      }}@if (context.isDeparted(split.memberId)) {
+                        <span class="text-xs text-gray-400 dark:text-gray-500"> (no longer a member)</span>
+                      }
+                      @if (split.isPaid) {
+                        <span class="text-emerald-700 dark:text-emerald-400">&middot; settled</span>
+                      }
+                    </span>
+                    <span class="text-xs text-gray-600 dark:text-gray-400 shrink-0">{{ formatCents(split.amountCents) }}</span>
+
+                    <!-- Only the payer can settle a share: they're the one who knows the money arrived. -->
+                    @if (iPaid(expense) && !split.isPaid && !isMe(who)) {
+                      <!-- Venmo is the only provider with a request URL, so this is
+                           at most one link; the others are pay-only. -->
+                      @for (link of requestLinks(split.memberId, split.amountCents, expense.description); track link.provider) {
+                        <a
+                          [href]="link.url"
+                          (click)="confirmLeaving($event, link)"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 shrink-0 py-2.5 -my-2.5"
+                        >
+                          Request
+                        </a>
+                      }
+                      <button
+                        (click)="expenses.markSplitPaid(split.id)"
+                        [disabled]="expenses.settling().has(split.id)"
+                        class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 shrink-0 py-2.5 -my-2.5 disabled:opacity-40 disabled:hover:text-indigo-600 dark:disabled:hover:text-indigo-400"
+                      >
+                        {{ expenses.settling().has(split.id) ? 'Marking…' : 'Mark paid' }}
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+
+              @if (iPaid(expense)) {
+                <div class="mt-2 flex justify-end">
+                  @if (confirmingDeleteId() === expense.id) {
+                    <div class="flex flex-col items-end gap-2">
+                      <!-- The confirm used to read "Confirm delete" whether or not the
+                           delete would also destroy settled splits — the one record
+                           anywhere that a debt was repaid, which the debtor cannot see,
+                           keep, or be told about (F-220). ACCEPTED.md's delete-and-re-add
+                           entry accepts the data loss only when it is not silent; this
+                           is where it stops being silent. `role="alert"`: the warning
+                           answers the Delete press, and a screen-reader user confirming
+                           without hearing it is exactly the silent path. -->
+                      @if (settledWarning(expense); as warning) {
+                        <p
+                          role="alert"
+                          [id]="'settled-warning-' + expense.id"
+                          class="w-full text-left text-xs text-amber-700 dark:text-amber-500 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-3 py-2"
+                        >
+                          {{ warning }}
+                        </p>
+                      }
+                      <div class="flex items-center gap-3">
+                        <button
+                          (click)="deleteExpense(expense.id)"
+                          [disabled]="expenses.deletingExpenseId() === expense.id"
+                          [attr.aria-describedby]="settledWarning(expense) ? 'settled-warning-' + expense.id : null"
+                          class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-60"
+                        >
+                          {{
+                            expenses.deletingExpenseId() === expense.id
+                              ? 'Deleting…'
+                              : settledWarning(expense)
+                                ? 'Delete anyway'
+                                : 'Confirm delete'
+                          }}
+                        </button>
+                        <button
+                          (click)="confirmingDeleteId.set(null)"
+                          [disabled]="expenses.deletingExpenseId() === expense.id"
+                          class="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-60"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  } @else {
+                    <!-- Async on purpose (F-290): the press re-reads the expenses so
+                         the settled warning inside the confirm reflects a settlement
+                         made on another device, not the snapshot from tab entry. -->
+                    <button
+                      (click)="openDeleteConfirm(expense.id)"
+                      [disabled]="checkingDeleteId() === expense.id"
+                      class="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-60"
+                    >
+                      {{ checkingDeleteId() === expense.id ? 'Checking…' : 'Delete' }}
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      } @empty {
+        @if (expenses.expenses().length === 0) {
+          <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">
+            No expenses yet — add the first one to start tracking who owes what.
+          </p>
+        } @else if (showHistory()) {
+          <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">Nothing fully settled yet.</p>
+        } @else {
+          <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">
+            Everything here is settled — see History.
+          </p>
+        }
+      }
+    </div>
   }
 </div>
+
+<!-- Add expense moved to a FAB (design 1f), matching the timeline camera FAB's
+     real fixed-position classes verbatim. Same handler the balance card's
+     button used to carry; same accessible name expenses-add-form.spec.ts
+     finds it by. -->
+<button
+  (click)="openAdd()"
+  aria-label="Add expense"
+  class="fixed right-5 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 h-14 w-14 rounded-[18px] bg-indigo-600 text-white shadow-lg shadow-indigo-600/40 flex items-center justify-center hover:bg-indigo-700 transition-colors"
+>
+  <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+  </svg>
+</button>
 
 @if (adding()) {
   <div class="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-4">

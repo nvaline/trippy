@@ -140,7 +140,13 @@
          An in-flow flex child rather than position:fixed, so chat's
          bottom-anchored composer sits above it by construction. Active items
          use the literal accent classes the trippy theme repaints. Deliberately
-         no Chat dot: no unread signal exists to drive one. -->
+         no Chat dot: no unread signal exists to drive one.
+
+         Gated out entirely (design 11b), not just hidden visually: an in-flow
+         element has to stop occupying layout space for the composer below it
+         to actually move down and dock against the keyboard, not merely
+         become invisible in place. -->
+    @if (!chat.composerFocused()) {
     <nav
       aria-label="Primary"
       class="shrink-0 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 pb-[env(safe-area-inset-bottom)]"
@@ -203,8 +209,10 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
             <!-- The signed balance dot, moved from the old pill. Semantic
-                 emerald/rose — never repainted by themes. -->
-            @if (expenses.myBalanceCents() !== 0) {
+                 emerald/rose — never repainted by themes. Hidden while the
+                 Expenses tab is active (design 1f): the screen it points at is
+                 the one already explaining the balance. -->
+            @if (!expensesActive.isActive && expenses.myBalanceCents() !== 0) {
               <span
                 class="absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full"
                 [class]="expenses.myBalanceCents() > 0 ? 'bg-emerald-500' : 'bg-rose-500'"
@@ -234,6 +242,7 @@
         </button>
       </div>
     </nav>
+    }
 
     @if (moreOpen()) {
       <!-- The two tabs that did not fit five slots, still real routes. -->

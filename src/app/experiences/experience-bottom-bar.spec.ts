@@ -12,7 +12,13 @@ import { IdeasStore } from './ideas.store';
 import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
-import { experienceDetailStoreStub, experienceServiceStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
+import {
+  experienceChatStoreStub,
+  experienceDetailStoreStub,
+  experienceServiceStub,
+  expensesStoreStub,
+  itineraryStoreStub,
+} from '../../testing/store-stubs';
 import { LocationSearchService } from '../shared/location-search.service';
 
 @Component({ template: '' })
@@ -55,7 +61,7 @@ describe('experience bottom bar (design 1d)', () => {
           { provide: ExpensesStore, useValue: expensesStoreStub({ myBalanceCents: balanceCents }) },
           { provide: IdeasStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
-          { provide: ExperienceChatStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+          { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
           { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
         ],
       },
@@ -164,6 +170,19 @@ describe('experience bottom bar (design 1d)', () => {
     balanceCents.set(0);
     harness.detectChanges();
     expect(dot()).toBeNull();
+  });
+
+  it('hides the balance dot while the Expenses tab itself is active (design 1f)', async () => {
+    // The dot points at the screen that explains it; on that screen it is
+    // redundant, and the mock says it clears contextually rather than on view.
+    await setup('/experiences/exp-1/expenses', 2500);
+
+    const dot = () => nav().querySelector('.bg-emerald-500, .bg-rose-500') as HTMLElement | null;
+    expect(dot()).toBeNull();
+
+    // Leaving the tab brings it straight back — the balance is still outstanding.
+    await click(itemByLabel('Timeline'));
+    expect(dot()).not.toBeNull();
   });
 
   it('keeps every destination on the 44px floor', async () => {
