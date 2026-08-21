@@ -138,6 +138,11 @@ describe('profile — the blocked sheet', () => {
   it('opens the sheet and re-reads, so a block placed elsewhere shows', () => {
     blocked.set([person('u1', 'Alex')]);
     fixture.detectChanges();
+    // The page entry in the constructor already refreshed once, so a bare
+    // toHaveBeenCalled() here is satisfied by a call the sheet did not make —
+    // it stays green with openBlockedSheet's refresh deleted. Measure the
+    // press, not the lifetime.
+    refresh.calls.reset();
 
     openSheet();
 

@@ -1965,6 +1965,53 @@ pair submitted with a deliberately wrong current password producing a **real ser
 "Email or password is incorrect.", nothing claimed changed, every field kept — and Back then
 reopening clean, locked, with the stale error gone. Both themes.
 
+**The blocked list moves to its own sheet too (2026-08-21), and collapsing a list into a row is
+where the risk is** — client-only. Third row of the same treatment: **Blocked** joins Password in a
+Security card, and the list lives behind it. Its explanatory paragraph was the largest block of text
+on a screen most people open to change a payment handle. Four things worth not rediscovering:
+
+- **A row that summarises a list must say what is KNOWN, not what is convenient.** The row now
+  answers "how many" from a screen that no longer shows the list, so a wrong summary is invisible
+  where a wrong list was not. `blockedSummary()` reports "Checking…" while a read is in flight and
+  "Couldn't load this list" when one failed, and only then a count. This matters more here than
+  almost anywhere: `BlocksService` deliberately **keeps its previous list on a failed refresh**
+  rather than emptying it (a block list that silently emptied would unhide everything it exists to
+  hide), so an empty signal is genuinely not evidence of an empty list — F-218/F-229 with teeth. The
+  sheet applies the same precedence: failed, then loading, then the answer.
+- **The retry calls `load()`, not `refresh()`.** `refresh()` is gated, and the moment a user presses
+  Try again is exactly inside the window the gate would swallow. Same reasoning as F-290's
+  `load()`-not-`refresh()` on the delete confirm.
+- **What a block does is now explained whether or not anyone is blocked.** It used to render only in
+  the empty state — the one case where nobody needs to know.
+- **The list had ZERO spec coverage while it sat inline**: not the Unblock button, not the empty
+  state, not the failed-write message. Nine specs now.
+
+**A second vacuous assertion, found the same way as the first — and this is now a pattern worth
+naming.** `expect(refresh).toHaveBeenCalled()` after opening the sheet **could not fail**: the
+component's constructor already calls `blocks.refresh()` on page entry, so the spy was dirty before
+the sheet existed. Deleting `openBlockedSheet`'s refresh entirely left the suite green. The fix is
+`refresh.calls.reset()` immediately before the press — *measure the press, not the lifetime.*
+Together with the password sheet's close-side reset, that is two in two features: **an assertion is
+worthless if any path other than the one under test can satisfy it**, and the only thing that finds
+these is running the mutation.
+
+**Mutation runs are themselves a thing to verify.** The first run applied 2 of 5 mutations and the
+other 3 silently no-op'd — the script's `str.replace` used `
+` against a **CRLF** checkout, so every
+multi-line replacement missed while the single-line ones landed. A blanket `assert s != b` passed on
+the strength of the ones that worked. Two of the three "misses" were therefore not evidence of
+anything, and one was the real finding above. **Assert each replacement individually, and normalise
+line endings before matching** — this repo checks out CRLF on Windows and LF on the Mac. The rerun
+landed all five and turned exactly five specs red, one per mutation.
+
+**1243 specs** (up from 1234), **179 script tests**, lint, both typechecks, build **601.95 kB raw /
+150.35 kB transfer**, `verify:deploy`, `db:check-sync` — green by exit code. Live-walked on dev at
+360px, including the populated state: two real `user_blocks` rows written from outside this screen,
+then the sheet **reopened** and the row moved "Nobody blocked" → **"2 people"** with dev2 and dev3
+listed — which is the only real proof of the re-read on open — then both removed through the sheet's
+own Unblock buttons, the row back to "Nobody blocked", and **zero rows left on the server**. Empty
+state, focus landing on Back, and the light theme also checked.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
