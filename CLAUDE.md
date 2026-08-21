@@ -2327,6 +2327,22 @@ the RPCs it calls now exist on both projects). **Not verified anywhere: a real c
 poll cycle** — Google's "From URL" flow against either project's feed is a by-hand check worth
 doing once.
 
+**2026-08-21, the six-PR merge train, re-measured on the result.** PRs #90–#95 (vertical photo
+viewer, timeline upload sheet, password + blocked sheets, cover-at-create, add-expense 1g,
+calendar export) merged in creation order, each branch updated against the moving `main` with the
+CLAUDE.md anchor conflict resolved the same way every time (main's entries first, the branch's
+after). The per-entry spec counts above were each measured against a different base, so the merged
+truth is this line: **1304 specs** (twice, different random orders), **181 script tests**, lint,
+both typechecks, build **606.23 kB raw / 150.99 kB transfer** (the standing 600 kB warning),
+`verify:deploy` (11 origins), `db:check-sync` — green by exit code on `main@4b8320d`. The live
+origin serves `main-BKKGAJ5O.js`, byte-identical to a local build of that commit, so all six are
+in front of users — including the calendar client, whose feed RPCs and function reached production
+earlier the same day (F-146's ordering held). **The deploy budget closed at 6 of 3**, owner-
+approved for the second merge day running; `deploys:today` said so before the first merge, not
+after the last. One mechanical note for the next train: `gh pr checks --watch` can latch onto the
+PRE-update commit's green run while the update's own run is still pending — the merge then fails
+with "2 required status checks expected". Sleep past the run's creation, then watch.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
