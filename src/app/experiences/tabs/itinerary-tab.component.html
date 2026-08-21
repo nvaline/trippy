@@ -341,9 +341,13 @@
         usually within a day.
       </p>
 
+      <!-- The error is ADDITIVE, never a replacement: a failed ROTATION must
+           not hide the still-working URL beneath a message claiming it still
+           works. Only a failed initial mint leaves the sheet URL-less. -->
       @if (feedError(); as message) {
         <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3">{{ message }}</p>
-      } @else if (feedUrl(); as url) {
+      }
+      @if (feedUrl(); as url) {
         <!-- readonly, not disabled: a disabled input can't be selected for a
              by-hand copy, which is the whole fallback when writeText fails. -->
         <input
@@ -395,7 +399,7 @@
           </button>
           if it ends up somewhere it shouldn't — calendars using the old one stop updating.
         </p>
-      } @else {
+      } @else if (!feedError()) {
         <p class="text-sm text-gray-500 dark:text-gray-400">Getting your link…</p>
       }
     </div>

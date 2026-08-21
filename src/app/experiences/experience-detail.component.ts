@@ -268,7 +268,7 @@ export class ExperienceDetailComponent implements OnInit, OnDestroy {
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `${item.title.replace(/[\/:*?"<>|]/g, '').trim() || 'event'}.ics`;
+    anchor.download = `${item.title.replace(/[\\:*?"<>|/]/g, '').trim() || 'event'}.ics`;
     anchor.click();
     URL.revokeObjectURL(url);
   }
