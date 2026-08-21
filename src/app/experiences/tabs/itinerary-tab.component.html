@@ -301,6 +301,107 @@
   </div>
 }
 
+<!-- Quiet, below both views: subscribing is a once-per-trip act, not a
+     header-worthy one. The sheet holds the URL; this only opens it. -->
+<button
+  type="button"
+  (click)="openFeedSheet()"
+  class="w-full flex items-center justify-center gap-2 min-h-11 mt-4 mb-2 text-[13px] font-medium text-gray-500 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+>
+  <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+  </svg>
+  Sync your events to your calendar
+</button>
+
+<!-- ============================================================
+     Calendar subscription: a live feed of the events YOU are going
+     to, polled by Google/Apple/Outlook. The URL is the credential —
+     see itinerary_feed_tokens in schema.sql and audit/ACCEPTED.md.
+     ============================================================ -->
+@if (feedSheetOpen()) {
+  <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="closeFeedSheet()"></button>
+    <div
+      appModal
+      (dismiss)="closeFeedSheet()"
+      class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm max-h-[85vh] overflow-y-auto p-5"
+    >
+      <div class="flex items-start justify-between gap-3 mb-1">
+        <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400">Sync to your calendar</h3>
+        <button type="button" (click)="closeFeedSheet()" aria-label="Close" class="text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <p class="text-sm text-gray-600 dark:text-gray-300 mb-3">
+        Your calendar app checks this link on its own schedule and keeps the events
+        <strong>you're going to</strong> up to date. New events appear when it next checks —
+        usually within a day.
+      </p>
+
+      @if (feedError(); as message) {
+        <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3">{{ message }}</p>
+      } @else if (feedUrl(); as url) {
+        <!-- readonly, not disabled: a disabled input can't be selected for a
+             by-hand copy, which is the whole fallback when writeText fails. -->
+        <input
+          type="text"
+          readonly
+          [value]="url"
+          aria-label="Calendar feed link"
+          (focus)="$any($event.target).select()"
+          class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-950 px-3 py-2 text-xs text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-2"
+        />
+        <div class="flex items-center gap-2 mb-3">
+          <button
+            type="button"
+            (click)="copyFeedUrl()"
+            data-modal-initial-focus
+            class="flex-1 bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-2.5 hover:bg-indigo-700 transition-colors"
+          >
+            {{ feedCopyState() === 'copied' ? 'Copied ✓' : 'Copy link' }}
+          </button>
+          <a
+            [href]="googleSubscribeUrl()"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="flex-1 inline-flex items-center justify-center min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+          >
+            Add to Google
+          </a>
+        </div>
+        @if (feedCopyState() === 'failed') {
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3">
+            Couldn't copy it — select the link above and copy it by hand.
+          </p>
+        }
+        <p class="text-[11px] text-gray-500 dark:text-gray-400 mb-3">
+          In Google Calendar: Other calendars &rsaquo; From URL. On iPhone/Mac, opening
+          <a [href]="webcalUrl()" class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline">this webcal link</a>
+          subscribes directly. Outlook: Add calendar &rsaquo; Subscribe from web.
+        </p>
+        <p class="text-[11px] text-gray-500 dark:text-gray-400">
+          <strong>Anyone with this link can see your events on this trip</strong> — it works without
+          signing in, so treat it like a key.
+          <button
+            type="button"
+            (click)="rotateFeed()"
+            [disabled]="rotatingFeed()"
+            class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-60"
+          >
+            {{ rotatingFeed() ? 'Resetting…' : 'Reset the link' }}
+          </button>
+          if it ends up somewhere it shouldn't — calendars using the old one stop updating.
+        </p>
+      } @else {
+        <p class="text-sm text-gray-500 dark:text-gray-400">Getting your link…</p>
+      }
+    </div>
+  </div>
+}
+
 <!-- ============================================================
      Add event — a floating action button in both views, opening the
      unchanged add-event form pre-filled for the relevant day.

@@ -196,6 +196,9 @@ for (const dir of SOURCE_DIRS) walk(dir);
 const NOT_FETCHED = new Set([
   'angular.dev', 'docs.docker.com', 'nodejs.org', 'www.openstreetmap.org',
   'venmo.com', 'cash.app', 'paypal.me', 'supabase.com', 'github.com',
+  // "Add to calendar" is an <a target=_blank> like the payment links — a
+  // user-initiated navigation, never fetched by the page.
+  'calendar.google.com',
   'example.com', 'evil.example', 'sign-in-disabled.invalid', 'itrippy.net',
   // The canonical hostile-host placeholder in this codebase, and the reason
   // `evil.example` is already here: it appears in `return-url.ts`'s rejected

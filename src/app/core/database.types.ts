@@ -930,6 +930,42 @@ export type Database = {
           },
         ]
       }
+      itinerary_feed_tokens: {
+        Row: {
+          created_at: string
+          experience_id: string
+          token: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          experience_id: string
+          token?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          experience_id?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "itinerary_feed_tokens_experience_id_fkey"
+            columns: ["experience_id"]
+            isOneToOne: false
+            referencedRelation: "experiences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "itinerary_feed_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       itinerary_item_attendees: {
         Row: {
           id: string
@@ -1516,6 +1552,10 @@ export type Database = {
         Args: { target_list_id: string; target_user_id: string }
         Returns: boolean
       }
+      itinerary_feed_token: {
+        Args: { p_experience_id: string }
+        Returns: string
+      }
       join_experience_by_token: { Args: { p_token: string }; Returns: string }
       list_my_experience_invites: {
         Args: never
@@ -1590,6 +1630,10 @@ export type Database = {
           p_target_kind: string
         }
         Returns: boolean
+      }
+      rotate_itinerary_feed_token: {
+        Args: { p_experience_id: string }
+        Returns: string
       }
       search_users: {
         Args: { p_query: string }

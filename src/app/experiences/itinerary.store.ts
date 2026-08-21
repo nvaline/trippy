@@ -311,6 +311,42 @@ export class ItineraryStore {
     this.loadingSelectedItem.set(false);
   }
 
+  // ---- calendar feed -------------------------------------------------------
+  //
+  // The subscribe sheet's server half. Both RPCs are member-gated definers;
+  // the token they return is the ?token= credential the itinerary-feed Edge
+  // Function trades for this user's attended events as ICS. Throwing the raw
+  // error (not prose) is the F-287 discipline — the tab owns the wording.
+
+  async feedToken(): Promise<string> {
+    const experienceId = this.context.experience?.id;
+    if (!experienceId) {
+      throw new Error('No experience');
+    }
+    const { data, error } = await this.supabase.client.rpc('itinerary_feed_token', {
+      p_experience_id: experienceId,
+    });
+    if (error || !data) {
+      throw error ?? new Error('No token');
+    }
+    return data;
+  }
+
+  /** New token, old URL dead — rotation IS revocation. */
+  async rotateFeedToken(): Promise<string> {
+    const experienceId = this.context.experience?.id;
+    if (!experienceId) {
+      throw new Error('No experience');
+    }
+    const { data, error } = await this.supabase.client.rpc('rotate_itinerary_feed_token', {
+      p_experience_id: experienceId,
+    });
+    if (error || !data) {
+      throw error ?? new Error('No token');
+    }
+    return data;
+  }
+
   hasJoined(item: ItineraryItem): boolean {
     const myId = this.authService.userId();
     return !!myId && item.attendees.some((a) => a.memberId === myId && a.status === 'accepted');

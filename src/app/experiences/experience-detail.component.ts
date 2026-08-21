@@ -21,6 +21,7 @@ import { countItemsOutsideRange } from './items-outside-range';
 import type { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { ItineraryItem, describeTripLength, formatDayHeader, formatTime, timeToMinutes } from '../dashboard/experience';
+import { googleCalendarUrl, icsCalendar, type IcsTrip } from './itinerary-ics';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ExperienceContext } from './experience-context';
@@ -243,6 +244,33 @@ export class ExperienceDetailComponent implements OnInit, OnDestroy {
   protected cancelItemEdit(): void {
     this.itinerary.cancelEditingItem();
     this.focusAfterRender(() => this.itemEditButton()?.nativeElement);
+  }
+
+  // ---- add to calendar -----------------------------------------------------
+  //
+  // Per-item, one-off. The Google link is a real <a href> (copyable, works
+  // without JS — the payment-link precedent), and the .ics is a blob download.
+  // Both emit FLOATING times; itinerary-ics.ts carries the reasoning.
+
+  private icsTrip(): IcsTrip {
+    const experience = this.context.experience;
+    return { name: experience?.name ?? 'trippy', location: experience?.location || null };
+  }
+
+  protected googleCalendarUrlFor(item: ItineraryItem): string {
+    return googleCalendarUrl(item, this.icsTrip());
+  }
+
+  protected downloadItemIcs(item: ItineraryItem): void {
+    const ics = icsCalendar([item], this.icsTrip(), new Date());
+    // An anchor download is a navigation, not a resource load, so no CSP fetch
+    // directive governs the blob: URL — unlike an <img> or <video> src.
+    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${item.title.replace(/[\/:*?"<>|]/g, '').trim() || 'event'}.ics`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   protected openItemInvitePicker(item: ItineraryItem): void {

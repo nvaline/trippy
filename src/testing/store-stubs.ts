@@ -100,6 +100,10 @@ export function itineraryStoreStub(
     openItem: unused('openItem'),
     selectItineraryItem: () => Promise.resolve(),
     closeItemModal: unused('closeItemModal'),
+    // A fixed fake so a suite that merely renders the subscribe sheet gets a
+    // plausible URL; suites about the feed override it.
+    feedToken: () => Promise.resolve('feedtokenfeedtokenfeedtokenfeed0'),
+    rotateFeedToken: unused('rotateFeedToken'),
     hasJoined: () => false,
     attendingMembers: () => [],
     pendingAttendees: () => [],
