@@ -1,23 +1,25 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ExperienceContext } from '../experience-context';
 import { ShoppingItem, ShoppingList, ShoppingStore } from '../shopping.store';
 import { GrocerySuggestion, markExisting, suggestGroceries } from '../grocery-suggestions';
 import { SHOPPING_UNIT_GROUPS, formatQuantity, parseQuantity } from '../shopping-quantity';
 import { toShoppingUnit } from '../../core/db-enums';
+import { ModalDirective } from '../../shared/modal.directive';
 
 /**
- * Shared shopping lists, and the Shop view.
+ * Shared shopping lists, and Shop mode (design 5a/5b/4g).
  *
  * Two modes behind one toggle: **Lists** is where the group plans (create
- * lists, add items, assign them), **Shop** is the flat checkable list of
- * everything assigned to me — the screen someone actually holds in a store,
- * which is why it is deliberately sparse: name, source list, checkbox.
+ * lists via the FAB, add items through the smart add sheet, assign by tapping
+ * the row's avatar), **Shop** is the store-aisle checklist of everything the
+ * viewer can check off — quantity leading each line, checked items sinking to
+ * the bottom, a progress ring on top.
  */
 @Component({
   selector: 'app-shopping-tab',
   templateUrl: './shopping-tab.component.html',
-  imports: [FormsModule],
+  imports: [FormsModule, ModalDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ShoppingTabComponent {
@@ -54,16 +56,10 @@ export class ShoppingTabComponent {
     });
   }
 
-  /** How many items on this list are assigned to the viewer — the headline count. */
-  protected myCountFor(list: ShoppingList): number {
-    const me = this.shopping.myUserId();
-    return me ? list.items.filter((item) => item.assignedTo === me).length : 0;
-  }
-
   /**
-   * The collapsed header's one-line summary. "No items yet" rather than
-   * "0 of 0 done" — an empty list has no progress to report, and pretending
-   * otherwise is the F-100 shape (a result claimed before there is one).
+   * The header's one-line summary. "No items yet" rather than "0 of 0 done" —
+   * an empty list has no progress to report, and pretending otherwise is the
+   * F-100 shape (a result claimed before there is one).
    */
   protected progressLabel(list: ShoppingList): string {
     const total = list.items.length;
@@ -78,70 +74,260 @@ export class ShoppingTabComponent {
     return list.items.length > 0 && list.items.every((item) => item.checkedAt !== null);
   }
 
+  /** The list header bar's fill, 0–100. Zero for an empty list — no bar to fill. */
+  protected progressPercent(list: ShoppingList): number {
+    const total = list.items.length;
+    if (total === 0) {
+      return 0;
+    }
+    return Math.round((list.items.filter((item) => item.checkedAt !== null).length / total) * 100);
+  }
+
+  /** How an item's name reads with its quantity folded in — "Coffee beans · 2 lb". */
+  protected quantityLabel(item: ShoppingItem): string | null {
+    return formatQuantity(item.quantity, item.unit);
+  }
+
+  // ---- new list (FAB → name sheet) -----------------------------------------
+
   protected newListName = '';
+  protected readonly newListSheetOpen = signal(false);
   protected readonly addingList = signal(false);
-  /** Per-list draft item text, keyed by list id, so two lists don't share one input. */
-  protected readonly drafts = signal<Readonly<Record<string, string>>>({});
   protected readonly confirmingDeleteListId = signal<string | null>(null);
 
+  protected openNewListSheet(): void {
+    this.newListName = '';
+    this.newListSheetOpen.set(true);
+  }
+
+  protected closeNewListSheet(): void {
+    this.newListSheetOpen.set(false);
+  }
+
+  protected async addList(): Promise<void> {
+    if (this.addingList()) {
+      return;
+    }
+    this.addingList.set(true);
+    try {
+      const newId = await this.shopping.addList(this.newListName);
+      if (newId) {
+        this.newListName = '';
+        this.newListSheetOpen.set(false);
+        // Open the list that was just made: it exists to have items added, and
+        // a new list appearing collapsed and empty reads as "did that work?".
+        this.expandedListIds.update((ids) => new Set(ids).add(newId));
+      }
+    } finally {
+      this.addingList.set(false);
+    }
+  }
+
+  // ---- the smart add sheet (design 5b) -------------------------------------
+
+  protected readonly addSheetListId = signal<string | null>(null);
   /**
-   * The add form's quantity, per list and kept as TEXT: an in-progress "2."
-   * is a legal thing to have typed, and coercing every keystroke to a number
-   * would fight the user's fingers. `parseQuantity` decides at submit.
+   * Signals rather than plain fields because the commit button's label is a
+   * computed over all four — "Add 12 eggs · you're buying" has to re-render
+   * on every keystroke and chip tap.
    */
-  protected readonly qtyDrafts = signal<Readonly<Record<string, string>>>({});
-  protected readonly unitDrafts = signal<Readonly<Record<string, string>>>({});
+  protected readonly sheetDraft = signal('');
+  /**
+   * Kept as TEXT: an in-progress "2." is a legal thing to have typed, and
+   * coercing every keystroke to a number would fight the user's fingers.
+   * `parseQuantity` decides at commit.
+   */
+  protected readonly sheetQty = signal('');
+  protected readonly sheetUnit = signal('');
+  /** null = "Anyone" — the unassigned default. */
+  protected readonly sheetAssignee = signal<string | null>(null);
+  /**
+   * The "Added ✓" acknowledgement after each commit. Cleared by the next
+   * keystroke rather than a timer: a zone timer would hold `whenStable()`
+   * open in every spec that touches the sheet, and "visible until you start
+   * the next item" is the honest lifetime for the message anyway.
+   */
+  protected readonly addedFlash = signal(false);
+
+  protected readonly unitGroups = SHOPPING_UNIT_GROUPS;
+
+  /** The sheet's list, resolved live so its name and items follow the store. */
+  protected readonly sheetList = computed<ShoppingList | null>(() => {
+    const id = this.addSheetListId();
+    return id ? (this.shopping.lists().find((list) => list.id === id) ?? null) : null;
+  });
+
+  protected openAddSheet(listId: string): void {
+    this.sheetDraft.set('');
+    this.sheetQty.set('');
+    this.sheetUnit.set('');
+    // Assignee resets per open (a fresh list is a fresh context) but survives
+    // across commits within one open — batches skew to one buyer.
+    this.sheetAssignee.set(null);
+    this.addedFlash.set(false);
+    this.addSheetListId.set(listId);
+  }
+
+  protected closeAddSheet(): void {
+    this.addSheetListId.set(null);
+  }
+
+  /**
+   * The unit select appears only once a quantity is typed, so the common
+   * no-quantity add is exactly as cheap as it was.
+   */
+  protected sheetUnitVisible(): boolean {
+    return this.sheetQty().trim().length > 0;
+  }
+
+  /** Step the quantity by whole numbers; stepping to zero clears it (quantity is optional). */
+  protected stepQty(delta: number): void {
+    const current = parseQuantity(this.sheetQty()) ?? 0;
+    const next = Math.max(0, Math.floor(current) + delta);
+    this.sheetQty.set(next === 0 ? '' : String(next));
+  }
+
+  protected readonly sheetSuggestions = computed<GrocerySuggestion[]>(() => {
+    const list = this.sheetList();
+    if (!list) {
+      return [];
+    }
+    return markExisting(
+      suggestGroceries(this.sheetDraft()),
+      list.items.map((item) => item.name),
+    );
+  });
+
+  /**
+   * The commit button's live summary — the action, said back before it is
+   * taken: "Add 12 eggs · you're buying". Falls back to a plain disabled
+   * "Add an item" while the field is empty.
+   */
+  protected readonly commitLabel = computed(() => {
+    const name = this.sheetDraft().trim();
+    if (!name) {
+      return 'Add an item';
+    }
+    const quantity = parseQuantity(this.sheetQty());
+    // A bare count reads as a plain number here — "Add 12 eggs", not the row
+    // suffix's "12×", which is a badge convention rather than a sentence one.
+    const qtyLabel =
+      quantity === null ? null : this.sheetUnit() ? formatQuantity(quantity, this.sheetUnit()) : String(quantity);
+
+    const assignee = this.sheetAssignee();
+    const me = this.shopping.myUserId();
+    const phrase =
+      assignee === null
+        ? 'anyone can grab it'
+        : assignee === me
+          ? "you're buying"
+          : `${this.context.resolveAuthor(assignee).displayName} is buying`;
+
+    return `Add ${qtyLabel ? qtyLabel + ' ' : ''}${name} · ${phrase}`;
+  });
+
+  /** The add form's quantity pair, parsed — [quantity, unit]. */
+  private pendingSheetQuantity(): [number | null, string | null] {
+    const quantity = parseQuantity(this.sheetQty());
+    return [quantity, quantity === null ? null : this.sheetUnit() || null];
+  }
+
+  protected async commitAdd(): Promise<void> {
+    const listId = this.addSheetListId();
+    if (!listId) {
+      return;
+    }
+    if (await this.shopping.addItem(listId, this.sheetDraft(), ...this.pendingSheetQuantity(), this.sheetAssignee())) {
+      this.afterSheetAdd();
+    }
+  }
+
+  /**
+   * Tapping a suggestion ADDS it (house precedent, kept over the mock's
+   * fill-the-field): in a 15-item session fill-then-Add doubles the taps, the
+   * sheet's whole intent is adding, and a mis-add is one tap to delete. It
+   * carries the sheet's current quantity and assignee, so what it does is
+   * what the commit button's label says.
+   */
+  protected async addSheetSuggestion(suggestion: GrocerySuggestion): Promise<void> {
+    const listId = this.addSheetListId();
+    // The template disables on-list chips; the guard here is the enforcement.
+    if (!listId || suggestion.onList) {
+      return;
+    }
+    if (await this.shopping.addItem(listId, suggestion.term, ...this.pendingSheetQuantity(), this.sheetAssignee())) {
+      this.afterSheetAdd();
+    }
+  }
+
+  /** Clears for the next entry, keeping the assignee, and flashes "Added ✓". */
+  private afterSheetAdd(): void {
+    this.sheetDraft.set('');
+    this.sheetQty.set('');
+    this.sheetUnit.set('');
+    this.addedFlash.set(true);
+  }
+
+  /** The item field's change handler: typing the next item retires the flash. */
+  protected onSheetDraftChange(value: string): void {
+    this.sheetDraft.set(value);
+    if (value.length > 0) {
+      this.addedFlash.set(false);
+    }
+  }
+
+  // ---- assignment (avatar → member picker sheet) ---------------------------
+
+  protected readonly assignPickerItemId = signal<string | null>(null);
+
+  protected readonly assignPickerItem = computed<ShoppingItem | null>(() => {
+    const id = this.assignPickerItemId();
+    if (!id) {
+      return null;
+    }
+    for (const list of this.shopping.lists()) {
+      const item = list.items.find((candidate) => candidate.id === id);
+      if (item) {
+        return item;
+      }
+    }
+    return null;
+  });
+
+  protected openAssignPicker(item: ShoppingItem): void {
+    this.assignPickerItemId.set(item.id);
+  }
+
+  protected closeAssignPicker(): void {
+    this.assignPickerItemId.set(null);
+  }
+
+  protected async pickAssignee(userId: string | null): Promise<void> {
+    const item = this.assignPickerItem();
+    this.assignPickerItemId.set(null);
+    if (item && item.assignedTo !== userId) {
+      await this.shopping.assignItem(item.id, userId);
+    }
+  }
+
+  protected assigneeName(item: ShoppingItem): string | null {
+    const assignee = this.context.resolveAuthorOrNull(item.assignedTo);
+    return assignee ? (this.context.isMe(assignee) ? 'You' : assignee.displayName) : null;
+  }
+
+  // ---- quantity editor (unchanged mechanics; entered by tapping the name) --
 
   /** Which row has its quantity editor open — the confirmingDeleteListId idiom. */
   protected readonly editingQuantityItemId = signal<string | null>(null);
   protected editQty = '';
   protected editUnit = '';
 
-  protected readonly unitGroups = SHOPPING_UNIT_GROUPS;
-
-  protected draft(listId: string): string {
-    return this.drafts()[listId] ?? '';
-  }
-
-  protected setDraft(listId: string, value: string): void {
-    this.drafts.update((drafts) => ({ ...drafts, [listId]: value }));
-  }
-
-  protected qtyDraft(listId: string): string {
-    return this.qtyDrafts()[listId] ?? '';
-  }
-
-  protected setQtyDraft(listId: string, value: string): void {
-    this.qtyDrafts.update((drafts) => ({ ...drafts, [listId]: value }));
-  }
-
-  protected unitDraft(listId: string): string {
-    return this.unitDrafts()[listId] ?? '';
-  }
-
-  protected setUnitDraft(listId: string, value: string): void {
-    this.unitDrafts.update((drafts) => ({ ...drafts, [listId]: value }));
-  }
-
-  /**
-   * The unit select appears only once a quantity is typed, so the common
-   * no-quantity add is exactly the form it was before this feature.
-   */
-  protected unitPickerVisible(listId: string): boolean {
-    return this.qtyDraft(listId).trim().length > 0;
-  }
-
-  /** How an item's quantity reads, or null when it has none. */
-  protected quantityLabel(item: ShoppingItem): string | null {
-    return formatQuantity(item.quantity, item.unit);
-  }
-
   protected openQuantityEditor(item: ShoppingItem): void {
     this.editingQuantityItemId.set(item.id);
     this.editQty = item.quantity === null ? '' : String(item.quantity);
     // Narrowed HERE and only here: a unit this bundle does not know cannot be
-    // a select option, so the editor falls back to none — while the badge
-    // that is being replaced rendered it verbatim. See toShoppingUnit.
+    // a select option, so the editor falls back to none — while the name
+    // suffix renders it verbatim. See toShoppingUnit.
     this.editUnit = toShoppingUnit(item.unit) ?? '';
   }
 
@@ -165,86 +351,27 @@ export class ShoppingTabComponent {
     }
   }
 
-  protected async addList(): Promise<void> {
-    if (this.addingList()) {
-      return;
-    }
-    this.addingList.set(true);
-    try {
-      const newId = await this.shopping.addList(this.newListName);
-      if (newId) {
-        this.newListName = '';
-        // Open the list that was just made: it exists to have items added, and
-        // a new list appearing collapsed and empty reads as "did that work?".
-        this.expandedListIds.update((ids) => new Set(ids).add(newId));
-      }
-    } finally {
-      this.addingList.set(false);
-    }
+  // ---- shop mode (design 4g) -----------------------------------------------
+
+  /** 2πr for the ring's r=28 — the dasharray both arcs share. */
+  protected readonly RING_CIRCUMFERENCE = 2 * Math.PI * 28;
+
+  protected shopChecked(): number {
+    return this.shopping.myItems().filter((item) => item.checkedAt !== null).length;
   }
 
-  /**
-   * Suggestions for a list's draft — from the bundled vocabulary, so this is
-   * instant and offline (see grocery-suggestions.ts for why not an API yet).
-   * Empty below the 2-character floor, which is also what hides the strip.
-   */
-  protected suggestionsFor(list: ShoppingList): GrocerySuggestion[] {
-    return markExisting(
-      suggestGroceries(this.draft(list.id)),
-      list.items.map((item) => item.name),
-    );
+  protected shopTotal(): number {
+    return this.shopping.myItems().length;
   }
 
-  /**
-   * Tapping a suggestion ADDS it, rather than filling the input: in a
-   * 15-item list-building session fill-then-Add doubles the taps, the form's
-   * whole intent is adding, and a mis-add is one tap to delete. Clearing the
-   * draft on success is what dismisses the strip.
-   */
-  protected async addSuggestion(listId: string, suggestion: GrocerySuggestion): Promise<void> {
-    // The template disables these, so this guard is redundant through the UI
-    // and deliberate anyway: it is the one place the rule is enforced rather
-    // than merely displayed.
-    if (suggestion.onList) {
-      return;
-    }
-    // The pill is a name-completion for the SAME form, so it carries that
-    // form's quantity: typing 2, picking lb, then tapping "+ chicken breasts"
-    // has to mean what it looks like.
-    if (await this.shopping.addItem(listId, suggestion.term, ...this.pendingQuantity(listId))) {
-      this.clearAddForm(listId);
-    }
-  }
-
-  protected async addItem(listId: string): Promise<void> {
-    if (await this.shopping.addItem(listId, this.draft(listId), ...this.pendingQuantity(listId))) {
-      this.clearAddForm(listId);
-    }
-  }
-
-  /** The add form's quantity pair, parsed — [quantity, unit]. */
-  private pendingQuantity(listId: string): [number | null, string | null] {
-    const quantity = parseQuantity(this.qtyDraft(listId));
-    return [quantity, quantity === null ? null : this.unitDraft(listId) || null];
-  }
-
-  private clearAddForm(listId: string): void {
-    this.setDraft(listId, '');
-    this.setQtyDraft(listId, '');
-    this.setUnitDraft(listId, '');
-  }
-
-  /** The select hands over '' for "unassigned"; the store wants null. */
-  protected assign(itemId: string, value: string): void {
-    void this.shopping.assignItem(itemId, value || null);
+  /** The ring arc's dashoffset — full circumference at 0%, 0 at 100%. */
+  protected ringOffset(): number {
+    const total = this.shopTotal();
+    const fraction = total === 0 ? 0 : this.shopChecked() / total;
+    return this.RING_CIRCUMFERENCE * (1 - fraction);
   }
 
   protected toggle(item: ShoppingItem): void {
     void this.shopping.setChecked(item.id, item.checkedAt === null);
-  }
-
-  protected assigneeName(item: ShoppingItem): string | null {
-    const assignee = this.context.resolveAuthorOrNull(item.assignedTo);
-    return assignee ? (this.context.isMe(assignee) ? 'You' : assignee.displayName) : null;
   }
 }
