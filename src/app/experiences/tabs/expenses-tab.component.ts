@@ -70,31 +70,22 @@ export class ExpensesTabComponent {
   }
 
   /**
-   * The headline's direction sub-line, from the pair counts: "You owe 2
-   * people · pay below to settle", "3 people owe you", or both joined when
-   * traffic runs both ways. Null when there is nothing outstanding — the
-   * headline's own settled/empty states cover that.
+   * Design 3a splits the settle pairs into two sections instead of one mixed
+   * stack, so the direction lives in a heading rather than on every card. The
+   * old headline sub-line ("You owe 2 people · pay below to settle") retired
+   * with that: the sections themselves now say it, and saying it twice above
+   * them is F-240's shape.
    */
-  protected readonly balanceSubline = computed<string | null>(() => {
-    const pairs = this.expenses.settlePairs();
-    const iOwe = pairs.filter((pair) => pair.direction === 'iOwe').length;
-    const owesMe = pairs.filter((pair) => pair.direction === 'owesMe').length;
+  protected readonly iOwePairs = computed(() => this.expenses.settlePairs().filter((p) => p.direction === 'iOwe'));
+  protected readonly owesMePairs = computed(() => this.expenses.settlePairs().filter((p) => p.direction === 'owesMe'));
 
-    const parts: string[] = [];
-    if (iOwe > 0) {
-      parts.push(`You owe ${iOwe} ${iOwe === 1 ? 'person' : 'people'} · pay below to settle`);
-    }
-    if (owesMe > 0) {
-      parts.push(`${owesMe} ${owesMe === 1 ? 'person owes' : 'people owe'} you`);
-    }
-    return parts.length > 0 ? parts.join(' · ') : null;
-  });
-
-  /** The progress bar's fill, 0–100. */
-  protected readonly progressPercent = computed(() => {
-    const { settled, total } = this.expenses.settledProgress();
-    return total > 0 ? Math.round((settled / total) * 100) : 0;
-  });
+  /**
+   * Whether the settled-up line under the headline may render. Pairs, not the
+   * balance: a $0.00 net with debts running both ways is NOT settled, and the
+   * claim is the exact sentence a user would act on by not paying (F-218's
+   * cousin — the guard the old sub-line used to carry).
+   */
+  protected readonly nothingOutstanding = computed(() => this.expenses.settlePairs().length === 0);
 
   /** Per-expense "X of Y settled" for the compact rows; null when the expense has no non-payer shares. */
   protected shareProgress(expense: Expense): { settled: number; total: number } | null {
@@ -140,6 +131,68 @@ export class ExpensesTabComponent {
     // confirm click keeps this inside the user's gesture, so it is not treated
     // as an unsolicited popup.
     window.open(link.url, '_blank', 'noopener,noreferrer');
+  }
+
+  // ---- the Pay button (design 3a) -----------------------------------------
+  //
+  // One button per You-owe row, where 1f spread every provider pill inline.
+  // The routing keeps the tap count honest:
+  //
+  //   one deep-linkable handle  → the existing "Leaving trippy" confirm,
+  //                               directly — the same two taps as 1f
+  //   only Zelle                → the existing contact-reveal panel, directly
+  //   several options           → ONE sheet doing both jobs: it carries the
+  //                               handover copy AND the provider choice, so it
+  //                               never becomes chooser-then-confirm
+  //
+  // The stated-handover guarantee (the payment-links entry in ACCEPTED.md:
+  // nothing throws the user into another app silently) holds on every path.
+
+  /** The pair whose multi-option chooser sheet is open, or null. */
+  protected readonly payingPair = signal<SettlePair | null>(null);
+
+  protected openPay(pair: SettlePair): void {
+    const links = this.payLinks(pair.counterpartyId, pair.totalCents, this.pairContext(pair));
+    const zelle = this.zelleContact(pair.counterpartyId);
+
+    if (links.length === 1 && !zelle) {
+      this.leavingFor.set(links[0]);
+      return;
+    }
+    if (links.length === 0 && zelle) {
+      this.showZelle(pair.counterpartyId, pair.totalCents);
+      return;
+    }
+    this.payingPair.set(pair);
+  }
+
+  protected closePayChooser(): void {
+    this.payingPair.set(null);
+  }
+
+  /** A provider picked inside the chooser: the sheet WAS the confirm, so open directly. */
+  protected payWith(link: PaymentLink): void {
+    this.payingPair.set(null);
+    // Inside the user's gesture, same as proceedToProvider.
+    window.open(link.url, '_blank', 'noopener,noreferrer');
+  }
+
+  protected payWithZelle(): void {
+    const pair = this.payingPair();
+    if (!pair) {
+      return;
+    }
+    this.payingPair.set(null);
+    this.showZelle(pair.counterpartyId, pair.totalCents);
+  }
+
+  /** True once the handle lookup answered and this person has NO way to be paid. */
+  protected hasNoPayOptions(pair: SettlePair): boolean {
+    return (
+      this.handlesKnown(pair.counterpartyId) &&
+      this.payLinks(pair.counterpartyId, pair.totalCents, this.pairContext(pair)).length === 0 &&
+      !this.zelleContact(pair.counterpartyId)
+    );
   }
 
   constructor() {

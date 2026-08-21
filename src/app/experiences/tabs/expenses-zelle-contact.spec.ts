@@ -110,8 +110,10 @@ describe('ExpensesTabComponent — paying someone by Zelle', () => {
     host = fixture.nativeElement as HTMLElement;
   }
 
+  // Since design 3a the row carries ONE Pay button; with Zelle as the only
+  // way to pay, openPay routes it straight to the reveal panel — no chooser.
   const chip = () =>
-    Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Pay with Zelle') as
+    Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Pay') as
       | HTMLButtonElement
       | undefined;
   const dialog = () => host.querySelector('[role="dialog"]');
@@ -125,17 +127,17 @@ describe('ExpensesTabComponent — paying someone by Zelle', () => {
     fixture.detectChanges();
   }
 
-  it('offers Zelle when the payee published a contact', async () => {
+  it('offers Pay when the payee published a Zelle contact and nothing else', async () => {
     await setup(CONTACT);
 
     expect(chip()).toBeDefined();
   });
 
-  it('offers nothing when they have not', async () => {
+  it('offers a caption, not a dead button, when they have no way to be paid', async () => {
     await setup(null);
 
     expect(chip()).toBeUndefined();
-    expect(host.textContent).toContain('No payment handles yet');
+    expect(host.textContent).toContain('No payment handles');
   });
 
   it('keeps the contact out of the page until it is asked for', async () => {

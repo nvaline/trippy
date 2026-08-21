@@ -17,11 +17,12 @@ import { ReceiptScanService } from '../../core/receipt-scan.service';
  * a stale number with nothing marking it stale. Both must yield "Balances
  * unavailable", never "Everyone's settled up" or an amount.
  *
- * Since design 1f the headline is the huge signed amount plus a direction
- * sub-line and the group progress bar; those get their wording pinned here too,
- * because the sub-line is the sentence a user acts on.
+ * Since design 3a the headline is the huge signed amount with the two settle
+ * sections beneath carrying the direction — no sub-line, no progress bar.
+ * The settled-up line is gated on the PAIRS being empty, never on the balance
+ * being zero, because that sentence is the one a user acts on by not paying.
  */
-describe('ExpensesTabComponent — balance headline (design 1f)', () => {
+describe('ExpensesTabComponent — balance headline (design 3a)', () => {
   let fixture: ComponentFixture<ExpensesTabComponent>;
   let loadFailed: ReturnType<typeof signal<boolean>>;
   let loading: ReturnType<typeof signal<boolean>>;
@@ -103,30 +104,32 @@ describe('ExpensesTabComponent — balance headline (design 1f)', () => {
     return { counterpartyId, direction, totalCents, splitIds: ['s-' + counterpartyId], descriptions: ['Dinner'] };
   }
 
-  it('renders a positive balance signed, with the owed-to-you sub-line', async () => {
+  it('renders a positive balance signed, with the owed-to-you section beneath', async () => {
     await setup({ loadFailed: false, balanceCents: 2500, pairs: [pair('owesMe', 'u2', 2500)] });
     expect(text()).toContain('+$25.00');
-    expect(text()).toContain('1 person owes you');
+    // Design 3a: no sub-line — the SECTION says the direction now.
+    expect(text()).toContain('Owed to you');
     expect(text()).not.toContain('Balances unavailable');
   });
 
-  it('renders a negative balance signed, pointing at the cards below', async () => {
+  it('renders a negative balance signed, with the you-owe section beneath', async () => {
     await setup({ loadFailed: false, balanceCents: -2500, pairs: [pair('iOwe', 'u2', 2500)] });
     expect(text()).toContain('−$25.00');
-    expect(text()).toContain('You owe 1 person · pay below to settle');
+    expect(text()).toContain('You owe');
   });
 
-  it('says both directions when traffic runs both ways, even at a net of zero', async () => {
-    // Net zero with debts outstanding is NOT settled up — the sub-line is what
-    // stops the $0.00 reading as "done".
+  it('claims nothing at a net of zero while traffic runs both ways', async () => {
+    // Net zero with debts outstanding is NOT settled up. The old sub-line used
+    // to say so in words; 3a says it structurally — both sections render, and
+    // the settled-up line (gated on the PAIRS, never the balance) stays away.
     await setup({
       loadFailed: false,
       balanceCents: 0,
       pairs: [pair('iOwe', 'u2', 2000), pair('owesMe', 'u3', 2000)],
     });
     expect(text()).toContain('$0.00');
-    expect(text()).toContain('You owe 1 person');
-    expect(text()).toContain('1 person owes you');
+    expect(text()).toContain('You owe');
+    expect(text()).toContain('Owed to you');
     expect(text()).not.toContain("Everyone's settled up");
   });
 
@@ -145,20 +148,12 @@ describe('ExpensesTabComponent — balance headline (design 1f)', () => {
     expect(text()).toContain('Nothing to split yet');
   });
 
-  it('shows the group progress bar with its shares caption', async () => {
+  it('renders no progress bar — design 3a retired it deliberately', async () => {
+    // "No card around it, no progress bar" — the number carries the section.
+    // Pinned so a future revival is an argued decision, not a drive-by.
     await setup({ loadFailed: false, progress: { settled: 6, total: 10 } });
-    expect(text()).toContain('6 of 10 shares settled');
-    const bar = fixture.nativeElement.querySelector('[role="progressbar"]') as HTMLElement;
-    expect(bar).not.toBeNull();
-    expect(bar.getAttribute('aria-valuenow')).toBe('6');
-    expect(bar.getAttribute('aria-valuemax')).toBe('10');
-    // The fill is 60% wide — the one visual property that carries the number.
-    expect((bar.firstElementChild as HTMLElement).style.width).toBe('60%');
-  });
-
-  it('hides the progress bar when there are no shares to settle', async () => {
-    await setup({ loadFailed: false, progress: { settled: 0, total: 0 } });
     expect(fixture.nativeElement.querySelector('[role="progressbar"]')).toBeNull();
+    expect(text()).not.toContain('shares settled');
   });
 
   it('never claims settled up on a failed first load', async () => {

@@ -69,6 +69,15 @@ describe('ExpensesTabComponent — leaving for a payment app', () => {
                 splitIds: ['s1'],
                 descriptions: ['Dinner'],
               },
+              // The Request anchor's home — the one payment ANCHOR left since
+              // design 3a moved the pay path onto a button.
+              {
+                counterpartyId: ada.id,
+                direction: 'owesMe' as const,
+                totalCents: 1500,
+                splitIds: ['s9'],
+                descriptions: ['Coffee'],
+              },
             ]),
             myUserId: signal('me'),
             handles: signal({
@@ -97,37 +106,48 @@ describe('ExpensesTabComponent — leaving for a payment app', () => {
     host = fixture.nativeElement as HTMLElement;
   }
 
-  const payLink = () =>
-    Array.from(host.querySelectorAll('a')).find((a) => /Pay with/.test(a.textContent ?? '')) as HTMLAnchorElement;
+  const payButton = () =>
+    Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Pay') as HTMLButtonElement;
+  const requestLink = () =>
+    Array.from(host.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'Request') as HTMLAnchorElement;
   const dialog = () => host.querySelector('[role="dialog"]');
   const buttonByText = (text: string) =>
     Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === text) as HTMLButtonElement;
 
   async function tapPay(): Promise<void> {
-    payLink().click();
+    payButton().click();
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
   }
 
-  it('renders the link this spec exists to intercept', async () => {
+  it('renders the Pay button this spec exists to route through', async () => {
     await setup();
 
-    // Guards the file: if the fixture stops producing a payment link, every
+    // Guards the file: if the fixture stops producing the button, every
     // assertion below passes by finding nothing to click.
-    expect(payLink()).toBeDefined();
-    expect(payLink().textContent).toContain('Venmo');
+    expect(payButton()).toBeDefined();
   });
 
   it('does not leave for the provider on the tap itself', async () => {
     await setup();
+    await tapPay();
 
-    // Asserted on the event, not on `opened`: the anchor's own navigation
-    // never runs through window.open, and a `target="_blank"` default action
-    // is invisible in Karma — so without this the gate could be deleted
-    // outright and every other test here would stay green.
+    // Ada has one deep-linkable handle, so the Pay button opens the existing
+    // handover confirm directly — and nothing has left the app yet.
+    expect(opened).toEqual([]);
+    expect(dialog()).not.toBeNull();
+  });
+
+  it('intercepts the Request anchor rather than replacing it', async () => {
+    await setup();
+
+    // The one payment ANCHOR left in this DOM. Asserted on the event, not on
+    // `opened`: the anchor's own navigation never runs through window.open,
+    // and a target="_blank" default action is invisible in Karma — so without
+    // this the gate could be deleted outright and stay green.
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-    payLink().dispatchEvent(click);
+    requestLink().dispatchEvent(click);
     fixture.detectChanges();
 
     expect(click.defaultPrevented)
@@ -206,13 +226,13 @@ describe('ExpensesTabComponent — leaving for a payment app', () => {
     expect(dialog()).toBeNull();
   });
 
-  it('leaves the anchor a real link', async () => {
+  it('leaves the Request anchor a real link', async () => {
     await setup();
 
     // Intercepted, not replaced: the href still resolves, so the link stays
     // copyable and still works if the handler never runs.
-    expect(payLink().tagName).toBe('A');
-    expect(payLink().getAttribute('href')).toContain('venmo.com');
-    expect(payLink().getAttribute('rel')).toContain('noopener');
+    expect(requestLink().tagName).toBe('A');
+    expect(requestLink().getAttribute('href')).toContain('venmo.com');
+    expect(requestLink().getAttribute('rel')).toContain('noopener');
   });
 });
