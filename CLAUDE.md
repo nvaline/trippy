@@ -2431,6 +2431,41 @@ fired AGAIN (`lint | tail` exits with tail's code, letting a commit chain past a
 second time today; check lint's own tail line before chaining, or commit separately. Dev left as
 found.
 
+**The loud/quiet contract went app-wide the same day (owner-requested "fix the others as well").**
+Five more surfaces carried the expenses store's disease — ItineraryStore, IdeasStore,
+TimelinePhotoStore, **ExperienceService** (the dashboard's full skeleton grid, the most visible
+instance in the app) and **BlocksService** (the profile sheet's "Loading…") — and two turned out
+already quiet by a different mechanism worth knowing: **Shopping and Friends guard at the template**
+(`loading() && rows.length === 0`), so their stores still flip the flag and nothing shows. Same
+contract everywhere now; three store-specific wrinkles worth not rediscovering:
+
+- **Itinerary and Ideas track load failure in a private `lastLoadFailed`**, because their public
+  error signals double as WRITE error signals — gating "loud after failure" on `itineraryError`
+  would have made a failed join make the next re-read loud.
+- **`_loading` was moonlighting as ExperienceService's double-fetch guard** (`if (this._loading())
+  return`). Quiet re-reads leave it false, so the dedupe silently dies with the flash unless it gets
+  its own `inFlight` flag — the one mutation in this round that wasn't a gate break, and the spec
+  proves concurrent `load()` calls still collapse into one fetch.
+- **Both root singletons reset `everLoaded` on a user change**: the next account's first load is a
+  FIRST load, and a quiet one would render the previous account's rows for the length of the fetch
+  — F-153 recreated through a performance fix. The shell-provided tab stores don't need this (a
+  user change tears the shell down).
+
+`quiet-reload.spec.ts` holds the contract for all five with ONE shared deferred-fetch harness and a
+`holdsTheContract()` describe per store — a store that drifts fails next to the stores that still
+hold it, and the harness responds with empty data on purpose: the contract is about the flags, and
+rows would drag five select shapes into a file that is not about shapes. The private loaders are
+reached past visibility (refresh() is gate-swallowed for 2s after construction). Mutation run: all
+five gates forced always-loud plus the dedupe flag dropped — six red, one per mutation, each in its
+own describe.
+
+**1327 specs** (up from 1311), **181 script tests**, lint, both typechecks, build **606.48 kB raw /
+151.03 kB transfer**, `verify:deploy`, `db:check-sync` — green by exit code. Live-walked with
+MutationObservers watching for skeletons/loading strings across real router round trips: dashboard →
+calendar → dashboard past the gate window (**zero** skeleton mutations, hero present on arrival),
+and Itinerary → Chat → Itinerary → Timeline inside the Kyoto trip (no loading string ever mounted,
+the agenda held its content through re-entry). Blocked-sheet reopen rests on its spec.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
