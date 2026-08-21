@@ -1,10 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
-import { describeWriteError, isStaleStateError } from '../core/supabase-error';
+import { describeRpcWriteError, describeWriteError, isStaleStateError } from '../core/supabase-error';
 import { ExperienceContext } from './experience-context';
 import { RefreshGate } from './refresh-gate';
-import { TravelPlan } from './travel-board';
+import { TravelPlan, TravelSeatClaim } from './travel-board';
 
 /** What the add sheet submits. `id` present = editing an existing plan. */
 export interface TravelPlanInput {
@@ -38,10 +38,20 @@ interface TravelPlanRow {
   arrive_place: string | null;
   seats_offered: number | null;
   shared: boolean;
+  travel_seat_claims: { id: string; user_id: string }[];
 }
 
+/** A "share your plans" reminder already sent — what disables the button. */
+export interface TravelNudge {
+  recipientId: string;
+  travelDate: string;
+}
+
+// Claims ride along as an embed — one FK into travel_plans, so no
+// constraint-name disambiguation needed (the F-086 cover lesson checked, not
+// assumed), and the two datasets can never disagree about a fetch boundary.
 const PLAN_SELECT =
-  'id, user_id, kind, direction, travel_date, flight_number, airline, origin_code, origin_time, dest_code, dest_time, arrive_place, seats_offered, shared';
+  'id, user_id, kind, direction, travel_date, flight_number, airline, origin_code, origin_time, dest_code, dest_time, arrive_place, seats_offered, shared, travel_seat_claims (id, user_id)';
 
 /**
  * Everyone's travel plans for this experience ("Getting there", 12a/12b).
@@ -63,10 +73,18 @@ export class TravelPlansStore {
   private readonly context = inject(ExperienceContext);
 
   readonly plans = signal<TravelPlan[]>([]);
+  /** Riders per plan (PR C). Loaded with the plans, as one embed. */
+  readonly claims = signal<TravelSeatClaim[]>([]);
+  /** Nudges already sent, so the button can settle instead of guessing. */
+  readonly nudges = signal<TravelNudge[]>([]);
   readonly loading = signal(false);
   readonly loadFailed = signal(false);
   readonly actionError = signal<string | null>(null);
   readonly saving = signal(false);
+  /** The plan whose seat is being claimed/released, or null. */
+  readonly seatBusyPlanId = signal<string | null>(null);
+  /** The member being nudged, or null. */
+  readonly nudgingId = signal<string | null>(null);
 
   readonly myUserId = computed(() => this.authService.userId());
 
@@ -101,16 +119,22 @@ export class TravelPlansStore {
       this.loading.set(true);
     }
 
-    const { data, error } = await this.supabase.client
-      .from('travel_plans')
-      .select(PLAN_SELECT)
-      .eq('experience_id', experience.id)
-      .order('travel_date', { ascending: true });
+    const [plansResult, nudgesResult] = await Promise.all([
+      this.supabase.client
+        .from('travel_plans')
+        .select(PLAN_SELECT)
+        .eq('experience_id', experience.id)
+        .order('travel_date', { ascending: true }),
+      this.supabase.client
+        .from('travel_nudges')
+        .select('recipient_id, travel_date')
+        .eq('experience_id', experience.id),
+    ]);
 
     this.loading.set(false);
     this.everLoaded = true;
 
-    if (error || !data) {
+    if (plansResult.error || !plansResult.data) {
       this.loadFailed.set(true);
       return;
     }
@@ -119,7 +143,22 @@ export class TravelPlansStore {
     // Cleared on a successful read (F-287) — a write's message from minutes
     // ago must not outlive the condition it described.
     this.actionError.set(null);
-    this.plans.set((data as TravelPlanRow[]).map((row) => this.toPlan(row)));
+    const rows = plansResult.data as TravelPlanRow[];
+    this.plans.set(rows.map((row) => this.toPlan(row)));
+    this.claims.set(
+      rows.flatMap((row) => (row.travel_seat_claims ?? []).map((c) => ({ id: c.id, planId: row.id, userId: c.user_id }))),
+    );
+    // Nudges failing is not a failed load — the board still stands; the
+    // button just cannot prove "already nudged" and stays offered, and the
+    // server's dedupe answers if it is pressed twice.
+    if (!nudgesResult.error && nudgesResult.data) {
+      this.nudges.set(
+        nudgesResult.data.map((row: { recipient_id: string; travel_date: string }) => ({
+          recipientId: row.recipient_id,
+          travelDate: row.travel_date,
+        })),
+      );
+    }
   }
 
   private toPlan(row: TravelPlanRow): TravelPlan {
@@ -204,5 +243,79 @@ export class TravelPlansStore {
     }
     await this.load();
     return true;
+  }
+
+  // ---- seats and nudges (PR C) ---------------------------------------------
+  //
+  // All three go through RPCs — "not the driver", "seats remaining" and
+  // "once per travel day" are cross-row rules no policy can express, and the
+  // RPC is what notifies. Their P0001 refusals ('No seats left', 'Already
+  // nudged today') are OUR OWN wording, surfaced verbatim through
+  // describeRpcWriteError (F-155): the server already said exactly what
+  // happened, and every refusal means our copy was stale, so re-read first.
+
+  async claimSeat(planId: string): Promise<boolean> {
+    if (this.seatBusyPlanId()) {
+      return false;
+    }
+    this.seatBusyPlanId.set(planId);
+    this.actionError.set(null);
+    try {
+      const { error } = await this.supabase.client.rpc('claim_travel_seat', { p_plan_id: planId });
+      if (error) {
+        await this.load();
+        this.actionError.set(describeRpcWriteError(error, "Couldn't grab that seat. Try again."));
+        return false;
+      }
+      await this.load();
+      return true;
+    } finally {
+      this.seatBusyPlanId.set(null);
+    }
+  }
+
+  async releaseSeat(planId: string): Promise<boolean> {
+    if (this.seatBusyPlanId()) {
+      return false;
+    }
+    this.seatBusyPlanId.set(planId);
+    this.actionError.set(null);
+    try {
+      const { error } = await this.supabase.client.rpc('release_travel_seat', { p_plan_id: planId });
+      if (error) {
+        await this.load();
+        this.actionError.set(describeRpcWriteError(error, "Couldn't release that seat. Try again."));
+        return false;
+      }
+      await this.load();
+      return true;
+    } finally {
+      this.seatBusyPlanId.set(null);
+    }
+  }
+
+  async nudge(recipientId: string, travelDate: string): Promise<boolean> {
+    const experience = this.context.experience;
+    if (!experience || this.nudgingId()) {
+      return false;
+    }
+    this.nudgingId.set(recipientId);
+    this.actionError.set(null);
+    try {
+      const { error } = await this.supabase.client.rpc('nudge_travel_plans', {
+        p_experience_id: experience.id,
+        p_recipient_id: recipientId,
+        p_travel_date: travelDate,
+      });
+      if (error) {
+        await this.load();
+        this.actionError.set(describeRpcWriteError(error, "Couldn't send the nudge. Try again."));
+        return false;
+      }
+      await this.load();
+      return true;
+    } finally {
+      this.nudgingId.set(null);
+    }
   }
 }

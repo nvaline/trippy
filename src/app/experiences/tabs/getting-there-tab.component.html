@@ -88,6 +88,14 @@
           Driving{{ mine.arrivePlace ? ' from ' + mine.arrivePlace : '' }}
           @if (planTime(mine); as time) { &middot; arrives ~{{ time }}}
         </p>
+        @if (mine.shared && mine.seatsOffered) {
+          <!-- The driver's view of their own offer: taken count and who. -->
+          <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5">
+            {{ riderNames(mine).length }} of {{ mine.seatsOffered }} {{ mine.seatsOffered === 1 ? 'seat' : 'seats' }} taken{{
+              riderNames(mine).length > 0 ? ' · ' + riderNames(mine).join(', ') : ''
+            }}
+          </p>
+        }
       }
     </button>
   } @else {
@@ -124,6 +132,35 @@
                 {{ plan.arrivePlace ? ' from ' + plan.arrivePlace : '' }}
               }
             </p>
+            @if (seatsLeftFor(plan) !== null) {
+              <!-- The seat offer (PR C). One state renders at a time: mine
+                   (release), open (grab · N left), or full — the full car is
+                   INFORMATION, not a disabled button (F-106: there is
+                   nothing this viewer can do about it). -->
+              <div class="mt-1.5">
+                @if (myClaimOn(plan)) {
+                  <button
+                    type="button"
+                    (click)="releaseSeat(plan)"
+                    [disabled]="travel.seatBusyPlanId() === plan.id"
+                    class="text-[11px] font-semibold rounded-full px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900 disabled:opacity-60"
+                  >
+                    You're riding along · Release seat
+                  </button>
+                } @else if (seatsLeftFor(plan)! > 0) {
+                  <button
+                    type="button"
+                    (click)="grabSeat(plan)"
+                    [disabled]="travel.seatBusyPlanId() === plan.id"
+                    class="text-[11px] font-semibold rounded-full px-3 py-1.5 bg-indigo-600 text-white hover:bg-indigo-700 transition-colors disabled:opacity-60"
+                  >
+                    {{ travel.seatBusyPlanId() === plan.id ? 'Grabbing…' : 'Grab a seat · ' + seatsLeftFor(plan) + ' left' }}
+                  </button>
+                } @else {
+                  <span class="text-[11px] font-medium text-gray-400 dark:text-gray-500">Car's full{{ riderNames(plan).length > 0 ? ' · ' + riderNames(plan).join(', ') : '' }}</span>
+                }
+              </div>
+            }
           </div>
           @if (relativeNote(plan); as note) {
             <span class="shrink-0 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 text-right max-w-[110px]">{{ note }}</span>
@@ -133,12 +170,31 @@
     </ul>
   }
 
-  <!-- Who hasn't shared. The Nudge action is PR C; the row states the fact. -->
-  @if (unsharedNames().length > 0) {
+  <!-- Who hasn't shared, and the once-per-travel-day nudge (PR C). "Nudged"
+       stays visible rather than vanishing: the disabled state carries its own
+       explanation, and anyone's nudge counts — the recipient hears it once. -->
+  @if (unsharedMembers().length > 0) {
     <div class="rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 px-4 py-3 mb-5">
       <p class="text-xs text-gray-500 dark:text-gray-400">
         {{ unsharedNames().join(', ') }} {{ unsharedNames().length === 1 ? "hasn't" : "haven't" }} shared travel plans yet
       </p>
+      <div class="flex flex-wrap gap-2 mt-2.5">
+        @for (member of unsharedMembers(); track member.id) {
+          <button
+            type="button"
+            (click)="nudgeMember(member.id)"
+            [disabled]="isNudged(member.id) || travel.nudgingId() === member.id"
+            class="text-[11px] font-semibold rounded-full px-3 py-1.5 border transition-colors disabled:opacity-70"
+            [class]="
+              isNudged(member.id)
+                ? 'border-gray-200 dark:border-gray-800 text-gray-400 dark:text-gray-500'
+                : 'border-indigo-300 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40'
+            "
+          >
+            {{ isNudged(member.id) ? 'Nudged ' + member.name + ' ✓' : travel.nudgingId() === member.id ? 'Nudging…' : 'Nudge ' + member.name }}
+          </button>
+        }
+      </div>
     </div>
   }
 }
@@ -338,6 +394,21 @@
                   type="time"
                   class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
+              </div>
+              <div>
+                <label for="travel-seats" class="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Seats you can offer</label>
+                <select
+                  id="travel-seats"
+                  [(ngModel)]="seatsOffered"
+                  name="seatsOffered"
+                  class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">None</option>
+                  @for (n of [1, 2, 3, 4, 5, 6, 7, 8]; track n) {
+                    <option [value]="n">{{ n }} {{ n === 1 ? 'seat' : 'seats' }}</option>
+                  }
+                </select>
+                <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-1">Anyone on the trip can grab one; you'll be notified.</p>
               </div>
             </div>
           }

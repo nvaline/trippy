@@ -62,12 +62,28 @@ async function signIn(n) {
 
 const u1 = await signIn(1);
 const u2 = await signIn(2);
+// The third account exists for the seat BOUND: proving 'No seats left' needs
+// one rider holding the only seat and a different rider refused.
+const u3 = await signIn(3);
 
 // A THROWAWAY trip, never the seeded one: the share trigger posts author-less
 // chat system lines that no client path can delete (delete_chat_message
 // refuses null authors by design), so the probe's artifacts must all die with
 // the trip's own cascade at cleanup.
-let friendshipId = null;
+const friendshipIds = [];
+async function admit(guest) {
+  await u1.client.from('friendships').delete().or(`user_id_1.eq.${guest.id},user_id_2.eq.${guest.id}`);
+  const { data: friendship, error: friendError } = await u1.client
+    .from('friendships')
+    .insert({ user_id_1: u1.id, user_id_2: guest.id, requested_by: u1.id })
+    .select('id')
+    .single();
+  if (friendError) throw new Error('befriend: ' + friendError.message);
+  friendshipIds.push(friendship.id);
+  const { error: acceptFriend } = await guest.client.rpc('accept_friend_request', { p_friendship_id: friendship.id });
+  if (acceptFriend) throw new Error('accept friend: ' + acceptFriend.message);
+}
+
 async function stageTrip() {
   const { data: experience, error } = await u1.client
     .from('experiences')
@@ -76,25 +92,17 @@ async function stageTrip() {
     .single();
   if (error) throw new Error('create experience: ' + error.message);
 
-  await u1.client.from('friendships').delete().or(`user_id_1.eq.${u2.id},user_id_2.eq.${u2.id}`);
-  const { data: friendship, error: friendError } = await u1.client
-    .from('friendships')
-    .insert({ user_id_1: u1.id, user_id_2: u2.id, requested_by: u1.id })
-    .select('id')
-    .single();
-  if (friendError) throw new Error('befriend: ' + friendError.message);
-  friendshipId = friendship.id;
-  const { error: acceptFriend } = await u2.client.rpc('accept_friend_request', { p_friendship_id: friendship.id });
-  if (acceptFriend) throw new Error('accept friend: ' + acceptFriend.message);
-
-  const { data: invite, error: inviteError } = await u1.client
-    .from('experience_member_invites')
-    .insert({ experience_id: experience.id, invitee_id: u2.id, invited_by: u1.id })
-    .select('id')
-    .single();
-  if (inviteError) throw new Error('invite: ' + inviteError.message);
-  const { error: acceptError } = await u2.client.rpc('accept_experience_invite', { p_invite_id: invite.id });
-  if (acceptError) throw new Error('accept invite: ' + acceptError.message);
+  for (const guest of [u2, u3]) {
+    await admit(guest);
+    const { data: invite, error: inviteError } = await u1.client
+      .from('experience_member_invites')
+      .insert({ experience_id: experience.id, invitee_id: guest.id, invited_by: u1.id })
+      .select('id')
+      .single();
+    if (inviteError) throw new Error('invite: ' + inviteError.message);
+    const { error: acceptError } = await guest.client.rpc('accept_experience_invite', { p_invite_id: invite.id });
+    if (acceptError) throw new Error('accept invite: ' + acceptError.message);
+  }
   return experience.id;
 }
 
@@ -217,6 +225,89 @@ try {
     check('the private plan posted NO system line', (privateLines ?? []).length === 0);
   }
 
+  // ---- seats (PR C): the RPC's cross-row rules -----------------------------
+  {
+    const { data: ride, error } = await u1.client
+      .from('travel_plans')
+      .insert(flight({ kind: 'driving', travel_date: '2026-08-11', flight_number: null, airline: null, origin_code: null, origin_time: null, dest_code: null, dest_time: '14:00', arrive_place: 'the airport', seats_offered: 1 }))
+      .select('id')
+      .single();
+    check('a drive can offer seats', !error && !!ride, error?.message ?? '');
+    const rideId = ride?.id;
+
+    const { error: driverError } = await u1.client.rpc('claim_travel_seat', { p_plan_id: rideId });
+    check('the driver cannot claim their own seat', /You are the driver/.test(driverError?.message ?? ''), driverError?.message ?? 'claimed!');
+
+    const { error: claimError } = await u2.client.rpc('claim_travel_seat', { p_plan_id: rideId });
+    check('a member claims the open seat', !claimError, claimError?.message ?? '');
+
+    const { data: claims } = await u2.client.from('travel_seat_claims').select('user_id').eq('plan_id', rideId);
+    check('the claim is readable by members (one rider)', (claims ?? []).length === 1 && claims[0].user_id === u2.id);
+
+    const { data: driverNotes } = await u1.client
+      .from('notifications')
+      .select('id, body')
+      .eq('experience_id', experienceId)
+      .eq('recipient_id', u1.id)
+      .like('body', '%grabbed a seat%');
+    check('the driver was notified of the rider', (driverNotes ?? []).length === 1, driverNotes?.[0]?.body ?? 'no notification');
+
+    const { error: fullError } = await u3.client.rpc('claim_travel_seat', { p_plan_id: rideId });
+    check("a second rider is refused — the seat BOUND ('No seats left')", /No seats left/.test(fullError?.message ?? ''), fullError?.message ?? 'claimed!');
+
+    const { error: releaseError } = await u2.client.rpc('release_travel_seat', { p_plan_id: rideId });
+    check('the rider can release the seat', !releaseError, releaseError?.message ?? '');
+    const { error: reclaimError } = await u3.client.rpc('claim_travel_seat', { p_plan_id: rideId });
+    check('a release frees the seat for someone else', !reclaimError, reclaimError?.message ?? '');
+  }
+
+  // ---- nudges (PR C): once per recipient per travel day, by ANYONE ---------
+  {
+    const { error } = await u1.client.rpc('nudge_travel_plans', {
+      p_experience_id: experienceId,
+      p_recipient_id: u2.id,
+      p_travel_date: '2026-08-08',
+    });
+    check('a member can nudge an unshared member', !error, error?.message ?? '');
+
+    const { data: nudgeNotes } = await u2.client
+      .from('notifications')
+      .select('id, body')
+      .eq('experience_id', experienceId)
+      .eq('recipient_id', u2.id)
+      .like('body', '%share your travel plans%');
+    check('the recipient was notified', (nudgeNotes ?? []).length === 1, nudgeNotes?.[0]?.body ?? 'no notification');
+
+    const { error: dupError } = await u1.client.rpc('nudge_travel_plans', {
+      p_experience_id: experienceId,
+      p_recipient_id: u2.id,
+      p_travel_date: '2026-08-08',
+    });
+    check("the same day is deduped ('Already nudged today')", /Already nudged today/.test(dupError?.message ?? ''), dupError?.message ?? 'sent!');
+
+    // The dedupe is per RECIPIENT+day, not per actor: a different member's
+    // nudge for the same day is refused too — the recipient hears it once.
+    const { error: otherActorError } = await u3.client.rpc('nudge_travel_plans', {
+      p_experience_id: experienceId,
+      p_recipient_id: u2.id,
+      p_travel_date: '2026-08-08',
+    });
+    check("anyone's nudge counts — a second actor is deduped too", /Already nudged today/.test(otherActorError?.message ?? ''), otherActorError?.message ?? 'sent!');
+
+    const { error: selfError } = await u2.client.rpc('nudge_travel_plans', {
+      p_experience_id: experienceId,
+      p_recipient_id: u2.id,
+      p_travel_date: '2026-08-09',
+    });
+    check('a self-nudge is refused', /cannot nudge yourself/.test(selfError?.message ?? ''), selfError?.message ?? 'sent!');
+
+    const { data: nudgeRows } = await u3.client
+      .from('travel_nudges')
+      .select('recipient_id, travel_date')
+      .eq('experience_id', experienceId);
+    check('members can read who was nudged (the button settles from this)', (nudgeRows ?? []).length === 1 && nudgeRows[0].recipient_id === u2.id);
+  }
+
   // ---- a non-member gets nothing -------------------------------------------
   {
     const { data: solo } = await u1.client
@@ -250,11 +341,12 @@ try {
     console.log('CLEANUP WARNING: the probe trip survived deletion');
     failed++;
   }
-  if (friendshipId) {
-    await u1.client.from('friendships').delete().eq('id', friendshipId);
+  for (const id of friendshipIds) {
+    await u1.client.from('friendships').delete().eq('id', id);
   }
   await u1.client.auth.signOut();
   await u2.client.auth.signOut();
+  await u3.client.auth.signOut();
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

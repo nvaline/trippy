@@ -1,10 +1,12 @@
 import {
   LANDS_WITH_YOU_MINUTES,
   TravelPlan,
+  TravelSeatClaim,
   boardOrder,
   boardTime,
   formatBoardTime,
   relativeToYou,
+  seatsLeft,
   travelDayChips,
   unsharedMemberIds,
 } from './travel-board';
@@ -157,6 +159,29 @@ describe('travel board derivations', () => {
       expect(formatBoardTime('14:00')).toBe('2:00 PM');
       expect(formatBoardTime('00:10')).toBe('12:10 AM');
       expect(formatBoardTime('12:00')).toBe('12:00 PM');
+    });
+  });
+
+  describe('seatsLeft (PR C)', () => {
+    const drive = (over: Partial<TravelPlan> = {}) =>
+      plan({ id: 'd1', kind: 'driving', seatsOffered: 2, shared: true, ...over });
+    const claim = (userId: string, planId = 'd1'): TravelSeatClaim => ({ id: 'c-' + userId, planId, userId });
+
+    it('is null when the seat UI does not apply — flight, unshared, or nothing offered', () => {
+      expect(seatsLeft(plan({ kind: 'flight', seatsOffered: null }), [])).toBeNull();
+      expect(seatsLeft(drive({ shared: false }), [])).toBeNull();
+      expect(seatsLeft(drive({ seatsOffered: null }), [])).toBeNull();
+      expect(seatsLeft(drive({ seatsOffered: 0 }), [])).toBeNull();
+    });
+
+    it("counts only THIS plan's claims", () => {
+      expect(seatsLeft(drive(), [claim('sarah'), claim('priya', 'other-plan')])).toBe(1);
+    });
+
+    it('answers 0 for a full car, never negative', () => {
+      expect(seatsLeft(drive(), [claim('sarah'), claim('priya')])).toBe(0);
+      // Seats narrowed after claims landed: still 0, not −1.
+      expect(seatsLeft(drive({ seatsOffered: 1 }), [claim('sarah'), claim('priya')])).toBe(0);
     });
   });
 });

@@ -35,6 +35,27 @@ export interface TravelDayChip {
   date: string;
 }
 
+/** A rider on a driving plan (PR C), as the app uses it. */
+export interface TravelSeatClaim {
+  id: string;
+  planId: string;
+  userId: string;
+}
+
+/**
+ * Seats still open on a plan, or null when the plan offers none — a flight,
+ * an unshared drive, or a drive with nothing offered. Null is "the seat UI
+ * does not apply", never "zero left": a full car answers 0 and still renders
+ * its riders.
+ */
+export function seatsLeft(plan: TravelPlan, claims: readonly TravelSeatClaim[]): number | null {
+  if (plan.kind !== 'driving' || !plan.shared || !plan.seatsOffered) {
+    return null;
+  }
+  const taken = claims.filter((claim) => claim.planId === plan.id).length;
+  return Math.max(0, plan.seatsOffered - taken);
+}
+
 /** Within this many minutes, two flights "land with you". */
 export const LANDS_WITH_YOU_MINUTES = 10;
 

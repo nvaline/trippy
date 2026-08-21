@@ -9,6 +9,7 @@ import {
   boardTime,
   formatBoardTime,
   relativeToYou,
+  seatsLeft,
   travelDayChips,
   unsharedMemberIds,
 } from '../travel-board';
@@ -20,10 +21,10 @@ import { todayLocalIsoDate } from '../../dashboard/experience';
  * "Getting there" (design 12a/12b): who arrives and leaves when.
  *
  * All derivation lives in travel-board.ts (pure, spec'd there); this
- * component owns only chip selection, the add/edit sheet, and rendering.
- * Deliberately absent in this PR: live flight status (owner decision — no
- * flight-data provider chosen), Grab-a-seat and Nudge actions (PR C; the
- * rows render, the buttons don't), and chat/itinerary surfacing (PR B).
+ * component owns chip selection, the add/edit sheet, the seat and nudge
+ * actions (PR C — thin calls into the store's RPCs), and rendering.
+ * Deliberately absent: live flight status (owner decision — no flight-data
+ * provider chosen).
  */
 @Component({
   selector: 'app-getting-there-tab',
@@ -116,8 +117,8 @@ export class GettingThereTabComponent {
     return this.boardPlans().filter((plan) => plan.userId !== me);
   });
 
-  /** The nudge row's names — everyone else with nothing shared for this chip. */
-  protected readonly unsharedNames = computed<string[]>(() => {
+  /** The nudge row — everyone else with nothing shared for this chip. */
+  protected readonly unsharedMembers = computed<{ id: string; name: string }[]>(() => {
     const chip = this.selectedChip();
     const experience = this.context.experience;
     const me = this.travel.myUserId();
@@ -125,10 +126,63 @@ export class GettingThereTabComponent {
       return [];
     }
     const memberIds = experience.members.map((member) => member.id).filter((id) => id !== me);
-    return unsharedMemberIds(memberIds, this.travel.plans(), chip).map(
-      (id) => this.context.resolveAuthor(id).displayName,
-    );
+    return unsharedMemberIds(memberIds, this.travel.plans(), chip).map((id) => ({
+      id,
+      name: this.context.resolveAuthor(id).displayName,
+    }));
   });
+
+  protected readonly unsharedNames = computed<string[]>(() => this.unsharedMembers().map((m) => m.name));
+
+  // ---- seats and nudges (PR C) ---------------------------------------------
+
+  /** Open seats, or null when the seat UI does not apply to this plan. */
+  protected seatsLeftFor(plan: TravelPlan): number | null {
+    return seatsLeft(plan, this.travel.claims());
+  }
+
+  protected myClaimOn(plan: TravelPlan): boolean {
+    const me = this.travel.myUserId();
+    return this.travel.claims().some((claim) => claim.planId === plan.id && claim.userId === me);
+  }
+
+  /** The riders' names for a plan's card — resolved at render (F-294). */
+  protected riderNames(plan: TravelPlan): string[] {
+    return this.travel
+      .claims()
+      .filter((claim) => claim.planId === plan.id)
+      .map((claim) => this.context.resolveAuthor(claim.userId).displayName);
+  }
+
+  protected async grabSeat(plan: TravelPlan): Promise<void> {
+    await this.travel.claimSeat(plan.id);
+  }
+
+  protected async releaseSeat(plan: TravelPlan): Promise<void> {
+    await this.travel.releaseSeat(plan.id);
+  }
+
+  /**
+   * Once per member per TRAVEL DAY, by anyone — the unique constraint's rule,
+   * mirrored so the button settles as "Nudged" instead of collecting a
+   * server refusal. The refusal path still works (a second device racing
+   * this one gets 'Already nudged today' verbatim, F-155).
+   */
+  protected isNudged(memberId: string): boolean {
+    const chip = this.selectedChip();
+    return (
+      !!chip &&
+      this.travel.nudges().some((nudge) => nudge.recipientId === memberId && nudge.travelDate === chip.date)
+    );
+  }
+
+  protected async nudgeMember(memberId: string): Promise<void> {
+    const chip = this.selectedChip();
+    if (!chip) {
+      return;
+    }
+    await this.travel.nudge(memberId, chip.date);
+  }
 
   protected relativeNote(plan: TravelPlan): string | null {
     const mine = this.myPlan();
@@ -212,6 +266,8 @@ export class GettingThereTabComponent {
   protected destCode = '';
   protected destTime = '';
   protected arrivePlace = '';
+  /** Seats to offer on a drive, as the select's string — '' means none. */
+  protected seatsOffered = '';
   protected shareWithGroup = true;
   protected readonly formError = signal<string | null>(null);
 
@@ -229,6 +285,7 @@ export class GettingThereTabComponent {
       this.destCode,
       this.destTime,
       this.arrivePlace,
+      this.seatsOffered,
       this.shareWithGroup,
     ].join('|');
   }
@@ -246,6 +303,7 @@ export class GettingThereTabComponent {
     this.destCode = '';
     this.destTime = '';
     this.arrivePlace = '';
+    this.seatsOffered = '';
     this.shareWithGroup = true;
     this.formError.set(null);
     this.travel.actionError.set(null);
@@ -267,6 +325,7 @@ export class GettingThereTabComponent {
     this.destCode = plan.destCode ?? '';
     this.destTime = plan.destTime ?? '';
     this.arrivePlace = plan.arrivePlace ?? '';
+    this.seatsOffered = plan.seatsOffered ? String(plan.seatsOffered) : '';
     this.shareWithGroup = plan.shared;
     this.formError.set(null);
     this.travel.actionError.set(null);
@@ -340,8 +399,8 @@ export class GettingThereTabComponent {
       destCode: this.kind === 'flight' ? this.destCode.trim().toUpperCase() : null,
       destTime: this.destTime || null,
       arrivePlace: this.kind === 'driving' ? this.arrivePlace.trim() || null : null,
-      // Seats are PR C's surface; the column exists, nothing here writes it.
-      seatsOffered: null,
+      // Driving only — travel_plans_seats_driving_only; '' means none offered.
+      seatsOffered: this.kind === 'driving' && this.seatsOffered ? Number(this.seatsOffered) : null,
       shared: this.shareWithGroup,
     };
 
