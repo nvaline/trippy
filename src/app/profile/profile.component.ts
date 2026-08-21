@@ -129,6 +129,58 @@ export class ProfileComponent {
     }
   }
 
+  // ---- blocked people ------------------------------------------------------
+  //
+  // Its own sheet, like Appearance and Password: the list used to sit open at
+  // the bottom of the profile, where its explanatory paragraph was the largest
+  // block of text on a screen most people open to change a payment handle.
+
+  protected readonly blockedSheetOpen = signal(false);
+
+  /**
+   * The row's subtitle, which is the whole risk of collapsing a list into a
+   * row: it now answers "how many" from the profile screen, where the list
+   * itself used to be the answer.
+   *
+   * So it says what is *known*. An in-flight or failed read rendering as
+   * "Nobody blocked" is the one wrong answer available here — it describes the
+   * list as empty when the app has no idea whether it is (F-218, F-229), and
+   * `BlocksService` deliberately keeps its previous list on a failed refresh
+   * rather than emptying it, so the signal alone cannot be read as truth.
+   */
+  protected readonly blockedSummary = computed(() => {
+    if (this.blocks.loadFailed()) {
+      return "Couldn't load this list";
+    }
+    if (this.blocks.loading()) {
+      return 'Checking…';
+    }
+    const count = this.blocks.blocked().length;
+    if (count === 0) {
+      return 'Nobody blocked';
+    }
+    return count === 1 ? '1 person' : `${count} people`;
+  });
+
+  protected openBlockedSheet(): void {
+    this.unblockError.set(null);
+    // Someone opening this list wants today's answer — a block placed from a
+    // trip's members sheet minutes ago has to show. Gated, so opening and
+    // closing it repeatedly is not a fetch storm.
+    this.blocks.refresh();
+    this.blockedSheetOpen.set(true);
+  }
+
+  protected closeBlockedSheet(): void {
+    this.blockedSheetOpen.set(false);
+    this.unblockError.set(null);
+  }
+
+  /** The failed-read retry. Ungated, unlike `refresh()` — a user pressing this is the signal. */
+  protected retryBlocked(): void {
+    void this.blocks.load();
+  }
+
   protected readonly themeOptions: { value: ThemePreference; label: string }[] = [
     { value: 'light', label: 'Light' },
     { value: 'dark', label: 'Dark' },
