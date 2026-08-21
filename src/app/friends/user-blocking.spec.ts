@@ -133,13 +133,25 @@ describe('user blocking (AS-10)', () => {
         eq: () => query,
         order: () => query,
         limit: () => query,
+        // Used only by loadReactionsFor's chat_message_reactions select; this
+        // suite doesn't exercise reactions, so an empty result is enough to
+        // keep the call from throwing.
+        in: () => ({ then: (resolve: (v: unknown) => unknown) => resolve({ data: [], error: null }) }),
         then: (resolve: (v: unknown) => unknown) =>
           resolve({ data: [row('m1', 'ada'), row('m2', 'grace'), row('m3', null, 'system note')], error: null }),
       });
 
       const channel = {
-        on: (_event: string, filter: { event: string }, handler: (payload: { new: unknown }) => void) => {
-          if (filter.event === 'INSERT') {
+        on: (
+          _event: string,
+          filter: { event: string; table?: string },
+          handler: (payload: { new: unknown }) => void,
+        ) => {
+          // Matched by table as well as event: the store also binds INSERT on
+          // chat_message_reactions over this same channel, registered after
+          // chat_messages', which would otherwise overwrite the captured
+          // handler this suite needs.
+          if (filter.event === 'INSERT' && filter.table === 'chat_messages') {
             realtimeInsert = handler;
           }
           return channel;

@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { ExperienceChatStore } from '../app/experiences/experience-chat.store';
 import { ExperienceDetailStore } from '../app/experiences/experience-detail.store';
 import { TimelinePhotoStore } from '../app/experiences/timeline-photo.store';
 import { ShoppingStore } from '../app/experiences/shopping.store';
@@ -55,12 +56,17 @@ import { ReceiptScanService } from '../app/core/receipt-scan.service';
  * dozen specs assert.
  *
  * It is also **not** exhaustive by ambition. An injectable earns a factory by
- * being wide enough that hand-stubbing it is a hazard — these eight are.
+ * being wide enough that hand-stubbing it is a hazard — these nine are.
  * Narrow services are clearer stubbed inline at their one call site.
  *
  * The count was stale at "five" while seven factories existed, which is a small
  * instance of the same disease: a number nobody re-reads. `ExperienceService`
  * became the eighth for F-285, and its entry records what it cost to add late.
+ * `ExperienceChatStore` became the ninth the same way: eight specs hand-wrote
+ * `{ refresh: jasmine.createSpy('refresh') }` for it (a method it does not even
+ * have — copied from a sibling store's stub), and every one of them broke the
+ * moment the shell started reading `composerFocused()` off it for the
+ * keyboard-docking behaviour (design 11a/11b chat redesign).
  *
  * `PublicSurface<T>` exists because a class type cannot be satisfied by an
  * object literal when the class has private fields — TypeScript brands those to
@@ -116,6 +122,8 @@ export function itineraryStoreStub(
     pendingTarget: signal(null),
     cancelPendingConflict: unused('cancelPendingConflict'),
     resolvePendingConflictByRemovingConflicts: unused('resolvePendingConflictByRemovingConflicts'),
+    resolveItemForCard: () => Promise.resolve(null),
+    joinItemById: () => Promise.resolve('error'),
     invitingToItemId: signal(null),
     invitingMembers: signal(false),
     inviteMembersError: signal(null),
@@ -125,6 +133,27 @@ export function itineraryStoreStub(
     closeInviteMembersPicker: unused('closeInviteMembersPicker'),
     toggleInviteCandidate: unused('toggleInviteCandidate'),
     sendSelectedInvites: unused('sendSelectedInvites'),
+    ...overrides,
+  };
+}
+
+export function experienceChatStoreStub(
+  overrides: Partial<PublicSurface<ExperienceChatStore>> = {},
+): PublicSurface<ExperienceChatStore> {
+  return {
+    messages: signal([]),
+    chatError: signal(null),
+    composerFocused: signal(false),
+    reactionsFor: () => [],
+    togglingReaction: signal(null),
+    toggleReaction: () => Promise.resolve(),
+    shareItineraryItem: () => Promise.resolve(false),
+    hasOlder: signal(false),
+    loadingOlder: signal(false),
+    loadOlderMessages: () => Promise.resolve(),
+    sendMessage: () => Promise.resolve(false),
+    deleteMessage: () => Promise.resolve(false),
+    ngOnDestroy: unused('ngOnDestroy'),
     ...overrides,
   };
 }

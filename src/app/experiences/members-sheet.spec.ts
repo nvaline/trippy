@@ -12,7 +12,13 @@ import { ExperienceChatStore } from './experience-chat.store';
 import { ShoppingStore } from './shopping.store';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceMember, MemberRole } from '../dashboard/experience';
-import { experienceDetailStoreStub, experienceServiceStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
+import {
+  experienceChatStoreStub,
+  experienceDetailStoreStub,
+  experienceServiceStub,
+  expensesStoreStub,
+  itineraryStoreStub,
+} from '../../testing/store-stubs';
 
 /**
  * The members sheet's permission rules (F-236, F-144).
@@ -74,7 +80,7 @@ describe('members sheet', () => {
           { provide: ExpensesStore, useValue: expensesStoreStub() },
           { provide: IdeasStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
-          { provide: ExperienceChatStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+          { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
           { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
         ],
       },
