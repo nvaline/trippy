@@ -245,7 +245,7 @@
     }
 
     @if (moreOpen()) {
-      <!-- The two tabs that did not fit five slots, still real routes. -->
+      <!-- The tabs that did not fit five slots, still real routes. -->
       <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
         <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="closeMore()"></button>
         <div appModal (dismiss)="closeMore()" class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-2">
@@ -269,6 +269,16 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
             Shopping
+          </a>
+          <a
+            routerLink="getting-there"
+            (click)="closeMore()"
+            class="flex items-center gap-3 min-h-11 px-3 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+          >
+            <svg class="h-5 w-5 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9-7-9-7-9 7 9 7zm0 0v-8" />
+            </svg>
+            Getting there
           </a>
         </div>
       </div>

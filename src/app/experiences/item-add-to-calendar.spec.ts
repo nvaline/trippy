@@ -6,19 +6,18 @@ import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ShoppingStore } from './shopping.store';
+import { TravelPlansStore } from './travel-plans.store';
 import { ItineraryStore } from './itinerary.store';
 import { IdeasStore } from './ideas.store';
 import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ItineraryItem } from '../dashboard/experience';
-import {
-  experienceChatStoreStub,
+import { experienceChatStoreStub,
   experienceDetailStoreStub,
   experienceServiceStub,
   expensesStoreStub,
-  itineraryStoreStub,
-} from '../../testing/store-stubs';
+  itineraryStoreStub, travelPlansStoreStub } from '../../testing/store-stubs';
 
 /**
  * The item modal's "Add to calendar" row (one-off export).
@@ -88,6 +87,7 @@ describe('itinerary item modal — add to calendar', () => {
           { provide: TimelinePhotoStore, useValue: noopStore },
           { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
           { provide: ShoppingStore, useValue: noopStore },
+          { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
         ],
       },
     });

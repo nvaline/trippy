@@ -7,18 +7,17 @@ import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ShoppingStore } from './shopping.store';
+import { TravelPlansStore } from './travel-plans.store';
 import { ItineraryStore } from './itinerary.store';
 import { IdeasStore } from './ideas.store';
 import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
-import {
-  experienceChatStoreStub,
+import { experienceChatStoreStub,
   experienceDetailStoreStub,
   experienceServiceStub,
   expensesStoreStub,
-  itineraryStoreStub,
-} from '../../testing/store-stubs';
+  itineraryStoreStub, travelPlansStoreStub } from '../../testing/store-stubs';
 import { LocationSearchService } from '../shared/location-search.service';
 
 @Component({ template: '' })
@@ -63,6 +62,7 @@ describe('experience bottom bar (design 1d)', () => {
           { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
           { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+          { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
         ],
       },
     });

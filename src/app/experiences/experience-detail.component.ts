@@ -32,6 +32,7 @@ import { ItineraryStore, PendingConflict } from './itinerary.store';
 import { ModalDirective } from '../shared/modal.directive';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ShoppingStore } from './shopping.store';
+import { TravelPlansStore } from './travel-plans.store';
 import { ReportSheetComponent } from '../shared/report-sheet.component';
 import { LocationAutocompleteComponent } from '../shared/location-autocomplete.component';
 import { DeadEndComponent } from '../shared/dead-end.component';
@@ -58,6 +59,7 @@ const BANNER_AVATAR_LIMIT = 3;
     IdeasStore,
     ExpensesStore,
     ShoppingStore,
+    TravelPlansStore,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -74,6 +76,7 @@ export class ExperienceDetailComponent implements OnInit, OnDestroy {
   private readonly ideas = inject(IdeasStore);
   private readonly photos = inject(TimelinePhotoStore);
   private readonly shoppingStore = inject(ShoppingStore);
+  private readonly travelPlans = inject(TravelPlansStore);
   // Read here only for composerFocused() — the nav-hiding half of the
   // keyboard-docking behavior (design 11b). The realtime channel this store
   // owns is unaffected either way, since it's already provided (and thus
@@ -376,7 +379,9 @@ export class ExperienceDetailComponent implements OnInit, OnDestroy {
     return this.router.url.split('?')[0].split('/').pop() ?? '';
   }
 
-  protected readonly moreActive = computed(() => this.currentTab() === 'ideas' || this.currentTab() === 'shopping');
+  protected readonly moreActive = computed(
+    () => this.currentTab() === 'ideas' || this.currentTab() === 'shopping' || this.currentTab() === 'getting-there',
+  );
 
   protected barItemClass(active: boolean): string {
     return active
@@ -456,6 +461,7 @@ export class ExperienceDetailComponent implements OnInit, OnDestroy {
     this.ideas.refresh();
     this.photos.refresh();
     this.shoppingStore.refresh();
+    this.travelPlans.refresh();
   };
 
   ngOnDestroy(): void {

@@ -1,5 +1,5 @@
 import { BlocksService } from '../friends/blocks.service';
-import { blocksServiceStub, experienceChatStoreStub } from '../../testing/store-stubs';
+import { blocksServiceStub, experienceChatStoreStub, travelPlansStoreStub } from '../../testing/store-stubs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { ExperienceDetailComponent } from './experience-detail.component';
@@ -7,6 +7,7 @@ import { ExperienceContext } from './experience-context';
 import { ExperienceDetailStore } from './experience-detail.store';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ShoppingStore } from './shopping.store';
+import { TravelPlansStore } from './travel-plans.store';
 import { ItineraryStore } from './itinerary.store';
 import { IdeasStore } from './ideas.store';
 import { ExpensesStore } from './expenses.store';
@@ -97,6 +98,7 @@ describe('deleting an experience', () => {
           { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
           { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+          { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
         ],
       },
     });

@@ -116,6 +116,11 @@ const FORMS = [
     what: 'add a shopping item',
     covered: 'src/app/experiences/tabs/shopping-form-rejection.spec.ts',
   },
+  {
+    file: 'experiences/tabs/getting-there-tab.component.html',
+    what: 'add a travel plan',
+    covered: 'src/app/experiences/tabs/getting-there-form-rejection.spec.ts',
+  },
 ];
 
 /**
