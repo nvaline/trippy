@@ -11,7 +11,13 @@ import { IdeasStore } from './ideas.store';
 import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
-import { experienceDetailStoreStub, experienceServiceStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
+import {
+  experienceChatStoreStub,
+  experienceDetailStoreStub,
+  experienceServiceStub,
+  expensesStoreStub,
+  itineraryStoreStub,
+} from '../../testing/store-stubs';
 import { LocationSearchService } from '../shared/location-search.service';
 
 /**
@@ -100,7 +106,7 @@ describe('edit experience — what happens when the range is refused', () => {
           { provide: ExpensesStore, useValue: expensesStoreStub() },
           { provide: IdeasStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
-          { provide: ExperienceChatStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+          { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
           { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
         ],
       },

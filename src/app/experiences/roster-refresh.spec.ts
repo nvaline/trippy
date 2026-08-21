@@ -20,6 +20,7 @@ import { MemberInvitesService } from './member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
 import { REFRESH_MIN_INTERVAL_MS } from './refresh-gate';
 import {
+  experienceChatStoreStub,
   experienceDetailStoreStub,
   experienceServiceStub,
   expensesStoreStub,
@@ -163,7 +164,7 @@ describe('the roster refreshes like everything else (F-285)', () => {
             { provide: ExpensesStore, useValue: expensesStoreStub() },
             { provide: IdeasStore, useValue: { refresh: jasmine.createSpy('refresh') } },
             { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
-            { provide: ExperienceChatStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+            { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
             { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           ],
         },

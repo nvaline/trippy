@@ -12,7 +12,13 @@ import { ExpensesStore } from './expenses.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ItineraryItem } from '../dashboard/experience';
-import { experienceDetailStoreStub, experienceServiceStub, expensesStoreStub, itineraryStoreStub } from '../../testing/store-stubs';
+import {
+  experienceChatStoreStub,
+  experienceDetailStoreStub,
+  experienceServiceStub,
+  expensesStoreStub,
+  itineraryStoreStub,
+} from '../../testing/store-stubs';
 
 /**
  * Where focus lands after a self-removing control in the item modal (F-221).
@@ -105,7 +111,7 @@ describe('itinerary item modal — focus after a control swaps out (F-221)', () 
           { provide: ExpensesStore, useValue: expensesStoreStub() },
           { provide: IdeasStore, useValue: noopStore },
           { provide: TimelinePhotoStore, useValue: noopStore },
-          { provide: ExperienceChatStore, useValue: noopStore },
+          { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
           { provide: ShoppingStore, useValue: noopStore },
         ],
       },

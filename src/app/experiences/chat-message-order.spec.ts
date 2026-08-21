@@ -44,8 +44,15 @@ describe('ExperienceChatStore — message order (F-117)', () => {
   function supabaseStub() {
     const channel: Record<string, unknown> = {};
     Object.assign(channel, {
-      on: (_event: string, filter: { event?: string }, handler: (p: { new: Record<string, unknown> }) => void) => {
-        if (filter?.event === 'INSERT') onInsert = handler;
+      on: (
+        _event: string,
+        filter: { event?: string; table?: string },
+        handler: (p: { new: Record<string, unknown> }) => void,
+      ) => {
+        // Matched by table as well as event: the store also binds INSERT on
+        // chat_message_reactions over this same channel, and a bare
+        // event-only match would capture whichever binding registers last.
+        if (filter?.event === 'INSERT' && filter?.table === 'chat_messages') onInsert = handler;
         return channel;
       },
       subscribe: () => channel,

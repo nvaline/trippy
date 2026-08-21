@@ -161,6 +161,51 @@ export class ItineraryStore {
     return this.toItineraryItem(data);
   }
 
+  /**
+   * Resolves one item for a non-modal card — chat's event card, which must
+   * not silently pop the item-detail modal open behind the tab it lives on.
+   * `selectItineraryItem()` (above) sets `selectedItemId` unconditionally as
+   * its very first line, which *is* the modal's open state; this is the same
+   * cache-then-fetch shape with that one line removed. Merges into
+   * `itinerary()` exactly as `selectItineraryItem` does, so the itinerary
+   * tab's own grid benefits from the same fetch (F-114's reasoning, reused).
+   */
+  async resolveItemForCard(itemId: string): Promise<ItineraryItem | null> {
+    const cached = this.itinerary().find((item) => item.id === itemId);
+    if (cached) {
+      return cached;
+    }
+
+    const item = await this.fetchItineraryItem(itemId);
+    if (item) {
+      this.itinerary.update((items) => (items.some((existing) => existing.id === item.id) ? items : [...items, item]));
+    }
+    return item;
+  }
+
+  /**
+   * Joins a specific item by id without opening the modal — the chat event
+   * card's Join button. A conflict still routes through the existing
+   * `pendingConflict` signal, so the shell's already-built conflict dialog
+   * handles it exactly as it does for `joinSelectedItem()`; no new conflict
+   * UI needed for the card.
+   */
+  async joinItemById(itemId: string): Promise<'joined' | 'conflict' | 'error'> {
+    const item = await this.resolveItemForCard(itemId);
+    if (!item) {
+      return 'error';
+    }
+
+    const conflicts = this.findConflicts(item.date, item.startTime, item.endTime);
+    if (conflicts.length > 0) {
+      this.pendingConflict.set({ kind: 'join', itemId: item.id, conflicts });
+      return 'conflict';
+    }
+
+    await this.addAttendee(item.id);
+    return 'joined';
+  }
+
   readonly itineraryDays = computed<ItineraryDay[]>(() => {
     if (!this.context.experience) {
       return [];
