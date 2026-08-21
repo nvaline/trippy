@@ -77,6 +77,16 @@ export class ItineraryStore {
 
   private readonly refreshGate = new RefreshGate(() => void this.loadItinerary());
 
+  /**
+   * The loud/quiet contract (the expenses store's, applied here the same day):
+   * the loading flag means "fetching with nothing trustworthy to show", not
+   * "fetching" — a re-read keeps the rows already on screen and swaps them in
+   * one pass. Loud only for the first-ever load, or after a failed one.
+   */
+  private everLoaded = false;
+  /** Load-path failures only — itineraryError doubles as the WRITE error signal. */
+  private lastLoadFailed = false;
+
   constructor() {
     if (this.context.experience) {
       this.loadItinerary();
@@ -125,7 +135,9 @@ export class ItineraryStore {
       return;
     }
 
-    this.itineraryLoading.set(true);
+    if (!this.everLoaded || this.lastLoadFailed) {
+      this.itineraryLoading.set(true);
+    }
     const { data, error } = await this.supabase.client
       .from('itinerary_items')
       .select(ITINERARY_ITEM_SELECT)
@@ -134,11 +146,14 @@ export class ItineraryStore {
       .order('start_time', { ascending: true });
 
     this.itineraryLoading.set(false);
+    this.everLoaded = true;
 
     if (error || !data) {
+      this.lastLoadFailed = true;
       this.itineraryError.set("Couldn't load the itinerary. Try again.");
       return;
     }
+    this.lastLoadFailed = false;
 
     // Cleared on a successful read, so a failure message cannot outlive the
     // condition it described. Write handlers set theirs AFTER awaiting this,
