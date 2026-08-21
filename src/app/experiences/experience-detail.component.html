@@ -518,6 +518,33 @@
             }
           }
 
+          <!-- One-off export for THIS event. The Google action is a real
+               anchor so the link is copyable and works without JS; the .ics
+               covers Apple and Outlook. Hidden while editing — two extra
+               actions under a form invite a mis-tap that navigates away. -->
+          @if (itinerary.editingItemId() !== item.id) {
+            <div class="mb-3">
+              <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Add to calendar</p>
+              <div class="flex items-center gap-2">
+                <a
+                  [href]="googleCalendarUrlFor(item)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="flex-1 inline-flex items-center justify-center min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                >
+                  Google Calendar
+                </a>
+                <button
+                  type="button"
+                  (click)="downloadItemIcs(item)"
+                  class="flex-1 inline-flex items-center justify-center min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                >
+                  Apple / Outlook (.ics)
+                </button>
+              </div>
+            </div>
+          }
+
           <div class="flex items-center gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
             @if (isMe({ id: item.ownerId })) {
               @if (itinerary.confirmingDelete()) {

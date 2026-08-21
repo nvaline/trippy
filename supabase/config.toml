@@ -412,3 +412,10 @@ enabled = true
 # declarative_schema_path = "./database"
 # JSON string passed through to pg-delta SQL formatting.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":80,\"commaStyle\":\"trailing\"}"
+
+[functions.itinerary-feed]
+# Deployed public ON PURPOSE: the caller is a calendar poller that cannot sign
+# in, and the ?token= is the entire credential (see the function's header and
+# audit/ACCEPTED.md). Also passed as --no-verify-jwt at deploy, so neither the
+# config nor the flag alone is load-bearing.
+verify_jwt = false

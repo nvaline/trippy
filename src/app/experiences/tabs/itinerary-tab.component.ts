@@ -23,6 +23,7 @@ import {
 import { ExperienceContext } from '../experience-context';
 import { ItineraryStore } from '../itinerary.store';
 import { ModalDirective } from '../../shared/modal.directive';
+import { environment } from '../../../environments/environment';
 
 interface ItineraryLayoutEntry {
   item: ItineraryItem;
@@ -483,5 +484,85 @@ export class ItineraryTabComponent {
     const inviteeIds = this.newItemPrivate ? [] : Array.from(this.selectedInviteeIds());
     this.itinerary.addItem(date, startTime, this.newItemEndTime, title, this.newItemPrivate, inviteeIds);
     this.addingForDate.set(null);
+  }
+
+  // ---- calendar subscription (the live feed) --------------------------------
+  //
+  // The sheet shows a per-user, per-experience feed URL a calendar app polls.
+  // The token arrives when the sheet OPENS, not at construction: it is a
+  // credential, and minting one for every member who merely looks at the
+  // itinerary would scatter capability URLs nobody asked for.
+
+  protected readonly feedSheetOpen = signal(false);
+  protected readonly feedUrl = signal<string | null>(null);
+  protected readonly feedError = signal<string | null>(null);
+  protected readonly rotatingFeed = signal(false);
+  /** 'idle' | 'copied' | 'failed' — the Zelle copy button's guarded pattern. */
+  protected readonly feedCopyState = signal<'idle' | 'copied' | 'failed'>('idle');
+
+  private feedUrlFor(token: string): string {
+    return `${environment.supabaseUrl}/functions/v1/itinerary-feed?token=${token}`;
+  }
+
+  /** The webcal: spelling of the same URL — Apple Calendar opens it directly. */
+  protected webcalUrl(): string | null {
+    const url = this.feedUrl();
+    return url ? url.replace(/^https:/, 'webcal:') : null;
+  }
+
+  /** Google's add-by-URL entry point, with the feed URL as the cid. */
+  protected googleSubscribeUrl(): string | null {
+    const webcal = this.webcalUrl();
+    return webcal ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}` : null;
+  }
+
+  protected async openFeedSheet(): Promise<void> {
+    this.feedSheetOpen.set(true);
+    this.feedCopyState.set('idle');
+    this.feedError.set(null);
+    if (this.feedUrl()) {
+      return; // Get-or-create server-side; no need to re-fetch a shown URL.
+    }
+    try {
+      this.feedUrl.set(this.feedUrlFor(await this.itinerary.feedToken()));
+    } catch {
+      // One wording for every failure: nothing here is separately actionable.
+      this.feedError.set("Couldn't get your calendar link. Try again.");
+    }
+  }
+
+  protected closeFeedSheet(): void {
+    this.feedSheetOpen.set(false);
+  }
+
+  protected async copyFeedUrl(): Promise<void> {
+    const url = this.feedUrl();
+    if (!url) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      this.feedCopyState.set('copied');
+    } catch {
+      // writeText rejects in an insecure context or on refused permission, and
+      // an unhandled rejection leaves the button silently reading "Copy".
+      this.feedCopyState.set('failed');
+    }
+  }
+
+  protected async rotateFeed(): Promise<void> {
+    if (this.rotatingFeed()) {
+      return;
+    }
+    this.rotatingFeed.set(true);
+    this.feedError.set(null);
+    this.feedCopyState.set('idle');
+    try {
+      this.feedUrl.set(this.feedUrlFor(await this.itinerary.rotateFeedToken()));
+    } catch {
+      this.feedError.set("Couldn't reset the link. The old one still works.");
+    } finally {
+      this.rotatingFeed.set(false);
+    }
   }
 }
