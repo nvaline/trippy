@@ -9,25 +9,28 @@ import { AuthService } from '../core/auth.service';
 import { ThemeService } from '../core/theme.service';
 
 /**
- * The change-password form, submitted in states it refuses.
+ * The password sheet's two forms, submitted in states they refuse. Both are
+ * registered in `scripts/form-contract.test.mjs` against this file.
  *
- * It is the only form in the app whose fields a user **cannot see** while
- * typing, so losing them to a reset is uniquely expensive — there is nothing
- * on screen to retype from — and it is the only one where a refusal has two
+ * They are the only forms in the app whose fields a user **cannot see** while
+ * typing, so losing them to a reset is uniquely expensive — there is nothing on
+ * screen to retype from — and they are the only ones where a refusal has two
  * very different causes that must not be confused: the *form* refusing (too
- * short, blank) and the *server* refusing (wrong current password). The
- * second must not clear the first.
+ * short, blank, mismatched) and the *server* refusing (wrong current password).
+ * The second must not clear the first.
  *
  * The old profile-save and payment-handle rejection cases that used to live
  * here moved to `profile-name-sheet.spec.ts` and `profile-handle-rows.spec.ts`
- * with this redesign — there is no longer one shared submit to test against,
- * and each surface's own rejected-save contract is stronger for being scoped
- * to just that field.
+ * with the profile redesign — there is no longer one shared submit to test
+ * against, and each surface's own rejected-save contract is stronger for being
+ * scoped to just that field.
  */
-describe('profile — the password form, refused', () => {
+describe('profile — the password forms, refused', () => {
   let fixture: ComponentFixture<ProfileComponent>;
   let passwordChanges: string[][];
+  let verifiedWith: string[];
   let changePasswordError: Error | null;
+  let verifyError: Error | null;
 
   function field(id: string): HTMLInputElement {
     return fixture.nativeElement.querySelector(`#${id}`);
@@ -46,15 +49,29 @@ describe('profile — the password form, refused', () => {
     );
   }
 
-  async function submit(): Promise<void> {
-    fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
+  async function submitFrom(id: string): Promise<void> {
+    fixture.nativeElement.querySelector(`#${id}`).closest('form').dispatchEvent(new Event('submit'));
     await fixture.whenStable();
     fixture.detectChanges();
   }
 
+  function openSheet(): void {
+    (Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[])
+      .find((b) => b.textContent?.includes('Change your password'))!
+      .click();
+    fixture.detectChanges();
+  }
+
+  async function unlock(): Promise<void> {
+    type('currentPassword', 'my-real-password');
+    await submitFrom('currentPassword');
+  }
+
   beforeEach(async () => {
     passwordChanges = [];
+    verifiedWith = [];
     changePasswordError = null;
+    verifyError = null;
 
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
@@ -73,6 +90,10 @@ describe('profile — the password form, refused', () => {
             updateProfile: () => Promise.resolve(),
             uploadAvatar: () => Promise.resolve(),
             signOut: () => Promise.resolve(),
+            verifyCurrentPassword: (current: string) => {
+              verifiedWith.push(current);
+              return verifyError ? Promise.reject(verifyError) : Promise.resolve();
+            },
             changePassword: (current: string, next: string) => {
               passwordChanges.push([current, next]);
               return changePasswordError ? Promise.reject(changePasswordError) : Promise.resolve();
@@ -90,51 +111,85 @@ describe('profile — the password form, refused', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
+    openSheet();
   });
 
-  it('refuses an empty form with a message on each field', async () => {
-    await submit();
+  it('refuses an empty current password rather than calling the server', async () => {
+    await submitFrom('currentPassword');
 
-    expect(passwordChanges).toEqual([]);
+    expect(verifiedWith).toEqual([]);
     expect(messages()).toContain('Enter your current password.');
-    expect(messages()).toContain('At least 8 characters.');
   });
 
-  it('refuses a short new password without discarding the current one', async () => {
-    // Nothing is readable on this screen — both inputs are type="password" —
-    // so a cleared field cannot be recovered by looking at it.
-    type('currentPassword', 'my-real-password');
+  it('keeps the typed current password when the server rejects it', async () => {
+    // The one place a reset is worst: the form was valid, so the user has no
+    // reason to expect to retype anything — and cannot read what they typed.
+    verifyError = new Error('Invalid login credentials');
+    await unlock();
+
+    expect(verifiedWith).toEqual(['my-real-password']);
+    expect(messages().length).toBeGreaterThan(0);
+    expect(field('currentPassword').value).toBe('my-real-password');
+  });
+
+  it('refuses a short new password without discarding either entry', async () => {
+    await unlock();
     type('newPassword', 'short');
-    await submit();
+    type('confirmPassword', 'short');
+    await submitFrom('newPassword');
 
     expect(passwordChanges).toEqual([]);
-    expect(field('currentPassword').value).toBe('my-real-password');
+    expect(messages()).toContain('At least 8 characters.');
     expect(field('newPassword').value).toBe('short');
+    expect(field('confirmPassword').value).toBe('short');
   });
 
-  it('keeps both entries when the *server* rejects the current password', async () => {
-    // A different kind of refusal, and the one where a reset is worst: the
-    // form was valid, so the user has no reason to expect to retype anything.
-    changePasswordError = new Error('Invalid login credentials');
-    type('currentPassword', 'wrong-password');
+  it('refuses two new passwords that do not match, and says which rule broke', async () => {
+    await unlock();
     type('newPassword', 'long-enough-password');
-    await submit();
+    type('confirmPassword', 'long-enough-passward');
+    await submitFrom('newPassword');
 
-    expect(passwordChanges).toEqual([['wrong-password', 'long-enough-password']]);
-    expect(messages().length).toBeGreaterThan(0);
-    expect(field('currentPassword').value).toBe('wrong-password');
+    expect(passwordChanges).toEqual([]);
+    expect(messages()).toContain("These don't match.");
+    // Both survive: the typo could be in either box, and neither is readable.
     expect(field('newPassword').value).toBe('long-enough-password');
+    expect(field('confirmPassword').value).toBe('long-enough-passward');
   });
 
-  it('clears both fields only on success', async () => {
-    type('currentPassword', 'my-real-password');
+  it('refuses an empty confirmation with its own message, not a mismatch', async () => {
+    await unlock();
     type('newPassword', 'long-enough-password');
-    await submit();
+    await submitFrom('newPassword');
+
+    expect(passwordChanges).toEqual([]);
+    expect(messages()).toContain('Type the new password again.');
+    expect(messages()).not.toContain("These don't match.");
+  });
+
+  it('keeps both new entries when the server rejects the change', async () => {
+    changePasswordError = new Error('Invalid login credentials');
+    await unlock();
+    type('newPassword', 'long-enough-password');
+    type('confirmPassword', 'long-enough-password');
+    await submitFrom('newPassword');
 
     expect(passwordChanges).toEqual([['my-real-password', 'long-enough-password']]);
-    // Here a reset is correct: leaving a password on screen after a
-    // successful change is the actual hazard.
+    expect(messages().length).toBeGreaterThan(0);
+    expect(field('newPassword').value).toBe('long-enough-password');
+    expect(field('confirmPassword').value).toBe('long-enough-password');
+  });
+
+  it('clears everything only on success', async () => {
+    await unlock();
+    type('newPassword', 'long-enough-password');
+    type('confirmPassword', 'long-enough-password');
+    await submitFrom('newPassword');
+
+    expect(passwordChanges).toEqual([['my-real-password', 'long-enough-password']]);
+    // Here a reset is correct: leaving a password on screen — or in a control
+    // — after a successful change is the actual hazard.
+    expect(field('newPassword')).toBeNull();
     expect(field('currentPassword').value).toBe('');
-    expect(field('newPassword').value).toBe('');
   });
 });

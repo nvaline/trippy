@@ -575,6 +575,37 @@ export class AuthService {
   }
 
   /**
+   * Proves the caller knows the current password, without disturbing their
+   * session. Throws the GoTrue error unchanged so `describeAuthError` can word
+   * it — an `invalid_credentials` here means exactly the same thing it means
+   * on the login form.
+   *
+   * The throwaway client is the whole point: a wrong guess, or a correct one,
+   * must not rotate, replace or revoke the caller's real session as a side
+   * effect of being checked.
+   *
+   * **`changePassword` below still calls this itself.** The profile screen uses
+   * it separately to unlock the new-password fields, so that a wrong password
+   * is reported before three fields are filled in rather than after — but an
+   * unlocked UI is an affordance, not a boundary, and the affordance can also
+   * go stale (the password can change elsewhere between the two steps). Keeping
+   * the check inside the write is what makes `changePassword` safe to call on
+   * its own, which is what F-131 is actually about.
+   */
+  async verifyCurrentPassword(currentPassword: string): Promise<void> {
+    const email = this._session()?.user.email;
+    if (!email) {
+      throw new Error('Not signed in');
+    }
+
+    const verifier = this.supabase.createIsolatedClient();
+    const { error } = await verifier.auth.signInWithPassword({ email, password: currentPassword });
+    if (error) {
+      throw error;
+    }
+  }
+
+  /**
    * Changes the password of a signed-in user, proving they are the account
    * owner and not merely someone holding a live session.
    *
@@ -592,19 +623,7 @@ export class AuthService {
    * meets a labelled input rather than a refusal after the fact.
    */
   async changePassword(currentPassword: string, newPassword: string): Promise<void> {
-    const email = this._session()?.user.email;
-    if (!email) {
-      throw new Error('Not signed in');
-    }
-
-    const verifier = this.supabase.createIsolatedClient();
-    const { error: verifyError } = await verifier.auth.signInWithPassword({
-      email,
-      password: currentPassword,
-    });
-    if (verifyError) {
-      throw verifyError;
-    }
+    await this.verifyCurrentPassword(currentPassword);
 
     // AFTER the current-password check, deliberately. Checking the new password
     // first would let an unauthenticated caller use this endpoint as a breach

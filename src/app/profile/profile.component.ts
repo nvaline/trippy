@@ -55,6 +55,27 @@ const HANDLE_COLUMN: Record<HandleProvider, keyof PaymentHandleRow> = {
   zelle: 'zelle_handle',
 };
 
+/**
+ * The two new-password fields must match character for character.
+ *
+ * On the GROUP rather than on the confirm control, because a mismatch is a
+ * relationship between two values: a validator attached to one field re-runs
+ * only when *that* field changes, so editing the first box would leave a stale
+ * "these don't match" sitting under the second, or a stale absence of one.
+ *
+ * An empty confirm field returns null rather than a mismatch — its own
+ * `required` already owns that case, and reporting both would put two messages
+ * under one empty box.
+ */
+function passwordsMatchValidator(group: AbstractControl): ValidationErrors | null {
+  const password = group.get('password')?.value as string;
+  const confirmPassword = group.get('confirmPassword')?.value as string;
+  if (!confirmPassword) {
+    return null;
+  }
+  return password === confirmPassword ? null : { passwordMismatch: true };
+}
+
 /** "Alex Riviera" from first + last, trimmed — the name sheet's live suggestion. */
 function suggestedName(first: string, last: string): string {
   return `${first} ${last}`.trim();
@@ -491,18 +512,101 @@ this.displayNameDirty.set(currentDisplay !== suggestedName(currentFirst, current
     this.themeSheetOpen.set(false);
   }
 
-  protected readonly passwordForm = this.fb.nonNullable.group({
+  // ---- password sheet ------------------------------------------------------
+  //
+  // Its own surface, like the theme picker: a full-height sheet reached from a
+  // row rather than a form sitting open at the bottom of the profile. Two
+  // steps, because the current password is a gate rather than just another
+  // field — prove it first, then the new-password fields appear.
+  //
+  // The gate is verified against the server rather than merely being non-empty,
+  // so a wrong password is reported before the user fills in two more fields
+  // they cannot read back. It costs one extra auth request per password change,
+  // which is a rare action.
+
+  protected readonly passwordSheetOpen = signal(false);
+  protected readonly passwordStep = signal<'verify' | 'change'>('verify');
+
+  /**
+   * Step one. The value stays in this control after the step advances — the
+   * field is unmounted rather than the value copied somewhere, so there is
+   * exactly one place a plaintext password lives and exactly one thing to
+   * clear. `changePassword` needs it again at save time (it re-verifies), and
+   * an unmounted control cannot be edited into disagreeing with what was
+   * actually verified.
+   */
+  protected readonly verifyForm = this.fb.nonNullable.group({
     currentPassword: ['', [Validators.required]],
-    password: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
   });
 
+  protected readonly passwordForm = this.fb.nonNullable.group(
+    {
+      password: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
+      confirmPassword: ['', [Validators.required]],
+    },
+    { validators: passwordsMatchValidator },
+  );
+
+  protected readonly verifyingPassword = signal(false);
+  protected readonly verifyError = signal<string | null>(null);
   protected readonly changingPassword = signal(false);
   protected readonly passwordChanged = signal(false);
   protected readonly passwordError = signal<string | null>(null);
 
+  protected openPasswordSheet(): void {
+    this.resetPasswordSheet();
+    this.passwordSheetOpen.set(true);
+  }
+
+  protected closePasswordSheet(): void {
+    this.passwordSheetOpen.set(false);
+    // Cleared on the way out, not the way in: the sheet holds a plaintext
+    // password in memory for as long as it is open, and leaving it there after
+    // the user walks away is the one hazard this surface actually carries.
+    // openPasswordSheet() resets too, so a reopen is locked either way.
+    this.resetPasswordSheet();
+  }
+
+  private resetPasswordSheet(): void {
+    this.verifyForm.reset();
+    this.passwordForm.reset();
+    this.passwordStep.set('verify');
+    this.verifyError.set(null);
+    this.passwordError.set(null);
+    this.passwordChanged.set(false);
+  }
+
+  /** Step one: prove the current password, which unlocks step two. */
+  async verifyPassword(): Promise<void> {
+    if (this.verifyForm.invalid) {
+      this.verifyForm.markAllAsTouched();
+      return;
+    }
+
+    this.verifyingPassword.set(true);
+    this.verifyError.set(null);
+
+    try {
+      await this.authService.verifyCurrentPassword(this.verifyForm.getRawValue().currentPassword);
+      this.passwordStep.set('change');
+    } catch (err) {
+      // Left on step one with the typed value intact — the field is
+      // type="password", so there is nothing on screen to retype from.
+      this.verifyError.set(describeAuthError(err, "Couldn't check that password. Try again."));
+    } finally {
+      this.verifyingPassword.set(false);
+    }
+  }
+
   async changePassword(): Promise<void> {
     if (this.passwordForm.invalid) {
       this.passwordForm.markAllAsTouched();
+      return;
+    }
+    // Re-checked here rather than trusted from the template, the same as
+    // deleteAccount()'s gates: the step is a UI state, and this is the call
+    // that rotates a credential.
+    if (this.passwordStep() !== 'change' || this.verifyForm.invalid) {
       return;
     }
 
@@ -510,11 +614,16 @@ this.displayNameDirty.set(currentDisplay !== suggestedName(currentFirst, current
     this.passwordChanged.set(false);
     this.passwordError.set(null);
 
-    const { currentPassword, password } = this.passwordForm.getRawValue();
+    const { currentPassword } = this.verifyForm.getRawValue();
+    const { password } = this.passwordForm.getRawValue();
 
     try {
       await this.authService.changePassword(currentPassword, password);
+      // Both forms, so no plaintext survives the success — and back to step
+      // one, since the password just proved is no longer the current one.
+      this.verifyForm.reset();
       this.passwordForm.reset();
+      this.passwordStep.set('verify');
       this.passwordChanged.set(true);
     } catch (err) {
       this.passwordError.set(describeAuthError(err, "Couldn't change your password. Try again."));
