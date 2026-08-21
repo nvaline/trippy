@@ -2395,6 +2395,59 @@ Mark paid** — the aggregated row included a real unsettled expense of the owne
 would have altered real data; it rests on the reworked spec and 1f's own prior live proof. Dev left
 as found (probes deleted, handles reset; the owner's own data untouched).
 
+**"Getting there" exists (design 12a, 2026-08-21) — PR A of three, and dev is one migration ahead
+of production.** A travel-plans board under More: direction+day chips, the viewer's own plan
+pinned, everyone else in landing/takeoff order with a relative-to-you note, and a share toggle
+whose off state is a database fact. `20260821214559_travel_plans` ships the WHOLE feature's schema
+in one migration — including the seat-claim and nudge RPCs and `chat_messages.travel_plan_id`
+that PRs B and C will consume — deliberately, so the F-146 ordering cost is paid once. Six things
+worth not rediscovering:
+
+- **The privacy clause is the select policy, not a client courtesy**: `is_experience_member(...)
+  and (shared or user_id = auth.uid())`. The fail-first for it ran against the LIVE artifact —
+  psql dropped and recreated the dev policy without the clause, `audit:e2e:travel-plans` failed
+  exactly its "feature-defining clause" check (15/16), the policy was restored verbatim, 16/16
+  and `db:check-live` green (252 columns, 83 policies, 31 indexes). A file-level mutation cannot
+  prove a policy; only the database it actually runs in can.
+- **The probe stages a throwaway trip, never the seeded one.** The share trigger posts
+  author-less chat system lines, and `delete_chat_message` refuses null authors by design — so
+  probe artifacts on a shared trip are permanent. Everything dies with the trip's own cascade,
+  verified by re-read.
+- **No realtime binding, deliberately** (F-286: one binding on an unpublished table silences the
+  whole channel, and `travel_plans` is not in the publication). Freshness rides the shell's
+  NavigationEnd refresh plus `onVisibilityChange` — the live walk proved the nav path: audit's
+  REST-inserted flight appeared as "audit · 9:48 AM · 34 min before you" on a tab switch, no
+  reload.
+- **`direction` is an explicit column, never inferred from dates** — a same-day round trip and a
+  multi-leg arrival both break any inference — and `unique (experience_id, user_id, direction,
+  travel_date)` means one plan per member per direction per day: a connection itinerary is
+  entered as its final leg, which the sheet's copy says.
+- **Times are airport-local wall clock** (the itinerary's floating philosophy), so arrival
+  ordering is sound — everyone lands where the group is — and departure ordering is approximate
+  across origin timezones. The module header says so; the board never claims otherwise.
+  `LANDS_WITH_YOU_MINUTES = 10` and every ordering/wording rule live in `travel-board.ts`,
+  pure and TestBed-free, the expense-math discipline.
+- **The FAB withdraws only when every travel day already has my plan** (F-106), and the live
+  walk saw both directions: it vanished when the unshared drive covered the departure day and
+  returned the moment Remove emptied it.
+
+The trigger honours the toggle in both halves, proven live: a private plan writes no system line
+and is invisible to another member (REST re-read), and flipping share on through the edit sheet
+posted "Nick Valine's drive was added to the itinerary · Fri, Aug 28" and made it visible — the
+unshare→share branch, not just INSERT. `describeCountdown` is recast per kind ("lands in 4
+days"), and the sheet is one component state machine: seeded snapshot for the discard guard,
+in-sheet Remove confirm, per-kind validation that keeps input on refusal (F-239).
+
+Client mutations ran from the committed tree in one pass — threshold collapse, direction-filter
+drop, FAB-never-withdraws, discard-guard removal — turning exactly the six predicted specs red.
+Full gate green by exit code: lint, both typechecks, **1341 specs** (twice, different random
+orders), **181 script tests**, build **606.74 kB raw / 151.04 kB transfer** (the standing 600 kB
+warning), `verify:deploy`, `db:check-sync`. The privacy policy names travel plans, guarded by the
+same enumeration `promised-capabilities` reads. **Not live-verified**: the discard guard and the
+store-refusal path (both spec- and mutation-covered), and everything PR C owns — seats and nudges
+ship dormant, server-side only. **The migration must reach production before any Getting-there
+client merges** (F-146's ordering); production has NOT been pushed as of this entry.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
