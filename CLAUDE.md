@@ -2068,6 +2068,63 @@ automation — the same substitution the timeline FAB walk needed. One false ala
 a cold load the banner and tile render **blank for a moment** while the signed URLs are in flight.
 That is the round trip, not a defect.
 
+**The add-expense flow is design 1g (2026-08-21): a sheet built around the money — client-only.**
+The sixth Claude-web handoff (`design/expenses/add-expense/README.md` + one mock) turned the
+full-form modal into a bottom sheet: receipt shortcut, a large amount headline with the description
+and date as one muted line under it, a segmented split control, member rows carrying live
+per-person shares and an included/excluded state, one always-present summary line, and a commit
+button that says what it will do ("Add expense · $312.00"). **Every rule underneath is the one that
+was already there** — the split math, its messages, the rounding, `create_expense`'s member
+validation. The layout moved; nothing about the math did. Five things worth not rediscovering:
+
+- **The commit button is DISABLED until valid, which forced the summary line to grow.** The
+  handoff's version of that line covered share math only — but a disabled button beside a line that
+  does not mention the actual blocker is a control refusing without saying why (F-106). So
+  `commitProblem()` also names a missing amount or description, one at a time, in the order they
+  can be fixed. Its `todo` tone is muted, not rose: nothing is wrong with a form nobody has filled
+  in yet, and painting it red the moment the sheet opens is the shouting F-240 is about. Rose is
+  reserved for shares that genuinely disagree with the total.
+- **The member row is a button, not a checkbox — it has to be.** In By amount and By % the row also
+  holds a numeric input, and interactive content inside a button is invalid HTML. Same problem the
+  itinerary agenda card hit, solved the same way: the toggle covers the avatar, the name and (in
+  Evenly only) the share; the input is a sibling.
+- **The amount stays a live input.** The mock's muted cents ("$312" with a dimmed ".00") can only be
+  drawn by something that is *not* the field, which means two representations of the number and a
+  focus dance in front of the first thing anyone types. The size carries the emphasis instead.
+  Stated so the deviation is a decision rather than an oversight.
+- **The discard confirmation is an in-sheet step, not a modal over a modal**, and every dismissal
+  route — the ✕, the backdrop and Escape — runs through `closeAdd()`. A guard reachable around is
+  not a guard, and the Escape route has its own spec for exactly that reason. Nesting two
+  `appModal`s would also tell a screen reader the page is inert twice over.
+- **Four stale premises, routed around rather than built.** The handoff called a payer picker
+  ("Paid by You ▾") *required* and said the mock omits it for brevity — but there is none to
+  preserve: `create_expense` hardcodes `paid_by = auth.uid()`, so building one is a migration plus
+  a decision about who may then delete the expense and mark its shares paid (both are payer-only).
+  **Owner decision: skip it**; the sheet states "Paid by you". Also stale: "optimistic creation"
+  (`addExpense` awaits the RPC then reloads, and chat's no-optimism convention is deliberate), a
+  date clamp that does not exist, and a terser "«$Δ» left to assign" — the existing messages name
+  the gap AND its direction ("$112.00 short of the total"), which is strictly more informative and
+  already spec-covered.
+
+Mutation-verified: five breaks turned seven specs red, every one attributable — dropping the
+description blocker from the summary, painting an untouched form rose, freezing the commit label,
+closing a dirty sheet without asking (**two** specs: the ✕ and the Escape route), and making
+`participants` ignore exclusion (**two**: the new share-preview spec and the pre-existing
+nobody-to-split-with refusal).
+
+**1269 specs** (up from 1258), **179 script tests**, lint, both typechecks, build **606.17 kB raw /
+151.00 kB transfer** (the standing 600 kB warning), `verify:deploy`, `db:check-sync` — green by exit
+code. Live-walked on dev end to end: the sheet opening disabled with "Enter an amount to get
+started." in muted grey; the summary walking amount → description → green as each was filled while
+the commit label tracked "Add expense · $312.00"; live $156.00 shares; excluding a member re-deriving
+to "1 of 2", "$312.00" and "not included"; By amount at $200 of $312 going rose with the exact
+existing wording and disabling the button; Escape asking to discard and **Keep editing returning
+both fields intact**; then a real $24 expense created (balance +$12.00, row in the list) and deleted
+again through the F-290 re-read confirm, leaving the trip at $0.00. **Not walked: phone width** —
+`resize_window` did not take on this session's window (the page kept reporting 2560px), so the
+bottom-sheet form rests on the same `w-full sm:max-w-md` / `items-end sm:items-center` classes the
+app's other eighteen sheets use.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
