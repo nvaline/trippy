@@ -96,10 +96,14 @@ describe('getting there — router-state entry', () => {
   });
 
   it('openTravelSheet opens the sheet on that day and saves with that DIRECTION', async () => {
-    await render({ openTravelSheet: { direction: 'departure', date: '2026-08-17' } }, [plan()]);
+    // A MID-TRIP day with no plans loaded yet, deliberately: no chip exists
+    // for departure:2026-08-15, so a sheet that read its direction from the
+    // resolved chip (PR A's shape) would fall back to the first chip's
+    // 'arrival'. Only the preset can carry the truth here.
+    await render({ openTravelSheet: { direction: 'departure', date: '2026-08-15' } });
 
     const dateField = host().querySelector('#travel-date') as HTMLInputElement;
-    expect(dateField.value).toBe('2026-08-17');
+    expect(dateField.value).toBe('2026-08-15');
     expect(history.state?.openTravelSheet).toBeUndefined();
 
     // Save a valid flight and assert the preset direction survived to the
@@ -120,6 +124,6 @@ describe('getting there — router-state entry', () => {
 
     expect(saved.length).toBe(1);
     expect(saved[0].direction).toBe('departure');
-    expect(saved[0].date).toBe('2026-08-17');
+    expect(saved[0].date).toBe('2026-08-15');
   });
 });
