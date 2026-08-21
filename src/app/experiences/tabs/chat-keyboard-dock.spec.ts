@@ -52,6 +52,7 @@ describe('chat composer — keyboard docking (design 11b)', () => {
         },
         { provide: ItineraryStore, useValue: itineraryStoreStub() },
         { provide: TimelinePhotoStore, useValue: timelinePhotoStoreStub() },
+        { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
       ],
     }).compileComponents();
 

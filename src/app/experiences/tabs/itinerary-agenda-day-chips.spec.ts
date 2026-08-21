@@ -1,10 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router } from '@angular/router';
 import { signal } from '@angular/core';
 import { ItineraryTabComponent } from './itinerary-tab.component';
 import { ItineraryStore } from '../itinerary.store';
 import { ExperienceContext } from '../experience-context';
+import { TravelPlansStore } from '../travel-plans.store';
 import { ExperienceMember, formatDayHeader } from '../../dashboard/experience';
-import { itineraryStoreStub } from '../../../testing/store-stubs';
+import { itineraryStoreStub, travelPlansStoreStub } from '../../../testing/store-stubs';
 
 /**
  * The agenda's day chips: which day is selected by default, tapping between
@@ -28,6 +30,9 @@ describe('ItineraryTabComponent — agenda day chips', () => {
       imports: [ItineraryTabComponent],
       providers: [
         { provide: ItineraryStore, useValue: itineraryStoreStub({ itineraryDays: signal(DAYS) }) },
+        { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
+        { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
+        { provide: ActivatedRoute, useValue: {} },
         {
           provide: ExperienceContext,
           useValue: {

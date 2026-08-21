@@ -40,6 +40,24 @@ export class GettingThereTabComponent {
   constructor() {
     // Constructed per navigation; the store is not (F-113).
     this.travel.refresh();
+
+    // A chat travel card can hand this board a destination (openInvite's
+    // precedent exactly): select the card's chip, and for "Add yours" open
+    // the sheet on that day. Cleared via replaceState because history.state
+    // survives a reload in some browsers, and a reload must not re-open a
+    // sheet nobody just asked for.
+    const state = history.state as {
+      selectTravelChip?: { direction: 'arrival' | 'departure'; date: string };
+      openTravelSheet?: { direction: 'arrival' | 'departure'; date: string };
+    } | null;
+    const target = state?.openTravelSheet ?? state?.selectTravelChip;
+    if (target) {
+      this.selectedChipKey.set(`${target.direction}:${target.date}`);
+      if (state?.openTravelSheet) {
+        this.openAdd(state.openTravelSheet);
+      }
+      history.replaceState({}, '');
+    }
   }
 
   // ---- chips ---------------------------------------------------------------
@@ -178,6 +196,14 @@ export class GettingThereTabComponent {
   protected readonly discarding = signal(false);
 
   protected kind: 'flight' | 'driving' = 'flight';
+  /**
+   * The direction this sheet writes, fixed at OPEN time — from the chip, a
+   * chat card's preset, or the edited plan. Reading the chip at submit was
+   * PR A's shape, and it was subtly wrong: a background refresh can reshape
+   * the chip list mid-edit, and a sheet opened from a chat card may target a
+   * chip that does not exist yet.
+   */
+  private sheetDirection: 'arrival' | 'departure' = 'arrival';
   protected flightNumber = '';
   protected airline = '';
   protected date = '';
@@ -207,13 +233,14 @@ export class GettingThereTabComponent {
     ].join('|');
   }
 
-  protected openAdd(): void {
+  protected openAdd(preset?: { direction: 'arrival' | 'departure'; date: string }): void {
     const chip = this.selectedChip();
     this.editingPlanId.set(null);
     this.kind = 'flight';
+    this.sheetDirection = preset?.direction ?? chip?.direction ?? 'arrival';
     this.flightNumber = '';
     this.airline = '';
-    this.date = chip?.date ?? this.context.experience?.startDate ?? '';
+    this.date = preset?.date ?? chip?.date ?? this.context.experience?.startDate ?? '';
     this.originCode = '';
     this.originTime = '';
     this.destCode = '';
@@ -231,6 +258,7 @@ export class GettingThereTabComponent {
   protected openEdit(plan: TravelPlan): void {
     this.editingPlanId.set(plan.id);
     this.kind = plan.kind;
+    this.sheetDirection = plan.direction;
     this.flightNumber = plan.flightNumber ?? '';
     this.airline = plan.airline ?? '';
     this.date = plan.date;
@@ -279,8 +307,7 @@ export class GettingThereTabComponent {
   }
 
   async submitSheet(): Promise<void> {
-    const chip = this.selectedChip();
-    const direction = chip?.direction ?? 'arrival';
+    const direction = this.sheetDirection;
 
     if (!this.date) {
       this.formError.set('Pick the travel day.');

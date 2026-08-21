@@ -1,10 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router } from '@angular/router';
 import { signal } from '@angular/core';
 import { ItineraryTabComponent } from './itinerary-tab.component';
 import { ItineraryStore } from '../itinerary.store';
 import { ExperienceContext } from '../experience-context';
+import { TravelPlansStore } from '../travel-plans.store';
 import { ExperienceMember, ItineraryItem } from '../../dashboard/experience';
-import { itineraryStoreStub } from '../../../testing/store-stubs';
+import { itineraryStoreStub, travelPlansStoreStub } from '../../../testing/store-stubs';
 
 /**
  * The agenda card's third row, by the four relationships a user can have to
@@ -79,6 +81,9 @@ describe('ItineraryTabComponent — agenda card RSVP states', () => {
             attendingMembers: (item: ItineraryItem) => (item.id === 'i-attending' ? [ada, me] : []),
           }),
         },
+        { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
+        { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
+        { provide: ActivatedRoute, useValue: {} },
         {
           provide: ExperienceContext,
           useValue: {

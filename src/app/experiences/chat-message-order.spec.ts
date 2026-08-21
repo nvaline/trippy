@@ -102,6 +102,15 @@ describe('ExperienceChatStore — message order (F-117)', () => {
     expect(onInsert).not.toBeNull();
   });
 
+  it('carries travel_plan_id through the realtime mapping (PR B)', () => {
+    // The travel card keys on this field; a system line arriving over the
+    // channel with it dropped would render as a plain pill on every open tab
+    // while a reload showed the card — the F-146 delete-column shape again.
+    onInsert!({ new: { ...row('t1', '2026-08-08T10:00:00.000Z'), author_id: null, travel_plan_id: 'tp-9' } });
+
+    expect(store.messages()[0].travelPlanId).toBe('tp-9');
+  });
+
   it('keeps chronological order when two messages arrive out of order', () => {
     // The measured case: committed 5 ms apart, delivered newest-first.
     onInsert!({ new: row('later', '2026-08-08T10:00:00.005Z') });

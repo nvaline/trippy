@@ -11,14 +11,14 @@ import { IdeasStore } from './ideas.store';
 import { ItineraryStore } from './itinerary.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceContext } from './experience-context';
+import { TravelPlansStore } from './travel-plans.store';
 import { DepartedProfiles } from './departed-profiles';
 import { BlocksService } from '../friends/blocks.service';
 import {
   blocksServiceStub,
   experienceChatStoreStub,
   itineraryStoreStub,
-  timelinePhotoStoreStub,
-} from '../../testing/store-stubs';
+  timelinePhotoStoreStub, travelPlansStoreStub } from '../../testing/store-stubs';
 
 /**
  * Chat, ideas and the itinerary name people the roster learns about late
@@ -98,12 +98,14 @@ describe('late-arriving rosters resolve where they render (F-294)', () => {
                   itineraryItemId: null,
                   itineraryItemDeletedById: null,
                   itineraryItemDeletedAt: null,
+      travelPlanId: null,
                   deletedById: null,
                   deletedAt: null,
                 },
               ]),
             }),
           },
+          { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
           { provide: ExperienceContext, useValue: contextStub() },
           { provide: ItineraryStore, useValue: itineraryStoreStub() },
           { provide: TimelinePhotoStore, useValue: timelinePhotoStoreStub() },
@@ -161,6 +163,7 @@ describe('late-arriving rosters resolve where they render (F-294)', () => {
               addIdeaToItinerary: () => undefined,
             },
           },
+          { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
           { provide: ExperienceContext, useValue: { ...contextStub(), days: signal(['2026-08-20']) } },
           { provide: ItineraryStore, useValue: { selectItineraryItem: () => undefined } },
         ],
@@ -221,6 +224,7 @@ describe('late-arriving rosters resolve where they render (F-294)', () => {
             useValue: { rowGoneAt: { set: () => undefined }, client: { from: () => itineraryQuery } },
           },
           { provide: AuthService, useValue: { userId: () => 'me' } },
+          { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
           { provide: ExperienceContext, useValue: contextStub() },
         ],
       });

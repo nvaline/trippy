@@ -1,9 +1,11 @@
 import { signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ItineraryTabComponent } from './itinerary-tab.component';
 import { ItineraryStore } from '../itinerary.store';
 import { ExperienceContext } from '../experience-context';
-import { itineraryStoreStub } from '../../../testing/store-stubs';
+import { TravelPlansStore } from '../travel-plans.store';
+import { itineraryStoreStub, travelPlansStoreStub } from '../../../testing/store-stubs';
 import { environment } from '../../../environments/environment';
 
 /**
@@ -55,6 +57,9 @@ describe('itinerary — the calendar feed sheet', () => {
             rotateFeedToken,
           }),
         },
+        { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
+        { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
+        { provide: ActivatedRoute, useValue: {} },
         {
           provide: ExperienceContext,
           useValue: {

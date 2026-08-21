@@ -21,6 +21,8 @@ import { ExperienceContext } from '../experience-context';
 import { ReportSheetComponent } from '../../shared/report-sheet.component';
 import { ItineraryStore } from '../itinerary.store';
 import { TimelinePhotoStore } from '../timeline-photo.store';
+import { TravelPlansStore } from '../travel-plans.store';
+import { TravelPlan, boardTime, formatBoardTime, travelEventDetail } from '../travel-board';
 import { ModalDirective } from '../../shared/modal.directive';
 import { REACTION_EMOJI, ReactionEmoji } from '../../core/db-enums';
 import { totalReactions } from '../reaction-summary';
@@ -37,6 +39,7 @@ export class ChatTabComponent {
   protected readonly context = inject(ExperienceContext);
   protected readonly itinerary = inject(ItineraryStore);
   protected readonly photos = inject(TimelinePhotoStore);
+  protected readonly travelPlans = inject(TravelPlansStore);
   protected readonly REACTION_EMOJI = REACTION_EMOJI;
   protected readonly dayHeader = formatDayHeader;
   protected readonly time = formatTime;
@@ -131,6 +134,30 @@ export class ChatTabComponent {
       void this.resolveEventCards(missing);
     });
 
+    // A travel card whose plan the store hasn't seen yet — its system line
+    // just arrived over realtime, and TravelPlansStore has no realtime binding
+    // by design (F-286) — gets ONE refresh attempt per plan id. The attempted
+    // set is what makes a DELETED plan's card settle on its text fallback
+    // instead of asking again on every signal change.
+    effect(() => {
+      const plans = this.travelPlanById();
+      let anyNew = false;
+      for (const row of this.rows()) {
+        if (
+          row.kind === 'message' &&
+          row.message.travelPlanId &&
+          !plans.has(row.message.travelPlanId) &&
+          !this.attemptedTravelRefresh.has(row.message.travelPlanId)
+        ) {
+          this.attemptedTravelRefresh.add(row.message.travelPlanId);
+          anyNew = true;
+        }
+      }
+      if (anyNew) {
+        this.travelPlans.refresh();
+      }
+    });
+
     this.setUpKeyboardDocking();
   }
 
@@ -170,6 +197,112 @@ export class ChatTabComponent {
   protected eventCardMeta(item: ItineraryItem): string {
     const owner = this.context.resolveAuthor(item.ownerId).displayName;
     return `${owner} added · ${formatDayHeader(item.date)} · ${formatTime(item.startTime)} – ${formatTime(item.endTime)}`;
+  }
+
+  // ---- travel cards (PR B: the system line's claim made tappable) ----------
+  //
+  // Resolved from TravelPlansStore, which the shell already provides — no
+  // per-card fetch. Resolution failing is MEANINGFUL, not an error state: the
+  // plan was removed, or its owner unshared it (the select policy then hides
+  // it from everyone else), and in both cases the row falls back to its own
+  // text — the system line, which still reads true.
+  private readonly travelPlanById = computed(
+    () => new Map(this.travelPlans.plans().map((plan) => [plan.id, plan])),
+  );
+
+  protected travelPlanFor(planId: string): TravelPlan | undefined {
+    return this.travelPlanById().get(planId);
+  }
+
+  /** One refresh attempt per unresolved plan id, so a deleted plan's card cannot poll forever. */
+  private readonly attemptedTravelRefresh = new Set<string>();
+
+  protected travelCardTitle(plan: TravelPlan): string {
+    const name = this.isMe({ id: plan.userId }) ? 'Your' : `${this.context.resolveAuthor(plan.userId).displayName}'s`;
+    return plan.kind === 'flight' ? `${name} flight` : `${name} drive`;
+  }
+
+  protected travelCardMeta(plan: TravelPlan): string {
+    const parts: string[] = [];
+    const detail = travelEventDetail(plan);
+    if (detail) {
+      parts.push(detail);
+    }
+    const moment = boardTime(plan, plan.direction);
+    if (moment) {
+      const verb =
+        plan.direction === 'arrival' ? (plan.kind === 'flight' ? 'lands' : 'arrives') : plan.kind === 'flight' ? 'takes off' : 'leaves';
+      parts.push(`${verb} ${formatBoardTime(moment)}`);
+    }
+    parts.push(formatDayHeader(plan.date));
+    return parts.join(' · ');
+  }
+
+  /** Whether I already have a plan for this direction+day — the unique key's client mirror (F-106). */
+  private myPlanCovers(direction: TravelPlan['direction'], date: string): boolean {
+    const me = this.travelPlans.myUserId();
+    return this.travelPlans.plans().some((p) => p.userId === me && p.direction === direction && p.date === date);
+  }
+
+  /** "I'm on this flight too" — a flight that isn't mine, on a day I haven't covered. */
+  protected canCopyFlight(plan: TravelPlan): boolean {
+    return (
+      plan.kind === 'flight' &&
+      plan.userId !== this.travelPlans.myUserId() &&
+      !this.myPlanCovers(plan.direction, plan.date)
+    );
+  }
+
+  /** "Add yours" — any plan that isn't mine, on a day I haven't covered. */
+  protected canAddMine(plan: TravelPlan): boolean {
+    return plan.userId !== this.travelPlans.myUserId() && !this.myPlanCovers(plan.direction, plan.date);
+  }
+
+  protected readonly copyingPlanId = signal<string | null>(null);
+
+  /** Copies the card's flight as my own plan, shared — one tap, no sheet. */
+  protected async copyFlight(plan: TravelPlan): Promise<void> {
+    if (this.copyingPlanId()) {
+      return;
+    }
+    this.copyingPlanId.set(plan.id);
+    try {
+      await this.travelPlans.savePlan({
+        kind: 'flight',
+        direction: plan.direction,
+        date: plan.date,
+        flightNumber: plan.flightNumber,
+        airline: plan.airline,
+        originCode: plan.originCode,
+        originTime: plan.originTime,
+        destCode: plan.destCode,
+        destTime: plan.destTime,
+        arrivePlace: null,
+        seatsOffered: null,
+        shared: true,
+      });
+      // A refusal surfaces through the store's actionError, rendered below the
+      // thread; success re-reads plans, which flips this card's footer to the
+      // covered state by itself.
+    } finally {
+      this.copyingPlanId.set(null);
+    }
+  }
+
+  /** Opens the Getting-there board with the add sheet pre-set to this card's day. */
+  protected addMineFromCard(plan: TravelPlan): void {
+    this.router.navigate(['../getting-there'], {
+      relativeTo: this.route,
+      state: { openTravelSheet: { direction: plan.direction, date: plan.date } },
+    });
+  }
+
+  /** A card body tap lands on the board with the card's chip selected. */
+  protected openTravelBoard(plan: TravelPlan): void {
+    this.router.navigate(['../getting-there'], {
+      relativeTo: this.route,
+      state: { selectTravelChip: { direction: plan.direction, date: plan.date } },
+    });
   }
 
   // ---- reactions -----------------------------------------------------------

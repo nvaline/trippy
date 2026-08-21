@@ -4,10 +4,11 @@ import { provideRouter } from '@angular/router';
 import { ChatTabComponent } from './chat-tab.component';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
+import { TravelPlansStore } from '../travel-plans.store';
 import { ItineraryStore } from '../itinerary.store';
 import { TimelinePhotoStore } from '../timeline-photo.store';
 import { ChatMessage, ExperienceMember, MemberRole } from '../../dashboard/experience';
-import { experienceChatStoreStub, itineraryStoreStub, timelinePhotoStoreStub } from '../../../testing/store-stubs';
+import { experienceChatStoreStub, itineraryStoreStub, timelinePhotoStoreStub, travelPlansStoreStub } from '../../../testing/store-stubs';
 
 /**
  * Deleting a chat message, from the thread's side (F-146).
@@ -41,6 +42,7 @@ describe('chat — deleting a message', () => {
       itineraryItemId: null,
       itineraryItemDeletedById: null,
       itineraryItemDeletedAt: null,
+      travelPlanId: null,
       deletedById: null,
       deletedAt: null,
       ...over,
@@ -65,6 +67,7 @@ describe('chat — deleting a message', () => {
             },
           }),
         },
+        { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
         {
           provide: ExperienceContext,
           useValue: {

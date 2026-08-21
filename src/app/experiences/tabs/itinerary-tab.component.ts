@@ -24,6 +24,9 @@ import { ExperienceContext } from '../experience-context';
 import { ItineraryStore } from '../itinerary.store';
 import { ModalDirective } from '../../shared/modal.directive';
 import { environment } from '../../../environments/environment';
+import { TravelPlansStore } from '../travel-plans.store';
+import { TravelDayEvent, boardTime, travelEventDetail, travelEventTitle, travelEventsOn, formatBoardTime } from '../travel-board';
+import { ActivatedRoute, Router } from '@angular/router';
 
 interface ItineraryLayoutEntry {
   item: ItineraryItem;
@@ -42,6 +45,9 @@ type ItineraryViewMode = 'agenda' | 'calendar';
 export class ItineraryTabComponent {
   protected readonly itinerary = inject(ItineraryStore);
   protected readonly context = inject(ExperienceContext);
+  private readonly travelPlans = inject(TravelPlansStore);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   // ---- view mode (agenda / calendar toggle) ---------------------------------
   //
@@ -61,8 +67,10 @@ export class ItineraryTabComponent {
   constructor() {
     // Constructed per navigation; the store is not — this is what makes
     // switching tabs re-read instead of showing whatever was fetched on entry
-    // into the experience (F-113).
+    // into the experience (F-113). Travel plans feed the derived rows below,
+    // so they re-read on the same trigger.
     this.itinerary.refresh();
+    this.travelPlans.refresh();
 
     // The agenda's default day: today, if the trip is currently in progress,
     // else the first trip day. The null-check is the whole guard — once set,
@@ -156,6 +164,66 @@ export class ItineraryTabComponent {
     return [...items].sort(
       (a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime) || timeToMinutes(a.endTime) - timeToMinutes(b.endTime),
     );
+  }
+
+  // ---- derived travel rows (PR B) ------------------------------------------
+  //
+  // The share trigger has claimed "was added to the itinerary" since PR A;
+  // these rows are what make that sentence true. Derived from
+  // TravelPlansStore at render — never itinerary_items rows, so the feed
+  // (which reads itinerary_items server-side) and the RSVP machinery cannot
+  // see them by construction. Read-only here; a tap lands on the board,
+  // where the actions live.
+
+  protected readonly selectedDayTravelEvents = computed<TravelDayEvent[]>(() => {
+    const date = this.selectedDay();
+    return date ? travelEventsOn(this.travelPlans.plans(), date) : [];
+  });
+
+  /** The agenda's combined list: items and travel rows on one time rail. */
+  protected readonly selectedDayEntries = computed<
+    ({ kind: 'item'; item: ItineraryItem } | { kind: 'travel'; event: TravelDayEvent })[]
+  >(() => {
+    const entries: ({ kind: 'item'; item: ItineraryItem; minutes: number } | { kind: 'travel'; event: TravelDayEvent; minutes: number })[] = [
+      ...this.selectedDayItems().map((item) => ({ kind: 'item' as const, item, minutes: timeToMinutes(item.startTime) })),
+      // A timeless travel row sinks to the end (the board's own rule): it has
+      // no place on the rail, and inventing one would claim a time nobody gave.
+      ...this.selectedDayTravelEvents().map((event) => ({
+        kind: 'travel' as const,
+        event,
+        minutes: event.time === null ? Number.POSITIVE_INFINITY : timeToMinutes(event.time),
+      })),
+    ];
+    return entries.sort((a, b) => a.minutes - b.minutes);
+  });
+
+  protected travelTitle(event: TravelDayEvent): string {
+    return travelEventTitle(event.plan, this.context.resolveAuthor(event.plan.userId).displayName);
+  }
+
+  protected travelDetail(event: TravelDayEvent): string | null {
+    return travelEventDetail(event.plan);
+  }
+
+  protected travelTime(event: TravelDayEvent): string | null {
+    return event.time ? formatBoardTime(event.time) : null;
+  }
+
+  /** Timed travel events only — the calendar grid needs a rail position. */
+  protected timedTravelEventsFor(date: string): TravelDayEvent[] {
+    return travelEventsOn(this.travelPlans.plans(), date).filter((event) => event.time !== null);
+  }
+
+  protected travelMarkerTop(event: TravelDayEvent): number {
+    const [hour, minute] = (event.time ?? '00:00').split(':').map(Number);
+    return (hour + minute / 60 - this.hours()[0]) * this.ROW_HEIGHT;
+  }
+
+  protected openTravelBoard(event: TravelDayEvent): void {
+    this.router.navigate(['../getting-there'], {
+      relativeTo: this.route,
+      state: { selectTravelChip: { direction: event.plan.direction, date: event.plan.date } },
+    });
   }
 
   /**
@@ -303,11 +371,22 @@ export class ItineraryTabComponent {
 
   protected readonly hours = computed<number[]>(() => {
     const items = this.itinerary.itineraryDays().flatMap((d) => d.items);
-    const startHours = items.map((item) => Number(item.startTime.split(':')[0]));
-    const endHours = items.map((item) => {
-      const [h, m] = item.endTime.split(':').map(Number);
-      return m > 0 ? h + 1 : h;
-    });
+    // Travel markers position on this same rail, so their hours must widen
+    // it too — a 6 AM landing with no 6 AM event would otherwise render
+    // above the grid's top edge.
+    const travelHours = this.travelPlans
+      .plans()
+      .map((plan) => boardTime(plan, plan.direction))
+      .filter((time): time is string => time !== null)
+      .map((time) => Number(time.split(':')[0]));
+    const startHours = [...items.map((item) => Number(item.startTime.split(':')[0])), ...travelHours];
+    const endHours = [
+      ...items.map((item) => {
+        const [h, m] = item.endTime.split(':').map(Number);
+        return m > 0 ? h + 1 : h;
+      }),
+      ...travelHours.map((h) => h + 1),
+    ];
 
     const start = Math.max(0, Math.min(8, ...startHours) - 1);
     const end = Math.min(23, Math.max(20, ...endHours) + 1);
