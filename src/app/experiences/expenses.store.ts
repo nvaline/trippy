@@ -167,14 +167,40 @@ export class ExpensesStore {
     });
   }
 
+  /**
+   * True once any load has SETTLED (success or failure). What gates the quiet
+   * re-read below — deliberately not `expenses().length > 0`, so a trip with
+   * genuinely no expenses doesn't flash "Loading balances…" on every tab
+   * entry either.
+   */
+  private everLoaded = false;
+
   async load(): Promise<void> {
     const experience = this.context.experience;
     if (!experience) {
       return;
     }
 
-    this.loading.set(true);
-    this.loadFailed.set(false);
+    // `loading` means "fetching with nothing trustworthy on screen", not
+    // "fetching". The template unmounts the headline, both settle sections and
+    // the whole expense list while it is true — right for a first load, and a
+    // full-screen blink for every re-read after it: tab entry (F-113), the
+    // F-290 pre-confirm check (where it fired mid-gesture, under the user's
+    // finger), and the post-mutation reconciles. A quiet re-read keeps showing
+    // the rows already on screen, which is what the user was looking at
+    // anyway; the swap lands in one change-detection pass.
+    //
+    // Two cases stay LOUD, and each is an invariant, not a nicety:
+    //  - never loaded: the store holds nothing, and rendering it would show
+    //    "$0.00 · settled up" built from an empty array (F-229);
+    //  - last load FAILED: the rows on screen are marked stale by "Balances
+    //    unavailable" (F-218), and a quiet retry would swap that marker for
+    //    the stale numbers themselves for the length of the fetch.
+    const quiet = this.everLoaded && !this.loadFailed();
+    if (!quiet) {
+      this.loading.set(true);
+      this.loadFailed.set(false);
+    }
 
     const { data, error } = await this.supabase.client
       .from('expenses')
@@ -183,11 +209,14 @@ export class ExpensesStore {
       .order('expense_date', { ascending: false });
 
     this.loading.set(false);
+    this.everLoaded = true;
 
     if (error || !data) {
       this.loadFailed.set(true);
       return;
     }
+
+    this.loadFailed.set(false);
 
     this.expenses.set(
       data.map((row) => ({
