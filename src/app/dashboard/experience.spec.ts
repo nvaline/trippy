@@ -7,6 +7,7 @@ import {
   formatDateRange,
   isCompleted,
   isUpcoming,
+  locationForCard,
   timeToMinutes,
   toLocalIsoDate,
 } from './experience';
@@ -252,5 +253,29 @@ describe('filterExperiences', () => {
     const before = [...all];
     filterExperiences(all, 'tahoe');
     expect(all).toEqual(before);
+  });
+});
+
+describe('locationForCard', () => {
+  it('drops a trailing ", United States"', () => {
+    expect(locationForCard('South Lake Tahoe, California, United States')).toBe('South Lake Tahoe, California');
+  });
+
+  it('returns empty when the whole location is just "United States"', () => {
+    expect(locationForCard('United States')).toBe('');
+  });
+
+  it('leaves a non-US location untouched', () => {
+    expect(locationForCard('Kyoto, Japan')).toBe('Kyoto, Japan');
+  });
+
+  it('leaves an empty location untouched', () => {
+    expect(locationForCard('')).toBe('');
+  });
+
+  it('does not strip "United States" from the middle of a longer string', () => {
+    // Only a trailing country component counts — matching how
+    // location-search.service.ts builds the string as trailing parts.
+    expect(locationForCard('United States Embassy, Kyoto')).toBe('United States Embassy, Kyoto');
   });
 });

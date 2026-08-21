@@ -1726,6 +1726,49 @@ deployed**, so it trails the database rather than leading it (F-146's safe direc
 `chat_message_reactions` select and the `itinerary_item_id`-carrying insert both need the migration
 in place before a build reading them ships.
 
+**The dashboard's "Up next" section now holds every upcoming trip, not just the hero
+(2026-08-20), and "All experiences" is "Past Experiences" — client-only.** Owner-requested: the
+hero stays exactly as it was, but the small cards for every OTHER upcoming trip now render inside
+the same "Up next" section rather than a catch-all list mixed with past ones. What used to be
+`restExperiences` (upcoming-then-past, one list) split into `upcomingRestExperiences` (soonest
+first, rendered under the hero) and `pastExperiences` (most-recent-first, under the renamed
+heading) — both still reading the service's own strictly-ascending order, so calendar and map stay
+untouched. Three things worth not rediscovering:
+
+- **The small cards gained a third row, and it needed its own helper.** Title / location / dates
+  were two lines before (location and dates sharing one, separated by a middot); the owner asked
+  for three, with the location line dropping a trailing "United States" — most of this dashboard's
+  trips are domestic, so spelling the country out on every row was noise a domestic-only group
+  never needed. `locationForCard()` (`dashboard/experience.ts`) strips exactly a trailing `,
+  United States` (or the bare string, for a location that's just a country with nothing else),
+  never a mid-string match — matching how `location-search.service.ts` builds the string as
+  trailing comma-joined parts, so an actual place named "United States" mid-string (an embassy, a
+  shop) survives untouched. **Deliberately scoped to the small cards only** — the hero's own
+  location line was not asked to change and still shows the full string; a spec pins that split so
+  a future "let's just always use this" pass doesn't quietly widen it back onto the hero.
+- **A DOM query that reads a whole section, not a card, is a trap once a section holds two card
+  shapes.** `dashboard-hero.spec.ts`'s row-name helper used to be `a p:first-child`, which was safe
+  when a card's `<p>` was the only kind in the section — one it stopped being here, since the hero
+  itself has a `<p>` (its location/date line) that is *also* the first child of its own parent.
+  Scoped to `a .flex-1 > p:first-child` instead, which only the small card's name paragraph
+  matches. Caught immediately by the rewrite, not silently: three specs failed with 'Aug 14 – 17'
+  (the hero's own dateRange) leaking into what should have been small-card titles.
+- **Splitting one list into two changed what "no section" means**, and the existing spec suite had
+  to be re-derived rather than patched: "falls back to the most recent trip when nothing is
+  upcoming" used to assert one row list under "All experiences"; now it asserts an EMPTY upcoming
+  list under "Up next" (nothing else is upcoming) and the other past trips under "Past
+  Experiences" — two assertions standing in for the one there used to be, because the two are now
+  independently possible to get wrong.
+
+**1163 specs** (twice, different random orders), **179 script tests**, lint, both typechecks,
+build **600.49 kB raw / 150.10 kB transfer**, `verify:deploy`, `db:check-sync` — green by exit
+code. Live-walked on dev: a second upcoming trip (created live, "Second Upcoming Trip" in Joshua
+Tree) rendered as a small card directly under the hero inside "Up next", its location line reading
+"Joshua Tree, California" with "United States" dropped while the hero above it kept "Citrus
+Heights, California, United States" in full, and "Past Experiences" held the three existing past
+trips each showing their own three rows. The test trip was deleted afterward to leave dev as it
+was found. No migration — client-only, no dev/production ordering constraint.
+
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
