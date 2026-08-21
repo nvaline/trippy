@@ -524,60 +524,32 @@
       </div>
 
       <div class="p-5">
-        @if (passwordStep() === 'verify') {
-          <p class="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2.5">Confirm it's you</p>
-          <form [formGroup]="verifyForm" (ngSubmit)="verifyPassword()" class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4">
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="currentPassword">Current password</label>
-            <input
-              id="currentPassword"
-              type="password"
-              autocomplete="current-password"
-              formControlName="currentPassword"
-              data-modal-initial-focus
-              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-            />
-            @if (verifyForm.controls.currentPassword.invalid && verifyForm.controls.currentPassword.touched) {
-              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Enter your current password.</p>
-            }
-            @if (verifyError(); as message) {
-              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ message }}</p>
-            }
-            @if (passwordChanged()) {
-              <!-- Success from the round that just finished. It lives on this
-                   step because a successful change returns here: the password
-                   just proved is no longer the current one. -->
-              <p class="text-xs text-emerald-700 dark:text-emerald-400 mt-1">Password changed.</p>
-            }
+        <form [formGroup]="passwordForm" (ngSubmit)="changePassword()" class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4">
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="currentPassword">Current password</label>
+          <input
+            id="currentPassword"
+            type="password"
+            autocomplete="current-password"
+            formControlName="currentPassword"
+            data-modal-initial-focus
+            class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          @if (passwordForm.controls.currentPassword.invalid && passwordForm.controls.currentPassword.touched) {
+            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Enter your current password.</p>
+          }
 
-            <button
-              type="submit"
-              [disabled]="verifyingPassword()"
-              class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-xl px-4 py-3 mt-3.5 hover:bg-indigo-700 transition-colors disabled:opacity-60"
-            >
-              {{ verifyingPassword() ? 'Checking…' : 'Continue' }}
-            </button>
-          </form>
-          <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-2.5">
-            We ask for it because a signed-in session is not proof of ownership — an unlocked laptop is a session.
-          </p>
-        } @else {
-          <p class="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2.5">New password</p>
-          <form [formGroup]="passwordForm" (ngSubmit)="changePassword()" class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4">
-            <p class="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 mb-3.5">
-              <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-              Identity confirmed
-            </p>
-
+          <!-- Disabled until the current password is at least as long as a
+               password can be — see newPasswordUnlocked(). The two fields stay
+               on screen rather than being hidden, so what is waiting is
+               visible and the wait has an obvious cause. -->
+          <div class="mt-4" [class.opacity-50]="!newPasswordUnlocked()">
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="newPassword">New password</label>
             <input
               id="newPassword"
               type="password"
               autocomplete="new-password"
               formControlName="password"
-              data-modal-initial-focus
-              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:cursor-not-allowed"
             />
             @if (passwordForm.controls.password.invalid && passwordForm.controls.password.touched) {
               <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">At least 8 characters.</p>
@@ -589,39 +561,46 @@
               type="password"
               autocomplete="new-password"
               formControlName="confirmPassword"
-              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:cursor-not-allowed"
             />
             @if (passwordForm.controls.confirmPassword.invalid && passwordForm.controls.confirmPassword.touched) {
               <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Type the new password again.</p>
             } @else if (passwordForm.hasError('passwordMismatch') && passwordForm.controls.confirmPassword.touched) {
               <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">These don't match.</p>
             }
+          </div>
 
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-3.5">
-              Changing your password signs you out on your other devices.
+          @if (!newPasswordUnlocked()) {
+            <!-- Guidance, not a refusal, so aria-live rather than role=alert
+                 (F-240) — it appears and withdraws while typing. -->
+            <p aria-live="polite" class="text-xs text-gray-500 dark:text-gray-400 mt-3.5">
+              Enter your current password to unlock these.
             </p>
+          }
 
-            @if (passwordError(); as message) {
-              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ message }}</p>
-            }
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-3.5">
+            Changing your password signs you out on your other devices.
+          </p>
 
-            <button
-              type="submit"
-              [disabled]="changingPassword()"
-              class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-xl px-4 py-3 mt-3.5 hover:bg-indigo-700 transition-colors disabled:opacity-60"
-            >
-              {{ changingPassword() ? 'Changing…' : 'Change password' }}
-            </button>
-          </form>
+          @if (passwordError(); as message) {
+            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ message }}</p>
+          }
+          @if (passwordChanged()) {
+            <p class="text-xs text-emerald-700 dark:text-emerald-400 mt-1">Password changed.</p>
+          }
+
           <button
-            type="button"
-            (click)="closePasswordSheet()"
+            type="submit"
             [disabled]="changingPassword()"
-            class="w-full text-center text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mt-3 disabled:opacity-60"
+            class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-xl px-4 py-3 mt-3.5 hover:bg-indigo-700 transition-colors disabled:opacity-60"
           >
-            Cancel
+            {{ changingPassword() ? 'Changing…' : 'Change password' }}
           </button>
-        }
+        </form>
+        <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-2.5">
+          We ask for your current password because a signed-in session is not proof of ownership — an unlocked
+          laptop is a session. It is checked when you submit.
+        </p>
       </div>
     </div>
   </div>

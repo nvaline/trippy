@@ -14,17 +14,15 @@ import { ThemeService } from '../core/theme.service';
  * session, and without this the holder converts temporary access into
  * permanent ownership.
  *
- * Since the password moved onto its own sheet the proof happens twice, and the
- * second one is the one that matters: the sheet verifies up front so a wrong
- * password is reported before two unreadable fields are filled in, and
- * `changePassword` verifies again because an unlocked UI is an affordance
- * rather than a boundary. The assertion below that it is still handed BOTH
- * passwords is what pins the second half.
+ * The proof is `changePassword` being handed the current password as well as
+ * the new one — `AuthService` checks it against the server before it writes
+ * anything. Nothing on this screen checks it: the length gate below is about
+ * when the new-password fields accept input, and a gate that measured only
+ * length could never be that proof.
  */
 describe('profile change password', () => {
   let fixture: ComponentFixture<ProfileComponent>;
   let changePassword: jasmine.Spy;
-  let verifyCurrentPassword: jasmine.Spy;
 
   function row(): Profile {
     return {
@@ -37,7 +35,6 @@ describe('profile change password', () => {
 
   beforeEach(async () => {
     changePassword = jasmine.createSpy('changePassword').and.resolveTo(undefined);
-    verifyCurrentPassword = jasmine.createSpy('verifyCurrentPassword').and.resolveTo(undefined);
 
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
@@ -52,7 +49,6 @@ describe('profile change password', () => {
             session: signal({ user: { email: 'user@example.com' } }),
             updateProfile: () => Promise.resolve(),
             signOut: () => Promise.resolve(),
-            verifyCurrentPassword,
             changePassword,
           },
         },
@@ -71,10 +67,9 @@ describe('profile change password', () => {
 
   /** The profile row that replaced the form that used to sit on this page. */
   function openSheet(): void {
-    const row = (Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[]).find((b) =>
-      b.textContent?.includes('Change your password'),
-    )!;
-    row.click();
+    (Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[])
+      .find((b) => b.textContent?.includes('Change your password'))!
+      .click();
     fixture.detectChanges();
   }
 
@@ -85,77 +80,54 @@ describe('profile change password', () => {
     fixture.detectChanges();
   }
 
-  async function submitFrom(id: string): Promise<void> {
-    const form = fixture.nativeElement.querySelector(`#${id}`).closest('form');
-    form.dispatchEvent(new Event('submit'));
+  async function submit(): Promise<void> {
+    fixture.nativeElement.querySelector('#currentPassword').closest('form').dispatchEvent(new Event('submit'));
     await fixture.whenStable();
     fixture.detectChanges();
   }
 
-  /** Step one, the happy way through it. */
-  async function unlock(currentPassword = 'old-password-1'): Promise<void> {
-    type('currentPassword', currentPassword);
-    await submitFrom('currentPassword');
-  }
-
-  async function submitNewPassword(password: string, confirmPassword = password): Promise<void> {
-    type('newPassword', password);
-    type('confirmPassword', confirmPassword);
-    await submitFrom('newPassword');
+  /** Fills all three in the order a user would, with the gate opening en route. */
+  async function fillAndSubmit(current: string, next: string, confirm = next): Promise<void> {
+    type('currentPassword', current);
+    type('newPassword', next);
+    type('confirmPassword', confirm);
+    await submit();
   }
 
   it('sends both passwords, so the change is gated on proving ownership', async () => {
-    await unlock('old-password-1');
-    await submitNewPassword('correct-horse-8');
+    await fillAndSubmit('old-password-1', 'correct-horse-8');
 
     expect(changePassword).toHaveBeenCalledWith('old-password-1', 'correct-horse-8');
     expect(fixture.nativeElement.textContent).toContain('Password changed.');
   });
 
-  it('will not reach the new password without the current one', async () => {
-    await submitFrom('currentPassword');
+  it('will not submit without the current password', async () => {
+    await submit();
 
-    expect(verifyCurrentPassword).not.toHaveBeenCalled();
     expect(changePassword).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain('Enter your current password.');
-    expect(fixture.nativeElement.querySelector('#newPassword')).toBeNull();
   });
 
-  it('reports a wrong current password as wrong, at the step that asked for it', async () => {
-    verifyCurrentPassword.and.rejectWith({ code: 'invalid_credentials', status: 400 });
-    await unlock('not-my-password');
+  it('reports a wrong current password as wrong, not as a generic failure', async () => {
+    // The gate only ever measured length, so this is the first moment anything
+    // could know the password was wrong — and it comes back from the server.
+    changePassword.and.rejectWith({ code: 'invalid_credentials', status: 400 });
+    await fillAndSubmit('not-my-password', 'correct-horse-8');
 
     expect(fixture.nativeElement.textContent).toContain('Email or password is incorrect.');
-    // And the gate stayed shut — reported before anything else was typed.
-    expect(fixture.nativeElement.querySelector('#newPassword')).toBeNull();
-    expect(changePassword).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).not.toContain('Password changed.');
   });
 
   it('maps the server-side reauthentication refusal', async () => {
     // Supabase's "Secure password change" can refuse even when the field was
-    // filled correctly, if the session is not recent enough. It can surface at
-    // either step; this is the write, which is where it actually bites.
+    // filled correctly, if the session is not recent enough.
     changePassword.and.rejectWith({ code: 'reauthentication_needed' });
-    await unlock();
-    await submitNewPassword('correct-horse-8');
+    await fillAndSubmit('old-password-1', 'correct-horse-8');
 
     expect(fixture.nativeElement.textContent).toContain('sign in again');
   });
 
-  it('returns to the locked step after a successful change', async () => {
-    await unlock();
-    await submitNewPassword('correct-horse-8');
-
-    // The password just proved is no longer the current one, so leaving the
-    // new-password fields open would invite a second change that cannot work.
-    expect(fixture.nativeElement.querySelector('#currentPassword')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('#newPassword')).toBeNull();
-    expect((fixture.nativeElement.querySelector('#currentPassword') as HTMLInputElement).value).toBe('');
-  });
-
-  it('warns that other devices will be signed out', async () => {
-    await unlock();
-
+  it('warns that other devices will be signed out', () => {
     expect(fixture.nativeElement.textContent).toContain('signs you out on your other devices');
   });
 });

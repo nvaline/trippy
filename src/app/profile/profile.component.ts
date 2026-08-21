@@ -261,6 +261,27 @@ export class ProfileComponent {
       const last = this.nameForm.controls.lastName.value;
       this.nameForm.controls.displayName.setValue(suggestedName(first, last), { emitEvent: false });
     });
+
+    // The password gate. A real `disabled` control state rather than a
+    // `[disabled]` binding: reactive forms own that property, and the binding
+    // both warns and leaves `control.disabled` disagreeing with the DOM.
+    //
+    // `{emitEvent: false}` because the only thing listening is
+    // currentPasswordLive, which watches a control this never touches — so an
+    // emission here would be pure noise, and the day something else listens it
+    // would be a loop.
+    effect(() => {
+      const unlocked = this.newPasswordUnlocked();
+      for (const control of [this.passwordForm.controls.password, this.passwordForm.controls.confirmPassword]) {
+        if (unlocked) {
+          control.enable({ emitEvent: false });
+        } else {
+          // Values are kept, not cleared: shortening the current password by a
+          // keystroke must not destroy a new password already typed.
+          control.disable({ emitEvent: false });
+        }
+      }
+    });
   }
 
   private async loadHandles(): Promise<void> {
@@ -525,30 +546,44 @@ this.displayNameDirty.set(currentDisplay !== suggestedName(currentFirst, current
   // which is a rare action.
 
   protected readonly passwordSheetOpen = signal(false);
-  protected readonly passwordStep = signal<'verify' | 'change'>('verify');
 
   /**
-   * Step one. The value stays in this control after the step advances — the
-   * field is unmounted rather than the value copied somewhere, so there is
-   * exactly one place a plaintext password lives and exactly one thing to
-   * clear. `changePassword` needs it again at save time (it re-verifies), and
-   * an unmounted control cannot be edited into disagreeing with what was
-   * actually verified.
+   * `currentPassword` carries the same minimum as the new one, and that is
+   * load-bearing rather than decorative.
+   *
+   * The two new fields are **disabled** until the current password is at least
+   * that long, and Angular excludes a disabled control from its group's
+   * validity — so without this validator the form would be *valid* while the
+   * new-password fields sat disabled and empty, and submitting would call
+   * `changePassword` with nothing to change it to. The gate and this validator
+   * are one mechanism; removing either alone breaks the other.
+   *
+   * It cannot lock anyone out: signup and password reset both enforce
+   * `MIN_PASSWORD_LENGTH` too, so no account can hold a password shorter than
+   * the gate. If that constant is ever *raised* above what the dashboard
+   * enforces, this is where it starts refusing people who did nothing wrong.
    */
-  protected readonly verifyForm = this.fb.nonNullable.group({
-    currentPassword: ['', [Validators.required]],
-  });
-
   protected readonly passwordForm = this.fb.nonNullable.group(
     {
+      currentPassword: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
       password: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
       confirmPassword: ['', [Validators.required]],
     },
     { validators: passwordsMatchValidator },
   );
 
-  protected readonly verifyingPassword = signal(false);
-  protected readonly verifyError = signal<string | null>(null);
+  private readonly currentPasswordLive = toSignal(this.passwordForm.controls.currentPassword.valueChanges, {
+    initialValue: '',
+  });
+
+  /**
+   * Whether the new-password fields accept input yet. Length only — this is a
+   * *shape* check, not a claim that the password is right; that is settled by
+   * the server on submit, and saying "confirmed" here would be a lie the app
+   * cannot back up.
+   */
+  protected readonly newPasswordUnlocked = computed(() => this.currentPasswordLive().length >= MIN_PASSWORD_LENGTH);
+
   protected readonly changingPassword = signal(false);
   protected readonly passwordChanged = signal(false);
   protected readonly passwordError = signal<string | null>(null);
@@ -560,42 +595,18 @@ this.displayNameDirty.set(currentDisplay !== suggestedName(currentFirst, current
 
   protected closePasswordSheet(): void {
     this.passwordSheetOpen.set(false);
-    // Cleared on the way out, not the way in: the sheet holds a plaintext
-    // password in memory for as long as it is open, and leaving it there after
-    // the user walks away is the one hazard this surface actually carries.
-    // openPasswordSheet() resets too, so a reopen is locked either way.
+    // Cleared on the way out, not only the way in: the form holds plaintext
+    // passwords for as long as the sheet is open, and leaving them in a control
+    // of a still-mounted profile page after the user walks away is the one
+    // hazard this surface actually carries. openPasswordSheet() resets too, so
+    // a reopen is clean either way — the two resets answer different questions.
     this.resetPasswordSheet();
   }
 
   private resetPasswordSheet(): void {
-    this.verifyForm.reset();
     this.passwordForm.reset();
-    this.passwordStep.set('verify');
-    this.verifyError.set(null);
     this.passwordError.set(null);
     this.passwordChanged.set(false);
-  }
-
-  /** Step one: prove the current password, which unlocks step two. */
-  async verifyPassword(): Promise<void> {
-    if (this.verifyForm.invalid) {
-      this.verifyForm.markAllAsTouched();
-      return;
-    }
-
-    this.verifyingPassword.set(true);
-    this.verifyError.set(null);
-
-    try {
-      await this.authService.verifyCurrentPassword(this.verifyForm.getRawValue().currentPassword);
-      this.passwordStep.set('change');
-    } catch (err) {
-      // Left on step one with the typed value intact — the field is
-      // type="password", so there is nothing on screen to retype from.
-      this.verifyError.set(describeAuthError(err, "Couldn't check that password. Try again."));
-    } finally {
-      this.verifyingPassword.set(false);
-    }
   }
 
   async changePassword(): Promise<void> {
@@ -603,29 +614,25 @@ this.displayNameDirty.set(currentDisplay !== suggestedName(currentFirst, current
       this.passwordForm.markAllAsTouched();
       return;
     }
-    // Re-checked here rather than trusted from the template, the same as
-    // deleteAccount()'s gates: the step is a UI state, and this is the call
-    // that rotates a credential.
-    if (this.passwordStep() !== 'change' || this.verifyForm.invalid) {
-      return;
-    }
 
     this.changingPassword.set(true);
     this.passwordChanged.set(false);
     this.passwordError.set(null);
 
-    const { currentPassword } = this.verifyForm.getRawValue();
-    const { password } = this.passwordForm.getRawValue();
+    // Raw, because the two new controls are disabled whenever the gate is shut
+    // and `value` would omit them. The `invalid` check above is what guarantees
+    // they are open and filled by the time we read them.
+    const { currentPassword, password } = this.passwordForm.getRawValue();
 
     try {
       await this.authService.changePassword(currentPassword, password);
-      // Both forms, so no plaintext survives the success — and back to step
-      // one, since the password just proved is no longer the current one.
-      this.verifyForm.reset();
+      // Only on success: a refusal must leave every field exactly as typed,
+      // and none of the three is readable on screen (F-239).
       this.passwordForm.reset();
-      this.passwordStep.set('verify');
       this.passwordChanged.set(true);
     } catch (err) {
+      // Including a wrong current password, which the server is the first thing
+      // to notice — the gate above only ever checked how long it was.
       this.passwordError.set(describeAuthError(err, "Couldn't change your password. Try again."));
     } finally {
       this.changingPassword.set(false);

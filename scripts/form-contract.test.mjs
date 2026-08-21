@@ -100,10 +100,6 @@ const FORMS = [
     what: 'save your name',
     covered: 'src/app/profile/profile-name-sheet.spec.ts',
   },
-  // The password sheet's two steps. Both are registered because both refuse
-  // for their own reasons: step one on a wrong current password (the server's
-  // refusal), step two on a short or mismatched new one (the form's).
-  { file: 'profile/profile.component.html', what: 'confirm your current password', covered: PROFILE },
   { file: 'profile/profile.component.html', what: 'change the password', covered: PROFILE },
   {
     file: 'friends/friends.component.html',
