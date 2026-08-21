@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>trippy — Profile screen 10b (design reference)</title>
+<style>
+@keyframes trippy-drift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+body{margin:0;background:#1d1b20;display:flex;justify-content:center;padding:24px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+*{scrollbar-width:none}*::-webkit-scrollbar{display:none}
+</style>
+</head>
+<body>
+<!-- DESIGN REFERENCE ONLY — recreate in Angular + Tailwind per README.md. Rendered in the "trippy" theme; production code uses theme-agnostic utilities. -->
+<div style="width:412px;height:892px;border-radius:18px;overflow:hidden;border:8px solid rgba(116,119,117,.5);box-shadow:0 30px 80px rgba(0,0,0,.25);display:flex;flex-direction:column;box-sizing:border-box">
+<div style="height:100%;display:flex;flex-direction:column;overflow:hidden;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background-color:#0b0416;background-image:linear-gradient(130deg,#1a0533,#0b0416 30%,#2b0a4e 55%,#3b0764 75%,#500724);background-size:300% 300%;animation:trippy-drift 30s ease-in-out infinite">
+  <div style="flex:none;display:flex;align-items:center;gap:12px;padding:14px 20px;background:#161028;border-bottom:1px solid #1f2937">
+    <svg style="height:20px;width:20px;color:#9ca3af;flex:none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path></svg>
+    <p style="margin:0;flex:1;font-size:15px;font-weight:700;color:#e5e7eb">Profile</p>
+    <span style="font-size:12px;font-weight:600;color:#9ca3af">Sign out</span>
+  </div>
+  <div style="flex:1;min-height:0;overflow-y:auto;padding:28px 20px 40px">
+    <div style="display:flex;flex-direction:column;align-items:center;margin-bottom:28px">
+      <div style="position:relative;height:88px;width:88px;margin-bottom:12px">
+        <div style="height:88px;width:88px;border-radius:999px;background:#6366f1;color:#fff;font-size:28px;font-weight:600;display:flex;align-items:center;justify-content:center">LE</div>
+        <span style="position:absolute;bottom:0;right:0;height:30px;width:30px;border-radius:999px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #0b0416;background-color:#7c3aed;background-image:linear-gradient(90deg,#7c3aed,#db2777,#f97316,#db2777,#7c3aed);background-size:300% 100%;animation:trippy-drift 8s linear infinite">
+          <svg style="height:14px;width:14px;color:#fff" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M12 17a4 4 0 100-8 4 4 0 000 8z"></path></svg>
+        </span>
+      </div>
+      <p style="margin:0;font-size:18px;font-weight:700;color:#f3f4f6;display:flex;align-items:center;gap:6px">Lex <svg style="height:14px;width:14px;color:#9ca3af" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg></p>
+      <p style="margin:2px 0 0;font-size:13px;color:#9ca3af">Alex Riviera &middot; alex@example.com</p>
+    </div>
+    <p style="margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9ca3af">Payment handles</p>
+    <div style="background:#161028;border:1px solid #1f2937;border-radius:16px;overflow:hidden;margin-bottom:8px">
+      <div style="display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid #1f2937">
+        <span style="height:38px;width:38px;border-radius:12px;background:rgba(59,130,246,.18);display:flex;align-items:center;justify-content:center;flex:none;font-size:15px;font-weight:800;color:#60a5fa">V</span>
+        <div style="flex:1;min-width:0">
+          <p style="margin:0;font-size:14px;font-weight:600;color:#f3f4f6">Venmo</p>
+          <p style="margin:0;font-size:12px;color:#9ca3af">@alex-rides &middot; <span style="color:#34d399;font-weight:600">matches Alex Riviera</span></p>
+        </div>
+        <span style="font-size:12px;font-weight:600;color:#f0abfc;background-image:linear-gradient(90deg,#a78bfa,#f472b6,#fb923c,#f472b6,#a78bfa);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;flex:none">Edit</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;padding:14px 16px">
+        <span style="height:38px;width:38px;border-radius:12px;background:rgba(34,197,94,.15);display:flex;align-items:center;justify-content:center;flex:none;font-size:15px;font-weight:800;color:#4ade80">$</span>
+        <div style="flex:1;min-width:0">
+          <p style="margin:0;font-size:14px;font-weight:600;color:#f3f4f6">Cash App</p>
+          <p style="margin:0;font-size:12px;color:#6b7280">Not set &middot; friends can't pay you here</p>
+        </div>
+        <span style="font-size:12px;font-weight:600;padding:8px 14px;border-radius:999px;color:#fff;flex:none;background-color:#7c3aed;background-image:linear-gradient(90deg,#7c3aed,#db2777,#f97316,#db2777,#7c3aed);background-size:300% 100%;animation:trippy-drift 8s linear infinite">Add</span>
+      </div>
+    </div>
+    <p style="margin:0 0 24px;font-size:11px;color:#6b7280">Used to prefill payment links when settling expenses. Changes save automatically.</p>
+    <p style="margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9ca3af">Appearance</p>
+    <div style="background:#161028;border:1px solid #1f2937;border-radius:16px;padding:14px 16px;display:flex;align-items:center;gap:14px">
+      <span style="height:38px;width:38px;border-radius:12px;background:rgba(88,28,135,.35);display:flex;align-items:center;justify-content:center;flex:none">
+        <svg style="height:18px;width:18px;color:#f0abfc" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485"></path></svg>
+      </span>
+      <div style="flex:1;min-width:0">
+        <p style="margin:0;font-size:14px;font-weight:600;color:#f3f4f6">Theme</p>
+        <p style="margin:0;font-size:12px;color:#9ca3af">Trippy</p>
+      </div>
+      <svg style="height:16px;width:16px;color:#6b7280;flex:none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path></svg>
+    </div>
+  </div>
+</div>
+</div>
+</body>
+</html>

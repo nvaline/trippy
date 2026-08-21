@@ -84,6 +84,24 @@
   -webkit-text-fill-color: transparent;
 }
 
+/* The theme picker's Trippy swatch, previewing the page/card background —
+   same stops and size as html.trippy .dark\:bg-gray-950 above, deliberately
+   unscoped so it renders correctly no matter which theme is actually active. */
+.trippy-preview-page {
+  background-color: #0b0416;
+  background-image: linear-gradient(130deg, #1a0533, #0b0416 30%, #2b0a4e 55%, #3b0764 75%, #500724);
+  background-size: 300% 300%;
+}
+
+/* Same swatch's button-chip preview — same stops as html.trippy .bg-indigo-600.
+   Five stops, not the three a quick approximation might use: the extra two are
+   what make the drift loop back to its start without a visible jump. */
+.trippy-preview-chip {
+  background-color: #7c3aed;
+  background-image: linear-gradient(90deg, #7c3aed, #db2777, #f97316, #db2777, #7c3aed);
+  background-size: 300% 100%;
+}
+
 /* Page surfaces: deep-space purple, oversized so it can drift. */
 html.trippy .dark\:bg-gray-950 {
   background-color: #0b0416;
@@ -156,6 +174,10 @@ html.trippy .focus\:ring-indigo-500:focus {
     animation: trippy-drift 30s ease-in-out infinite;
   }
 
+  .trippy-preview-page {
+    animation: trippy-drift 30s ease-in-out infinite;
+  }
+
   /*
    * Drift only — deliberately no hue-rotate here.
    *
@@ -169,6 +191,10 @@ html.trippy .focus\:ring-indigo-500:focus {
    * the movement without ever recoloring a child that means something.
    */
   html.trippy .bg-indigo-600 {
+    animation: trippy-drift 8s linear infinite;
+  }
+
+  .trippy-preview-chip {
     animation: trippy-drift 8s linear infinite;
   }
 

@@ -56,7 +56,13 @@ export interface PaymentHandleRow {
  * see ProfileComponent.handlesLoaded (F-186 made reading them fallible).
  */
 export interface ProfileUpdate {
-  display_name: string;
+  /**
+   * Optional, like every other field here: `updateProfile` is a genuine
+   * partial `update`, and the profile screen's payment-handle rows and name
+   * sheet each save exactly the columns they own — a handle row has no
+   * business resending the display name just to satisfy the type.
+   */
+  display_name?: string;
   /** Real names are not in PROFILE_SELECT — they carry no select grant, so they
    *  are written here and read back through own_profile_names(). */
   first_name?: string;

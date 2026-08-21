@@ -3,31 +3,33 @@ import { blocksServiceStub, pushServiceStub } from '../../testing/store-stubs';
 import { PushService } from '../core/push.service';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { ProfileComponent } from './profile.component';
 import { AuthService, type Profile } from '../core/auth.service';
 import { ThemeService } from '../core/theme.service';
 
 /**
- * The second half of F-132. Even with `ready` fixed, the form is seeded from a
- * one-time read, so a profile that arrives after construction — a periodic
- * TOKEN_REFRESHED re-read, or any load the guard didn't cover — leaves the
- * form showing blanks over real data. Saving then writes those blanks.
+ * The identity header's late-arrival case — what remains of F-132's second
+ * half once the flat form is gone.
  *
- * These are rendering tests: the defect is entirely about what the inputs hold
- * at the moment the user presses Save.
+ * The header reads `authService.profile()` directly rather than through a
+ * form control, so there is no "pristine" to guard here the way the old flat
+ * form needed: a late-arriving profile simply renders, the same as any other
+ * signal read. What still needs pinning is that it renders at all once it
+ * arrives, and that the avatar upload flow — which this redesign left
+ * completely alone — still works.
  *
- * Since F-186 the handles no longer ride on the profile — they come from
- * payment_handles_for() — so the same late-arrival hazard now exists on two
- * independent sources, and the last test covers the new one: a failed handle
- * read must not turn Save into a wipe.
+ * The old "never overwrites what the user has typed" / "omits a field when
+ * its read failed" contracts moved to the surfaces that now actually hold
+ * editable state: `profile-name-sheet.spec.ts` (the sheet must not repatch
+ * itself while open, and must refuse to save before names have loaded) and
+ * `profile-handle-rows.spec.ts` (a row must not repatch itself while it is
+ * the one being edited).
  */
-describe('profile form sync', () => {
+describe('profile — identity header sync and avatar upload', () => {
   let fixture: ComponentFixture<ProfileComponent>;
   let profile: ReturnType<typeof signal<Profile | null>>;
-  let updateProfile: jasmine.Spy;
-  let loadOwnPaymentHandles: jasmine.Spy;
-  let loadOwnNames: jasmine.Spy;
+  let uploadAvatar: jasmine.Spy;
 
   function row(overrides: Partial<Profile> = {}): Profile {
     return {
@@ -39,35 +41,13 @@ describe('profile form sync', () => {
     };
   }
 
-  const HANDLES = {
-    id: 'u1',
-    venmo_handle: 'my-venmo',
-    cashapp_handle: '$my-cashapp',
-    paypal_handle: 'my-paypal',
-    zelle_handle: 'me@example.com',
-  };
-
-  function value(id: string): string {
-    return (fixture.nativeElement.querySelector(`#${id}`) as HTMLInputElement).value;
-  }
-
-  function type(id: string, text: string): void {
-    const input: HTMLInputElement = fixture.nativeElement.querySelector(`#${id}`);
-    input.value = text;
-    input.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+  function text(): string {
+    return fixture.nativeElement.textContent as string;
   }
 
   beforeEach(async () => {
     profile = signal<Profile | null>(null);
-    updateProfile = jasmine.createSpy('updateProfile').and.resolveTo(undefined);
-    loadOwnPaymentHandles = jasmine
-      .createSpy('loadOwnPaymentHandles')
-      .and.resolveTo(HANDLES);
-
-    loadOwnNames = jasmine
-      .createSpy('loadOwnNames')
-      .and.resolveTo({ first_name: 'Real', last_name: 'Name' });
+    uploadAvatar = jasmine.createSpy('uploadAvatar').and.resolveTo(undefined);
 
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
@@ -80,11 +60,13 @@ describe('profile form sync', () => {
           useValue: {
             profile,
             session: signal({ user: { email: 'user@example.com' } }),
-            updateProfile,
-            loadOwnPaymentHandles,
-            loadOwnNames,
+            updateProfile: () => Promise.resolve(),
+            loadOwnPaymentHandles: () =>
+              Promise.resolve({ id: 'u1', venmo_handle: null, cashapp_handle: null, paypal_handle: null, zelle_handle: null }),
+            loadOwnNames: () => Promise.resolve({ first_name: 'Real', last_name: 'Name' }),
+            uploadAvatar,
             signOut: () => Promise.resolve(),
-            updatePassword: () => Promise.resolve(),
+            changePassword: () => Promise.resolve(),
           },
         },
         {
@@ -94,110 +76,47 @@ describe('profile form sync', () => {
       ],
     }).compileComponents();
 
-    spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     fixture = TestBed.createComponent(ProfileComponent);
     fixture.detectChanges();
   });
 
-  it('fills the form when the profile arrives after construction', async () => {
-    expect(value('displayName')).withContext('starts empty — the bug is real').toBe('');
+  it('shows the email until a profile arrives, then the display name', async () => {
+    expect(text()).withContext('starts on the email — no profile yet').toContain('user@example.com');
+    expect(text()).not.toContain('Real Name');
 
     profile.set(row());
-    await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(value('displayName')).toBe('Real Name');
-    expect(value('venmoHandle')).toBe('my-venmo');
-    expect(value('cashappHandle')).toBe('$my-cashapp');
-    expect(value('paypalHandle')).toBe('my-paypal');
+    expect(text()).toContain('Real Name');
   });
 
-  it('does not send empty handles when saving after a late-arriving profile', async () => {
-    // The exact failure: profile arrives late, user saves, handles are wiped.
+  it('uploads a selected avatar', async () => {
     profile.set(row());
-    await fixture.whenStable();
     fixture.detectChanges();
 
-    fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('input[type="file"]');
+    const file = new File(['x'], 'avatar.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new Event('change'));
     await fixture.whenStable();
 
-    expect(updateProfile).toHaveBeenCalledWith({
-      display_name: 'Real Name',
-      first_name: 'Real',
-      last_name: 'Name',
-      venmo_handle: 'my-venmo',
-      cashapp_handle: '$my-cashapp',
-      paypal_handle: 'my-paypal',
-      zelle_handle: 'me@example.com',
-    });
+    expect(uploadAvatar).toHaveBeenCalledWith(file);
   });
 
-  it('never overwrites what the user has typed', async () => {
+  it('reports an upload failure without losing the rest of the screen', async () => {
+    uploadAvatar.and.rejectWith(new Error('Too large'));
     profile.set(row());
+    fixture.detectChanges();
+
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('input[type="file"]');
+    const file = new File(['x'], 'avatar.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new Event('change'));
     await fixture.whenStable();
     fixture.detectChanges();
 
-    type('displayName', 'Half-typed edit');
-    // A background refresh lands mid-edit.
-    profile.set(row({ display_name: 'Server Name' }));
-    fixture.detectChanges();
-
-    expect(value('displayName')).toBe('Half-typed edit');
-  });
-
-  it('omits the handles from the save when reading them failed', async () => {
-    // F-186 moved the handles behind an RPC, so reading them can now fail on
-    // its own. The three inputs then sit empty for a reason that has nothing
-    // to do with the user, and sending them would wipe real handles.
-    // Re-created after arming the failure: the component reads its handles in
-    // the constructor, so the one built in beforeEach already succeeded.
-    loadOwnPaymentHandles.and.resolveTo(null);
-    fixture = TestBed.createComponent(ProfileComponent);
-    fixture.detectChanges();
-
-    profile.set(row());
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
-
-    // The handles are omitted because their read failed; the display name and
-    // the real names are not, because those reads succeeded and the values
-    // come from the form the user is looking at.
-    expect(updateProfile).toHaveBeenCalledWith({
-      display_name: 'Real Name',
-      first_name: 'Real',
-      last_name: 'Name',
-    });
-  });
-
-  it('omits the real names from the save when reading them failed', async () => {
-    // The same failure the handles have, for the same structural reason: these
-    // columns carry no select grant either, so they come back through an RPC
-    // that can fail on its own. Two empty inputs then look exactly like "the
-    // user cleared them", and saving that would overwrite a real name with a
-    // blank — which the column's own non-blank check would reject for
-    // first_name, turning a failed read into a failed save with a confusing
-    // message.
-    loadOwnNames.and.resolveTo(null);
-    fixture = TestBed.createComponent(ProfileComponent);
-    fixture.detectChanges();
-
-    profile.set(row());
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    // Fill them so the form is valid — the point is that they are not SENT,
-    // not that the form refuses to submit.
-    type('firstName', 'Typed');
-    type('lastName', 'Anyway');
-    fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
-
-    expect(updateProfile).toHaveBeenCalled();
-    const patch = updateProfile.calls.mostRecent().args[0] as Record<string, unknown>;
-    expect(Object.keys(patch)).not.toContain('first_name');
-    expect(Object.keys(patch)).not.toContain('last_name');
+    expect(text()).toContain('Too large');
+    // The rest of the screen is still there — a failed upload isn't a failed page.
+    expect(text()).toContain('Real Name');
   });
 });

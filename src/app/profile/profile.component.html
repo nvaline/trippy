@@ -6,42 +6,51 @@
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
         </svg>
       </a>
-      <h1 class="text-lg font-bold text-indigo-600 dark:text-indigo-400">Your profile</h1>
+      <h1 class="flex-1 text-lg font-bold text-gray-900 dark:text-gray-100">Profile</h1>
+      <button
+        type="button"
+        (click)="signOut()"
+        [disabled]="signingOut()"
+        class="text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-60"
+      >
+        {{ signingOut() ? 'Signing out…' : 'Sign out' }}
+      </button>
     </div>
   </header>
 
-  <main class="max-w-lg mx-auto px-6 py-8">
-    <div class="flex items-center gap-4 mb-8">
+  <main class="max-w-lg mx-auto px-6 py-7">
+    <!-- ============================================================
+         Identity header: avatar, name (opens the name sheet), email.
+         ============================================================ -->
+    <div class="flex flex-col items-center mb-8">
       <label
-        class="relative h-16 w-16 rounded-full shrink-0 cursor-pointer group"
+        class="relative block h-[88px] w-[88px] mb-3 rounded-full cursor-pointer"
         [class.pointer-events-none]="uploadingAvatar()"
       >
         @if (avatarUrl(); as url) {
-          <img [src]="url" alt="" class="h-16 w-16 rounded-full object-cover" />
+          <img [src]="url" alt="" class="h-[88px] w-[88px] rounded-full object-cover" />
         } @else {
-          <div class="h-16 w-16 rounded-full bg-indigo-500 text-white text-xl font-semibold flex items-center justify-center">
+          <div class="h-[88px] w-[88px] rounded-full bg-indigo-500 text-white text-2xl font-semibold flex items-center justify-center">
             {{ initials() }}
           </div>
         }
-        <!-- Always visible, not `opacity-0 group-hover:opacity-100` (F-099).
-             Hover does not exist on the primary device, so the only affordance
-             telling you the avatar is changeable was invisible on a phone. Now
-             a permanent scrim that merely deepens on hover. -->
-        <div
-          class="absolute inset-0 rounded-full bg-black/40 text-white flex items-center justify-center opacity-100 hover:bg-black/55 transition-colors"
+        <!-- The permanent affordance (F-099): a badge, not a hover-only
+             scrim. Inside the label so tapping it also opens the picker. -->
+        <span
+          class="absolute bottom-0 right-0 h-[30px] w-[30px] rounded-full bg-indigo-600 text-white flex items-center justify-center ring-[3px] ring-gray-50 dark:ring-gray-950"
         >
           @if (uploadingAvatar()) {
-            <svg class="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24">
+            <svg class="h-3.5 w-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
             </svg>
           } @else {
-            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 17a4 4 0 100-8 4 4 0 000 8z" />
             </svg>
           }
-        </div>
+        </span>
         <input
           type="file"
           accept="image/*"
@@ -50,226 +59,151 @@
           (change)="onAvatarSelected($event)"
         />
       </label>
-      <div class="min-w-0">
-        <p class="font-semibold text-gray-900 dark:text-gray-100 truncate">{{ form.controls.displayName.value || email }}</p>
-        <p class="text-sm text-gray-500 dark:text-gray-400 truncate">{{ email }}</p>
-        @if (avatarError()) {
-          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ avatarError() }}</p>
-        }
-      </div>
-    </div>
-
-    <form [formGroup]="form" (ngSubmit)="save()" class="space-y-5">
-      <div>
-        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="displayName">Display name</label>
-        <input
-          id="displayName"
-          type="text"
-          formControlName="displayName"
-          maxlength="80"
-          class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-        />
-        @if (form.controls.displayName.invalid && form.controls.displayName.touched) {
-          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Give yourself a display name.</p>
-        }
-      </div>
-
-      <!-- Real names, and NOT shown to anyone else: they carry no select grant
-           (F-186's pattern), so other members see the display name above and
-           nothing more. Both are required here even though the *column* allows
-           an empty surname — rows predating the column were backfilled by
-           splitting the display name, and a single-token name had no surname to
-           give. The database tolerates that history; this form does not. -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="firstName">First name</label>
-          <input
-            id="firstName"
-            type="text"
-            autocomplete="given-name"
-            formControlName="firstName"
-            maxlength="80"
-            class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          />
-          @if (form.controls.firstName.invalid && form.controls.firstName.touched) {
-            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Enter your first name.</p>
-          }
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="lastName">Last name</label>
-          <input
-            id="lastName"
-            type="text"
-            autocomplete="family-name"
-            formControlName="lastName"
-            maxlength="80"
-            class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          />
-          @if (form.controls.lastName.invalid && form.controls.lastName.touched) {
-            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Enter your last name.</p>
-          }
-        </div>
-      </div>
-      <p class="text-xs text-gray-500 dark:text-gray-400 -mt-1">
-        Your real name is private — other members see your display name.
-      </p>
-
-      <div>
-        <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">Payment handles</p>
-        <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
-          Used to generate payment links when settling up expenses with the group.
-        </p>
-
-        <div class="space-y-4">
-          <div>
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="venmoHandle">Venmo</label>
-            <input
-              id="venmoHandle"
-              type="text"
-              formControlName="venmoHandle"
-          maxlength="64"
-              placeholder="@your-venmo"
-              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-            />
-            @if (handleError('venmo'); as problem) {
-              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ problem }}</p>
-            } @else if (testLink('venmo'); as url) {
-              <!-- The only verification available: open it and see your own
-                   account. A profile URL, never a payment one, so tapping it
-                   cannot start a transfer to a handle that is wrong. -->
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                <a
-                  [href]="url"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
-                >Open my Venmo profile</a>
-                to check it is right.
-              </p>
-            }
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="cashappHandle">Cash App</label>
-            <input
-              id="cashappHandle"
-              type="text"
-              formControlName="cashappHandle"
-          maxlength="64"
-              placeholder="$your-cashtag"
-              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-            />
-            @if (handleError('cashapp'); as problem) {
-              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ problem }}</p>
-            } @else if (testLink('cashapp'); as url) {
-              <!-- The only verification available: open it and see your own
-                   account. A profile URL, never a payment one, so tapping it
-                   cannot start a transfer to a handle that is wrong. -->
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                <a
-                  [href]="url"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
-                >Open my Cash App profile</a>
-                to check it is right.
-              </p>
-            }
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="paypalHandle">PayPal</label>
-            <input
-              id="paypalHandle"
-              type="text"
-              formControlName="paypalHandle"
-          maxlength="64"
-              placeholder="your-paypal.me"
-              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-            />
-            @if (handleError('paypal'); as problem) {
-              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ problem }}</p>
-            } @else if (testLink('paypal'); as url) {
-              <!-- The only verification available: open it and see your own
-                   account. A profile URL, never a payment one, so tapping it
-                   cannot start a transfer to a handle that is wrong. -->
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                <a
-                  [href]="url"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
-                >Open my PayPal profile</a>
-                to check it is right.
-              </p>
-            }
-          </div>
-
-          <!-- Zelle is the odd one out, and the field says so. There is no
-               username and no link to open: Zelle pays an email address or a
-               mobile number, which is real contact information rather than a
-               pseudonym, so the warning below is part of the field rather than
-               something buried in a policy page. -->
-          <div>
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="zelleHandle">Zelle</label>
-            <input
-              id="zelleHandle"
-              type="text"
-              formControlName="zelleHandle"
-              maxlength="64"
-              placeholder="you@example.com or 555-123-4567"
-              class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-            />
-            @if (handleError('zelle'); as problem) {
-              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ problem }}</p>
-            } @else {
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Zelle pays an email address or US mobile number. Anyone on a trip with you can see this
-                when they owe you money — leave it blank if you'd rather they didn't.
-              </p>
-            }
-          </div>
-        </div>
-      </div>
-
-      @if (error()) {
-        <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ error() }}</p>
-      }
-      @if (saved()) {
-        <p class="text-xs text-emerald-700 dark:text-emerald-400">Profile saved.</p>
+      @if (avatarError()) {
+        <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-2">{{ avatarError() }}</p>
       }
 
-      <button
-        type="submit"
-        [disabled]="saving()"
-        class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
-      >
-        {{ saving() ? 'Saving…' : 'Save changes' }}
+      <button type="button" (click)="openNameSheet()" class="flex items-center gap-1.5 text-lg font-bold text-gray-900 dark:text-gray-100">
+        {{ displayName() || email }}
+        <svg class="h-3.5 w-3.5 text-gray-400 dark:text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+        </svg>
       </button>
-    </form>
+      <p class="text-[13px] text-gray-500 dark:text-gray-400 mt-0.5">
+        @if (namesAvailable()) {
+          {{ fullName() }} &middot; {{ email }}
+        } @else {
+          {{ email }}
+        }
+      </p>
+    </div>
 
-    <div class="mt-8 pt-6 border-t border-gray-200 dark:border-gray-800">
-      <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">Appearance</p>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        @for (option of themeOptions; track option.value) {
-          <button
-            type="button"
-            (click)="themeService.setPreference(option.value)"
-            class="rounded-lg border px-3 py-2 text-sm font-medium transition-colors"
-            [class]="
-              themeService.preference() === option.value
-                ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400'
-                : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900'
-            "
-          >
-            <!-- The Trippy option previews itself: gradient text regardless of theme. -->
-            @if (option.value === 'trippy') {
-              <span class="trippy-gradient-text">{{ option.label }}</span>
+    <!-- ============================================================
+         Payment handles: Set/Not-set rows, per-row autosave — no
+         global Save button anywhere on this screen any more.
+         ============================================================ -->
+    <p class="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2.5">Payment handles</p>
+    <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden mb-2">
+      @if (!handlesLoaded()) {
+        <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-4">Loading…</p>
+      } @else {
+        @for (provider of handleProviders; track provider.id; let last = $last) {
+          <div [attr.data-provider]="provider.id" [class.border-b]="!last" class="border-gray-100 dark:border-gray-800">
+            @if (editingHandle() === provider.id) {
+              <div class="p-4">
+                <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5" [attr.for]="'handle-' + provider.id">
+                  {{ provider.label }}
+                </label>
+                <input
+                  [id]="'handle-' + provider.id"
+                  type="text"
+                  [formControl]="handleDraft"
+                  [placeholder]="provider.placeholder"
+                  maxlength="64"
+                  (blur)="saveHandleDraft()"
+                  (keydown.enter)="saveHandleDraft()"
+                  class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+                @if (handleDraftError(); as problem) {
+                  <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ problem }}</p>
+                } @else if (provider.id === 'zelle') {
+                  <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    Zelle pays an email address or US mobile number. Anyone on a trip with you can see this when
+                    they owe you money — leave it blank if you'd rather they didn't.
+                  </p>
+                } @else if (handleDraftTestLink(); as url) {
+                  <!-- The only verification available: open it and see your
+                       own account. A profile URL, never a payment one, so
+                       tapping it can never start a transfer to a wrong handle. -->
+                  <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    <a [href]="url" target="_blank" rel="noopener noreferrer" class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+                      Open my {{ provider.label }} profile
+                    </a>
+                    to check it is right.
+                  </p>
+                }
+                @if (handleSaveError(); as message) {
+                  <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">{{ message }}</p>
+                }
+                @if (handleSaving()) {
+                  <p class="text-xs text-gray-400 dark:text-gray-500 mt-2">Saving…</p>
+                } @else {
+                  <button type="button" (click)="closeHandleEditor()" class="text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mt-2">
+                    Done
+                  </button>
+                }
+              </div>
             } @else {
-              {{ option.label }}
+              <div class="flex items-center gap-3.5 px-4 py-3.5">
+                <span
+                  class="h-[38px] w-[38px] rounded-xl flex items-center justify-center shrink-0 text-[15px] font-extrabold {{ provider.markClasses }}"
+                >
+                  {{ provider.mark }}
+                </span>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ provider.label }}</p>
+                  @if (handleValue(provider.id); as value) {
+                    <p class="text-xs text-gray-500 dark:text-gray-400 truncate">
+                      {{ value }} &middot;
+                      @if (namesAvailable()) {
+                        <span class="text-emerald-600 dark:text-emerald-400 font-medium">matches {{ fullName() }}</span>
+                      } @else {
+                        checked
+                      }
+                    </p>
+                  } @else {
+                    <p class="text-xs text-gray-500 dark:text-gray-400">Not set &middot; friends can't pay you here</p>
+                  }
+                </div>
+                @if (handleValue(provider.id)) {
+                  <button type="button" (click)="openHandleEditor(provider.id)" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 shrink-0">
+                    Edit
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    (click)="openHandleEditor(provider.id)"
+                    class="text-xs font-semibold text-white bg-indigo-600 rounded-full px-3 py-1.5 shrink-0 hover:bg-indigo-700 transition-colors"
+                  >
+                    Add
+                  </button>
+                }
+              </div>
             }
-          </button>
+          </div>
+        }
+      }
+    </div>
+    <p class="text-[11px] text-gray-500 dark:text-gray-400 mb-7">
+      Used to prefill payment links when settling expenses. Changes save automatically.
+    </p>
+
+    <!-- ============================================================
+         Appearance: opens the theme sheet.
+         ============================================================ -->
+    <p class="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2.5">Appearance</p>
+    <button
+      type="button"
+      (click)="openThemeSheet()"
+      class="w-full flex items-center gap-3.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl px-4 py-3.5 text-left"
+    >
+      <span class="h-[38px] w-[38px] rounded-xl bg-violet-500/15 text-violet-500 flex items-center justify-center shrink-0">
+        <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485" />
+        </svg>
+      </span>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">Theme</p>
+        @if (themeService.preference() === 'trippy') {
+          <p class="text-xs trippy-gradient-text font-medium">Trippy</p>
+        } @else {
+          <p class="text-xs text-gray-500 dark:text-gray-400">{{ themeLabel() }}</p>
         }
       </div>
-    </div>
+      <svg class="h-4 w-4 text-gray-400 dark:text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+      </svg>
+    </button>
 
     <div class="mt-8 pt-6 border-t border-gray-200 dark:border-gray-800">
       <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">Password</p>
@@ -361,17 +295,9 @@
 
     <div class="mt-8 pt-6 border-t border-gray-200 dark:border-gray-800">
       <button
-        (click)="signOut()"
-        [disabled]="signingOut()"
-        class="w-full text-sm font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 py-2 disabled:opacity-60"
-      >
-        {{ signingOut() ? 'Signing out…' : 'Sign out' }}
-      </button>
-
-      <button
         type="button"
         (click)="openDelete()"
-        class="w-full text-xs font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 py-2 mt-2"
+        class="w-full text-xs font-medium text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 py-2"
       >
         Delete account
       </button>
@@ -384,6 +310,222 @@
     </div>
   </main>
 </div>
+
+<!-- ============================================================
+     Name editor: bottom sheet, dirty-flag auto-suggest between
+     first/last and display name.
+     ============================================================ -->
+@if (nameSheetOpen()) {
+  <div class="fixed inset-0 z-30 flex items-end justify-center">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="closeNameSheet()"></button>
+    <div
+      appModal
+      (dismiss)="closeNameSheet()"
+      class="relative bg-white dark:bg-gray-900 rounded-t-3xl w-full sm:max-w-md p-5 pb-6 max-h-[85vh] overflow-y-auto"
+    >
+      <div class="h-1 w-10 rounded-full bg-gray-300 dark:bg-gray-700 mx-auto mb-3.5"></div>
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400">Your name</h3>
+        <button type="button" (click)="closeNameSheet()" aria-label="Close" class="text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- No reset()/resetForm() here or in this form's own methods on the
+           reject path — see form-contract.test.mjs's SELF_CLEARING check
+           and saveNameSheet()'s comment. -->
+      <form [formGroup]="nameForm" (ngSubmit)="saveNameSheet()" class="space-y-3">
+        <div class="flex gap-2.5">
+          <div class="flex-1 min-w-0">
+            <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5" for="sheetFirstName">First name</label>
+            <input
+              id="sheetFirstName"
+              type="text"
+              formControlName="firstName"
+              maxlength="50"
+              autocomplete="given-name"
+              class="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+            />
+            @if (nameForm.controls.firstName.invalid && nameForm.controls.firstName.touched) {
+              <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-1">Enter your first name.</p>
+            }
+          </div>
+          <div class="flex-1 min-w-0">
+            <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5" for="sheetLastName">Last name</label>
+            <input
+              id="sheetLastName"
+              type="text"
+              formControlName="lastName"
+              maxlength="50"
+              autocomplete="family-name"
+              class="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+            />
+          </div>
+        </div>
+        <p class="text-[11px] text-gray-500 dark:text-gray-400 -mt-1">
+          Your real name — used for payment matching and only visible to friends.
+        </p>
+
+        <div class="flex items-baseline justify-between gap-2">
+          <label class="text-xs font-semibold text-gray-700 dark:text-gray-300" for="sheetDisplayName">Display name</label>
+          @if (showFullNameChip()) {
+            <button type="button" (click)="useFullNameSuggestion()" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 shrink-0">
+              Use "{{ nameForm.controls.firstName.value }} {{ nameForm.controls.lastName.value }}"
+            </button>
+          }
+        </div>
+        <input
+          id="sheetDisplayName"
+          type="text"
+          formControlName="displayName"
+          maxlength="50"
+          class="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+        />
+        @if (nameForm.controls.displayName.invalid && nameForm.controls.displayName.touched) {
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">Give yourself a display name.</p>
+        } @else {
+          <p class="text-[11px] text-gray-500 dark:text-gray-400">
+            {{ nameForm.controls.displayName.value.length }} / 50 &middot; what everyone sees on trips, chat, expenses and photos
+          </p>
+        }
+
+        <div class="flex items-center gap-3 bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-800 rounded-2xl px-3.5 py-2.5">
+          <div class="h-10 w-10 rounded-full bg-indigo-500 text-white text-sm font-semibold flex items-center justify-center shrink-0">
+            {{ initialsForPreview() }}
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="text-[13px] font-semibold text-gray-900 dark:text-gray-100 truncate">
+              {{ nameForm.controls.displayName.value || 'Your name' }}
+            </p>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400">How you'll appear &middot; initials {{ initialsForPreview() }}</p>
+          </div>
+          <span class="text-[11px] text-gray-400 dark:text-gray-500 shrink-0">Preview</span>
+        </div>
+
+        @if (nameSheetError()) {
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ nameSheetError() }}</p>
+        }
+
+        <button
+          type="submit"
+          [disabled]="savingName()"
+          class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-xl px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+        >
+          {{ savingName() ? 'Saving…' : 'Save name' }}
+        </button>
+      </form>
+      <button
+        type="button"
+        (click)="closeNameSheet()"
+        [disabled]="savingName()"
+        class="w-full text-center text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mt-2 disabled:opacity-60"
+      >
+        Cancel
+      </button>
+    </div>
+  </div>
+}
+
+<!-- ============================================================
+     Theme picker: full-height sheet, live-preview swatches. Each
+     tap applies immediately (themeService.setPreference, unchanged);
+     the sheet stays open so the choice can keep being browsed.
+     ============================================================ -->
+@if (themeSheetOpen()) {
+  <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="closeThemeSheet()"></button>
+    <div
+      appModal
+      (dismiss)="closeThemeSheet()"
+      class="relative bg-gray-50 dark:bg-gray-950 sm:rounded-2xl w-full h-full sm:h-auto sm:max-w-md sm:max-h-[85vh] overflow-y-auto flex flex-col"
+    >
+      <div class="sticky top-0 z-10 flex-none flex items-center gap-3 px-5 h-14 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+        <button type="button" (click)="closeThemeSheet()" aria-label="Back" class="text-gray-500 dark:text-gray-400 h-11 w-11 -ml-3 flex items-center justify-center">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <h3 class="text-[15px] font-bold text-gray-900 dark:text-gray-100">Appearance</h3>
+      </div>
+
+      <div class="p-5">
+        <p class="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-3.5">Theme</p>
+        <div role="radiogroup" aria-label="Theme" class="grid grid-cols-2 gap-3">
+          @for (option of themeOptions; track option.value) {
+            <button
+              type="button"
+              role="radio"
+              [attr.aria-checked]="themeService.preference() === option.value"
+              (click)="themeService.setPreference(option.value)"
+              class="relative text-left rounded-2xl overflow-hidden border transition-colors min-h-[44px]"
+              [class]="
+                themeService.preference() === option.value
+                  ? 'border-indigo-600'
+                  : 'border-gray-300 dark:border-gray-700'
+              "
+            >
+              @switch (option.value) {
+                @case ('light') {
+                  <div class="h-[86px] bg-gray-100 p-2.5">
+                    <div class="h-2 w-3/5 rounded bg-gray-300 mb-1.5"></div>
+                    <div class="h-[22px] rounded-lg bg-white border border-gray-200 mb-1.5"></div>
+                    <div class="h-3.5 w-[44%] rounded-full bg-indigo-600"></div>
+                  </div>
+                }
+                @case ('dark') {
+                  <div class="h-[86px] bg-gray-950 p-2.5">
+                    <div class="h-2 w-3/5 rounded bg-gray-700 mb-1.5"></div>
+                    <div class="h-[22px] rounded-lg bg-gray-900 border border-gray-800 mb-1.5"></div>
+                    <div class="h-3.5 w-[44%] rounded-full bg-indigo-600"></div>
+                  </div>
+                }
+                @case ('trippy') {
+                  <!-- Unscoped preview classes (styles.css) — real gradients,
+                       not an approximation, and correct regardless of which
+                       theme is actually active right now. -->
+                  <div class="h-[86px] trippy-preview-page p-2.5">
+                    <div class="h-2 w-3/5 rounded trippy-preview-chip mb-1.5"></div>
+                    <div class="h-[22px] rounded-lg bg-[#161028] border border-[#1e1b4b] mb-1.5"></div>
+                    <div class="h-3.5 w-[44%] rounded-full trippy-preview-chip"></div>
+                  </div>
+                }
+                @case ('system') {
+                  <!-- A literal fixed split, same as the design reference
+                       itself — decorative chrome, never tracking live state. -->
+                  <div class="h-[86px] p-2.5" style="background: linear-gradient(135deg, #f3f4f6 50%, #030712 50%)">
+                    <div class="h-2 w-3/5 rounded mb-1.5" style="background: linear-gradient(90deg, #d1d5db 50%, #374151 50%)"></div>
+                    <div
+                      class="h-[22px] rounded-lg border border-gray-500 mb-1.5"
+                      style="background: linear-gradient(90deg, #ffffff 50%, #111827 50%)"
+                    ></div>
+                    <div class="h-3.5 w-[44%] rounded-full bg-indigo-600"></div>
+                  </div>
+                }
+              }
+              <p class="px-3 py-2.5 text-[13px] font-semibold bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300">
+                @if (option.value === 'trippy') {
+                  <span class="trippy-gradient-text">{{ option.label }}</span>
+                } @else {
+                  {{ option.label }}
+                }
+              </p>
+              @if (themeService.preference() === option.value) {
+                <span class="absolute top-2 right-2 h-[22px] w-[22px] rounded-full bg-indigo-600 text-white flex items-center justify-center">
+                  <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                </span>
+              }
+            </button>
+          }
+        </div>
+        <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-3.5">Applies right away, on every device you're signed into.</p>
+      </div>
+    </div>
+  </div>
+}
 
 @if (deleteOpen()) {
   <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
