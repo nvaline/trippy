@@ -12,20 +12,23 @@ import { PushService } from '../core/push.service';
 import { Experience, toLocalIsoDate } from './experience';
 
 /**
- * The "Up next" hero and the rows beneath it (design 6a).
+ * The "Up next" hero, the upcoming rows beneath it, and "Past Experiences"
+ * (design 6a, widened): every upcoming trip now lives under one "Up next"
+ * section — hero plus small cards — and only completed trips get their own
+ * section, renamed from the old catch-all "All experiences".
  *
  * The redesign added ordering logic the old grid never had: one trip is
- * promoted to a hero card and must not repeat below, the rows re-order to
- * "upcoming soonest first, then past most-recent-first" (the service's own
- * sort stays strictly ascending — calendar and map read it), and search
- * filters the hero exactly like the rows. None of that is visible to the
+ * promoted to a hero card and must not repeat below, upcoming rows stay
+ * soonest-first and past rows go most-recent-first (the service's own sort
+ * stays strictly ascending — calendar and map read it), and search filters
+ * the hero exactly like the rows. None of that is visible to the
  * pure-function specs in experience.spec.ts, so it is pinned here at the DOM.
  *
  * Dates are computed relative to the real clock — a fixture pinned to a
  * calendar date would rot into "all past" and silently stop testing the
  * upcoming branch.
  */
-describe('DashboardComponent — the "Up next" hero and the experience rows', () => {
+describe('DashboardComponent — the "Up next" hero, upcoming rows, and past experiences', () => {
   let fixture: ComponentFixture<DashboardComponent>;
 
   function isoDaysFromToday(days: number): string {
@@ -34,11 +37,17 @@ describe('DashboardComponent — the "Up next" hero and the experience rows', ()
     return toLocalIsoDate(date);
   }
 
-  function makeExperience(id: string, name: string, startOffset: number, endOffset: number): Experience {
+  function makeExperience(
+    id: string,
+    name: string,
+    startOffset: number,
+    endOffset: number,
+    location = '',
+  ): Experience {
     return {
       id,
       name,
-      location: '',
+      location,
       dateRange: 'Aug 14 – 17',
       startDate: isoDaysFromToday(startOffset),
       endDate: isoDaysFromToday(endOffset),
@@ -101,13 +110,22 @@ describe('DashboardComponent — the "Up next" hero and the experience rows', ()
     return sectionByLabel('Up next');
   }
 
-  /** Row titles in render order — the name <p> is the first child of its text block. */
-  function rowNames(): string[] {
-    const rows = sectionByLabel('All experiences');
-    if (!rows) {
+  function pastSection(): HTMLElement | null {
+    return sectionByLabel('Past Experiences');
+  }
+
+  /**
+   * Row titles in render order, from whichever section is passed. Scoped to
+   * `.flex-1 > p:first-child` — the small card's name paragraph — because a
+   * bare `a p:first-child` also matches the hero's own dateRange <p> (it is
+   * the first child of ITS parent too, just a sibling div over from the
+   * hero's <h3> name).
+   */
+  function rowNames(section: HTMLElement | null): string[] {
+    if (!section) {
       return [];
     }
-    return (Array.from(rows.querySelectorAll('a p:first-child')) as HTMLElement[]).map((p) =>
+    return (Array.from(section.querySelectorAll('a .flex-1 > p:first-child')) as HTMLElement[]).map((p) =>
       (p.textContent ?? '').trim(),
     );
   }
@@ -132,7 +150,7 @@ describe('DashboardComponent — the "Up next" hero and the experience rows', ()
     expect(hero.textContent).toContain('Happening now');
   });
 
-  it('orders the rows upcoming-soonest-first then past-most-recent-first, without the hero', async () => {
+  it('keeps every other upcoming trip under "Up next", soonest-first, and puts past trips under "Past Experiences", most-recent-first', async () => {
     await setup([
       makeExperience('alps', 'Alps 2024', -20, -18),
       makeExperience('lake', 'Lake Days', -6, -5),
@@ -141,7 +159,8 @@ describe('DashboardComponent — the "Up next" hero and the experience rows', ()
     ]);
 
     expect(heroSection()!.textContent).toContain('Tahoe 2026');
-    expect(rowNames()).toEqual(['Desert Camp', 'Lake Days', 'Alps 2024']);
+    expect(rowNames(heroSection())).toEqual(['Desert Camp']);
+    expect(rowNames(pastSection())).toEqual(['Lake Days', 'Alps 2024']);
   });
 
   it('falls back to the most recent trip when nothing is upcoming, with no countdown', async () => {
@@ -152,7 +171,9 @@ describe('DashboardComponent — the "Up next" hero and the experience rows', ()
     // describeCountdown returns null once a trip has ended; a chip counting
     // down to a trip that happened would be worse than none.
     expect(hero.textContent).not.toMatch(/Starts|Happening now|In \d+ days/);
-    expect(rowNames()).toEqual(['Alps 2024']);
+    // Nothing upcoming remains, so no small cards sit under the hero.
+    expect(rowNames(heroSection())).toEqual([]);
+    expect(rowNames(pastSection())).toEqual(['Alps 2024']);
   });
 
   it('words the countdown exactly as the calendar screen does', async () => {
@@ -177,10 +198,10 @@ describe('DashboardComponent — the "Up next" hero and the experience rows', ()
     setSearch('lake');
 
     // The only match is a past trip, so it becomes the hero via the fallback,
-    // and no row section renders beneath it.
+    // and no other section renders beneath it.
     expect(heroSection()!.textContent).toContain('Lake Days');
     expect(heroSection()!.textContent).not.toContain('Tahoe 2026');
-    expect(sectionByLabel('All experiences')).toBeNull();
+    expect(pastSection()).toBeNull();
   });
 
   it('keeps the no-match message and renders nothing beneath it', async () => {
@@ -190,16 +211,17 @@ describe('DashboardComponent — the "Up next" hero and the experience rows', ()
 
     expect(text()).toContain('No experiences match "zzz"');
     expect(heroSection()).toBeNull();
-    expect(sectionByLabel('All experiences')).toBeNull();
+    expect(pastSection()).toBeNull();
     // The trips still exist — a fruitless search must not claim a fresh account.
     expect(text()).not.toContain('Start your first experience');
   });
 
-  it('renders a lone trip as the hero with no list section', async () => {
+  it('renders a lone trip as the hero with no other sections', async () => {
     await setup([makeExperience('tahoe', 'Tahoe 2026', 3, 6)]);
 
     expect(heroSection()).not.toBeNull();
-    expect(sectionByLabel('All experiences')).toBeNull();
+    expect(rowNames(heroSection())).toEqual([]);
+    expect(pastSection()).toBeNull();
   });
 
   it('keeps the first-run empty state for an empty account', async () => {
@@ -207,6 +229,31 @@ describe('DashboardComponent — the "Up next" hero and the experience rows', ()
 
     expect(text()).toContain('Start your first experience');
     expect(heroSection()).toBeNull();
-    expect(sectionByLabel('All experiences')).toBeNull();
+    expect(pastSection()).toBeNull();
+  });
+
+  it('omits a trailing "United States" from a small card\'s location, keeping the rest — but leaves the hero\'s own location line untouched', async () => {
+    // Scoped deliberately: only the small cards' location line was asked for
+    // — the hero keeps showing the full string it always has.
+    await setup([
+      makeExperience('tahoe', 'Tahoe 2026', 3, 6, 'South Lake Tahoe, California, United States'),
+      makeExperience('desert', 'Desert Camp', 10, 12, 'Joshua Tree, California, United States'),
+    ]);
+
+    const smallCard = heroSection()!.querySelector('.space-y-3 a') as HTMLElement;
+    expect(smallCard.textContent).toContain('Joshua Tree, California');
+    expect(smallCard.textContent).not.toContain('United States');
+
+    expect(heroSection()!.textContent).toContain('South Lake Tahoe, California, United States');
+  });
+
+  it('keeps an international location untouched', async () => {
+    await setup([
+      makeExperience('tahoe', 'Tahoe 2026', 3, 6),
+      makeExperience('kyoto', 'Kyoto Autumn', 10, 12, 'Kyoto, Japan'),
+    ]);
+
+    expect(rowNames(heroSection())).toEqual(['Kyoto Autumn']);
+    expect(heroSection()!.textContent).toContain('Kyoto, Japan');
   });
 });

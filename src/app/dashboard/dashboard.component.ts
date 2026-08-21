@@ -11,7 +11,15 @@ import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from '../experiences/member-invites.service';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
 import { ExperienceLoadStateComponent } from '../shared/experience-load-state.component';
-import { Experience, filterExperiences, initialsForName, isCompleted, isUpcoming, todayLocalIsoDate } from './experience';
+import {
+  Experience,
+  filterExperiences,
+  initialsForName,
+  isCompleted,
+  isUpcoming,
+  locationForCard,
+  todayLocalIsoDate,
+} from './experience';
 import { ExperienceService } from './experience.service';
 
 @Component({
@@ -49,14 +57,25 @@ export class DashboardComponent implements OnInit {
     return list.find(isUpcoming) ?? list[list.length - 1];
   });
 
-  // Everything but the hero: upcoming soonest-first (the service order), then
-  // past trips most-recent-first. The service's own sort stays strictly
-  // ascending — calendar and map consume it, so this ordering lives here.
-  protected readonly restExperiences = computed<Experience[]>(() => {
+  // Every other upcoming trip, soonest-first (the service's own ascending
+  // sort), rendered as small cards under the hero within "Up next" — so the
+  // whole upcoming set lives in one place rather than being split across
+  // "Up next" and a mixed everything-else list.
+  protected readonly upcomingRestExperiences = computed<Experience[]>(() => {
     const heroId = this.heroExperience()?.id;
-    const rest = this.experiences().filter((exp) => exp.id !== heroId);
-    return [...rest.filter(isUpcoming), ...rest.filter(isCompleted).reverse()];
+    return this.experiences().filter((exp) => exp.id !== heroId && isUpcoming(exp));
   });
+
+  // Past trips, most-recent-first. The service's own sort stays strictly
+  // ascending — calendar and map consume it — so the reverse lives here.
+  protected readonly pastExperiences = computed<Experience[]>(() => {
+    const heroId = this.heroExperience()?.id;
+    return this.experiences()
+      .filter((exp) => exp.id !== heroId && isCompleted(exp))
+      .reverse();
+  });
+
+  protected readonly locationForCard = locationForCard;
 
   // null once the hero has ended (the all-past fallback), so the chip simply
   // does not render rather than counting down to a trip that happened.
