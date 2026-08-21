@@ -2343,6 +2343,58 @@ after the last. One mechanical note for the next train: `gh pr checks --watch` c
 PRE-update commit's green run while the update's own run is still pending — the merge then fails
 with "2 required status checks expected". Sleep past the run's creation, then watch.
 
+**The expenses tab is design 3a (2026-08-21): the calm ledger — client-only.** The eighth
+Claude-web handoff (`design/expenses/README.md`, options 3a/3b) landed one day after 1f shipped,
+and it is a re-layering of 1f's own data: the mixed pair-card stack became two quiet sections —
+**YOU OWE** and **OWED TO YOU**, one card each, hairline rows, one avatar and ONE action per row —
+and the balance headline dropped its sub-line and progress bar ("the number carries the section").
+Owner decisions: variant **3a** (the handoff's own designation), and **History stays** — the 3a
+mock shows one list and no History pill, but deleting a day-old owner-picked feature on a mock's
+silence would have been the wrong reading; the trip-total row stays with it. Five things worth not
+rediscovering:
+
+- **The Pay button's routing keeps the tap count honest.** One deep-linkable handle → the existing
+  "Leaving trippy" confirm directly (the same two taps as 1f). Only Zelle → the reveal panel
+  directly. Several options → **one sheet doing both jobs**: it carries the handover copy AND the
+  provider choice, so picking a provider opens the app immediately — it never becomes
+  chooser-then-confirm. The stated-handover guarantee (ACCEPTED.md's payment-links entry) holds on
+  every path, and the chooser prints only the word "Zelle" — the contact stays behind its own
+  reveal, the standing privacy rule.
+- **The settled-up guard survived the sub-line that used to carry it.** "Everyone's settled up" is
+  now gated on the PAIRS being empty, never the balance being zero — net zero with debts both ways
+  claims nothing, structurally (both sections render) instead of verbally. The mutation for this
+  (gate on `myBalanceCents() === 0`) turns exactly the net-zero spec red.
+- **A no-way-to-pay counterparty gets a caption, not a disabled Pay button** (F-106): the fix
+  belongs to *them*, so a dead control here explains nothing.
+- **The real-anchor invariant moved homes rather than dying.** 1f's pay pills were real `<a href>`s
+  and a spec pinned that; 3a's Pay is necessarily a button (it routes). The invariant now lives on
+  the **Request** link — the one payment anchor left — still intercepted-not-replaced, still
+  copyable. When a redesign removes a spec's subject, find where the property still holds before
+  deleting the spec.
+- **The live walk hit 1f's own handle cache and correctly blamed the walk, not the code.** Pay
+  routed to Zelle-only because `loadHandles` skips ids it already has, and the page had loaded
+  before the probe set the new handles — the same staleness the old inline pills had. Verified
+  against `payment_handles_for` directly before concluding anything; a reload showed the chooser.
+  Pre-existing, unchanged by 3a, worth a future F-row if it ever bites a real user.
+
+Four spec suites reworked with every invariant preserved (F-228 naming, "N expenses" collapse,
+Mark-paid settles every split behind the row, settling-disable, departed marker, summed cents on
+the deep link — now asserted through `window.open` after the chooser, which is stronger than
+reading an href). Mutation run: four breaks — the settled gate, the section direction filter, the
+single-handle shortcut, the chooser's close-on-handover — six specs red, every one attributable.
+
+**1307 specs** (up from 1304), **181 script tests**, lint, both typechecks, build **606.23 kB raw /
+150.98 kB transfer** (the standing 600 kB warning), `verify:deploy`, `db:check-sync` — green by
+exit code. Live-walked on dev at both widths with real cross-account data (audit-paid expenses via
+REST, mine via the 1g sheet): both sections rendering aggregated rows ("audit · $17.00 / 2
+expenses"), no progress bar, the chooser opening with focus on the first provider and the contact
+absent from the DOM, **Open Venmo → the real venmo.com deep link carrying the summed $17.00** with
+the sheet closing on the handover, the Zelle option revealing the contact only inside its panel and
+Escape taking it away, and my probe deleted through the F-290 re-read confirm. **Not live-walked:
+Mark paid** — the aggregated row included a real unsettled expense of the owner's, and settling it
+would have altered real data; it rests on the reworked spec and 1f's own prior live proof. Dev left
+as found (probes deleted, handles reset; the owner's own data untouched).
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
