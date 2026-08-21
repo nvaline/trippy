@@ -1012,3 +1012,32 @@ anything beyond an aggregate health count needs its own argument here.
 
 **Revisit when:** push moves to a monitoring path that can hold a real credential (the RPC could
 then require `authenticated`), or if anyone proposes returning more than a single aggregate count.
+
+## A calendar feed URL is a bearer capability, served by a public function
+
+**What:** `itinerary-feed` is the project's first Edge Function deployed with JWT verification OFF
+(`--no-verify-jwt`, mirrored in `supabase/config.toml`). Its only credential is the `?token=` in
+the URL — a per-user, per-experience 128-bit value from `itinerary_feed_tokens`, minted and
+rotated by two member-gated definer RPCs. Anyone holding the URL can read, without signing in, the
+titles/dates/times of the itinerary events THAT USER attends on THAT trip, for as long as the
+token stands and the user remains a member.
+
+**Why:** the caller is Google's/Apple's/Outlook's calendar poller, which cannot authenticate to
+anything — a capability URL is the only mechanism a subscribed calendar supports, and it is the
+same trust shape as the invite link (a 128-bit URL that grants more: full membership). Scope is
+deliberately minimal: attended events only (never the whole itinerary, never another member's
+private items — proven by `audit:e2e:itinerary-feed`, fail-first against the deployed function),
+no attendee emails (F-186's boundary — the ICS carries no ATTENDEE lines), and membership is
+re-checked on EVERY fetch, so leaving or removal kills the feed even though the row survives.
+Unknown token, malformed token and lost membership all answer an identical 404, so the endpoint is
+not a membership oracle. Rotation is revocation and is offered in the UI beside a warning that the
+link is a key; `delete_my_account` clears the tokens.
+
+**Scope:** accepts the capability-URL mechanism and its consequence (a leaked URL reads that one
+member's attended events until rotated). It does NOT accept any widening — a feed that served the
+whole itinerary, other members' private items, attendee identities, or anything beyond
+title/date/time must come back through review. If tokens ever need hashing at rest (they are
+plaintext in a policyless, client-revoked table today), that is a hardening, not a revisit of this
+entry.
+
+**Date:** 2026-08-21. **Lanes:** security, collab, production.

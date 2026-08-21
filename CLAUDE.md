@@ -1902,6 +1902,71 @@ celebration and the empty-shop state (would have required checking off another m
 dev items — both rest on specs).
 
 
+**Itinerary events export to calendars (2026-08-21), and the feed half is the project's first
+PUBLIC Edge Function — dev only so far.** Two surfaces over one pure module. Per-item, on the item
+modal: a real Google Calendar `<a href>` (the payment-link precedent — copyable, works without JS)
+and a one-event `.ics` blob download for Apple/Outlook. Whole-trip: a **live subscription feed** —
+"Sync your events to your calendar" on the itinerary tab opens a sheet holding a per-user,
+per-trip capability URL that Google/Apple/Outlook poll. Owner decisions: the feed carries **only
+events you attend** (the store's own `hasJoined` predicate), and it replaced the snapshot
+whole-trip `.ics` from the original plan. Seven things worth not rediscovering:
+
+- **Floating times are the honest encoding, and both paths emit them.** An item stores a date and
+  two clock times — no timezone anywhere — so `DTSTART:20260815T190000` (no `Z`, no `TZID`)
+  renders at that wall-clock time in every viewer's zone: 7pm stays 7pm, which is what a trip
+  event means. Inventing a zone (geocoding one from the trip) would MOVE events for anyone whose
+  calendar sits elsewhere. `DTSTAMP` alone carries `Z` (the RFC requires UTC there), so the format
+  spec asserts on the DTSTART/DTEND lines specifically. Google's URL gets the same pair with no
+  `ctz` — identical semantics.
+- **`itinerary-ics.ts` is pure and consumed twice, and a guard enforces the twice.** Deno cannot
+  import into `src/`, so `supabase/functions/itinerary-feed/ics.ts` is a byte-for-byte copy;
+  `scripts/ics-copy-sync.test.mjs` fails on drift AND pins the module dependency-free (an import
+  would bundle fine for Angular and break only at function deploy). The db:check-sync philosophy
+  applied to code. Folding is at 75 OCTETS with UTF-8-boundary care — a character count overflows
+  on the first Japanese title, and the spec proves it with 京s and a fatal TextDecoder.
+- **The feed's whole boundary is the URL** — `itinerary_feed_tokens` (128-bit, per user per trip,
+  policyless + client-revoked, F-276) minted by two member-gated definer RPCs, exchanged by a
+  function deployed `--no-verify-jwt` (mirrored in config.toml) because a calendar poller cannot
+  sign in. Three rules, all probe-proven: membership re-checked on EVERY fetch (leaving/removal
+  kills the feed; the trip's deletion cascades the token), every refusal an identical 404 (no
+  membership oracle), attended-only scope (which is also what keeps other members' private items
+  out). Rotation IS revocation, offered in the sheet beside a warning that the link is a key;
+  `delete_my_account` clears the tokens. ACCEPTED.md entry with a scope line: any widening comes
+  back through review.
+- **`audit:e2e:itinerary-feed` (18/18) calls the real deployed endpoint with plain `fetch` and no
+  auth header** — the poller's exact posture — and its fail-first was done FOR REAL: the
+  attended-only filter deleted, deployed to dev, exactly the two scope checks red, restored,
+  redeployed, 18/18. Function-boundary suites can mutate the deployed artifact; nothing less
+  actually tests it. (And the mutate-from-a-committed-tree lesson recurred: `git checkout --`
+  cannot restore a file that was never committed.)
+- **No ATTENDEE lines, deliberately** — iCalendar attendees are `mailto:` addresses and members'
+  emails carry no select grant (F-186). The event travels; the roster doesn't.
+- **The feed-sheet spec caught a real template defect**: the error branch REPLACED the URL block,
+  so a failed ROTATION hid the still-working link under a message claiming it still works. Errors
+  are additive now; only a failed initial mint leaves the sheet URL-less. Also the Zelle clipboard
+  guard, the no-re-mint-on-reopen rule (a URL calendars already poll must not churn), and
+  mint-only-on-open (capability URLs are not scattered to everyone who looks at the itinerary).
+- **The functions domain needs no CORS**, and the in-page verification hitting "Failed to fetch"
+  is that fact, not a bug: calendar pollers fetch server-side. The e2e probe (Node fetch) is where
+  the feed's content is verified; a browser page deliberately cannot read it cross-origin.
+  `check-deploy`'s NOT_FETCHED allowlist gained `calendar.google.com` (a navigation, like Venmo).
+
+Client mutations: three applied from a committed tree via a script file with per-replacement
+asserts (both prior lessons), nine specs red, every one attributable — the UTC-suffix mutation
+tripped format specs in BOTH the module spec and the wiring specs. One process note: a `lint |
+tail` pipeline returns TAIL's exit code, so a commit chained on it landed over a lint error and
+needed amending — pipe-and-chain hides the failure the chain exists to catch.
+
+**1249 specs / 181 script tests**, lint, both typechecks, build **601.85 kB raw / 150.25 kB
+transfer**, `verify:deploy` (11 origins), `db:check-sync`, `check-ledger` — green by exit code.
+Live-walked on dev: the modal's calendar row on a seeded event (Google href verified prefilled;
+the real `.ics` blob captured in-page — floating DTSTART, escaped `LOCATION:Kyoto\, Japan`, UID,
+filename), and the feed sheet end to end (mint on open, URL + warning + cid/webcal links, Reset
+swapping the URL in place through the real RPC). **Production is untouched**: the migration, the
+function deploy (`--no-verify-jwt`), and only then the client — F-146's ordering, awaiting the
+owner. **Not verified anywhere: a real calendar app's poll cycle** — Google's "From URL" flow
+against dev's feed is a by-hand check worth doing once.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
