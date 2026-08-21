@@ -100,6 +100,7 @@ export type Database = {
           itinerary_item_deleted_at: string | null
           itinerary_item_deleted_by: string | null
           itinerary_item_id: string | null
+          travel_plan_id: string | null
         }
         Insert: {
           author_id?: string | null
@@ -112,6 +113,7 @@ export type Database = {
           itinerary_item_deleted_at?: string | null
           itinerary_item_deleted_by?: string | null
           itinerary_item_id?: string | null
+          travel_plan_id?: string | null
         }
         Update: {
           author_id?: string | null
@@ -124,6 +126,7 @@ export type Database = {
           itinerary_item_deleted_at?: string | null
           itinerary_item_deleted_by?: string | null
           itinerary_item_id?: string | null
+          travel_plan_id?: string | null
         }
         Relationships: [
           {
@@ -1453,6 +1456,163 @@ export type Database = {
         }
         Relationships: []
       }
+      travel_nudges: {
+        Row: {
+          created_at: string
+          experience_id: string
+          id: string
+          nudged_by: string
+          recipient_id: string
+          travel_date: string
+        }
+        Insert: {
+          created_at?: string
+          experience_id: string
+          id?: string
+          nudged_by: string
+          recipient_id: string
+          travel_date: string
+        }
+        Update: {
+          created_at?: string
+          experience_id?: string
+          id?: string
+          nudged_by?: string
+          recipient_id?: string
+          travel_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "travel_nudges_experience_id_fkey"
+            columns: ["experience_id"]
+            isOneToOne: false
+            referencedRelation: "experiences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "travel_nudges_nudged_by_fkey"
+            columns: ["nudged_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "travel_nudges_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      travel_plans: {
+        Row: {
+          airline: string | null
+          arrive_place: string | null
+          created_at: string
+          dest_code: string | null
+          dest_time: string | null
+          direction: string
+          experience_id: string
+          flight_number: string | null
+          id: string
+          kind: string
+          origin_code: string | null
+          origin_time: string | null
+          seats_offered: number | null
+          shared: boolean
+          travel_date: string
+          user_id: string
+        }
+        Insert: {
+          airline?: string | null
+          arrive_place?: string | null
+          created_at?: string
+          dest_code?: string | null
+          dest_time?: string | null
+          direction: string
+          experience_id: string
+          flight_number?: string | null
+          id?: string
+          kind: string
+          origin_code?: string | null
+          origin_time?: string | null
+          seats_offered?: number | null
+          shared?: boolean
+          travel_date: string
+          user_id: string
+        }
+        Update: {
+          airline?: string | null
+          arrive_place?: string | null
+          created_at?: string
+          dest_code?: string | null
+          dest_time?: string | null
+          direction?: string
+          experience_id?: string
+          flight_number?: string | null
+          id?: string
+          kind?: string
+          origin_code?: string | null
+          origin_time?: string | null
+          seats_offered?: number | null
+          shared?: boolean
+          travel_date?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "travel_plans_experience_id_fkey"
+            columns: ["experience_id"]
+            isOneToOne: false
+            referencedRelation: "experiences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "travel_plans_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      travel_seat_claims: {
+        Row: {
+          created_at: string
+          id: string
+          plan_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          plan_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          plan_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "travel_seat_claims_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "travel_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "travel_seat_claims_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_blocks: {
         Row: {
           blocked_id: string
@@ -1500,6 +1660,7 @@ export type Database = {
         Returns: undefined
       }
       bump_funnel_counter: { Args: { p_event: string }; Returns: undefined }
+      claim_travel_seat: { Args: { p_plan_id: string }; Returns: undefined }
       create_expense: {
         Args: {
           p_amount: number
@@ -1570,6 +1731,14 @@ export type Database = {
       }
       mark_split_paid: { Args: { p_split_id: string }; Returns: undefined }
       normalize_search_email: { Args: { email: string }; Returns: string }
+      nudge_travel_plans: {
+        Args: {
+          p_experience_id: string
+          p_recipient_id: string
+          p_travel_date: string
+        }
+        Returns: undefined
+      }
       orphaned_media_objects: {
         Args: { p_grace_hours: number }
         Returns: {
@@ -1619,6 +1788,7 @@ export type Database = {
         Args: { p_keys: Json; p_platform: string; p_token: string }
         Returns: undefined
       }
+      release_travel_seat: { Args: { p_plan_id: string }; Returns: undefined }
       remove_experience_member: {
         Args: { p_experience_id: string; p_user_id: string }
         Returns: undefined
