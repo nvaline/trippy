@@ -1,4 +1,6 @@
-<!-- The Lists/Shop toggle. Shop carries my unchecked count, because "how much
+<div class="pb-24">
+<!-- The Lists/Shop toggle (design 5a's header, minus the chrome the shell
+     banner already owns). Shop carries my unchecked count, because "how much
      is left" is the question the badge answers in a store aisle. -->
 <div class="flex gap-1 rounded-full bg-gray-100 dark:bg-gray-800 p-1 mb-6 max-w-xs">
   <button
@@ -22,7 +24,10 @@
   </button>
 </div>
 
-@if (shopping.actionError(); as error) {
+<!-- Not while a sheet is open: each sheet renders the same signal beside the
+     form it answers, and two copies in the DOM would be announced twice
+     (F-240 — the expenses tab's adding() guard, same shape). -->
+@if (!sheetList() && !newListSheetOpen() && shopping.actionError(); as error) {
   <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-4">{{ error }}</p>
 }
 
@@ -41,26 +46,7 @@
 } @else if (shopping.loading() && shopping.lists().length === 0) {
   <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">Loading lists…</p>
 } @else if (view() === 'lists') {
-  <!-- ============================== Lists ============================== -->
-  <form (ngSubmit)="addList()" class="flex items-center gap-2 mb-6">
-    <input
-      [(ngModel)]="newListName"
-      name="newListName"
-      type="text"
-      maxlength="80"
-      placeholder="New list — General, Saturday dinner…"
-      aria-label="New list name"
-      class="flex-1 min-w-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-    />
-    <button
-      type="submit"
-      [disabled]="addingList() || !newListName.trim()"
-      class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
-    >
-      Add
-    </button>
-  </form>
-
+  <!-- ========================== Lists (5a) ============================ -->
   @if (shopping.lists().length === 0) {
     <div class="text-center py-8">
       <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-1">No lists yet</p>
@@ -70,63 +56,53 @@
     </div>
   }
 
-  <div class="space-y-6">
+  <div class="space-y-4">
     @for (list of shopping.lists(); track list.id) {
-      <section class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm">
+      <section class="bg-white dark:bg-gray-900 rounded-[18px] border border-gray-100 dark:border-gray-800 shadow-sm">
         <!-- The whole header is the expand toggle — collapsed lists ARE the
-             landing view, so the header carries the summary: name, progress,
-             and how many items are on the viewer's plate. The delete control
-             lives inside the expanded body, so a destructive action is never
-             one mis-tap from a browse. -->
+             landing view, so the header carries the summary: name, count and
+             the progress bar. The delete control lives inside the expanded
+             body, so a destructive action is never one mis-tap from a browse. -->
         <button
           type="button"
           (click)="toggleList(list.id)"
           [attr.aria-expanded]="isExpanded(list.id)"
-          class="w-full flex items-center justify-between gap-3 text-left p-5"
+          class="w-full text-left px-4.5 pt-4 pb-3.5"
         >
-          <span class="min-w-0">
-            <h3 class="text-sm font-bold text-gray-900 dark:text-gray-100 truncate">{{ list.name }}</h3>
+          <span class="flex items-baseline justify-between gap-3">
+            <h3 class="text-base font-bold text-gray-900 dark:text-gray-100 truncate">{{ list.name }}</h3>
             <span
-              class="block text-xs mt-0.5"
+              class="shrink-0 text-xs"
               [class]="allDone(list) ? 'text-emerald-700 dark:text-emerald-400 font-medium' : 'text-gray-500 dark:text-gray-400'"
             >
               {{ progressLabel(list) }}
             </span>
           </span>
-          <span class="flex items-center gap-2 shrink-0">
-            @if (myCountFor(list) > 0) {
-              <span class="rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-xs font-semibold px-2.5 py-1">
-                {{ myCountFor(list) }} for you
-              </span>
-            }
-            <svg
-              class="h-4 w-4 text-gray-400 dark:text-gray-500 transition-transform"
-              [class.rotate-180]="isExpanded(list.id)"
-              fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"
-            >
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-            </svg>
-          </span>
+          @if (list.items.length > 0) {
+            <span class="block mt-2.5 h-[5px] rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+              <span
+                class="block h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none"
+                [class]="allDone(list) ? 'bg-emerald-500/70' : 'bg-indigo-600'"
+                [style.width.%]="progressPercent(list)"
+              ></span>
+            </span>
+          }
         </button>
 
         @if (isExpanded(list.id)) {
-          <div class="px-5 pb-5">
+          <div class="px-4.5 pb-3">
             @if (list.items.length === 0) {
-              <p class="text-sm text-gray-500 dark:text-gray-400 mb-3">Nothing on this list yet.</p>
+              <p class="text-sm text-gray-500 dark:text-gray-400 pb-2">Nothing on this list yet.</p>
             }
 
-            <ul class="space-y-2 mb-3">
+            <ul class="divide-y divide-gray-100 dark:divide-gray-800">
               @for (item of list.items; track item.id) {
                 @if (editingQuantityItemId() === item.id) {
-                  <!-- The editor takes the WHOLE row: it used to squeeze onto
-                       one line beside the checkbox and name, which crushed the
-                       name to zero width at 390px (you could not see what you
-                       were editing) and pushed Clear past the card edge on
-                       anything narrower — measured 29px outside at 360px. Two
-                       lines fit every phone, and the name stays readable as
-                       the editor's own heading. -->
-                  <li>
-                    <span class="block truncate text-sm text-gray-900 dark:text-gray-100 mb-1.5">{{ item.name }}</span>
+                  <!-- The editor takes the WHOLE row: squeezed inline it
+                       crushed the name to zero width at 390px (measured), so
+                       two lines fit every phone with the name as its heading. -->
+                  <li class="py-2.5">
+                    <span class="block truncate text-[15px] text-gray-900 dark:text-gray-100 mb-1.5">{{ item.name }}</span>
                     <div class="flex flex-wrap items-center gap-2">
                       <input
                         [(ngModel)]="editQty"
@@ -166,15 +142,17 @@
                       >
                         Clear
                       </button>
+                      <button
+                        type="button"
+                        (click)="closeQuantityEditor()"
+                        class="shrink-0 text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 py-2 px-1.5"
+                      >
+                        Cancel
+                      </button>
                     </div>
                   </li>
                 } @else {
-                  <!-- gap-y-1.5 with flex-wrap is the overflow policy for this
-                       row: on a narrow phone a long member name in the assign
-                       select wraps the controls to a second line instead of
-                       clipping them or crushing the item name below reading
-                       width (min-w-[5rem]). -->
-                  <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <li class="flex items-center gap-3 py-[11px]">
                     <!-- Disabled unless the RPC would allow it, so the box never
                          offers a press the server refuses: only the assignee checks
                          an assigned item (or the adder, while unassigned). -->
@@ -184,58 +162,62 @@
                       [disabled]="!shopping.canCheck(item) || shopping.togglingIds().has(item.id)"
                       (change)="toggle(item)"
                       [attr.aria-label]="'Check off ' + item.name"
-                      class="h-5 w-5 rounded border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500 disabled:opacity-40"
+                      class="h-6 w-6 rounded-[7px] border-2 border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500 disabled:opacity-40 shrink-0"
                     />
-                    <!-- Quantity: a badge that is also the way in. Where there
-                         is none, a faint ghost keeps the affordance on every
-                         row — otherwise the only items you could give a
-                         quantity are the ones that already have one. -->
-                    @if (quantityLabel(item); as label) {
-                      <button
-                        type="button"
-                        (click)="openQuantityEditor(item)"
-                        [attr.aria-label]="'Change quantity of ' + item.name"
-                        class="shrink-0 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-xs font-semibold tabular-nums px-2 py-1 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-                      >
-                        {{ label }}
-                      </button>
-                    } @else {
-                      <button
-                        type="button"
-                        (click)="openQuantityEditor(item)"
-                        [attr.aria-label]="'Add a quantity to ' + item.name"
-                        class="shrink-0 rounded-md border border-dashed border-gray-300 dark:border-gray-700 text-gray-400 dark:text-gray-500 text-xs px-2 py-1 hover:text-indigo-600 hover:border-indigo-400 dark:hover:text-indigo-400 transition-colors"
-                      >
-                        + qty
-                      </button>
-                    }
-
-                    <span
-                      class="flex-1 min-w-[5rem] truncate text-sm"
-                      [class]="item.checkedAt !== null ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'"
+                    <!-- Name with the quantity folded in as a muted suffix
+                         (design 5a) — and the way into the quantity editor,
+                         replacing the old badge. -->
+                    <button
+                      type="button"
+                      (click)="openQuantityEditor(item)"
+                      [attr.aria-label]="'Edit quantity of ' + item.name"
+                      class="flex-1 min-w-0 text-left"
                     >
-                      {{ item.name }}
-                    </span>
+                      <span
+                        class="block truncate text-[15px]"
+                        [class]="item.checkedAt !== null ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'"
+                      >
+                        {{ item.name
+                        }}@if (quantityLabel(item); as label) {
+                          <span class="text-gray-500 dark:text-gray-400"> &middot; {{ label }}</span>
+                        }
+                      </span>
+                    </button>
 
-                    <select
-                      [ngModel]="item.assignedTo ?? ''"
-                      (ngModelChange)="assign(item.id, $event)"
-                      [name]="'assign-' + item.id"
-                      [attr.aria-label]="'Assign ' + item.name"
-                      class="ml-auto text-xs rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 py-1.5 pl-2 pr-6 max-w-[9rem]"
+                    <!-- The assignee avatar IS the assignment control (design
+                         5a): tap to open the member picker. Dashed + plus when
+                         unassigned; dimmed once checked. -->
+                    <button
+                      type="button"
+                      (click)="openAssignPicker(item)"
+                      aria-haspopup="dialog"
+                      [attr.aria-label]="
+                        assigneeName(item)
+                          ? 'Assigned to ' + assigneeName(item) + ' — change who buys ' + item.name
+                          : 'Assign someone to buy ' + item.name
+                      "
+                      class="shrink-0 h-11 w-11 -m-1.5 flex items-center justify-center"
+                      [class.opacity-50]="item.checkedAt !== null"
                     >
-                      <option value="">Unassigned</option>
-                      @for (member of context.experience?.members ?? []; track member.id) {
-                        <option [value]="member.id">{{ context.isMe(member) ? 'You' : member.displayName }}</option>
+                      @if (context.resolveAuthorOrNull(item.assignedTo); as assignee) {
+                        <span class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center {{ assignee.color }}">
+                          {{ assignee.initials }}
+                        </span>
+                      } @else {
+                        <span class="h-7 w-7 rounded-full border-2 border-dashed border-gray-300 dark:border-gray-600 text-gray-400 dark:text-gray-500 flex items-center justify-center">
+                          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                          </svg>
+                        </span>
                       }
-                    </select>
+                    </button>
 
                     @if (item.addedBy === shopping.myUserId()) {
                       <button
                         type="button"
                         (click)="shopping.deleteItem(item.id)"
                         [attr.aria-label]="'Delete ' + item.name"
-                        class="text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 py-2 px-1"
+                        class="shrink-0 text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400 py-2 px-1"
                       >
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                           <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -247,98 +229,23 @@
               }
             </ul>
 
-            <!-- flex-wrap plus the name input's min-w is the phone layout:
-                 a text input's intrinsic min-width is ~180px and it will NOT
-                 shrink below it without min-w — measured, the Add button sat
-                 88px outside the card at 390px the moment the unit select
-                 appeared. Wrapping puts [Qty][unit] on one line and
-                 [item][Add] on the next instead of clipping either. -->
-            <form (ngSubmit)="addItem(list.id)" class="flex flex-wrap items-center gap-2">
-              <!-- Quantity first, narrow, and the unit select only appears
-                   once something is typed: the common add is a name and
-                   nothing else, and it must stay that cheap. -->
-              <input
-                [ngModel]="qtyDraft(list.id)"
-                (ngModelChange)="setQtyDraft(list.id, $event)"
-                [name]="'qty-' + list.id"
-                type="text"
-                inputmode="decimal"
-                maxlength="6"
-                placeholder="Qty"
-                [attr.aria-label]="'Quantity for the next item on ' + list.name"
-                class="w-14 shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-2 text-sm tabular-nums text-gray-900 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              />
-              @if (unitPickerVisible(list.id)) {
-                <select
-                  [ngModel]="unitDraft(list.id)"
-                  (ngModelChange)="setUnitDraft(list.id, $event)"
-                  [name]="'unit-' + list.id"
-                  [attr.aria-label]="'Unit for the next item on ' + list.name"
-                  class="text-xs shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 py-2 pl-2 pr-6"
-                >
-                  <option value="">count</option>
-                  @for (entry of unitGroups; track entry.group) {
-                    <optgroup [label]="entry.group">
-                      @for (unit of entry.units; track unit.value) {
-                        <option [value]="unit.value">{{ unit.value }}</option>
-                      }
-                    </optgroup>
-                  }
-                </select>
-              }
-              <input
-                [ngModel]="draft(list.id)"
-                (ngModelChange)="setDraft(list.id, $event)"
-                [name]="'draft-' + list.id"
-                type="text"
-                maxlength="120"
-                placeholder="Add an item"
-                [attr.aria-label]="'Add an item to ' + list.name"
-                class="flex-1 min-w-[10rem] rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              />
-              <button
-                type="submit"
-                [disabled]="!draft(list.id).trim()"
-                class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-40 py-2 px-2"
-              >
-                Add
-              </button>
-            </form>
-
-            <!-- Suggest-as-you-type from the bundled grocery vocabulary. Real
-                 buttons that ADD (labelled as such) rather than half a combobox;
-                 free text through the form above is untouched. -->
-            @if (suggestionsFor(list); as suggestions) {
-              @if (suggestions.length > 0) {
-                <div class="flex flex-wrap gap-1.5 mt-2">
-                  @for (suggestion of suggestions; track suggestion.term) {
-                    <!-- Already on the list: greyed, disabled, and marked with a
-                         check rather than a plus — the dimming says "not
-                         tappable", the glyph says why. -->
-                    <button
-                      type="button"
-                      [disabled]="suggestion.onList"
-                      (click)="addSuggestion(list.id, suggestion)"
-                      [attr.aria-label]="
-                        suggestion.onList
-                          ? suggestion.term + ' is already on this list'
-                          : 'Add ' + suggestion.term
-                      "
-                      [class]="
-                        suggestion.onList
-                          ? 'rounded-full border border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 text-xs font-medium px-3 py-1.5 cursor-not-allowed'
-                          : 'rounded-full border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-xs font-medium px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors'
-                      "
-                    >
-                      {{ suggestion.onList ? '✓' : '+' }} {{ suggestion.term }}
-                    </button>
-                  }
-                </div>
-              }
-            }
+            <!-- The card's last row: the one way in to adding (design 5b's
+                 sheet), replacing the old inline input + Add + suggestion
+                 strip in every list. -->
+            <button
+              type="button"
+              (click)="openAddSheet(list.id)"
+              aria-haspopup="dialog"
+              class="w-full flex items-center gap-2.5 text-indigo-600 dark:text-indigo-400 text-sm font-semibold py-3 border-t border-gray-100 dark:border-gray-800 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              Add an item
+            </button>
 
             @if (list.createdBy === shopping.myUserId()) {
-              <div class="border-t border-gray-100 dark:border-gray-800 mt-4 pt-3 text-right">
+              <div class="border-t border-gray-100 dark:border-gray-800 pt-2 text-right">
                 @if (confirmingDeleteListId() === list.id) {
                   <span class="text-xs text-gray-600 dark:text-gray-400">
                     Delete this list and its items?
@@ -374,36 +281,76 @@
     }
   </div>
 } @else {
-  <!-- ============================== Shop =============================== -->
-  <!-- The in-store screen: my items only, flat, big tap targets, nothing else. -->
+  <!-- ========================= Shop mode (4g) ========================= -->
   @if (shopping.myItems().length === 0) {
     <div class="text-center py-8">
-      <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-1">Nothing assigned to you</p>
-      <p class="text-sm text-gray-500 dark:text-gray-400">
-        Items someone assigns to you show up here as a checklist for the store.
-      </p>
+      <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-1">Nothing on your list</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400">Items assigned to you show up here.</p>
     </div>
   } @else {
-    <ul aria-label="Your shopping items" class="space-y-1">
+    <!-- The progress block: ring + the two numbers that matter in an aisle. -->
+    <div class="flex items-center gap-4 mb-5">
+      <svg viewBox="0 0 64 64" class="h-16 w-16 shrink-0 -rotate-90" aria-hidden="true">
+        <circle cx="32" cy="32" r="28" fill="none" stroke-width="3.5" class="stroke-gray-200 dark:stroke-gray-800" />
+        <circle
+          cx="32" cy="32" r="28" fill="none" stroke-width="3.5" stroke-linecap="round"
+          class="stroke-indigo-600 transition-[stroke-dashoffset] duration-300 motion-reduce:transition-none"
+          [attr.stroke-dasharray]="RING_CIRCUMFERENCE"
+          [attr.stroke-dashoffset]="ringOffset()"
+        />
+      </svg>
+      <div class="relative -ml-[4.75rem] h-16 w-16 shrink-0 flex items-center justify-center pointer-events-none">
+        <span class="text-[13px] font-bold text-gray-900 dark:text-gray-100 tabular-nums">{{ shopChecked() }}/{{ shopTotal() }}</span>
+      </div>
+      <div class="min-w-0">
+        <p class="text-[17px] font-bold text-gray-900 dark:text-gray-100">
+          {{ shopping.myUncheckedCount() }} {{ shopping.myUncheckedCount() === 1 ? 'item' : 'items' }} left
+        </p>
+        <p class="text-[13px] text-gray-500 dark:text-gray-400">
+          Assigned to you across {{ shopping.myListCount() }} {{ shopping.myListCount() === 1 ? 'list' : 'lists' }}
+        </p>
+      </div>
+    </div>
+
+    @if (shopping.myUncheckedCount() === 0) {
+      <div class="text-center py-6 mb-2">
+        <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-1">All done 🎉</p>
+        <button
+          type="button"
+          (click)="view.set('lists')"
+          class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 py-2 px-3"
+        >
+          Back to lists
+        </button>
+      </div>
+    }
+
+    <ul aria-label="Your shopping items" class="space-y-2">
       @for (item of shopping.myItems(); track item.id) {
         <li>
-          <label class="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-gray-100 dark:hover:bg-gray-800/60 cursor-pointer">
+          <!-- The whole card is the tap target — the screen someone actually
+               holds in a store. Checked items sink (the store's sort) and dim,
+               staying visible for un-checking mistakes. -->
+          <label
+            class="flex items-center gap-3.5 rounded-2xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm px-4 py-4 cursor-pointer transition-opacity"
+            [class.opacity-55]="item.checkedAt !== null"
+          >
             <input
               type="checkbox"
               [checked]="item.checkedAt !== null"
               [disabled]="shopping.togglingIds().has(item.id)"
               (change)="toggle(item)"
-              class="h-6 w-6 rounded border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500"
+              class="h-7 w-7 rounded-lg border-2 border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500 shrink-0"
             />
             <span class="flex-1 min-w-0">
               <span
-                class="block truncate text-base"
+                class="block truncate text-[17px]"
                 [class]="item.checkedAt !== null ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'"
               >
-                <!-- The screen someone actually holds in a store, so the
-                     quantity leads the line rather than trailing it. -->
+                <!-- Quantity LEADS the line in bold (design 4g): "2 lb Coffee
+                     beans" is how a person reads an aisle list. -->
                 @if (quantityLabel(item); as label) {
-                  <span class="font-semibold tabular-nums">{{ label }}</span>
+                  <span class="font-bold tabular-nums">{{ label }}</span>
                 }
                 {{ item.name }}
               </span>
@@ -414,4 +361,288 @@
       }
     </ul>
   }
+}
+</div>
+
+<!-- New list moved to a FAB (design 5a), lists view only — you don't author in
+     the aisle. Timeline camera-FAB classes verbatim. -->
+@if (view() === 'lists' && !shopping.loadFailed()) {
+  <button
+    (click)="openNewListSheet()"
+    aria-label="New list"
+    aria-haspopup="dialog"
+    class="fixed right-5 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 h-14 w-14 rounded-[18px] bg-indigo-600 text-white shadow-lg shadow-indigo-600/40 flex items-center justify-center hover:bg-indigo-700 transition-colors"
+  >
+    <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+    </svg>
+  </button>
+}
+
+<!-- The new-list name sheet (was an always-visible form above the lists). -->
+@if (newListSheetOpen()) {
+  <div class="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-4">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="closeNewListSheet()"></button>
+    <div
+      appModal
+      (dismiss)="closeNewListSheet()"
+      class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm p-5"
+    >
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400">New list</h3>
+        <button (click)="closeNewListSheet()" aria-label="Close" class="text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <form (ngSubmit)="addList()" class="space-y-3">
+        <div class="flex items-center gap-2">
+          <input
+            [(ngModel)]="newListName"
+            name="newListName"
+            type="text"
+            maxlength="80"
+            placeholder="General, Saturday dinner…"
+            aria-label="New list name"
+            data-modal-initial-focus
+            class="flex-1 min-w-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          <button
+            type="submit"
+            [disabled]="addingList() || !newListName.trim()"
+            class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+          >
+            Create
+          </button>
+        </div>
+        @if (shopping.actionError(); as error) {
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ error }}</p>
+        }
+      </form>
+    </div>
+  </div>
+}
+
+<!-- The smart add sheet (design 5b). -->
+@if (sheetList(); as list) {
+  <div class="fixed inset-0 z-20 flex items-end sm:items-center justify-center sm:p-4">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="closeAddSheet()"></button>
+    <div
+      appModal
+      (dismiss)="closeAddSheet()"
+      class="relative bg-white dark:bg-gray-900 rounded-t-3xl sm:rounded-2xl w-full sm:max-w-sm max-h-[85vh] overflow-y-auto p-5 pt-3"
+    >
+      <!-- Cosmetic handle: the sheet dismisses via ✕/backdrop/Esc (the
+           appModal contract), not a drag gesture. -->
+      <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-gray-300 dark:bg-gray-700" aria-hidden="true"></div>
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400 truncate">Add to {{ list.name }}</h3>
+        <button (click)="closeAddSheet()" aria-label="Close" class="text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form (ngSubmit)="commitAdd()" class="space-y-4">
+        <input
+          [ngModel]="sheetDraft()"
+          (ngModelChange)="onSheetDraftChange($event)"
+          name="sheetDraft"
+          type="text"
+          maxlength="120"
+          placeholder="What do you need?"
+          [attr.aria-label]="'Add an item to ' + list.name"
+          data-modal-initial-focus
+          class="w-full rounded-[14px] border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+        />
+
+        <!-- Suggest-as-you-type from the bundled grocery vocabulary. Real
+             buttons that ADD (labelled as such), carrying the sheet's current
+             quantity and assignee — what they do is what the commit label
+             says. Already-on-list terms are dimmed with a check. -->
+        @if (sheetSuggestions().length > 0) {
+          <div class="flex flex-wrap gap-1.5">
+            @for (suggestion of sheetSuggestions(); track suggestion.term) {
+              <button
+                type="button"
+                [disabled]="suggestion.onList"
+                (click)="addSheetSuggestion(suggestion)"
+                [attr.aria-label]="
+                  suggestion.onList
+                    ? suggestion.term + ' is already on this list'
+                    : 'Add ' + suggestion.term
+                "
+                [class]="
+                  suggestion.onList
+                    ? 'rounded-full border border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 text-xs font-medium px-3 py-1.5 cursor-not-allowed'
+                    : 'rounded-full border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-xs font-medium px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors'
+                "
+              >
+                {{ suggestion.onList ? '✓' : '+' }} {{ suggestion.term }}
+              </button>
+            }
+          </div>
+        }
+
+        <fieldset>
+          <legend class="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5">Quantity</legend>
+          <div class="flex items-center gap-3">
+            <button
+              type="button"
+              (click)="stepQty(-1)"
+              aria-label="Decrease quantity"
+              class="h-11 w-11 rounded-full border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors shrink-0"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4" />
+              </svg>
+            </button>
+            <input
+              [ngModel]="sheetQty()"
+              (ngModelChange)="sheetQty.set($event)"
+              name="sheetQty"
+              type="text"
+              inputmode="decimal"
+              maxlength="6"
+              placeholder="—"
+              aria-label="Quantity"
+              class="w-16 text-center text-xl font-bold tabular-nums rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <button
+              type="button"
+              (click)="stepQty(1)"
+              aria-label="Increase quantity"
+              class="h-11 w-11 rounded-full border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors shrink-0"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+            </button>
+            @if (sheetUnitVisible()) {
+              <select
+                [ngModel]="sheetUnit()"
+                (ngModelChange)="sheetUnit.set($event)"
+                name="sheetUnit"
+                aria-label="Unit"
+                class="text-xs shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 py-2 pl-2 pr-6"
+              >
+                <option value="">count</option>
+                @for (entry of unitGroups; track entry.group) {
+                  <optgroup [label]="entry.group">
+                    @for (unit of entry.units; track unit.value) {
+                      <option [value]="unit.value">{{ unit.value }}</option>
+                    }
+                  </optgroup>
+                }
+              </select>
+            }
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend class="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5">Who's buying it</legend>
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              (click)="sheetAssignee.set(null)"
+              [attr.aria-pressed]="sheetAssignee() === null"
+              class="flex items-center gap-2 rounded-full border px-3 py-1.5 min-h-11 text-xs font-semibold transition-colors"
+              [class]="
+                sheetAssignee() === null
+                  ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400'
+                  : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300'
+              "
+            >
+              <span class="h-6 w-6 rounded-full border-2 border-dashed border-current opacity-60"></span>
+              Anyone
+            </button>
+            @for (member of context.experience?.members ?? []; track member.id) {
+              <button
+                type="button"
+                (click)="sheetAssignee.set(member.id)"
+                [attr.aria-pressed]="sheetAssignee() === member.id"
+                class="flex items-center gap-2 rounded-full border px-3 py-1.5 min-h-11 text-xs font-semibold transition-colors"
+                [class]="
+                  sheetAssignee() === member.id
+                    ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400'
+                    : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300'
+                "
+              >
+                <span class="h-6 w-6 rounded-full text-white text-[10px] font-semibold flex items-center justify-center {{ member.color }}">
+                  {{ member.initials }}
+                </span>
+                {{ context.isMe(member) ? 'You' : member.displayName }}
+              </button>
+            }
+          </div>
+        </fieldset>
+
+        @if (shopping.actionError(); as error) {
+          <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ error }}</p>
+        }
+        @if (addedFlash()) {
+          <p aria-live="polite" class="text-xs font-semibold text-emerald-700 dark:text-emerald-400 text-center">Added ✓</p>
+        }
+
+        <button
+          type="submit"
+          [disabled]="!sheetDraft().trim()"
+          class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-full px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+        >
+          {{ commitLabel() }}
+        </button>
+      </form>
+    </div>
+  </div>
+}
+
+<!-- The member picker behind the row avatar (design 5a) — replaces the old
+     per-row assign <select>. -->
+@if (assignPickerItem(); as item) {
+  <div class="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-4">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="closeAssignPicker()"></button>
+    <div
+      appModal
+      (dismiss)="closeAssignPicker()"
+      class="relative bg-white dark:bg-gray-900 rounded-2xl w-full sm:max-w-sm max-h-[70vh] overflow-y-auto p-4"
+    >
+      <h3 class="text-base font-bold text-gray-900 dark:text-gray-100 mb-3 truncate">Who's buying {{ item.name }}?</h3>
+      <div class="flex flex-col gap-1">
+        <button
+          type="button"
+          (click)="pickAssignee(null)"
+          class="flex items-center gap-3 rounded-xl px-3 py-2.5 min-h-11 text-left hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        >
+          <span class="h-7 w-7 rounded-full border-2 border-dashed border-gray-300 dark:border-gray-600 shrink-0"></span>
+          <span class="flex-1 text-sm text-gray-800 dark:text-gray-200">Anyone</span>
+          @if (item.assignedTo === null) {
+            <svg class="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          }
+        </button>
+        @for (member of context.experience?.members ?? []; track member.id) {
+          <button
+            type="button"
+            (click)="pickAssignee(member.id)"
+            class="flex items-center gap-3 rounded-xl px-3 py-2.5 min-h-11 text-left hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          >
+            <span class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ member.color }}">
+              {{ member.initials }}
+            </span>
+            <span class="flex-1 text-sm text-gray-800 dark:text-gray-200 truncate">
+              {{ context.isMe(member) ? 'You' : member.displayName }}
+            </span>
+            @if (item.assignedTo === member.id) {
+              <svg class="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            }
+          </button>
+        }
+      </div>
+    </div>
+  </div>
 }

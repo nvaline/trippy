@@ -100,8 +100,14 @@ export class ShoppingStore {
   readonly togglingIds = signal<ReadonlySet<string>>(new Set());
 
   /**
-   * The Shop view: everything assigned to me in this experience, unchecked
+   * The Shop view: everything the current user can check off, unchecked
    * first, then by name — the order a person works a list in a store.
+   *
+   * Widened from assigned-to-me-only to exactly `canCheck`'s set (design 4g,
+   * owner decision): items assigned to me PLUS unassigned items I added. The
+   * mock asked for "plus Anyone items"; the permission model narrows that to
+   * the Anyone items whose check the server would actually accept, so the
+   * aisle view never offers a press that errors.
    */
   readonly myItems = computed<MyShoppingItem[]>(() => {
     const me = this.authService.userId();
@@ -109,7 +115,7 @@ export class ShoppingStore {
       return [];
     }
     return this.lists()
-      .flatMap((list) => list.items.filter((item) => item.assignedTo === me).map((item) => ({ ...item, listName: list.name })))
+      .flatMap((list) => list.items.filter((item) => this.canCheck(item)).map((item) => ({ ...item, listName: list.name })))
       .sort((a, b) => {
         if ((a.checkedAt === null) !== (b.checkedAt === null)) {
           return a.checkedAt === null ? -1 : 1;
@@ -119,6 +125,9 @@ export class ShoppingStore {
   });
 
   readonly myUncheckedCount = computed(() => this.myItems().filter((item) => item.checkedAt === null).length);
+
+  /** How many lists the Shop view spans — the progress ring's "across M lists" line. */
+  readonly myListCount = computed(() => new Set(this.myItems().map((item) => item.listId)).size);
 
   /**
    * Whether the RPC would let the current user check this item — the
@@ -244,12 +253,18 @@ export class ShoppingStore {
    * The quantity pair is optional and travels TOGETHER — a unit without a
    * quantity is refused by `shopping_items_unit_needs_quantity`, so the
    * caller cannot be trusted to have supplied only one.
+   *
+   * `assignedTo` rides the same INSERT (design 5b's assign-as-you-add): the
+   * insert policy has always validated `assigned_to` membership on insert —
+   * only the UPDATE path is column-pinned — so this is one write, not
+   * add-then-assign, and the assignment-notification trigger fires once.
    */
   async addItem(
     listId: string,
     name: string,
     quantity: number | null = null,
     unit: string | null = null,
+    assignedTo: string | null = null,
   ): Promise<boolean> {
     const me = this.authService.userId();
     const trimmed = name.trim();
@@ -268,6 +283,7 @@ export class ShoppingStore {
         // A dangling unit is a constraint violation, so it is dropped here
         // rather than sent to be refused.
         unit: quantity === null ? null : unit,
+        assigned_to: assignedTo,
       });
     if (error) {
       await this.reconcile(error);

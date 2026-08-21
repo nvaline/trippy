@@ -304,6 +304,7 @@ export function shoppingStoreStub(overrides: Partial<PublicSurface<ShoppingStore
     togglingIds: signal(new Set<string>()),
     myItems: signal([]),
     myUncheckedCount: signal(0),
+    myListCount: signal(0),
     myUserId: signal(null),
     canCheck: () => false,
     refresh: unused('refresh'),

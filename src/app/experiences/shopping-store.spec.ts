@@ -85,7 +85,7 @@ describe('ShoppingStore', () => {
     ];
   });
 
-  it('builds the Shop view from my assignments only, across lists', async () => {
+  it('builds the Shop view from what I can check, across lists', async () => {
     const store = build();
     await settle();
 
@@ -93,6 +93,34 @@ describe('ShoppingStore', () => {
     // quiet failure this spec exists to catch.
     expect(store.myItems().map((item) => item.id)).not.toContain('i2');
     expect(store.myItems().length).toBe(3);
+  });
+
+  it('includes an unassigned item I added, and excludes an unassigned one I did not (design 4g)', async () => {
+    // The widened filter is exactly canCheck's rule: the aisle view offers
+    // every press the server would accept and none it would refuse.
+    listRows = [
+      {
+        id: 'l1',
+        name: 'General',
+        created_by: 'me',
+        shopping_items: [
+          { id: 'a1', name: 'ice', added_by: 'me', assigned_to: null, quantity: null, unit: null, checked_at: null, checked_by: null, created_at: '2026-08-10T01:00:00Z' },
+          { id: 'a2', name: 'limes', added_by: 'other', assigned_to: null, quantity: null, unit: null, checked_at: null, checked_by: null, created_at: '2026-08-10T02:00:00Z' },
+        ],
+      },
+    ];
+    const store = build();
+    await settle();
+
+    expect(store.myItems().map((item) => item.id)).toEqual(['a1']);
+    expect(store.myUncheckedCount()).toBe(1);
+  });
+
+  it('counts the distinct lists the Shop view spans', async () => {
+    const store = build();
+    await settle();
+
+    expect(store.myListCount()).toBe(2);
   });
 
   it('orders the Shop view unchecked first, then by name', async () => {

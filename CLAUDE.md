@@ -1839,6 +1839,68 @@ dot-visible-from-another-tab half (probe data was already cleaned; it rests on t
 drives a real router) and the FAB's add-expense submit (opened and cancelled live; the form
 itself is unchanged and spec-covered). No migration — client-only, no ordering constraint.
 
+**The shopping tab is design 5a/5b/4g (2026-08-20): calm lists, a smart add sheet, and a real
+shop mode — client-only, no migration.** The fifth Claude-web handoff
+(`design/shopping/README.md` + three mocks): per-row clutter (assign `<select>`, qty badge,
+inline add form + suggestion strip per list, always-visible New-list form) became avatar-tap
+assignment, quantity folded into the name, per-list progress bars, one "Add an item" row opening
+a bottom sheet (suggestions + stepper + assignee chips + a live summarizing commit button), New
+list on a FAB, and Shop mode with a progress ring and quantity-led aisle cards. Owner decisions
+at the two real forks (AskUserQuestion): **Shop mode widened to exactly `canCheck()`'s set**
+(assigned to me + unassigned items I added — the mock's "Anyone items" narrowed to the ones the
+server would actually let this viewer check), and **add-sheet suggestion chips ADD immediately**
+(house precedent kept over the mock's fill-the-field). Six things worth not rediscovering:
+
+- **Assign-as-you-add is ONE insert, not add-then-assign.** The `shopping_items` INSERT policy
+  has always validated `assigned_to` membership on insert — only the UPDATE path is
+  column-pinned — so `addItem` gained an optional `assignedTo` and the assignment-notification
+  trigger fires exactly once. The same schema-anticipated-it shape as chat's share-an-event.
+- **Stale premises routed around:** "existing swipe/long-press item actions" (none exist —
+  delete stays the adder-only ✕; quantity editing's entry moved onto the name·qty text, editor
+  unchanged), "expense linking" (no such link anywhere in shopping), the mock's own tab header
+  (duplicate shell chrome, the chat/expenses precedent), ghost autocomplete inside the input
+  (the chips beneath deliver the same completions from the same source; a text overlay aligned
+  with an input is a rendering hazard across four themes), and drag-down sheet dismissal (house
+  sheets dismiss via ✕/backdrop/Esc — a cosmetic handle renders, no gesture code).
+- **The "Added ✓" flash is cleared by the next keystroke, not a timer — and the reason is the
+  test harness, stated in the code.** `whenStable()` waits out zone macrotasks, so a 1500ms
+  flash timer would hold every sheet spec open for 1.5s AND clear the flash before the
+  assertion. "Visible until you start the next item" is also the honest lifetime. Found by the
+  spec failing, not foreseen.
+- **A truncating span defeats a bounding-rect overflow check.** The phone-containment helper
+  measures `getBoundingClientRect().right` of descendants; the name's quantity suffix lives
+  INSIDE an `overflow:hidden` truncate span, so its rect legitimately extends past the clip and
+  reads as overflow. The row spec measures controls only (input/select/button) — clipped-by-
+  design text is not an escape.
+- **The sheet's error placement follows the expenses tab's F-240 guard**: each sheet renders
+  `actionError` beside its own form, and the top-of-tab copy hides while a sheet is open, so
+  one refusal is never two simultaneous alerts.
+- **The commit label is the mock's best idea and it is all computed**: "Add 12 eggs · you're
+  buying" from four signals (`sheetDraft/sheetQty/sheetUnit/sheetAssignee`), with a bare count
+  rendered as a plain number ("Add 12 eggs") rather than the row-badge convention ("12×") —
+  a badge convention is not a sentence convention. Assignee survives across commits within one
+  open (batches skew to one buyer); quantity clears per item.
+
+Mutation-verified in three runs, each caught by exactly its predicted spec: the widened Shop
+filter narrowed back (→ the new store spec), the commit label's quantity frozen (→ the live-
+summary spec), and the picker assigning null instead of the tapped member (→ the picker spec).
+
+Full gate green by exit code: lint, both typechecks, **1167 specs** (twice, different random
+orders — shopping's suites went 58 → 67), **179 script tests** (form-contract's two registered
+shopping forms moved into the sheets and stayed valid; the three new sheets follow
+modal-dismiss's pairing), build **600.95 kB raw / 150.19 kB transfer** (the standing 600 kB
+warning), `verify:deploy`, `db:check-sync`. Live-walked on dev end to end: FAB → name sheet →
+"Walk Probe" arriving auto-expanded; the add sheet's field focused on open, stepper → unit
+select appearing, "You" chip flipping the live label ("Add 2 egg · you're buying"), the
+"+ eggs" chip adding with that quantity and assignee ("eggs · 2×" behind the sheet, Shop badge
+(2)→(3), "Added ✓", assignee kept); avatar-tap → picker (roster + Anyone, current
+check-marked) → Anyone; Shop mode's ring 0/3 → 1/3 on a whole-card check with the row sinking
+dimmed+struck — **including the widened filter live: unassigned "2× eggs" (added by me) on my
+aisle list**; the completed list's emerald "All done" header + full emerald bar; delete-list
+confirm cleaning the probe up. Dev left as found. **Not live-verified**: the all-done Shop
+celebration and the empty-shop state (would have required checking off another member's real
+dev items — both rest on specs).
+
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured

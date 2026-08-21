@@ -10,11 +10,12 @@ import { shoppingStoreStub } from '../../../testing/store-stubs';
  * (`scripts/form-contract.test.mjs`): does the input survive, does the message
  * name the problem, is the message reachable?
  *
- * Two forms live in this template: add a list, and add an item to one. Both
- * refuse a blank without a round trip (the button is disabled), and on a
- * server failure both keep the typed text — the store clears drafts only on
- * success, which is F-239's whole lesson: a reset that runs on the rejection
- * path tells the user the app ate their entry.
+ * Two forms live in this template, both inside sheets since design 5a/5b: the
+ * new-list sheet behind the FAB, and the add sheet behind a list's "Add an
+ * item" row. Both refuse a blank without a round trip (the button is
+ * disabled), and on a server failure both keep the typed text — the store
+ * clears drafts only on success, which is F-239's whole lesson: a reset that
+ * runs on the rejection path tells the user the app ate their entry.
  */
 describe('shopping forms — what happens when the entry is refused', () => {
   let fixture: ComponentFixture<ShoppingTabComponent>;
@@ -58,11 +59,6 @@ describe('shopping forms — what happens when the entry is refused', () => {
 
     fixture = TestBed.createComponent(ShoppingTabComponent);
     fixture.detectChanges();
-
-    // The add-item form lives inside the expanded body now; lists land
-    // collapsed, so the item-form specs open General first.
-    (fixture.nativeElement.querySelector('button[aria-expanded]') as HTMLButtonElement).click();
-    fixture.detectChanges();
   });
 
   function input(label: string): HTMLInputElement {
@@ -75,7 +71,29 @@ describe('shopping forms — what happens when the entry is refused', () => {
     fixture.detectChanges();
   }
 
-  it('refuses a blank list without a round trip', () => {
+  /** The FAB → the new-list sheet. */
+  async function openNewListSheet(): Promise<void> {
+    (fixture.nativeElement.querySelector('button[aria-label="New list"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  /** Expand General, then its "Add an item" row → the add sheet. */
+  async function openAddSheet(): Promise<void> {
+    (fixture.nativeElement.querySelector('button[aria-expanded]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const addRow = Array.from(fixture.nativeElement.querySelectorAll('button')).find((b) =>
+      (b as HTMLButtonElement).textContent!.includes('Add an item'),
+    ) as HTMLButtonElement;
+    addRow.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('refuses a blank list without a round trip', async () => {
+    await openNewListSheet();
     // Disabled button, not a submit-then-error: blankness is knowable as you
     // type, and the store would just bounce it anyway.
     const button = input('New list name').closest('form')!.querySelector('button[type="submit"]') as HTMLButtonElement;
@@ -86,6 +104,7 @@ describe('shopping forms — what happens when the entry is refused', () => {
   });
 
   it('keeps the list name on screen when the store refuses it', async () => {
+    await openNewListSheet();
     type(input('New list name'), 'Saturday dinner');
     input('New list name').closest('form')!.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
@@ -94,23 +113,28 @@ describe('shopping forms — what happens when the entry is refused', () => {
 
     expect(addList).toHaveBeenCalledWith('Saturday dinner');
     expect(input('New list name').value).withContext('a refused entry must survive').toBe('Saturday dinner');
+    // The sheet stays open, so the message is reachable where the entry is.
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain("Couldn't create");
   });
 
-  it('refuses a blank item the same way', () => {
+  it('refuses a blank item the same way', async () => {
+    await openAddSheet();
     const button = input('Add an item to General').closest('form')!.querySelector('button[type="submit"]') as HTMLButtonElement;
     expect(button.disabled).toBeTrue();
   });
 
-  it('keeps a refused item in its own list’s input', async () => {
+  it('keeps a refused item in the sheet’s input', async () => {
+    await openAddSheet();
     type(input('Add an item to General'), 'charcoal');
     input('Add an item to General').closest('form')!.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
+    actionError.set("Couldn't add that item. Try again.");
     fixture.detectChanges();
 
-    // The quantity pair always travels, null when the form has none — the
-    // store's defaults exist for other callers, not to make this call shorter.
-    expect(addItem).toHaveBeenCalledWith('l1', 'charcoal', null, null);
+    // The quantity pair and the assignee always travel, null when the sheet
+    // has none — the store's defaults exist for other callers.
+    expect(addItem).toHaveBeenCalledWith('l1', 'charcoal', null, null, null);
     expect(input('Add an item to General').value).toBe('charcoal');
+    expect(fixture.nativeElement.querySelector('form [role="alert"]')?.textContent).toContain("Couldn't add");
   });
 });
