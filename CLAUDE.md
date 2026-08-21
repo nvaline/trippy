@@ -1455,6 +1455,74 @@ before reading the file on disk. **Mutate from a committed tree, or the revert i
 reads `zelle_handle` off `payment_handles_for`, and a client deployed first would call an RPC whose
 row shape lacks the column.
 
+**The itinerary tab is agenda + calendar (2026-08-20), and the member-filter dots are gone.**
+`itinerary-tab.component.ts`/`.html` were rewritten in place (no split into child components,
+matching the `photo-detail.component.ts` precedent — three guards elsewhere already hardcode exact
+tab file paths, so splitting would mean updating them for no README-mandated benefit). A small
+segmented toggle switches between a default **agenda list** (day chips, time-rail event cards with
+inline RSVP) and a **calendar grid** (3-day-visible, hour-rail, chevron-paged), persisted per
+experience the same versioned-localStorage way the member-filter dots it replaces used to be.
+Adding an event moved from a per-day inline "+" to a single FAB, matching the camera FAB's real
+fixed-position classes from the 1d timeline redesign verbatim rather than the mocks' own — both
+mocks fake the FAB's position with a `position:relative` wrapper around a bottom nav that has no
+equivalent in the real shell, which is genuinely in-flow. Client-only; no migration.
+
+Five things worth not rediscovering:
+
+- **The calendar's one-shot initial positioning is the one place a naive `effect()` would have
+  been wrong.** Scrolling to "today's day, or the trip's first day" and to the earliest event in
+  view only makes sense once, on entry — a plain `effect()` reading `itineraryDays()` directly
+  would re-run on every background refresh (F-113's re-read-per-nav pattern) and silently snap a
+  user's scroll position back after they had already paged or scrolled. Fixed with
+  `afterRenderEffect` (first use in this codebase), a `hasPositionedCalendar` flag as the actual
+  guard rather than the signals it reads, and `untracked()` around the reads that only compute the
+  position. `itinerary-calendar-paging.spec.ts` pins this by mutation: the first version of the
+  test itself was wrong — it asserted immediately after a background `itineraryDays()` re-emit
+  without awaiting the effect's post-render flush, so it passed even with the guard deleted
+  entirely. Awaiting `fixture.whenStable()` after the write was what made the mutation run
+  actually catch the regression.
+- **Nested `<button>`s aren't valid HTML, and an agenda card needs two independent tap targets.**
+  The card as a whole can't be one big button, because Accept/Decline (or nothing, for a public
+  event the user isn't part of) has to sit inside it too. The open-the-item-modal button wraps only
+  the title and meta line — the RSVP row is a sibling, not a child — which is also exactly what the
+  handoff's own wording says ("tapping a card, outside its buttons, opens...").
+- **A public event the user isn't part of at all is a real fourth case the handoff doesn't name.**
+  It named three third-row states (attending, invited, private); a member who is neither invited
+  nor the owner still sees that event's block in today's grid and still needs Join reachable. The
+  agenda card renders no third row for it rather than inventing a state — title and meta only, tap
+  still opens the unchanged item-detail modal where Join lives.
+- **`formatDateRange` already existed and did exactly what the calendar's week-range label
+  needed** — same-month collapsing, single-date handling — caught only by testing live against a
+  real one-day trip, where a first draft's own duplicate helper printed "Aug 1 – 1" instead of
+  "Aug 1". Deleted the duplicate and the header now calls the existing, already-covered function
+  instead of carrying a second copy of the same date logic.
+- **`ROW_HEIGHT` changed from 48 to 56 for the calendar, and agenda doesn't use it at all** — the
+  mock's explicit row height, with zero shared-value conflict since agenda flows as a plain list
+  rather than absolutely-positioned blocks. The hour rail also narrowed to 36px with a new compact
+  `calendarHourLabel()` ("8A", "12P"), replacing the wider `hourLabel()` ("8 AM") that nothing else
+  used.
+
+`itinerary-add-form.spec.ts` needed no changes — its `ExperienceContext` stub has no `days()`
+method, which is what confirmed the day list should come from `itinerary.itineraryDays()` rather
+than `context.days()`, and the FAB carries the same `aria-label="Add event"` the old per-day button
+did. Four new spec files (`itinerary-view-toggle`, `itinerary-agenda-day-chips`,
+`itinerary-agenda-card-states`, `itinerary-calendar-paging`) drive real scroll and layout — this
+repo runs Karma against real ChromeHeadless, so `scrollIntoView`, `scrollBy` and scroll-position
+math are genuinely exercised, not stubbed around, the same way `dashboard-invite-carousel.spec.ts`
+already does for its own carousel.
+
+**1111 specs** at the time this branch was written, against a `main` that did not yet have Zelle.
+Merging onto `main` after Zelle landed (#83) brings the total to **1138 specs** — re-measured
+here rather than left stale, twice in different random orders — **179 script tests**, lint, both
+typechecks, build **597.85 kB raw / 149.76 kB transfer**, `verify:deploy`, `db:check-sync` — green
+by exit code. Live-walked on dev against the seeded six-day Kyoto trip: agenda's default day,
+chip selection, the calendar's
+6-column grid with real chevron paging across the full window (Aug 8–10 → Aug 11–13, both
+directions), the FAB pre-filling the leading visible day in calendar view and the selected day in
+agenda view, the unchanged item-detail modal (edit/delete/who's-going/invite-picker) opening
+correctly through the new agenda card, the trippy theme repainting the toggle's active segment
+correctly (no hardcoded gradient), and toggle persistence surviving a real page reload.
+
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured

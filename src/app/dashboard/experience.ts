@@ -39,8 +39,9 @@ export type MemberRole = 'owner' | 'admin' | 'member';
  * 2.54, teal 2.49, amber **2.15** (F-087). `-600` does not rescue it either —
  * amber only reaches 3.19. At `-700` all eight pass, amber worst at 5.02.
  *
- * The two non-text uses — the itinerary's member-filter dots — inherit the
- * darker shade and are unharmed by it.
+ * The itinerary's member-filter dots were the one non-text use and inherited
+ * the darker shade unharmed; they're gone as of the agenda/calendar redesign,
+ * so every remaining use genuinely puts text on the color.
  *
  * Literal class names, never derived by string replacement: Tailwind's JIT only
  * emits classes it can find in the source, so a computed

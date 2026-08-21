@@ -1,9 +1,27 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ItineraryItem, blockColorForId, formatDayHeader, formatTime, timeToMinutes } from '../../dashboard/experience';
+import {
+  ItineraryItem,
+  blockColorForId,
+  formatDateRange,
+  formatDayHeader,
+  formatTime,
+  timeToMinutes,
+  todayLocalIsoDate,
+} from '../../dashboard/experience';
 import { ExperienceContext } from '../experience-context';
 import { ItineraryStore } from '../itinerary.store';
-import { isMemberVisible, parseHiddenMemberIds, toggleMemberHidden } from './member-filter';
 import { ModalDirective } from '../../shared/modal.directive';
 
 interface ItineraryLayoutEntry {
@@ -11,6 +29,8 @@ interface ItineraryLayoutEntry {
   left: string;
   width: string;
 }
+
+type ItineraryViewMode = 'agenda' | 'calendar';
 
 @Component({
   selector: 'app-itinerary-tab',
@@ -20,55 +40,216 @@ interface ItineraryLayoutEntry {
 })
 export class ItineraryTabComponent {
   protected readonly itinerary = inject(ItineraryStore);
+  protected readonly context = inject(ExperienceContext);
+
+  // ---- view mode (agenda / calendar toggle) ---------------------------------
+  //
+  // Persisted per experience, versioned like the member-filter key it
+  // replaces: `v1` so a later change in what the stored string means can't be
+  // misread under the old meaning.
+  private readonly viewModeStorageKey = `trippy-itinerary-view-v1:${this.context.experience?.id ?? ''}`;
+  protected readonly viewMode = signal<ItineraryViewMode>(
+    localStorage.getItem(this.viewModeStorageKey) === 'calendar' ? 'calendar' : 'agenda',
+  );
+
+  protected setViewMode(mode: ItineraryViewMode): void {
+    this.viewMode.set(mode);
+    localStorage.setItem(this.viewModeStorageKey, mode);
+  }
 
   constructor() {
     // Constructed per navigation; the store is not — this is what makes
     // switching tabs re-read instead of showing whatever was fetched on entry
     // into the experience (F-113).
     this.itinerary.refresh();
+
+    // The agenda's default day: today, if the trip is currently in progress,
+    // else the first trip day. The null-check is the whole guard — once set,
+    // this never fires again even when itineraryDays() updates again on a
+    // later background refresh, so a manual chip tap is never overridden.
+    effect(() => {
+      const days = this.itinerary.itineraryDays();
+      if (days.length === 0 || this.selectedDay() !== null) {
+        return;
+      }
+      const experience = this.context.experience;
+      const today = todayLocalIsoDate();
+      const inRange = !!experience && experience.startDate <= today && today <= experience.endDate;
+      this.selectedDay.set(inRange ? today : days[0].date);
+    });
+
+    // The selected day chip scrolls into view every time selection changes —
+    // that re-firing is wanted, unlike the calendar's one-shot positioning
+    // below.
+    afterRenderEffect(() => {
+      const date = this.selectedDay();
+      const row = this.chipRow()?.nativeElement;
+      if (!date || !row) {
+        return;
+      }
+      row.querySelector<HTMLElement>(`[data-date="${date}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    });
+
+    // The calendar's initial window position and scroll, run exactly once
+    // per session (guarded by hasPositionedCalendar, not by the dependencies
+    // this effect reads) — a naive effect reading itineraryDays() directly
+    // would re-run on every background refresh and silently snap a user's
+    // scroll position back after they had already paged or scrolled. Reads
+    // used only to compute the position, not to decide whether to run, are
+    // wrapped in untracked() so they can't be what re-triggers this.
+    afterRenderEffect(() => {
+      if (this.hasPositionedCalendar || this.viewMode() !== 'calendar') {
+        return;
+      }
+      const days = this.itinerary.itineraryDays();
+      if (days.length === 0) {
+        return;
+      }
+      this.hasPositionedCalendar = true;
+
+      const experience = untracked(() => this.context.experience);
+      const today = todayLocalIsoDate();
+      const inRange = !!experience && experience.startDate <= today && today <= experience.endDate;
+      const startIndex = inRange ? Math.max(days.findIndex((d) => d.date === today), 0) : 0;
+      this.calendarWindowStart.set(startIndex);
+
+      const scroller = this.calendarScroller()?.nativeElement;
+      if (!scroller) {
+        return;
+      }
+      const columnWidth = this.calendarColumnWidth(scroller);
+      if (columnWidth) {
+        scroller.scrollLeft = startIndex * columnWidth;
+      }
+
+      const visibleDates = new Set(days.slice(startIndex, startIndex + this.CALENDAR_VISIBLE_DAYS).map((d) => d.date));
+      const earliestItem = days
+        .filter((d) => visibleDates.has(d.date))
+        .flatMap((d) => d.items)
+        .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime))[0];
+      if (earliestItem) {
+        scroller.querySelector<HTMLElement>(`[data-item-id="${earliestItem.id}"]`)?.scrollIntoView({ block: 'nearest' });
+      }
+    });
   }
-  protected readonly context = inject(ExperienceContext);
 
-  protected readonly addingForDate = signal<string | null>(null);
-  protected readonly titleError = signal<string | null>(null);
-  protected readonly timeError = signal<string | null>(null);
-  protected newItemTitle: string | null = '';
-  protected newItemStartTime: string | null = '08:00';
-  protected newItemEndTime: string | null = '09:00';
-  protected newItemPrivate = false;
-  protected readonly selectedInviteeIds = signal<Set<string>>(new Set());
+  // ---- agenda -----------------------------------------------------------------
 
-  protected readonly inviteCandidatesForNewItem = computed(() =>
-    (this.context.experience?.members ?? []).filter((m) => !this.context.isMe(m)),
-  );
+  protected readonly selectedDay = signal<string | null>(null);
+  private readonly chipRow = viewChild<ElementRef<HTMLElement>>('chipRow');
 
-  protected readonly ROW_HEIGHT = 48;
-  protected readonly MIN_EVENT_HEIGHT = 24;
+  protected selectDay(date: string): void {
+    this.selectedDay.set(date);
+  }
 
-  // v2: the stored value is now the set of *hidden* ids, not visible ones. The
-  // key is versioned so an old allow-list isn't read under the new meaning,
-  // which would invert every user's filter.
-  private readonly memberFilterStorageKey = `trippy-itinerary-filter-v2:${this.context.experience?.id ?? ''}`;
-  protected readonly hiddenMemberIds = signal<Set<string>>(
-    parseHiddenMemberIds(localStorage.getItem(this.memberFilterStorageKey)),
-  );
-
-  protected readonly filteredItineraryDays = computed(() => {
-    const hidden = this.hiddenMemberIds();
-    return this.itinerary.itineraryDays().map((day) => ({
-      date: day.date,
-      items: this.layoutDayItems(day.items.filter((item) => isMemberVisible(hidden, item.ownerId))),
-    }));
+  protected readonly selectedDayItems = computed<ItineraryItem[]>(() => {
+    const date = this.selectedDay();
+    if (!date) {
+      return [];
+    }
+    const day = this.itinerary.itineraryDays().find((d) => d.date === date);
+    return day ? this.sortByStart(day.items) : [];
   });
+
+  private sortByStart(items: ItineraryItem[]): ItineraryItem[] {
+    return [...items].sort(
+      (a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime) || timeToMinutes(a.endTime) - timeToMinutes(b.endTime),
+    );
+  }
+
+  /**
+   * Splits a "HH:MM" time into its clock face and AM/PM parts for the
+   * agenda card's stacked time column ("8:30" over "AM").
+   *
+   * Computed from the raw hour rather than by splitting formatTime()'s
+   * locale-formatted output — ICU inserts a narrow no-break space before
+   * AM/PM in some environments, which a plain `.split(' ')` would silently
+   * mis-parse.
+   */
+  protected timeParts(time: string): { clock: string; period: string } {
+    const [hourStr, minute] = time.split(':');
+    const hour = Number(hourStr);
+    const period = hour < 12 ? 'AM' : 'PM';
+    const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+    return { clock: `${displayHour}:${minute}`, period };
+  }
+
+  /** "8:30 – 10:00 AM" when both times share a period, else "11:00 AM – 1:00 PM". */
+  protected metaTimeRange(item: ItineraryItem): string {
+    const start = this.timeParts(item.startTime);
+    const end = this.timeParts(item.endTime);
+    if (start.period === end.period) {
+      return `${start.clock} – ${end.clock} ${end.period}`;
+    }
+    return `${start.clock} ${start.period} – ${end.clock} ${end.period}`;
+  }
+
+  protected visibleAttendees(item: ItineraryItem) {
+    return this.itinerary.attendingMembers(item).slice(0, 3);
+  }
+
+  protected extraAttendeeCount(item: ItineraryItem): number {
+    return Math.max(0, this.itinerary.attendingMembers(item).length - 3);
+  }
+
+  // ---- calendar -----------------------------------------------------------------
+
+  protected readonly ROW_HEIGHT = 56;
+  protected readonly MIN_EVENT_HEIGHT = 24;
+  protected readonly CALENDAR_VISIBLE_DAYS = 3;
+
+  protected readonly calendarWindowStart = signal(0);
+  private hasPositionedCalendar = false;
+  private readonly calendarScroller = viewChild<ElementRef<HTMLElement>>('calendarScroller');
+
+  protected readonly calendarRangeLabel = computed(() => {
+    const days = this.itinerary.itineraryDays();
+    if (days.length === 0) {
+      return '';
+    }
+    const start = this.calendarWindowStart();
+    const visible = days.slice(start, start + this.CALENDAR_VISIBLE_DAYS);
+    return formatDateRange(visible[0].date, visible[visible.length - 1].date);
+  });
+
+  protected readonly canPageCalendarBack = computed(() => this.calendarWindowStart() > 0);
+  protected readonly canPageCalendarForward = computed(
+    () => this.calendarWindowStart() + this.CALENDAR_VISIBLE_DAYS < this.itinerary.itineraryDays().length,
+  );
+
+  private calendarColumnWidth(scroller: HTMLElement): number {
+    return scroller.querySelector<HTMLElement>('[data-day-column]')?.offsetWidth ?? 0;
+  }
+
+  protected onCalendarScroll(event: Event): void {
+    const el = event.target as HTMLElement;
+    const columnWidth = this.calendarColumnWidth(el);
+    if (!columnWidth) {
+      return;
+    }
+    const maxStart = Math.max(0, this.itinerary.itineraryDays().length - this.CALENDAR_VISIBLE_DAYS);
+    const index = Math.round(el.scrollLeft / columnWidth);
+    this.calendarWindowStart.set(Math.max(0, Math.min(index, maxStart)));
+  }
+
+  protected pageCalendar(direction: -1 | 1): void {
+    const el = this.calendarScroller()?.nativeElement;
+    if (!el) {
+      return;
+    }
+    const columnWidth = this.calendarColumnWidth(el);
+    if (!columnWidth) {
+      return;
+    }
+    el.scrollBy({ left: direction * this.CALENDAR_VISIBLE_DAYS * columnWidth, behavior: 'smooth' });
+  }
 
   // Lays out a day's items so overlapping ones sit side by side instead of
   // fully covering each other. Events are chained into overlap groups (A
   // overlaps B, B overlaps C, ...) and each group gets its own column count,
   // so a busy afternoon doesn't narrow an unrelated morning event.
-  private layoutDayItems(items: ItineraryItem[]): ItineraryLayoutEntry[] {
-    const sorted = [...items].sort(
-      (a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime) || timeToMinutes(a.endTime) - timeToMinutes(b.endTime),
-    );
+  protected layoutDayItems(items: ItineraryItem[]): ItineraryLayoutEntry[] {
+    const sorted = this.sortByStart(items);
 
     const groups: ItineraryItem[][] = [];
     let group: ItineraryItem[] = [];
@@ -120,7 +301,7 @@ export class ItineraryTabComponent {
   }
 
   protected readonly hours = computed<number[]>(() => {
-    const items = this.filteredItineraryDays().flatMap((d) => d.items.map((entry) => entry.item));
+    const items = this.itinerary.itineraryDays().flatMap((d) => d.items);
     const startHours = items.map((item) => Number(item.startTime.split(':')[0]));
     const endHours = items.map((item) => {
       const [h, m] = item.endTime.split(':').map(Number);
@@ -133,26 +314,11 @@ export class ItineraryTabComponent {
     return Array.from({ length: end - start + 1 }, (_, i) => start + i);
   });
 
-  dayHeader(date: string): string {
-    return formatDayHeader(date);
-  }
-
-  time(time: string): string {
-    return formatTime(time);
-  }
-
-  hourLabel(hour: number): string {
-    const period = hour < 12 ? 'AM' : 'PM';
+  /** "8A", "9A", "12P" — the calendar rail's compact hour label. */
+  calendarHourLabel(hour: number): string {
+    const period = hour < 12 ? 'A' : 'P';
     const displayHour = hour % 12 === 0 ? 12 : hour % 12;
-    return `${displayHour} ${period}`;
-  }
-
-  weekdayLabel(date: string): string {
-    return new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' });
-  }
-
-  dayNumber(date: string): number {
-    return new Date(date + 'T00:00:00').getDate();
+    return `${displayHour}${period}`;
   }
 
   eventTop(item: ItineraryItem): number {
@@ -186,20 +352,56 @@ export class ItineraryTabComponent {
     return this.eventHeight(item) >= 40;
   }
 
+  // ---- shared -----------------------------------------------------------------
+
+  dayHeader(date: string): string {
+    return formatDayHeader(date);
+  }
+
+  time(time: string): string {
+    return formatTime(time);
+  }
+
+  weekdayLabel(date: string): string {
+    return new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' });
+  }
+
+  dayNumber(date: string): number {
+    return new Date(date + 'T00:00:00').getDate();
+  }
+
   openItem(item: ItineraryItem) {
     this.itinerary.openItem(item);
   }
 
-  isMemberVisible(memberId: string): boolean {
-    return isMemberVisible(this.hiddenMemberIds(), memberId);
-  }
+  /** The day a FAB tap targets: the selected agenda day, or the calendar's leading visible day. */
+  protected readonly fabTargetDate = computed<string | null>(() => {
+    if (this.viewMode() === 'agenda') {
+      return this.selectedDay();
+    }
+    return this.itinerary.itineraryDays()[this.calendarWindowStart()]?.date ?? null;
+  });
 
-  toggleMemberFilter(memberId: string): void {
-    this.hiddenMemberIds.update((ids) => {
-      const next = toggleMemberHidden(ids, memberId);
-      localStorage.setItem(this.memberFilterStorageKey, JSON.stringify([...next]));
-      return next;
-    });
+  // ---- add-event form -----------------------------------------------------------------
+
+  protected readonly addingForDate = signal<string | null>(null);
+  protected readonly titleError = signal<string | null>(null);
+  protected readonly timeError = signal<string | null>(null);
+  protected newItemTitle: string | null = '';
+  protected newItemStartTime: string | null = '08:00';
+  protected newItemEndTime: string | null = '09:00';
+  protected newItemPrivate = false;
+  protected readonly selectedInviteeIds = signal<Set<string>>(new Set());
+
+  protected readonly inviteCandidatesForNewItem = computed(() =>
+    (this.context.experience?.members ?? []).filter((m) => !this.context.isMe(m)),
+  );
+
+  protected openFab(): void {
+    const date = this.fabTargetDate();
+    if (date) {
+      this.startAddItem(date);
+    }
   }
 
   startAddItem(date: string) {
