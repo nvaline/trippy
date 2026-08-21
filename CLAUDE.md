@@ -1901,6 +1901,75 @@ confirm cleaning the probe up. Dev left as found. **Not live-verified**: the all
 celebration and the empty-shop state (would have required checking off another member's real
 dev items — both rest on specs).
 
+**The photo viewer pages VERTICALLY (2026-08-21), and the axis is now pinned by tests that can
+see it.** Owner-requested, client-only. `snap-x` → `snap-y`, the track became a flex COLUMN, and
+`onPagerScroll`/`syncPagerTo` moved from `scrollLeft`/`offsetLeft`/`clientWidth` to their vertical
+counterparts. Everything the design-1i entry above describes still holds — the route is still the
+single source of truth, `PAGER_SNAP_TOLERANCE_PX` still fires the handler exactly once on settle,
+`replaceUrl` still keeps twenty swipes off the history stack. Five things worth not rediscovering:
+
+- **`overscroll-y-contain` is load-bearing in a way its horizontal predecessor never was.** On the
+  old axis, overscroll containment stopped a flick past the last photo becoming a browser
+  back-navigation — a nuisance. On this one, an unconstrained pull past the FIRST photo chains to
+  the document and Chrome on Android turns it into **pull-to-refresh**, reloading the app out from
+  under someone looking at a picture. Nothing inherited a guard against that, so the axis spec
+  asserts the class explicitly and a mutation run confirmed dropping it turns exactly that spec red.
+- **The pager and the comment sheet now want the same gesture, and they are separated by WHERE it
+  starts, not by direction.** The sheet is a z-30 SIBLING of the track, not a descendant, so a drag
+  begun on its handle never reaches the pager's scroll container and vice versa. The
+  `Math.abs(dy) <= Math.abs(dx)` dominance test in `onSheetPointerMove` survives but its stated
+  reason did not — "a mostly-horizontal drag is someone reaching for the pager" is simply false
+  now; what the check still earns is the threshold, so an idle wobble on a tap cannot toggle the
+  detent. The expanded-sheet `overflow-y-hidden` lock got sharper too: without it, flicking up over
+  the photo to get back to the thread would page the photo instead. Verified live — 8 wheel ticks
+  over the photo with the sheet open moved nothing at all.
+- **`preventDefault` on the arrow keys went from tidy to necessary.** The track IS a vertical
+  scroll container, so Up/Down would scroll it natively *as well as* through the handler — one
+  press, two slides. Horizontally there was no such native behaviour to suppress. Up/Down are the
+  primary keys now; Left/Right are kept as aliases rather than retired, because removing a working
+  path costs a user something and gains nothing.
+- **The chevrons' original justification genuinely weakened, and they stayed anyway for a
+  different reason.** They existed because "a desktop mouse with no trackpad and no horizontal
+  scroll would have no way at all to change photos" — but a mouse wheel scrolls vertically, so that
+  desktop is no longer stranded. They stay because they are the only *visible* affordance (a wheel
+  is discoverable only by trying it) and because they are real `<a href>`s that work with JS off,
+  which no gesture does. Restacked as one up/down column on the right edge: up is up, and the
+  bottom of the screen is already spoken for by the caption block and the sheet's peek.
+- **Every pre-existing spec in `photo-detail-pager.spec.ts` was axis-BLIND.** They navigate by
+  keyboard, by chevron, or by driving the route — so the pager could have reverted to horizontal
+  with all of them green. The new `describe('the axis')` block is the part that would go red: it
+  asserts the container's classes, and it drives a REAL scroll against real layout (Karma runs
+  ChromeHeadless) rather than simulating one. Its mid-flight case reads `scrollTop` through a
+  defined getter rather than by assignment, because `snap-mandatory` re-snaps a programmatic scroll
+  and the real property therefore cannot be made to hold a between-points value.
+
+Mutation-verified in three runs, each caught by exactly its predicted spec: `scrollTop` read as
+`scrollLeft`, `overscroll-y-contain` dropped, and `preventDefault` removed from the arrows.
+
+Full gate green by exit code: lint, both typechecks, **1228 specs** (twice, different random
+orders — photo-detail's suites went 74 → 79), **179 script tests** (the three guards that hardcode
+`photo-detail.component.html` — signed-url-ttl's `(error)="…repair…"`, form-contract's exactly-3
+`<form>` tags, write-error-policy — all unaffected), build **601.91 kB raw / 150.34 kB transfer**
+(the standing 600 kB warning), `verify:deploy`, `db:check-sync`. Live-walked on dev against a
+real three-photo trip: computed style read `flex-direction: column`, `scroll-snap-type: y
+mandatory`, `overscroll-behavior-y: contain`, a vertical scroll range of 2430px and a **horizontal
+range of 0** — the old axis is gone rather than overridden; real wheel scrolls paged both
+directions with `scrollTop` landing on exact stride multiples and `history.length` never moving;
+the chevrons rendered down-only on the first photo, up-only on the last, both in the middle.
+
+**One live finding worth recording because it looks exactly like a bug and is not.** Keyboard
+paging moved the route but left the track parked, for many seconds. The cause is the harness, not
+the product: this automation surface renders the tab **occluded** — measured
+`document.visibilityState === 'hidden'` with **0 animation frames in a full second** — and
+`scrollTo({behavior:'smooth'})` is entirely rAF-driven, so it can never advance without frames.
+`behavior:'auto'` on the same element worked instantly, and spying on the call proved the component
+asks for exactly the right thing (`{top: 0, behavior:'smooth'}`, `left` never set). The wheel path,
+which goes through the compositor rather than rAF, was correct throughout. This is the same
+limitation the F-285 entry records for `onVisibilityChange`; the general lesson is that **anything
+rAF-driven — smooth scrolling, CSS animation callbacks, `scrollIntoView({behavior:'smooth'})` —
+cannot be verified from this browser automation surface**, and appears as a silent no-op rather
+than an error.
+
 **The timeline FAB asks camera-or-library before the picker opens (2026-08-21), and the answer
 is a media query rather than a user-agent guess — client-only.** The FAB was a `<label>` around
 one file input with no `capture`, on the reasoning that the OS picker already offers both. It
