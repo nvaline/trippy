@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -6,10 +6,27 @@ import { describeWriteError } from '../core/supabase-error';
 import { ExperienceService } from '../dashboard/experience.service';
 import { describeTripLength } from '../dashboard/experience';
 import { dateRangeValidator } from './date-range-validator';
+import { THUMBNAIL, downscaleImage } from './image-downscale';
 import { LocationAutocompleteComponent } from '../shared/location-autocomplete.component';
 import { Coordinates, GeocodingService } from '../map/geocoding.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from './member-invites.service';
+
+/** The timeline's own photo ceiling, mirrored so the cover refuses at the same size. */
+const MAX_COVER_BYTES = 15 * 1024 * 1024;
+
+/**
+ * A Blob as a `data:` URL. `FileReader` rather than `URL.createObjectURL` for
+ * the CSP reason on `coverPreview` below.
+ */
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
 
 @Component({
   selector: 'app-new-experience',
@@ -78,18 +95,100 @@ export class NewExperienceComponent {
     });
   }
 
+  // ---- cover photo ---------------------------------------------------------
+  //
+  // A cover is a row in `media` (F-086: `cover_media_id` references it, and
+  // `set_experience_cover` refuses media belonging to another trip), so a cover
+  // chosen here is uploaded into the new trip and IS one of its photos — it
+  // appears on the timeline like any other. There is no "cover-only" image
+  // without a schema change, and inventing one would mean a second storage path
+  // that the sweeper, the storage meter and the delete cascade all know nothing
+  // about.
+  //
+  // Everything about it happens AFTER the insert, because a media row needs an
+  // experience id. So it cannot be part of the create transaction, and a
+  // failure has to be reported rather than rolled back.
+
+  private readonly coverInput = viewChild<ElementRef<HTMLInputElement>>('coverInput');
+
+  /** The original file, uploaded at submit. Null when no cover was chosen. */
+  protected readonly coverFile = signal<File | null>(null);
+
+  /**
+   * A `data:` URL for the preview, not an object URL.
+   *
+   * `img-src` in the production CSP allows `self`, `data:` and the two Supabase
+   * origins — **not `blob:`** (only `media-src` carries that, for the video
+   * poster). `ng serve` sends no CSP at all, so an object URL would preview
+   * perfectly here and be blocked in production, which is the failure mode
+   * `verify:deploy` exists for. A data URL needs no CSP change.
+   */
+  protected readonly coverPreview = signal<string | null>(null);
+  protected readonly coverError = signal<string | null>(null);
+
+  /**
+   * Chosen at pick time rather than at submit: decoding the file is how we
+   * learn the browser can read it at all, so an HEIC this browser cannot open
+   * is refused while the user is still standing at the picker — the video
+   * poster's gate (F-147/F-140), applied to the one image on this screen.
+   */
+  protected async onCoverSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (!file) {
+      return;
+    }
+
+    this.coverError.set(null);
+
+    if (!file.type.startsWith('image/')) {
+      this.coverError.set('Choose an image for the cover.');
+      return;
+    }
+    if (file.size > MAX_COVER_BYTES) {
+      this.coverError.set('That image is over 15MB. Choose a smaller one.');
+      return;
+    }
+
+    const preview = await downscaleImage(file, THUMBNAIL);
+    if (preview.kind !== 'encoded') {
+      this.coverError.set("This browser can't open that image. Try a JPEG or PNG.");
+      return;
+    }
+
+    this.coverFile.set(file);
+    this.coverPreview.set(await blobToDataUrl(preview.blob));
+  }
+
+  protected chooseCover(): void {
+    this.coverInput()?.nativeElement.click();
+  }
+
+  protected removeCover(): void {
+    this.coverFile.set(null);
+    this.coverPreview.set(null);
+    this.coverError.set(null);
+  }
+
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
 
   /**
-   * Set when the trip was created but some invitations failed to send. The
-   * form is replaced by a panel with a "Go to trip" button, because the one
+   * Set when the trip was created but something after the insert did not land.
+   * The form is replaced by a panel with a "Go to trip" button, because the one
    * thing that must not exist in this state is a still-pressable Create button
    * over a trip that already exists — and navigating silently past a failed
    * invite would leave the user believing friends were asked who were not
    * (F-287's class: a screen contradicting what actually happened).
+   *
+   * The cover joins it rather than getting a panel of its own: both are
+   * best-effort work after the insert, and two competing "here is what went
+   * wrong" surfaces on one screen is F-240's shape.
    */
-  protected readonly createdWithInviteFailures = signal<{ id: string; failed: number } | null>(null);
+  protected readonly createdWithProblems = signal<{ id: string; failedInvites: number; coverFailed: boolean } | null>(
+    null,
+  );
 
   constructor() {
     // Gated re-read on page entry, same as the friends page itself: the chips
@@ -143,21 +242,29 @@ export class NewExperienceComponent {
       return;
     }
 
+    // No storage-cap pre-check, unlike TimelinePhotoStore.uploadPhotos: this
+    // trip is seconds old and holds nothing, so `experience_storage_bytes`
+    // would spend a round trip to be told zero.
+    const cover = this.coverFile();
+    const coverFailed = cover ? !(await this.experienceService.setCoverFromFile(experienceId, cover)) : false;
+
     // The creator is a member the moment the insert lands (the
     // handle_new_experience trigger), so these pass the members-can-invite
     // policy immediately; friendship is guaranteed by having picked from the
     // friends list, and the unique constraint cannot fire on a fresh trip. So
     // a rejection here is effectively "the network went away mid-flow".
     const selected = [...this.selectedFriendIds()];
+    let failedInvites = 0;
     if (selected.length > 0) {
       const results = await Promise.allSettled(
         selected.map((id) => this.memberInvitesService.invite(experienceId, id)),
       );
-      const failed = results.filter((r) => r.status === 'rejected').length;
-      if (failed > 0) {
-        this.createdWithInviteFailures.set({ id: experienceId, failed });
-        return;
-      }
+      failedInvites = results.filter((r) => r.status === 'rejected').length;
+    }
+
+    if (failedInvites > 0 || coverFailed) {
+      this.createdWithProblems.set({ id: experienceId, failedInvites, coverFailed });
+      return;
     }
 
     // With nobody invited in-app, the share link is the only way to bring the

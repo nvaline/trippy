@@ -391,6 +391,10 @@ export function experienceServiceStub(
     addExperience: unused('addExperience'),
     updateExperience: unused('updateExperience'),
     updateExperienceCoordinates: unused('updateExperienceCoordinates'),
+    // Resolves true rather than throwing: a suite that mounts the create form
+    // without opting into a cover should not have its submit path blow up on
+    // an enhancement it never asked for.
+    setCoverFromFile: () => Promise.resolve(true),
     deleteExperience: () => Promise.resolve(),
     getOrCreateInviteLink: unused('getOrCreateInviteLink'),
     revokeInviteLinks: () => Promise.resolve(),

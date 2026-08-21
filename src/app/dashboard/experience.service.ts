@@ -3,6 +3,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { clearOnUserChange } from '../core/user-scoped';
 import { RefreshGate } from '../experiences/refresh-gate';
 import { SignedUrlCache } from '../experiences/signed-url-cache';
+import { uploadPhotoObjects } from '../experiences/photo-upload';
 import {
   Experience,
   ExperienceMember,
@@ -404,6 +405,82 @@ export class ExperienceService {
     this._experiences.update((experiences) =>
       experiences.map((experience) => (experience.id === id ? { ...experience, latitude, longitude } : experience)),
     );
+  }
+
+  /**
+   * Uploads a file into an experience and makes it that trip's cover. Reports
+   * success rather than throwing.
+   *
+   * A cover is a row in `media` — `cover_media_id` references it, and
+   * `set_experience_cover` refuses media belonging to another trip (F-086) — so
+   * a cover chosen while creating a trip **is** one of its photos and appears on
+   * the timeline like any other. There is no cover-only image without a schema
+   * change, and inventing one would mean a second storage path that the sweeper,
+   * the storage meter and the delete cascade all know nothing about.
+   *
+   * It lives here rather than on the create form for a testing reason worth
+   * keeping: the form would otherwise have to inject `SupabaseService`, and a
+   * real Supabase client's timers make every `whenStable()` in that component's
+   * suites time out — measured, as a hung runner rather than a failure. Every
+   * suite that mounts the form already stubs this service.
+   *
+   * Three steps that must all land, in a forced order: the objects have to exist
+   * before a row can name them, and the row before the RPC will accept its id.
+   * A half-finished attempt leaves an orphaned object, which the daily storage
+   * sweep collects (F-266) — the same tolerance `uploadPhotos` was given, and
+   * the reason that sweeper exists.
+   */
+  async setCoverFromFile(experienceId: string, file: File): Promise<boolean> {
+    const { data: userData } = await this.supabase.client.auth.getUser();
+    const userId = userData.user?.id;
+    if (!userId) {
+      return false;
+    }
+
+    const uploaded = await uploadPhotoObjects(this.supabase.client, file, experienceId);
+    if (uploaded.kind !== 'prepared') {
+      return false;
+    }
+
+    const { data: inserted, error: insertError } = await this.supabase.client
+      .from('media')
+      .insert({
+        experience_id: experienceId,
+        uploaded_by: userId,
+        storage_path: uploaded.storagePath,
+        thumb_path: uploaded.thumbPath,
+        media_type: 'photo',
+      })
+      .select('id')
+      .single();
+
+    if (insertError || !inserted) {
+      return false;
+    }
+
+    const { error: coverError } = await this.supabase.client.rpc('set_experience_cover', {
+      p_experience_id: experienceId,
+      p_media_id: inserted.id,
+    });
+    if (coverError) {
+      // The least costly of the three failures: the photo is on the timeline,
+      // and the cover can be set from it in two taps.
+      return false;
+    }
+
+    // Patch the cached row the same way updateExperienceCoordinates does, so
+    // the dashboard shows the cover on the way back rather than after whatever
+    // refresh happens to come next. `coverUrl` stays null on purpose — signing
+    // happens in load(), and inventing a URL here would put a second signing
+    // path beside the one SignedUrlCache owns.
+    this._experiences.update((experiences) =>
+      experiences.map((experience) =>
+        experience.id === experienceId
+          ? { ...experience, coverPath: uploaded.thumbPath ?? uploaded.storagePath, coverUrl: null }
+          : experience,
+      ),
+    );
+    return true;
   }
 
   /**

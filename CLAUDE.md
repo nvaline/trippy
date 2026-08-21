@@ -2022,6 +2022,7 @@ dismissed it opening nothing and returned focus to the FAB, and it renders corre
 trippy and light themes. **Not live-verified**: an actual camera capture and an actual file
 selection, for the reason above — the OS picker cannot be driven from here.
 
+
 **The password has its own sheet, and the gate on it measures length rather than truth
 (2026-08-21) — client-only.** The change-password form sat open at the bottom of the profile
 screen; it is now a Security row opening a full-height sheet with the theme picker's chrome exactly
@@ -2132,6 +2133,64 @@ then the sheet **reopened** and the row moved "Nobody blocked" → **"2 people"*
 listed — which is the only real proof of the re-read on open — then both removed through the sheet's
 own Unblock buttons, the row back to "Nobody blocked", and **zero rows left on the server**. Empty
 state, focus landing on Back, and the light theme also checked.
+
+
+
+**A trip can be created with a cover photo (2026-08-21) — client-only, and the constraint is the
+interesting part.** `/experiences/new` opens with a cover picker above the name field. Five things
+worth not rediscovering:
+
+- **A cover IS a timeline photo, necessarily.** `cover_media_id` references `media`, and
+  `set_experience_cover` refuses media belonging to another trip (F-086) — so a cover chosen at
+  create time is uploaded into the new trip and appears on its timeline like any other photo. There
+  is no cover-only image without a schema change, and inventing one would mean a second storage path
+  that the sweeper (F-266), the storage meter (F-258) and the delete cascade all know nothing about.
+  The picker says so in as many words: *"Optional · it joins the trip's photos too."*
+- **Everything happens AFTER the insert**, because a `media` row needs an experience id. So it
+  cannot be part of the create and a failure has to be *reported* rather than rolled back — it joins
+  the existing post-create panel that already handled failed invites, rather than getting a second
+  competing "here is what went wrong" surface (F-240). `createdWithInviteFailures` became
+  `createdWithProblems`.
+- **`photo-upload.ts` is the extraction that made this possible.** `TimelinePhotoStore` is provided
+  at the experience shell and reads `ExperienceContext`, so it is unreachable from a page where no
+  experience exists yet. Nothing about the downscale, the F-147 decode gate or the thumbnail was
+  shell-specific; they were only *hosted* there. A second copy would have drifted the first time one
+  of those rules changed.
+- **The upload lives on `ExperienceService`, not the form, and the reason was measured.** Injecting
+  `SupabaseService` into the component built a real Supabase client, whose timers hang every
+  `whenStable()` in the run — it surfaced as a **disconnected Karma runner** and five unrelated
+  create-form specs failing, not as anything naming the cause. Every suite that mounts the form
+  already stubs `ExperienceService`, and `PublicSurface<T>` then caught the new method in
+  `store-stubs.ts` alone (F-285 working as designed).
+- **The preview is a `data:` URL, not an object URL.** `img-src` allows `'self'`, `data:` and the
+  two Supabase origins — **not `blob:`**; only `media-src` carries that, for the video poster. `ng
+  serve` sends no CSP, so an object URL previews perfectly here and is blocked in production, which
+  is exactly the class `verify:deploy` exists for. A spec pins the scheme.
+
+Refusals happen at **pick** time — wrong type, over 15MB, or undecodable by this browser — because
+discovering any of them after the trip exists leaves nothing to do but apologise. The decode doubles
+as the preview, so it costs nothing extra.
+
+Two process notes from the mutation run. The first attempt **did not compile**: two mutations
+inverted `kind !== 'prepared'` / `kind !== 'encoded'` checks, which broke TypeScript's discriminated-
+union narrowing at the very next line, so the build failed and *nothing ran*. **A mutation must
+still typecheck to be a mutation** — pick ones that change behaviour, not ones that change types.
+The rerun's five each turned exactly their own spec red. And `git add -A` swept three untracked
+`design/expenses/add-expense*` files the owner had dropped in into the commit; they were removed and
+left untracked. **Stage what you wrote.**
+
+**1258 specs** (up from 1243), **179 script tests**, lint, both typechecks, build **604.32 kB raw /
+150.79 kB transfer** (the standing 600 kB warning), `verify:deploy`, `db:check-sync` — green by exit
+code. Live-walked on dev end to end: an undecodable file refused at the picker with nothing
+accepted, then a real canvas-made JPEG previewed as `data:image/jpeg;base64` (19,106 bytes in, a
+4,235-byte preview), a trip created with it, and the server confirming
+`experiences.cover_media_id === media[0].id` with both objects written under the trip's prefix. The
+banner, the timeline's "Today · 1 photo" tile and the dashboard row all rendered it; the probe trip
+was then deleted through the real two-step confirm, leaving **zero experience and zero media rows**.
+The file is handed to the input directly, because a real OS file dialog is modal and hangs the
+automation — the same substitution the timeline FAB walk needed. One false alarm worth recording: on
+a cold load the banner and tile render **blank for a moment** while the signed URLs are in flight.
+That is the round trip, not a defect.
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
