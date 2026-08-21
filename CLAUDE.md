@@ -1901,6 +1901,56 @@ confirm cleaning the probe up. Dev left as found. **Not live-verified**: the all
 celebration and the empty-shop state (would have required checking off another member's real
 dev items — both rest on specs).
 
+**The password has its own sheet, behind a server-verified gate (2026-08-21), and it is
+client-only.** The change-password form sat open at the bottom of the profile screen; it is now a
+Security row opening a full-height sheet with the theme picker's chrome exactly — owner-requested
+("its own page similar to Appearance", and Appearance is a sheet that presents as a page, so that
+is the pattern matched rather than a new route). Two steps, plus a confirmation field. Five things
+worth not rediscovering:
+
+- **The gate is verified against the server, by owner decision at the fork.** The cheap version —
+  enabling the new-password fields once the current-password box is non-empty — reports a wrong
+  password only after three fields *nobody can read back* have been filled in. Verifying up front
+  costs one extra auth request per password change, which is a rare action, against a per-IP
+  sign-in budget of 30 per 5 minutes.
+- **`changePassword` still verifies too, and that is not redundant.** `verifyCurrentPassword` was
+  extracted from it rather than moved out of it. An unlocked UI is an affordance, not a boundary,
+  and the affordance can go stale — the password can change elsewhere between the two steps.
+  Keeping the check inside the write is what makes `changePassword` safe to call on its own, which
+  is what **F-131** is actually about. The spec that pins this is the one asserting it is still
+  handed BOTH passwords.
+- **The match rule is a validator on the GROUP, not on the confirm control.** A mismatch is a
+  relationship between two values, and a validator attached to one field re-runs only when *that*
+  field changes — so editing the first box would leave a stale "these don't match" under the
+  second, or a stale absence of one. An empty confirm returns null rather than a mismatch, because
+  its own `required` already owns that case and two messages under one empty box is F-240's shape.
+- **The current password stays in its own control after step one advances**, rather than being
+  copied into a component field. One place a plaintext password lives, one thing to clear — and an
+  unmounted control cannot be edited into disagreeing with what was actually verified.
+- **A mutation exposed a spec that could not fail.** "Locks again and forgets the password when the
+  sheet is closed" asserted a DOM-observable property that `openPasswordSheet`'s own reset already
+  guarantees, so **deleting the close-side reset turned nothing red**. Both paths reset, which is
+  correct — the open one is UX (never resume mid-flow), the close one is hygiene (don't hold
+  plaintext in a still-mounted page). The fix was to split it: one spec for reopening locked, and
+  one that reaches past the template to the form controls, because once the fields unmount there is
+  no DOM left to read the value from. Re-run alone, that mutation now turns exactly that one spec
+  red. **A property guaranteed by two independent paths is invisible to a spec that watches only
+  their shared effect.**
+
+`form-contract.test.mjs` gains a second `profile.component.html` entry — both steps refuse for
+their own reasons (step one on the server's verdict, step two on the form's), and
+`profile-form-rejection.spec.ts` covers both. Mutation-verified across two runs, seven predicted
+specs red in the first and one in the second, each traced to its own mutation.
+
+**1234 specs** (up from 1223), **179 script tests**, lint, both typechecks, build **601.97 kB raw
+/ 150.38 kB transfer** (the standing 600 kB warning), `verify:deploy`, `db:check-sync` — green by
+exit code. Live-walked on dev at 360px: the Security row beside Appearance, the sheet opening with
+focus on the field, an empty submit refused, a **real** wrong-password round trip refused with
+"Email or password is incorrect." while the typed value survived and the new-password fields stayed
+absent, Escape dismissing, reopening clean and locked with the stale error gone, and the light
+theme. **Not live-walked: step two at all** — reaching it needs a correct password typed into a
+field, which this session does not do. Its rendering and the match rule rest on the specs and the
+mutation runs.
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured

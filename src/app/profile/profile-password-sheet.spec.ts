@@ -131,7 +131,7 @@ describe('profile — the password sheet', () => {
     expect(field('currentPassword')!.value).withContext('nothing to retype from').toBe('wrong');
   });
 
-  it('locks again and forgets the password when the sheet is closed', async () => {
+  it('reopens locked rather than resuming behind a gate passed earlier', async () => {
     openSheet();
     await unlock();
     expect(field('newPassword')).not.toBeNull();
@@ -142,10 +142,34 @@ describe('profile — the password sheet', () => {
 
     openSheet();
 
-    // A plaintext password must not survive the sheet it was typed into, and
-    // reopening must not resume behind a gate that was passed a while ago.
     expect(field('newPassword')).toBeNull();
     expect(field('currentPassword')!.value).toBe('');
+  });
+
+  it('forgets the typed password when the sheet closes, not when it next opens', async () => {
+    // Reaching past the template on purpose. Both open and close reset, so the
+    // spec above passes with the close-side reset deleted — it is the *open*
+    // that makes a reopened sheet look clean. The property being asserted here
+    // is that a plaintext password does not sit in a control of a still-mounted
+    // profile page after the user walks away from the sheet, and there is no
+    // DOM to read it from once the fields unmount.
+    const controls = fixture.componentInstance as unknown as {
+      verifyForm: { getRawValue(): { currentPassword: string } };
+      passwordForm: { getRawValue(): { password: string; confirmPassword: string } };
+    };
+
+    openSheet();
+    await unlock('my-real-password');
+    type('newPassword', 'long-enough-password');
+    type('confirmPassword', 'long-enough-password');
+    expect(controls.verifyForm.getRawValue().currentPassword).toBe('my-real-password');
+
+    button('Cancel')!.click();
+    fixture.detectChanges();
+
+    expect(controls.verifyForm.getRawValue().currentPassword).toBeFalsy();
+    expect(controls.passwordForm.getRawValue().password).toBeFalsy();
+    expect(controls.passwordForm.getRawValue().confirmPassword).toBeFalsy();
   });
 
   it('closes on Escape through the shared modal contract', async () => {
