@@ -74,7 +74,9 @@ describe('add expense — what happens when the entry is refused', () => {
   }
 
   async function openAdd(): Promise<void> {
-    button('Add expense').click();
+    // The FAB (design 1f) — found by its accessible name, since it carries no
+    // text of its own.
+    (fixture.nativeElement.querySelector('button[aria-label="Add expense"]') as HTMLButtonElement).click();
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();

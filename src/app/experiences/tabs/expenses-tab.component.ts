@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { ExperienceMember, formatDayHeader, todayLocalIsoDate } from '../../dashboard/experience';
 import { ExperienceContext } from '../experience-context';
 import {
+  SettlePair,
   Share,
   ShareValidation,
   SplitMethod,
@@ -34,6 +35,75 @@ export class ExpensesTabComponent {
 
   protected readonly adding = signal(false);
   protected readonly confirmingDeleteId = signal<string | null>(null);
+
+  // ---- design 1f: person-first layout state --------------------------------
+
+  /** History pill: false = expenses with anything unsettled, true = fully settled. */
+  protected readonly showHistory = signal(false);
+  /** The one expense whose split detail is expanded in place, or null. */
+  protected readonly expandedExpenseId = signal<string | null>(null);
+
+  protected toggleHistory(): void {
+    this.showHistory.update((on) => !on);
+    // The other list is a different set of rows; an expansion carried across
+    // would point at a row that is no longer on screen.
+    this.expandedExpenseId.set(null);
+  }
+
+  protected toggleExpanded(expenseId: string): void {
+    this.expandedExpenseId.update((current) => (current === expenseId ? null : expenseId));
+  }
+
+  /** The card's context line: the one expense it covers, or how many it aggregates. */
+  protected pairContext(pair: SettlePair): string {
+    return pair.descriptions.length === 1 ? pair.descriptions[0] : `${pair.descriptions.length} expenses`;
+  }
+
+  /** True while any split behind the card has a mark-paid in flight. */
+  protected pairSettling(pair: SettlePair): boolean {
+    const settling = this.expenses.settling();
+    return pair.splitIds.some((id) => settling.has(id));
+  }
+
+  protected markPairPaid(pair: SettlePair): void {
+    void this.expenses.markSplitsPaid(pair.splitIds);
+  }
+
+  /**
+   * The headline's direction sub-line, from the pair counts: "You owe 2
+   * people · pay below to settle", "3 people owe you", or both joined when
+   * traffic runs both ways. Null when there is nothing outstanding — the
+   * headline's own settled/empty states cover that.
+   */
+  protected readonly balanceSubline = computed<string | null>(() => {
+    const pairs = this.expenses.settlePairs();
+    const iOwe = pairs.filter((pair) => pair.direction === 'iOwe').length;
+    const owesMe = pairs.filter((pair) => pair.direction === 'owesMe').length;
+
+    const parts: string[] = [];
+    if (iOwe > 0) {
+      parts.push(`You owe ${iOwe} ${iOwe === 1 ? 'person' : 'people'} · pay below to settle`);
+    }
+    if (owesMe > 0) {
+      parts.push(`${owesMe} ${owesMe === 1 ? 'person owes' : 'people owe'} you`);
+    }
+    return parts.length > 0 ? parts.join(' · ') : null;
+  });
+
+  /** The progress bar's fill, 0–100. */
+  protected readonly progressPercent = computed(() => {
+    const { settled, total } = this.expenses.settledProgress();
+    return total > 0 ? Math.round((settled / total) * 100) : 0;
+  });
+
+  /** Per-expense "X of Y settled" for the compact rows; null when the expense has no non-payer shares. */
+  protected shareProgress(expense: Expense): { settled: number; total: number } | null {
+    const shares = expense.splits.filter((split) => split.memberId !== expense.paidById);
+    if (shares.length === 0) {
+      return null;
+    }
+    return { settled: shares.filter((split) => split.isPaid).length, total: shares.length };
+  }
 
   // ---- leaving for a payment app -------------------------------------------
   //
@@ -79,19 +149,19 @@ export class ExpensesTabComponent {
     this.expenses.refresh();
 
     // Fetch payment handles for whoever is on either side of an unsettled
-    // share, once there is one. Reads the two lists so it re-runs when
-    // settling changes who is involved; loadHandles skips ids it already has.
+    // share, once there is one. Reads the pairs so it re-runs when settling
+    // changes who is involved; loadHandles skips ids it already has.
     effect(() => {
-      const owedToMe = this.expenses.owedToMe();
+      const pairs = this.expenses.settlePairs();
       const mine = this.expenses.myUserId();
+      const anyOwesMe = pairs.some((pair) => pair.direction === 'owesMe');
       const counterparties = [
-        ...this.expenses.iOwe().map((entry) => entry.expense.paidById),
-        ...owedToMe.map((entry) => entry.split.memberId),
+        ...pairs.map((pair) => pair.counterpartyId),
         // My own, but only when someone owes me: that is the one case where
         // whether *I* have published a handle matters, and it is what lets
         // `myHandlesMissing` answer at all. payment_handles_for() always
         // returns the caller's own row.
-        ...(owedToMe.length > 0 && mine ? [mine] : []),
+        ...(anyOwesMe && mine ? [mine] : []),
       ];
       if (counterparties.length > 0) {
         void this.expenses.loadHandles(counterparties);

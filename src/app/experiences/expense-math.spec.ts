@@ -1,9 +1,13 @@
 import {
   ExpenseForBalance,
+  ExpenseForSettleUp,
   balanceParticipants,
   formatCents,
+  isFullySettled,
   netBalances,
   outstandingOnly,
+  settleUpPairs,
+  settledShareProgress,
   sharesFromAmounts,
   sharesFromPercentages,
   splitEvenly,
@@ -247,5 +251,157 @@ describe('outstandingOnly', () => {
 
   it('keeps a departed participant, who is non-zero by definition', () => {
     expect(outstandingOnly([row('me', 2500), row('gone', -2500)]).map((b) => b.id)).toEqual(['me', 'gone']);
+  });
+});
+
+/**
+ * The design-1f aggregation (settleUpPairs / settledShareProgress /
+ * isFullySettled). These are the redesign's only new arithmetic: the cards,
+ * the progress bar and the History filter all render straight off them, so
+ * every property the templates lean on is pinned here without a TestBed.
+ */
+describe('settleUpPairs', () => {
+  const split = (id: string, userId: string, amountCents: number, isPaid = false) => ({
+    id,
+    userId,
+    amountCents,
+    isPaid,
+  });
+
+  function expense(description: string, paidBy: string, splits: ReturnType<typeof split>[]): ExpenseForSettleUp {
+    return { description, paidBy, splits };
+  }
+
+  it('aggregates two shares owed to the same person into one pair, keeping every split id', () => {
+    const pairs = settleUpPairs(
+      [
+        expense('Dinner', 'maya', [split('s1', 'me', 5200), split('s2', 'maya', 5200)]),
+        expense('Gas', 'maya', [split('s3', 'me', 1200), split('s4', 'maya', 1200)]),
+      ],
+      'me',
+    );
+
+    expect(pairs).toEqual([
+      {
+        counterpartyId: 'maya',
+        direction: 'iOwe',
+        totalCents: 6400,
+        splitIds: ['s1', 's3'],
+        descriptions: ['Dinner', 'Gas'],
+      },
+    ]);
+  });
+
+  it('separates directions: what I owe them and what they owe me are two cards, never netted', () => {
+    // Netting would break the settlement model — mark_split_paid settles
+    // specific splits, and a netted card would claim an amount no set of
+    // splits adds up to.
+    const pairs = settleUpPairs(
+      [
+        expense('Dinner', 'maya', [split('s1', 'me', 5000)]),
+        expense('Taxi', 'me', [split('s2', 'maya', 2000)]),
+      ],
+      'me',
+    );
+
+    expect(pairs.map((p) => `${p.direction}:${p.totalCents}`)).toEqual(['iOwe:5000', 'owesMe:2000']);
+  });
+
+  it('sorts debts I owe first, largest first, then debts owed to me, largest first', () => {
+    const pairs = settleUpPairs(
+      [
+        expense('A', 'me', [split('s1', 'ben', 4000)]),
+        expense('B', 'maya', [split('s2', 'me', 5200)]),
+        expense('C', 'me', [split('s3', 'ada', 9000)]),
+        expense('D', 'jake', [split('s4', 'me', 3250)]),
+      ],
+      'me',
+    );
+
+    expect(pairs.map((p) => p.counterpartyId)).toEqual(['maya', 'jake', 'ada', 'ben']);
+  });
+
+  it('ignores settled shares, payer-own shares, and third-party debts', () => {
+    const pairs = settleUpPairs(
+      [
+        // Settled: the money moved.
+        expense('Dinner', 'maya', [split('s1', 'me', 5000, true)]),
+        // Payer's own share: a no-op debt.
+        expense('Solo', 'me', [split('s2', 'me', 1000)]),
+        // Ben owes Maya: not the viewer's pair to show.
+        expense('Lift', 'maya', [split('s3', 'ben', 2000)]),
+      ],
+      'me',
+    );
+
+    expect(pairs).toEqual([]);
+  });
+
+  it('deduplicates descriptions but never split ids', () => {
+    const pairs = settleUpPairs(
+      [
+        expense('Groceries', 'me', [split('s1', 'ben', 1000), split('s2', 'ben', 500)]),
+      ],
+      'me',
+    );
+
+    expect(pairs[0].splitIds).toEqual(['s1', 's2']);
+    expect(pairs[0].descriptions).toEqual(['Groceries']);
+  });
+});
+
+describe('settledShareProgress', () => {
+  it('counts non-payer shares only, so the bar can actually fill', () => {
+    const progress = settledShareProgress([
+      {
+        description: 'Dinner',
+        paidBy: 'maya',
+        splits: [
+          { id: 's1', userId: 'maya', amountCents: 100, isPaid: false }, // payer's own — excluded
+          { id: 's2', userId: 'me', amountCents: 100, isPaid: true },
+          { id: 's3', userId: 'ben', amountCents: 100, isPaid: false },
+        ],
+      },
+    ]);
+
+    expect(progress).toEqual({ settled: 1, total: 2 });
+  });
+
+  it('reports zero-of-zero for no expenses, which hides the bar', () => {
+    expect(settledShareProgress([])).toEqual({ settled: 0, total: 0 });
+  });
+});
+
+describe('isFullySettled', () => {
+  const base = {
+    description: 'Dinner',
+    paidBy: 'maya',
+  };
+
+  it('is settled once every non-payer share is paid, whatever the payer row says', () => {
+    expect(
+      isFullySettled({
+        ...base,
+        splits: [
+          { id: 's1', userId: 'maya', amountCents: 100, isPaid: false },
+          { id: 's2', userId: 'me', amountCents: 100, isPaid: true },
+        ],
+      }),
+    ).toBeTrue();
+  });
+
+  it('is not settled while any non-payer share is unpaid', () => {
+    expect(
+      isFullySettled({
+        ...base,
+        splits: [{ id: 's2', userId: 'me', amountCents: 100, isPaid: false }],
+      }),
+    ).toBeFalse();
+  });
+
+  it('a payer-only expense is vacuously settled — no debt ever existed', () => {
+    expect(
+      isFullySettled({ ...base, splits: [{ id: 's1', userId: 'maya', amountCents: 100, isPaid: false }] }),
+    ).toBeTrue();
   });
 });

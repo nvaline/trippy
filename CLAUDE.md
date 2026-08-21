@@ -1626,6 +1626,76 @@ Trippy swatch still showing its real gradient) before flipping back to Trippy. B
 `zelle-payment-option`, since that PR's fourth payment provider needed to already exist here
 rather than going stale the moment it merges.
 
+**The expenses tab is design 1f (2026-08-20): person-first settle-up — and it is client-only.**
+The fourth Claude-web handoff (`design/expenses/README.md` + one mock): the balance card +
+settle-up card + expense-card stack became a huge signed balance headline with a group
+settle-progress bar, aggregated who-pays-whom cards with the payment actions inline, a compact
+all-expenses list that expands per row, a History view for fully-settled expenses, and add-expense
+on a FAB. Owner decisions at the three real forks, each taken by AskUserQuestion: aggregate per
+counterparty, build the History toggle, drop the per-member net-balance list (third-party
+positions now live only inside expanded expense details). Six things worth not rediscovering:
+
+- **The handoff's "the same math that powers today's settle-up card" was a stale premise** —
+  today's settle-up was deliberately share-by-share (the store's own comment: a payment that
+  lines up with exactly one split is confirmable without arithmetic). Aggregation is NEW derived
+  state: `settleUpPairs()` in `expense-math.ts` (pure, TestBed-free), grouped per counterparty
+  and direction, **never netted across directions** — a netted card would claim an amount no set
+  of splits adds up to. `splitIds` preserves the per-split granularity: the aggregated card's
+  Mark paid walks them through `markSplitsPaid()` (sequential, stop-on-first-failure — parallel
+  calls would race their re-reads; the card recomputes with the remainder, self-healing), and
+  the per-split controls survive inside each expense's expanded detail. Also stale: "the cart
+  for shopping-linked expenses" (no such link exists anywhere) and the post-Pay pending state
+  (the flow can't know a Venmo payment happened; the README's own "otherwise omit" applied).
+- **A mutation check found its own coverage hole before the code shipped.** Inverting
+  `activeExpenses`' predicate turned ZERO specs red: the history component spec stubs the
+  store's computeds, and the pure function is pinned only in math specs — so the two lines of
+  glue per computed (row reshaping, filter direction) were covered by nothing.
+  `expenses-store-derived.spec.ts` is the missing seam: the REAL store against a stubbed
+  Supabase client, raw PostgREST-shaped rows in, derived signals asserted out. Watched go red
+  under the still-applied mutation before the revert. *Run the mutation even when you are sure
+  which specs cover it.*
+- **The F-290/F-220 delete flow moved one tap deeper and survived verbatim** — the compact row
+  is a button (`aria-expanded`) revealing the existing split detail, per-split Request/Mark
+  paid, and the re-read-then-warn delete. The delete-warning suite now expands first;
+  everything else it pins is unchanged. Same pattern for the payment-handover confirm and the
+  Zelle reveal: the chips moved into pair cards, the flows (and the
+  contact-never-in-DOM-until-tapped privacy rule) did not.
+- **"Fully settled" excludes the payer's own share on both sides** — from the progress bar's
+  denominator (payer shares are no-op debts; counting them means the bar can never fill) and
+  from `isFullySettled` (a payer-only expense is vacuously settled and files straight into
+  History). Net-zero-with-debts is NOT settled: the headline can read $0.00 while the sub-line
+  says "You owe 1 person · 1 person owes you", and a spec pins that it never claims settled up
+  in that state. The F-229/F-218/F-100 guard precedence (loading → failed → no-expenses →
+  amount) carried over exactly.
+- **The bottom bar's balance dot hides while the Expenses tab is active** (one line in the
+  shell: `!expensesActive.isActive`), per the mock's "the dot reflects the balance state, not
+  viewing". The mock's own tab header was skipped as duplicate shell chrome (the chat
+  redesign's precedent); its two new elements — trip total, History pill — became a slim row
+  at the top of the tab.
+- **The handles-loading effect now reads `settlePairs()`** instead of iOwe/owedToMe — same
+  counterparties, one list. Pay links and the Request link carry the SUMMED cents; the live
+  walk confirmed the Venmo deep link at $11.00 across two expenses, note intact.
+
+Mutation-verified in three runs: the aggregation key (group by split id → exactly the two
+math specs red), the History filter direction (→ the new store-derived spec red, after it
+existed to be red), and the dot condition (→ exactly the new bottom-bar spec red).
+
+Full gate green by exit code: lint, both typechecks, **1182 specs** (twice, different random
+orders — up from 1163), **179 script tests**, build **600.77 kB raw / 150.12 kB transfer** (775
+bytes over the 600 kB warning — a build-time warning, not a failure), `verify:deploy`,
+`db:check-sync`. Live-walked on dev end to end with two accounts (Nick in the browser, dev1 via
+REST): four probe expenses in the seeded Kyoto trip produced "+$14.00" with both sub-line
+directions and "0 of 4 shares settled"; the aggregated "You pay dev1 · 2 expenses · $11.00"
+card's Venmo pill carried the summed amount; one Mark paid press on the aggregated
+"dev1 owes you · $25.00" card settled BOTH splits (balance flipped to −$11.00, bar to 2 of 4,
+both fully-settled expenses moved to History); the History view showed emerald-check rows with
+dates; row expansion revealed the split detail and the F-290 amber warning ("dev1 already
+settled $20.00 … erases the record") before each delete. All probe data (four expenses, dev1's
+probe Venmo handle) was removed afterward; dev left as found. **Not live-verified**: the
+dot-visible-from-another-tab half (probe data was already cleaned; it rests on the spec, which
+drives a real router) and the FAB's add-expense submit (opened and cancelled live; the form
+itself is unchanged and spec-covered). No migration — client-only, no ordering constraint.
+
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
