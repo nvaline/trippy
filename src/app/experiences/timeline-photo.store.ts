@@ -5,7 +5,8 @@ import { ExperienceContext } from './experience-context';
 import { RefreshGate } from './refresh-gate';
 import { fetchPage } from './page-query';
 import { SignedUrlCache } from './signed-url-cache';
-import { FULL_IMAGE, THUMBNAIL, downscaleImage } from './image-downscale';
+import { THUMBNAIL } from './image-downscale';
+import { uploadPhotoObjects } from './photo-upload';
 import { extractVideoPoster } from './video-poster';
 import { toMediaType } from '../core/db-enums';
 import { mapWithConcurrency } from './concurrent-map';
@@ -588,58 +589,12 @@ export class TimelinePhotoStore {
       return this.uploadOneVideo(file, experienceId);
     }
     try {
-      // Re-encode before upload: a phone photo stored at full resolution is
-      // ~17× the bytes of the 1600px variant, and the timeline paints it into
-      // a ~113px grid cell either way (F-164).
-      const downscaled = await downscaleImage(file, FULL_IMAGE);
-
-      if (downscaled.kind === 'undecodable') {
-        // Uploading it would "succeed" and render as a broken image for most
-        // viewers, which is exactly what F-147 describes. Refusing it here is
-        // the first point where the user can be told.
-        return { kind: 'unreadable' };
-      }
-
-      // A canvas or encoder failure must not cost the user their photo: fall
-      // back to the original, which is the behaviour before this existed.
-      const encoded = downscaled.kind === 'encoded';
-      const body = encoded ? downscaled.blob : file;
-      const contentType = encoded ? 'image/jpeg' : file.type;
-      const ext = encoded ? 'jpg' : (file.name.includes('.') ? file.name.split('.').pop() : 'jpg');
-      const id = crypto.randomUUID();
-      const storagePath = `${experienceId}/${id}.${ext}`;
-
-      const { error: uploadError } = await this.supabase.client.storage
-        .from('media')
-        .upload(storagePath, body, { contentType });
-
-      if (uploadError) {
-        return { kind: 'failed' };
-      }
-
-      // Derived from the 1600px variant rather than the original: one less
-      // full-size decode, and at a 4x reduction the source's JPEG artifacts
-      // average out well below what a 400px thumbnail can show.
-      const thumbnail = await downscaleImage(body, THUMBNAIL);
-      let thumbPath: string | null = null;
-
-      if (thumbnail.kind === 'encoded') {
-        const candidate = `${experienceId}/${id}.thumb.jpg`;
-        const { error: thumbError } = await this.supabase.client.storage
-          .from('media')
-          .upload(candidate, thumbnail.blob, { contentType: 'image/jpeg' });
-
-        // A failed thumbnail is not a failed upload: the row is written with
-        // thumb_path null and the grid falls back to the full image, exactly
-        // as it does for photos predating thumbnails.
-        if (!thumbError) {
-          thumbPath = candidate;
-        }
-      }
-
-      return { kind: 'prepared', storagePath, thumbPath, mediaType: 'photo' };
-    } catch {
-      return { kind: 'failed' };
+      // The downscale, the decode gate and the thumbnail live in
+      // `photo-upload.ts` since the create-experience form needed the same
+      // rules with no experience shell to host them. The progress tick below
+      // stays here, because only a batch has progress.
+      const result = await uploadPhotoObjects(this.supabase.client, file, experienceId);
+      return result.kind === 'prepared' ? { ...result, mediaType: 'photo' } : result;
     } finally {
       this.uploadProgress.update((progress) => (progress ? { ...progress, done: progress.done + 1 } : progress));
     }

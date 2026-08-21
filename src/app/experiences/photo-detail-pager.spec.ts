@@ -156,7 +156,22 @@ describe('photo detail — the pager', () => {
     expect(harness.host.querySelector('video')).not.toBeNull();
   });
 
-  it('moves between photos with the arrow keys', async () => {
+  it('moves between photos with the vertical arrow keys, matching the axis', async () => {
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    await harness.settle();
+    expect(harness.navigateCalls.at(-1)!.path).toEqual(['/experiences', 'exp-1', 'photos', 'photo-4']);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    await harness.settle();
+    expect(harness.navigateCalls.at(-1)!.path).toEqual(['/experiences', 'exp-1', 'photos', 'photo-2']);
+  });
+
+  it('keeps the horizontal arrows working as aliases', async () => {
+    // Kept rather than retired when the pager turned vertical: they are a
+    // working path, and removing one costs a user something while gaining
+    // nothing.
     harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
@@ -166,6 +181,19 @@ describe('photo detail — the pager', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
     await harness.settle();
     expect(harness.navigateCalls.at(-1)!.path).toEqual(['/experiences', 'exp-1', 'photos', 'photo-2']);
+  });
+
+  it('stops the vertical arrows also scrolling the track natively', async () => {
+    // The pager IS a vertical scroll container now, so Up/Down would move it
+    // on their own as well as through the handler — one press, two slides.
+    // preventDefault is the only thing standing between those two.
+    harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+
+    const event = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
+    window.dispatchEvent(event);
+    await harness.settle();
+
+    expect(event.defaultPrevented).toBeTrue();
   });
 
   it('replaces history rather than stacking one entry per photo', async () => {
@@ -233,5 +261,74 @@ describe('photo detail — the pager', () => {
     await harness.settle();
 
     expect(topBar.classList).not.toContain('opacity-0');
+  });
+
+  /**
+   * The axis, pinned.
+   *
+   * Every other spec in this file is axis-blind — they navigate by keyboard,
+   * by chevron, or by driving the route directly, so the pager could quietly
+   * revert to horizontal with all of them green. These are the ones that
+   * would go red, and Karma runs real ChromeHeadless, so the scroll below is
+   * a real scroll against real layout rather than a simulated one.
+   */
+  describe('the axis', () => {
+    const track = () => harness.host.querySelector('.snap-y') as HTMLElement;
+
+    const strideOf = (el: HTMLElement) =>
+      (el.children[1] as HTMLElement).offsetTop - (el.children[0] as HTMLElement).offsetTop;
+
+    it('is a vertical snap container', async () => {
+      harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+      const classes = track().classList;
+
+      expect(classes).toContain('flex-col');
+      expect(classes).toContain('snap-mandatory');
+      expect(classes).toContain('overflow-y-auto');
+      // Unconstrained, a pull past the FIRST photo chains to the document and
+      // Chrome on Android turns it into pull-to-refresh — reloading the app
+      // out from under someone looking at a picture. Horizontal never had
+      // this failure mode, so nothing here inherited a guard against it.
+      expect(classes).toContain('overscroll-y-contain');
+      expect(classes).not.toContain('snap-x');
+    });
+
+    it('navigates from a real scroll that settles on a slide', async () => {
+      harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+      const el = track();
+
+      // Harness guard (the dashboard carousel's lesson): with no real overflow
+      // scrollTop stays 0 and everything below passes by finding nothing.
+      expect(el.scrollHeight)
+        .withContext('the track has no scroll range, so this spec proves nothing')
+        .toBeGreaterThan(el.clientHeight);
+
+      const stride = strideOf(el);
+      expect(stride).toBeGreaterThan(0);
+
+      el.scrollTop = stride * 3;
+      el.dispatchEvent(new Event('scroll'));
+      await harness.settle();
+
+      expect(harness.navigateCalls.at(-1)!.path).toEqual(['/experiences', 'exp-1', 'photos', 'photo-4']);
+    });
+
+    it('ignores a scroll still travelling between snap points', async () => {
+      harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
+      const el = track();
+      const before = harness.navigateCalls.length;
+      const stride = strideOf(el);
+
+      // Read through a getter rather than by assigning scrollTop: snap-mandatory
+      // re-snaps a programmatic scroll to the nearest point, so the real
+      // property cannot be made to hold a mid-flight value. What is under test
+      // is PAGER_SNAP_TOLERANCE_PX — without it Math.round calls this a
+      // landing and fires a navigation under a finger that is still moving.
+      Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => stride * 2.6 });
+      el.dispatchEvent(new Event('scroll'));
+      await harness.settle();
+
+      expect(harness.navigateCalls.length).toBe(before);
+    });
   });
 });

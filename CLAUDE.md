@@ -1901,6 +1901,356 @@ confirm cleaning the probe up. Dev left as found. **Not live-verified**: the all
 celebration and the empty-shop state (would have required checking off another member's real
 dev items — both rest on specs).
 
+**The photo viewer pages VERTICALLY (2026-08-21), and the axis is now pinned by tests that can
+see it.** Owner-requested, client-only. `snap-x` → `snap-y`, the track became a flex COLUMN, and
+`onPagerScroll`/`syncPagerTo` moved from `scrollLeft`/`offsetLeft`/`clientWidth` to their vertical
+counterparts. Everything the design-1i entry above describes still holds — the route is still the
+single source of truth, `PAGER_SNAP_TOLERANCE_PX` still fires the handler exactly once on settle,
+`replaceUrl` still keeps twenty swipes off the history stack. Five things worth not rediscovering:
+
+- **`overscroll-y-contain` is load-bearing in a way its horizontal predecessor never was.** On the
+  old axis, overscroll containment stopped a flick past the last photo becoming a browser
+  back-navigation — a nuisance. On this one, an unconstrained pull past the FIRST photo chains to
+  the document and Chrome on Android turns it into **pull-to-refresh**, reloading the app out from
+  under someone looking at a picture. Nothing inherited a guard against that, so the axis spec
+  asserts the class explicitly and a mutation run confirmed dropping it turns exactly that spec red.
+- **The pager and the comment sheet now want the same gesture, and they are separated by WHERE it
+  starts, not by direction.** The sheet is a z-30 SIBLING of the track, not a descendant, so a drag
+  begun on its handle never reaches the pager's scroll container and vice versa. The
+  `Math.abs(dy) <= Math.abs(dx)` dominance test in `onSheetPointerMove` survives but its stated
+  reason did not — "a mostly-horizontal drag is someone reaching for the pager" is simply false
+  now; what the check still earns is the threshold, so an idle wobble on a tap cannot toggle the
+  detent. The expanded-sheet `overflow-y-hidden` lock got sharper too: without it, flicking up over
+  the photo to get back to the thread would page the photo instead. Verified live — 8 wheel ticks
+  over the photo with the sheet open moved nothing at all.
+- **`preventDefault` on the arrow keys went from tidy to necessary.** The track IS a vertical
+  scroll container, so Up/Down would scroll it natively *as well as* through the handler — one
+  press, two slides. Horizontally there was no such native behaviour to suppress. Up/Down are the
+  primary keys now; Left/Right are kept as aliases rather than retired, because removing a working
+  path costs a user something and gains nothing.
+- **The chevrons' original justification genuinely weakened, and they stayed anyway for a
+  different reason.** They existed because "a desktop mouse with no trackpad and no horizontal
+  scroll would have no way at all to change photos" — but a mouse wheel scrolls vertically, so that
+  desktop is no longer stranded. They stay because they are the only *visible* affordance (a wheel
+  is discoverable only by trying it) and because they are real `<a href>`s that work with JS off,
+  which no gesture does. Restacked as one up/down column on the right edge: up is up, and the
+  bottom of the screen is already spoken for by the caption block and the sheet's peek.
+- **Every pre-existing spec in `photo-detail-pager.spec.ts` was axis-BLIND.** They navigate by
+  keyboard, by chevron, or by driving the route — so the pager could have reverted to horizontal
+  with all of them green. The new `describe('the axis')` block is the part that would go red: it
+  asserts the container's classes, and it drives a REAL scroll against real layout (Karma runs
+  ChromeHeadless) rather than simulating one. Its mid-flight case reads `scrollTop` through a
+  defined getter rather than by assignment, because `snap-mandatory` re-snaps a programmatic scroll
+  and the real property therefore cannot be made to hold a between-points value.
+
+Mutation-verified in three runs, each caught by exactly its predicted spec: `scrollTop` read as
+`scrollLeft`, `overscroll-y-contain` dropped, and `preventDefault` removed from the arrows.
+
+Full gate green by exit code: lint, both typechecks, **1228 specs** (twice, different random
+orders — photo-detail's suites went 74 → 79), **179 script tests** (the three guards that hardcode
+`photo-detail.component.html` — signed-url-ttl's `(error)="…repair…"`, form-contract's exactly-3
+`<form>` tags, write-error-policy — all unaffected), build **601.91 kB raw / 150.34 kB transfer**
+(the standing 600 kB warning), `verify:deploy`, `db:check-sync`. Live-walked on dev against a
+real three-photo trip: computed style read `flex-direction: column`, `scroll-snap-type: y
+mandatory`, `overscroll-behavior-y: contain`, a vertical scroll range of 2430px and a **horizontal
+range of 0** — the old axis is gone rather than overridden; real wheel scrolls paged both
+directions with `scrollTop` landing on exact stride multiples and `history.length` never moving;
+the chevrons rendered down-only on the first photo, up-only on the last, both in the middle.
+
+**One live finding worth recording because it looks exactly like a bug and is not.** Keyboard
+paging moved the route but left the track parked, for many seconds. The cause is the harness, not
+the product: this automation surface renders the tab **occluded** — measured
+`document.visibilityState === 'hidden'` with **0 animation frames in a full second** — and
+`scrollTo({behavior:'smooth'})` is entirely rAF-driven, so it can never advance without frames.
+`behavior:'auto'` on the same element worked instantly, and spying on the call proved the component
+asks for exactly the right thing (`{top: 0, behavior:'smooth'}`, `left` never set). The wheel path,
+which goes through the compositor rather than rAF, was correct throughout. This is the same
+limitation the F-285 entry records for `onVisibilityChange`; the general lesson is that **anything
+rAF-driven — smooth scrolling, CSS animation callbacks, `scrollIntoView({behavior:'smooth'})` —
+cannot be verified from this browser automation surface**, and appears as a silent no-op rather
+than an error.
+
+**The timeline FAB asks camera-or-library before the picker opens (2026-08-21), and the answer
+is a media query rather than a user-agent guess — client-only.** The FAB was a `<label>` around
+one file input with no `capture`, on the reasoning that the OS picker already offers both. It
+does — but only as the OS chooses to present it, and only after a tap that hints at neither.
+Two hidden inputs now (a `multiple` library one, a `capture="environment"` camera one) with a
+small `appModal` sheet between them, the 18th in the app. Five things worth not rediscovering:
+
+- **The whole feature hangs on one platform fact: `capture` is ignored outright by desktop
+  browsers.** So on a desktop "Take a photo" is not a degraded feature, it is a button that
+  opens the file picker under a label promising a camera — F-106's shape. There is no capability
+  query for `capture`, so `primaryPointerIsCoarse()` asks the closest honest question the
+  platform *does* answer, which is F-274's rule (ask the device in front of you, never the user
+  agent string). It is a proxy, and the failure directions are deliberately lopsided: a false
+  negative costs the shortcut and leaves the library path, which still reaches the camera through
+  the OS sheet; a false positive costs nothing, because `capture` is ignored and the user gets
+  the picker — the very thing the other option does.
+- **Read once at construction, deliberately.** A `computed()` would query the media engine on
+  every change-detection pass for an answer that cannot move mid-session. The cost is that a spec
+  must install its `matchMedia` spy **before** `TestBed.createComponent`, or it silently asserts
+  the desktop path while claiming to test the phone — the spec helper's comment says so.
+- **The camera input carries no `multiple`.** `capture` hands back exactly one recording, so
+  offering it would promise a selection the camera cannot make.
+- **Both inputs carry the bucket's full accept list, and that is load-bearing rather than
+  symmetry.** `promised-capabilities.test.mjs` reads **every** `accept=` in
+  `timeline-tab.component.html` and requires each to admit every video MIME the media bucket
+  stores — so a camera input narrowed to `image/*` fails the guard by design. Same reason the FAB
+  could not be hoisted into the shell during design 1d: that guard hard-codes this file path.
+- **Both sheet actions close the sheet BEFORE clicking the input.** The click still counts as
+  inside the user's gesture, which is what lets a file dialog open at all; closing afterwards
+  would strand the sheet behind a modal OS picker with no way to reach it.
+
+Mutation-verified with three breaks — dropping the desktop fork, pointing `takePhoto()` at the
+library input, and deleting `capture` — turning exactly the three predicted specs red; the
+wrong-input mutation was then **re-run alone**, because in the combined run its spec died on the
+missing-`capture` query rather than on its own assertion. `timeline-grid.spec.ts`'s three
+`<label>`-era upload specs were reworked (the accept assertion now loops over both inputs) and a
+`choosing where the media comes from` block covers the sheet, both destinations and the desktop
+bypass. **1227 specs / 179 script tests**, lint, both typechecks, `verify:deploy`,
+`db:check-sync` — green by exit code. Build **601.85 kB raw / 150.33 kB transfer**, still over
+the 600 kB warning (a build-time warning, not a failure).
+
+Live-walked on dev, with one deliberate substitution worth recording: **a real OS file dialog is
+modal and hangs the automation**, so `HTMLInputElement.prototype.click` was patched to record
+which input the app reached instead of opening it. Desktop measured as shipped (no
+`aria-haspopup`, no sheet in the DOM, both inputs correct); the coarse branch was then forced by
+patching `matchMedia` and re-entering the tab, which is a genuine test of the read-once
+behaviour — `aria-haspopup` flipped to `dialog` only after the component reconstructed. The sheet
+opened with focus on "Take a photo", each action reached its own input and closed first, Escape
+dismissed it opening nothing and returned focus to the FAB, and it renders correctly in both the
+trippy and light themes. **Not live-verified**: an actual camera capture and an actual file
+selection, for the reason above — the OS picker cannot be driven from here.
+
+
+**The password has its own sheet, and the gate on it measures length rather than truth
+(2026-08-21) — client-only.** The change-password form sat open at the bottom of the profile
+screen; it is now a Security row opening a full-height sheet with the theme picker's chrome exactly
+(owner-requested "its own page similar to Appearance", and Appearance is a sheet that presents as a
+page, so that is the pattern matched rather than a new route). One form, three fields: the two
+new-password fields are **disabled** until the current password is at least `MIN_PASSWORD_LENGTH`
+characters, submit requires all three filled and the two new ones matching, and a wrong current
+password comes back from the server on submit. Five things worth not rediscovering:
+
+- **The gate and `currentPassword`'s `minLength` validator are ONE mechanism, and this is the
+  trap.** Angular excludes a *disabled* control from its group's validity — so with the new fields
+  disabled and empty, the form would report **valid**, and submitting would call `changePassword`
+  with nothing to change the password to. `currentPassword` therefore carries the same minimum the
+  gate uses. Removing either alone breaks the other, and only one spec notices: dropping the
+  validator turns exactly `refuses a too-short current password without calling the server` red and
+  nothing else.
+- **It cannot lock anyone out, but that is a property of two other files.** Signup and password
+  reset both enforce `MIN_PASSWORD_LENGTH`, so no account can hold a password shorter than the
+  gate. Raise that constant above what the Supabase dashboard enforces and this is where it starts
+  refusing people who did nothing wrong.
+- **The copy never says "confirmed" or "verified", and a spec asserts the absence.** Nothing on
+  this screen has asked the server anything — the gate measured how long the string is. The earlier
+  design of this feature had a Continue button that really did verify, and its "Identity confirmed"
+  banner would now be a claim the app cannot back up until submit (F-100). The line reads *"It is
+  checked when you submit."*
+- **Closing the gate keeps what was typed behind it.** Deleting a character from the current
+  password to fix a typo re-disables the new fields; clearing them would destroy a new password
+  already entered, in the one form where nothing on screen is readable (F-239's neighbourhood).
+- **A real `disable()` rather than a `[disabled]` binding.** Reactive forms own that property; the
+  binding both warns and leaves `control.disabled` disagreeing with the DOM. `{emitEvent: false}`,
+  because the only listener watches a control this never touches — an emission would be noise now
+  and a loop the day something else listens.
+
+`AuthService` is untouched: `changePassword` already verifies the current password against the
+server on an isolated client before it writes, which is the whole check and is what F-131 is about.
+An earlier draft of this work extracted that into a public `verifyCurrentPassword` for a two-step
+UI; when the owner replaced the step with a length gate, the extraction had no second caller and
+went back.
+
+**A mutation exposed a spec that could not fail** (kept from that draft, because the lesson
+outlived it). "Locks again and forgets the password when the sheet is closed" asserted a
+DOM-observable property that `openPasswordSheet`'s own reset already guarantees, so **deleting the
+close-side reset turned nothing red**. Both paths resetting is correct — open is UX (never resume
+mid-flow), close is hygiene (don't hold plaintext in a still-mounted page) — so the fix was to
+split it: one spec for reopening clean, and one that reaches past the template to the form
+controls, since once the sheet unmounts there is no DOM left to read the values from. **A property
+guaranteed by two independent paths is invisible to a spec that watches only their shared effect.**
+
+Mutation-verified across two runs: four predicted specs red in the first (the gate accepting any
+text rather than the minimum, the match rule disabled, the gate clearing what it locks, the
+close-side reset deleted), and the validator-coupling mutation **run alone** in the second —
+together with the gate mutation it masks itself, since an open gate makes the new fields' own
+`required` keep the form invalid.
+
+**1234 specs** (up from 1223), **179 script tests**, lint, both typechecks, build **601.88 kB raw /
+150.34 kB transfer** (the standing 600 kB warning), `verify:deploy`, `db:check-sync` — green by
+exit code. Live-walked on dev at 360px, end to end and with no real credential typed: the Security
+row, focus landing on the current-password field, both new fields disabled with the unlock hint,
+the gate opening **on exactly the eighth keystroke** (7 locked, 8 open, hint withdrawn), a
+mismatched pair refused with "These don't match." and all three entries intact, then a matching
+pair submitted with a deliberately wrong current password producing a **real server round trip** —
+"Email or password is incorrect.", nothing claimed changed, every field kept — and Back then
+reopening clean, locked, with the stale error gone. Both themes.
+
+**The blocked list moves to its own sheet too (2026-08-21), and collapsing a list into a row is
+where the risk is** — client-only. Third row of the same treatment: **Blocked** joins Password in a
+Security card, and the list lives behind it. Its explanatory paragraph was the largest block of text
+on a screen most people open to change a payment handle. Four things worth not rediscovering:
+
+- **A row that summarises a list must say what is KNOWN, not what is convenient.** The row now
+  answers "how many" from a screen that no longer shows the list, so a wrong summary is invisible
+  where a wrong list was not. `blockedSummary()` reports "Checking…" while a read is in flight and
+  "Couldn't load this list" when one failed, and only then a count. This matters more here than
+  almost anywhere: `BlocksService` deliberately **keeps its previous list on a failed refresh**
+  rather than emptying it (a block list that silently emptied would unhide everything it exists to
+  hide), so an empty signal is genuinely not evidence of an empty list — F-218/F-229 with teeth. The
+  sheet applies the same precedence: failed, then loading, then the answer.
+- **The retry calls `load()`, not `refresh()`.** `refresh()` is gated, and the moment a user presses
+  Try again is exactly inside the window the gate would swallow. Same reasoning as F-290's
+  `load()`-not-`refresh()` on the delete confirm.
+- **What a block does is now explained whether or not anyone is blocked.** It used to render only in
+  the empty state — the one case where nobody needs to know.
+- **The list had ZERO spec coverage while it sat inline**: not the Unblock button, not the empty
+  state, not the failed-write message. Nine specs now.
+
+**A second vacuous assertion, found the same way as the first — and this is now a pattern worth
+naming.** `expect(refresh).toHaveBeenCalled()` after opening the sheet **could not fail**: the
+component's constructor already calls `blocks.refresh()` on page entry, so the spy was dirty before
+the sheet existed. Deleting `openBlockedSheet`'s refresh entirely left the suite green. The fix is
+`refresh.calls.reset()` immediately before the press — *measure the press, not the lifetime.*
+Together with the password sheet's close-side reset, that is two in two features: **an assertion is
+worthless if any path other than the one under test can satisfy it**, and the only thing that finds
+these is running the mutation.
+
+**Mutation runs are themselves a thing to verify.** The first run applied 2 of 5 mutations and the
+other 3 silently no-op'd — the script's `str.replace` used `
+` against a **CRLF** checkout, so every
+multi-line replacement missed while the single-line ones landed. A blanket `assert s != b` passed on
+the strength of the ones that worked. Two of the three "misses" were therefore not evidence of
+anything, and one was the real finding above. **Assert each replacement individually, and normalise
+line endings before matching** — this repo checks out CRLF on Windows and LF on the Mac. The rerun
+landed all five and turned exactly five specs red, one per mutation.
+
+**1243 specs** (up from 1234), **179 script tests**, lint, both typechecks, build **601.95 kB raw /
+150.35 kB transfer**, `verify:deploy`, `db:check-sync` — green by exit code. Live-walked on dev at
+360px, including the populated state: two real `user_blocks` rows written from outside this screen,
+then the sheet **reopened** and the row moved "Nobody blocked" → **"2 people"** with dev2 and dev3
+listed — which is the only real proof of the re-read on open — then both removed through the sheet's
+own Unblock buttons, the row back to "Nobody blocked", and **zero rows left on the server**. Empty
+state, focus landing on Back, and the light theme also checked.
+
+
+
+
+**A trip can be created with a cover photo (2026-08-21) — client-only, and the constraint is the
+interesting part.** `/experiences/new` opens with a cover picker above the name field. Five things
+worth not rediscovering:
+
+- **A cover IS a timeline photo, necessarily.** `cover_media_id` references `media`, and
+  `set_experience_cover` refuses media belonging to another trip (F-086) — so a cover chosen at
+  create time is uploaded into the new trip and appears on its timeline like any other photo. There
+  is no cover-only image without a schema change, and inventing one would mean a second storage path
+  that the sweeper (F-266), the storage meter (F-258) and the delete cascade all know nothing about.
+  The picker says so in as many words: *"Optional · it joins the trip's photos too."*
+- **Everything happens AFTER the insert**, because a `media` row needs an experience id. So it
+  cannot be part of the create and a failure has to be *reported* rather than rolled back — it joins
+  the existing post-create panel that already handled failed invites, rather than getting a second
+  competing "here is what went wrong" surface (F-240). `createdWithInviteFailures` became
+  `createdWithProblems`.
+- **`photo-upload.ts` is the extraction that made this possible.** `TimelinePhotoStore` is provided
+  at the experience shell and reads `ExperienceContext`, so it is unreachable from a page where no
+  experience exists yet. Nothing about the downscale, the F-147 decode gate or the thumbnail was
+  shell-specific; they were only *hosted* there. A second copy would have drifted the first time one
+  of those rules changed.
+- **The upload lives on `ExperienceService`, not the form, and the reason was measured.** Injecting
+  `SupabaseService` into the component built a real Supabase client, whose timers hang every
+  `whenStable()` in the run — it surfaced as a **disconnected Karma runner** and five unrelated
+  create-form specs failing, not as anything naming the cause. Every suite that mounts the form
+  already stubs `ExperienceService`, and `PublicSurface<T>` then caught the new method in
+  `store-stubs.ts` alone (F-285 working as designed).
+- **The preview is a `data:` URL, not an object URL.** `img-src` allows `'self'`, `data:` and the
+  two Supabase origins — **not `blob:`**; only `media-src` carries that, for the video poster. `ng
+  serve` sends no CSP, so an object URL previews perfectly here and is blocked in production, which
+  is exactly the class `verify:deploy` exists for. A spec pins the scheme.
+
+Refusals happen at **pick** time — wrong type, over 15MB, or undecodable by this browser — because
+discovering any of them after the trip exists leaves nothing to do but apologise. The decode doubles
+as the preview, so it costs nothing extra.
+
+Two process notes from the mutation run. The first attempt **did not compile**: two mutations
+inverted `kind !== 'prepared'` / `kind !== 'encoded'` checks, which broke TypeScript's discriminated-
+union narrowing at the very next line, so the build failed and *nothing ran*. **A mutation must
+still typecheck to be a mutation** — pick ones that change behaviour, not ones that change types.
+The rerun's five each turned exactly their own spec red. And `git add -A` swept three untracked
+`design/expenses/add-expense*` files the owner had dropped in into the commit; they were removed and
+left untracked. **Stage what you wrote.**
+
+**1258 specs** (up from 1243), **179 script tests**, lint, both typechecks, build **604.32 kB raw /
+150.79 kB transfer** (the standing 600 kB warning), `verify:deploy`, `db:check-sync` — green by exit
+code. Live-walked on dev end to end: an undecodable file refused at the picker with nothing
+accepted, then a real canvas-made JPEG previewed as `data:image/jpeg;base64` (19,106 bytes in, a
+4,235-byte preview), a trip created with it, and the server confirming
+`experiences.cover_media_id === media[0].id` with both objects written under the trip's prefix. The
+banner, the timeline's "Today · 1 photo" tile and the dashboard row all rendered it; the probe trip
+was then deleted through the real two-step confirm, leaving **zero experience and zero media rows**.
+The file is handed to the input directly, because a real OS file dialog is modal and hangs the
+automation — the same substitution the timeline FAB walk needed. One false alarm worth recording: on
+a cold load the banner and tile render **blank for a moment** while the signed URLs are in flight.
+That is the round trip, not a defect.
+
+
+
+**The add-expense flow is design 1g (2026-08-21): a sheet built around the money — client-only.**
+The sixth Claude-web handoff (`design/expenses/add-expense/README.md` + one mock) turned the
+full-form modal into a bottom sheet: receipt shortcut, a large amount headline with the description
+and date as one muted line under it, a segmented split control, member rows carrying live
+per-person shares and an included/excluded state, one always-present summary line, and a commit
+button that says what it will do ("Add expense · $312.00"). **Every rule underneath is the one that
+was already there** — the split math, its messages, the rounding, `create_expense`'s member
+validation. The layout moved; nothing about the math did. Five things worth not rediscovering:
+
+- **The commit button is DISABLED until valid, which forced the summary line to grow.** The
+  handoff's version of that line covered share math only — but a disabled button beside a line that
+  does not mention the actual blocker is a control refusing without saying why (F-106). So
+  `commitProblem()` also names a missing amount or description, one at a time, in the order they
+  can be fixed. Its `todo` tone is muted, not rose: nothing is wrong with a form nobody has filled
+  in yet, and painting it red the moment the sheet opens is the shouting F-240 is about. Rose is
+  reserved for shares that genuinely disagree with the total.
+- **The member row is a button, not a checkbox — it has to be.** In By amount and By % the row also
+  holds a numeric input, and interactive content inside a button is invalid HTML. Same problem the
+  itinerary agenda card hit, solved the same way: the toggle covers the avatar, the name and (in
+  Evenly only) the share; the input is a sibling.
+- **The amount stays a live input.** The mock's muted cents ("$312" with a dimmed ".00") can only be
+  drawn by something that is *not* the field, which means two representations of the number and a
+  focus dance in front of the first thing anyone types. The size carries the emphasis instead.
+  Stated so the deviation is a decision rather than an oversight.
+- **The discard confirmation is an in-sheet step, not a modal over a modal**, and every dismissal
+  route — the ✕, the backdrop and Escape — runs through `closeAdd()`. A guard reachable around is
+  not a guard, and the Escape route has its own spec for exactly that reason. Nesting two
+  `appModal`s would also tell a screen reader the page is inert twice over.
+- **Four stale premises, routed around rather than built.** The handoff called a payer picker
+  ("Paid by You ▾") *required* and said the mock omits it for brevity — but there is none to
+  preserve: `create_expense` hardcodes `paid_by = auth.uid()`, so building one is a migration plus
+  a decision about who may then delete the expense and mark its shares paid (both are payer-only).
+  **Owner decision: skip it**; the sheet states "Paid by you". Also stale: "optimistic creation"
+  (`addExpense` awaits the RPC then reloads, and chat's no-optimism convention is deliberate), a
+  date clamp that does not exist, and a terser "«$Δ» left to assign" — the existing messages name
+  the gap AND its direction ("$112.00 short of the total"), which is strictly more informative and
+  already spec-covered.
+
+Mutation-verified: five breaks turned seven specs red, every one attributable — dropping the
+description blocker from the summary, painting an untouched form rose, freezing the commit label,
+closing a dirty sheet without asking (**two** specs: the ✕ and the Escape route), and making
+`participants` ignore exclusion (**two**: the new share-preview spec and the pre-existing
+nobody-to-split-with refusal).
+
+**1269 specs** (up from 1258), **179 script tests**, lint, both typechecks, build **606.17 kB raw /
+151.00 kB transfer** (the standing 600 kB warning), `verify:deploy`, `db:check-sync` — green by exit
+code. Live-walked on dev end to end: the sheet opening disabled with "Enter an amount to get
+started." in muted grey; the summary walking amount → description → green as each was filled while
+the commit label tracked "Add expense · $312.00"; live $156.00 shares; excluding a member re-deriving
+to "1 of 2", "$312.00" and "not included"; By amount at $200 of $312 going rose with the exact
+existing wording and disabling the button; Escape asking to discard and **Keep editing returning
+both fields intact**; then a real $24 expense created (balance +$12.00, row in the list) and deleted
+again through the F-290 re-read confirm, leaving the trip at $0.00. **Not walked: phone width** —
+`resize_window` did not take on this session's window (the page kept reporting 2560px), so the
+bottom-sheet form rests on the same `w-full sm:max-w-md` / `items-end sm:items-center` classes the
+app's other eighteen sheets use.
 
 **Itinerary events export to calendars (2026-08-21), and the feed half is the project's first
 PUBLIC Edge Function — dev only so far.** Two surfaces over one pure module. Per-item, on the item
