@@ -55,6 +55,27 @@ const HANDLE_COLUMN: Record<HandleProvider, keyof PaymentHandleRow> = {
   zelle: 'zelle_handle',
 };
 
+/**
+ * The two new-password fields must match character for character.
+ *
+ * On the GROUP rather than on the confirm control, because a mismatch is a
+ * relationship between two values: a validator attached to one field re-runs
+ * only when *that* field changes, so editing the first box would leave a stale
+ * "these don't match" sitting under the second, or a stale absence of one.
+ *
+ * An empty confirm field returns null rather than a mismatch — its own
+ * `required` already owns that case, and reporting both would put two messages
+ * under one empty box.
+ */
+function passwordsMatchValidator(group: AbstractControl): ValidationErrors | null {
+  const password = group.get('password')?.value as string;
+  const confirmPassword = group.get('confirmPassword')?.value as string;
+  if (!confirmPassword) {
+    return null;
+  }
+  return password === confirmPassword ? null : { passwordMismatch: true };
+}
+
 /** "Alex Riviera" from first + last, trimmed — the name sheet's live suggestion. */
 function suggestedName(first: string, last: string): string {
   return `${first} ${last}`.trim();
@@ -106,6 +127,58 @@ export class ProfileComponent {
     } catch (error) {
       this.unblockError.set(describeWriteError(error, "Couldn't unblock them. Try again."));
     }
+  }
+
+  // ---- blocked people ------------------------------------------------------
+  //
+  // Its own sheet, like Appearance and Password: the list used to sit open at
+  // the bottom of the profile, where its explanatory paragraph was the largest
+  // block of text on a screen most people open to change a payment handle.
+
+  protected readonly blockedSheetOpen = signal(false);
+
+  /**
+   * The row's subtitle, which is the whole risk of collapsing a list into a
+   * row: it now answers "how many" from the profile screen, where the list
+   * itself used to be the answer.
+   *
+   * So it says what is *known*. An in-flight or failed read rendering as
+   * "Nobody blocked" is the one wrong answer available here — it describes the
+   * list as empty when the app has no idea whether it is (F-218, F-229), and
+   * `BlocksService` deliberately keeps its previous list on a failed refresh
+   * rather than emptying it, so the signal alone cannot be read as truth.
+   */
+  protected readonly blockedSummary = computed(() => {
+    if (this.blocks.loadFailed()) {
+      return "Couldn't load this list";
+    }
+    if (this.blocks.loading()) {
+      return 'Checking…';
+    }
+    const count = this.blocks.blocked().length;
+    if (count === 0) {
+      return 'Nobody blocked';
+    }
+    return count === 1 ? '1 person' : `${count} people`;
+  });
+
+  protected openBlockedSheet(): void {
+    this.unblockError.set(null);
+    // Someone opening this list wants today's answer — a block placed from a
+    // trip's members sheet minutes ago has to show. Gated, so opening and
+    // closing it repeatedly is not a fetch storm.
+    this.blocks.refresh();
+    this.blockedSheetOpen.set(true);
+  }
+
+  protected closeBlockedSheet(): void {
+    this.blockedSheetOpen.set(false);
+    this.unblockError.set(null);
+  }
+
+  /** The failed-read retry. Ungated, unlike `refresh()` — a user pressing this is the signal. */
+  protected retryBlocked(): void {
+    void this.blocks.load();
   }
 
   protected readonly themeOptions: { value: ThemePreference; label: string }[] = [
@@ -239,6 +312,27 @@ export class ProfileComponent {
       const first = this.nameForm.controls.firstName.value;
       const last = this.nameForm.controls.lastName.value;
       this.nameForm.controls.displayName.setValue(suggestedName(first, last), { emitEvent: false });
+    });
+
+    // The password gate. A real `disabled` control state rather than a
+    // `[disabled]` binding: reactive forms own that property, and the binding
+    // both warns and leaves `control.disabled` disagreeing with the DOM.
+    //
+    // `{emitEvent: false}` because the only thing listening is
+    // currentPasswordLive, which watches a control this never touches — so an
+    // emission here would be pure noise, and the day something else listens it
+    // would be a loop.
+    effect(() => {
+      const unlocked = this.newPasswordUnlocked();
+      for (const control of [this.passwordForm.controls.password, this.passwordForm.controls.confirmPassword]) {
+        if (unlocked) {
+          control.enable({ emitEvent: false });
+        } else {
+          // Values are kept, not cleared: shortening the current password by a
+          // keystroke must not destroy a new password already typed.
+          control.disable({ emitEvent: false });
+        }
+      }
     });
   }
 
@@ -491,14 +585,81 @@ this.displayNameDirty.set(currentDisplay !== suggestedName(currentFirst, current
     this.themeSheetOpen.set(false);
   }
 
-  protected readonly passwordForm = this.fb.nonNullable.group({
-    currentPassword: ['', [Validators.required]],
-    password: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
+  // ---- password sheet ------------------------------------------------------
+  //
+  // Its own surface, like the theme picker: a full-height sheet reached from a
+  // row rather than a form sitting open at the bottom of the profile. Two
+  // steps, because the current password is a gate rather than just another
+  // field — prove it first, then the new-password fields appear.
+  //
+  // The gate is verified against the server rather than merely being non-empty,
+  // so a wrong password is reported before the user fills in two more fields
+  // they cannot read back. It costs one extra auth request per password change,
+  // which is a rare action.
+
+  protected readonly passwordSheetOpen = signal(false);
+
+  /**
+   * `currentPassword` carries the same minimum as the new one, and that is
+   * load-bearing rather than decorative.
+   *
+   * The two new fields are **disabled** until the current password is at least
+   * that long, and Angular excludes a disabled control from its group's
+   * validity — so without this validator the form would be *valid* while the
+   * new-password fields sat disabled and empty, and submitting would call
+   * `changePassword` with nothing to change it to. The gate and this validator
+   * are one mechanism; removing either alone breaks the other.
+   *
+   * It cannot lock anyone out: signup and password reset both enforce
+   * `MIN_PASSWORD_LENGTH` too, so no account can hold a password shorter than
+   * the gate. If that constant is ever *raised* above what the dashboard
+   * enforces, this is where it starts refusing people who did nothing wrong.
+   */
+  protected readonly passwordForm = this.fb.nonNullable.group(
+    {
+      currentPassword: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
+      password: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
+      confirmPassword: ['', [Validators.required]],
+    },
+    { validators: passwordsMatchValidator },
+  );
+
+  private readonly currentPasswordLive = toSignal(this.passwordForm.controls.currentPassword.valueChanges, {
+    initialValue: '',
   });
+
+  /**
+   * Whether the new-password fields accept input yet. Length only — this is a
+   * *shape* check, not a claim that the password is right; that is settled by
+   * the server on submit, and saying "confirmed" here would be a lie the app
+   * cannot back up.
+   */
+  protected readonly newPasswordUnlocked = computed(() => this.currentPasswordLive().length >= MIN_PASSWORD_LENGTH);
 
   protected readonly changingPassword = signal(false);
   protected readonly passwordChanged = signal(false);
   protected readonly passwordError = signal<string | null>(null);
+
+  protected openPasswordSheet(): void {
+    this.resetPasswordSheet();
+    this.passwordSheetOpen.set(true);
+  }
+
+  protected closePasswordSheet(): void {
+    this.passwordSheetOpen.set(false);
+    // Cleared on the way out, not only the way in: the form holds plaintext
+    // passwords for as long as the sheet is open, and leaving them in a control
+    // of a still-mounted profile page after the user walks away is the one
+    // hazard this surface actually carries. openPasswordSheet() resets too, so
+    // a reopen is clean either way — the two resets answer different questions.
+    this.resetPasswordSheet();
+  }
+
+  private resetPasswordSheet(): void {
+    this.passwordForm.reset();
+    this.passwordError.set(null);
+    this.passwordChanged.set(false);
+  }
 
   async changePassword(): Promise<void> {
     if (this.passwordForm.invalid) {
@@ -510,13 +671,20 @@ this.displayNameDirty.set(currentDisplay !== suggestedName(currentFirst, current
     this.passwordChanged.set(false);
     this.passwordError.set(null);
 
+    // Raw, because the two new controls are disabled whenever the gate is shut
+    // and `value` would omit them. The `invalid` check above is what guarantees
+    // they are open and filled by the time we read them.
     const { currentPassword, password } = this.passwordForm.getRawValue();
 
     try {
       await this.authService.changePassword(currentPassword, password);
+      // Only on success: a refusal must leave every field exactly as typed,
+      // and none of the three is readable on screen (F-239).
       this.passwordForm.reset();
       this.passwordChanged.set(true);
     } catch (err) {
+      // Including a wrong current password, which the server is the first thing
+      // to notice — the gate above only ever checked how long it was.
       this.passwordError.set(describeAuthError(err, "Couldn't change your password. Try again."));
     } finally {
       this.changingPassword.set(false);

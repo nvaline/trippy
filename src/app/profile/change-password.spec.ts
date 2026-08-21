@@ -13,6 +13,12 @@ import { ThemeService } from '../core/theme.service';
  * session (F-131): a stolen localStorage token or an unlocked laptop is a
  * session, and without this the holder converts temporary access into
  * permanent ownership.
+ *
+ * The proof is `changePassword` being handed the current password as well as
+ * the new one — `AuthService` checks it against the server before it writes
+ * anything. Nothing on this screen checks it: the length gate below is about
+ * when the new-password fields accept input, and a gate that measured only
+ * length could never be that proof.
  */
 describe('profile change password', () => {
   let fixture: ComponentFixture<ProfileComponent>;
@@ -56,7 +62,16 @@ describe('profile change password', () => {
     spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     fixture = TestBed.createComponent(ProfileComponent);
     fixture.detectChanges();
+    openSheet();
   });
+
+  /** The profile row that replaced the form that used to sit on this page. */
+  function openSheet(): void {
+    (Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[])
+      .find((b) => b.textContent?.includes('Change your password'))!
+      .click();
+    fixture.detectChanges();
+  }
 
   function type(id: string, value: string): void {
     const input: HTMLInputElement = fixture.nativeElement.querySelector(`#${id}`);
@@ -66,23 +81,27 @@ describe('profile change password', () => {
   }
 
   async function submit(): Promise<void> {
-    const form = fixture.nativeElement.querySelector('#currentPassword').closest('form');
-    form.dispatchEvent(new Event('submit'));
+    fixture.nativeElement.querySelector('#currentPassword').closest('form').dispatchEvent(new Event('submit'));
     await fixture.whenStable();
     fixture.detectChanges();
   }
 
-  it('sends both passwords, so the change is gated on proving ownership', async () => {
-    type('currentPassword', 'old-password-1');
-    type('newPassword', 'correct-horse-8');
+  /** Fills all three in the order a user would, with the gate opening en route. */
+  async function fillAndSubmit(current: string, next: string, confirm = next): Promise<void> {
+    type('currentPassword', current);
+    type('newPassword', next);
+    type('confirmPassword', confirm);
     await submit();
+  }
+
+  it('sends both passwords, so the change is gated on proving ownership', async () => {
+    await fillAndSubmit('old-password-1', 'correct-horse-8');
 
     expect(changePassword).toHaveBeenCalledWith('old-password-1', 'correct-horse-8');
     expect(fixture.nativeElement.textContent).toContain('Password changed.');
   });
 
   it('will not submit without the current password', async () => {
-    type('newPassword', 'correct-horse-8');
     await submit();
 
     expect(changePassword).not.toHaveBeenCalled();
@@ -90,10 +109,10 @@ describe('profile change password', () => {
   });
 
   it('reports a wrong current password as wrong, not as a generic failure', async () => {
+    // The gate only ever measured length, so this is the first moment anything
+    // could know the password was wrong — and it comes back from the server.
     changePassword.and.rejectWith({ code: 'invalid_credentials', status: 400 });
-    type('currentPassword', 'not-my-password');
-    type('newPassword', 'correct-horse-8');
-    await submit();
+    await fillAndSubmit('not-my-password', 'correct-horse-8');
 
     expect(fixture.nativeElement.textContent).toContain('Email or password is incorrect.');
     expect(fixture.nativeElement.textContent).not.toContain('Password changed.');
@@ -103,9 +122,7 @@ describe('profile change password', () => {
     // Supabase's "Secure password change" can refuse even when the field was
     // filled correctly, if the session is not recent enough.
     changePassword.and.rejectWith({ code: 'reauthentication_needed' });
-    type('currentPassword', 'old-password-1');
-    type('newPassword', 'correct-horse-8');
-    await submit();
+    await fillAndSubmit('old-password-1', 'correct-horse-8');
 
     expect(fixture.nativeElement.textContent).toContain('sign in again');
   });

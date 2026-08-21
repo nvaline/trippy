@@ -2022,6 +2022,117 @@ dismissed it opening nothing and returned focus to the FAB, and it renders corre
 trippy and light themes. **Not live-verified**: an actual camera capture and an actual file
 selection, for the reason above — the OS picker cannot be driven from here.
 
+**The password has its own sheet, and the gate on it measures length rather than truth
+(2026-08-21) — client-only.** The change-password form sat open at the bottom of the profile
+screen; it is now a Security row opening a full-height sheet with the theme picker's chrome exactly
+(owner-requested "its own page similar to Appearance", and Appearance is a sheet that presents as a
+page, so that is the pattern matched rather than a new route). One form, three fields: the two
+new-password fields are **disabled** until the current password is at least `MIN_PASSWORD_LENGTH`
+characters, submit requires all three filled and the two new ones matching, and a wrong current
+password comes back from the server on submit. Five things worth not rediscovering:
+
+- **The gate and `currentPassword`'s `minLength` validator are ONE mechanism, and this is the
+  trap.** Angular excludes a *disabled* control from its group's validity — so with the new fields
+  disabled and empty, the form would report **valid**, and submitting would call `changePassword`
+  with nothing to change the password to. `currentPassword` therefore carries the same minimum the
+  gate uses. Removing either alone breaks the other, and only one spec notices: dropping the
+  validator turns exactly `refuses a too-short current password without calling the server` red and
+  nothing else.
+- **It cannot lock anyone out, but that is a property of two other files.** Signup and password
+  reset both enforce `MIN_PASSWORD_LENGTH`, so no account can hold a password shorter than the
+  gate. Raise that constant above what the Supabase dashboard enforces and this is where it starts
+  refusing people who did nothing wrong.
+- **The copy never says "confirmed" or "verified", and a spec asserts the absence.** Nothing on
+  this screen has asked the server anything — the gate measured how long the string is. The earlier
+  design of this feature had a Continue button that really did verify, and its "Identity confirmed"
+  banner would now be a claim the app cannot back up until submit (F-100). The line reads *"It is
+  checked when you submit."*
+- **Closing the gate keeps what was typed behind it.** Deleting a character from the current
+  password to fix a typo re-disables the new fields; clearing them would destroy a new password
+  already entered, in the one form where nothing on screen is readable (F-239's neighbourhood).
+- **A real `disable()` rather than a `[disabled]` binding.** Reactive forms own that property; the
+  binding both warns and leaves `control.disabled` disagreeing with the DOM. `{emitEvent: false}`,
+  because the only listener watches a control this never touches — an emission would be noise now
+  and a loop the day something else listens.
+
+`AuthService` is untouched: `changePassword` already verifies the current password against the
+server on an isolated client before it writes, which is the whole check and is what F-131 is about.
+An earlier draft of this work extracted that into a public `verifyCurrentPassword` for a two-step
+UI; when the owner replaced the step with a length gate, the extraction had no second caller and
+went back.
+
+**A mutation exposed a spec that could not fail** (kept from that draft, because the lesson
+outlived it). "Locks again and forgets the password when the sheet is closed" asserted a
+DOM-observable property that `openPasswordSheet`'s own reset already guarantees, so **deleting the
+close-side reset turned nothing red**. Both paths resetting is correct — open is UX (never resume
+mid-flow), close is hygiene (don't hold plaintext in a still-mounted page) — so the fix was to
+split it: one spec for reopening clean, and one that reaches past the template to the form
+controls, since once the sheet unmounts there is no DOM left to read the values from. **A property
+guaranteed by two independent paths is invisible to a spec that watches only their shared effect.**
+
+Mutation-verified across two runs: four predicted specs red in the first (the gate accepting any
+text rather than the minimum, the match rule disabled, the gate clearing what it locks, the
+close-side reset deleted), and the validator-coupling mutation **run alone** in the second —
+together with the gate mutation it masks itself, since an open gate makes the new fields' own
+`required` keep the form invalid.
+
+**1234 specs** (up from 1223), **179 script tests**, lint, both typechecks, build **601.88 kB raw /
+150.34 kB transfer** (the standing 600 kB warning), `verify:deploy`, `db:check-sync` — green by
+exit code. Live-walked on dev at 360px, end to end and with no real credential typed: the Security
+row, focus landing on the current-password field, both new fields disabled with the unlock hint,
+the gate opening **on exactly the eighth keystroke** (7 locked, 8 open, hint withdrawn), a
+mismatched pair refused with "These don't match." and all three entries intact, then a matching
+pair submitted with a deliberately wrong current password producing a **real server round trip** —
+"Email or password is incorrect.", nothing claimed changed, every field kept — and Back then
+reopening clean, locked, with the stale error gone. Both themes.
+
+**The blocked list moves to its own sheet too (2026-08-21), and collapsing a list into a row is
+where the risk is** — client-only. Third row of the same treatment: **Blocked** joins Password in a
+Security card, and the list lives behind it. Its explanatory paragraph was the largest block of text
+on a screen most people open to change a payment handle. Four things worth not rediscovering:
+
+- **A row that summarises a list must say what is KNOWN, not what is convenient.** The row now
+  answers "how many" from a screen that no longer shows the list, so a wrong summary is invisible
+  where a wrong list was not. `blockedSummary()` reports "Checking…" while a read is in flight and
+  "Couldn't load this list" when one failed, and only then a count. This matters more here than
+  almost anywhere: `BlocksService` deliberately **keeps its previous list on a failed refresh**
+  rather than emptying it (a block list that silently emptied would unhide everything it exists to
+  hide), so an empty signal is genuinely not evidence of an empty list — F-218/F-229 with teeth. The
+  sheet applies the same precedence: failed, then loading, then the answer.
+- **The retry calls `load()`, not `refresh()`.** `refresh()` is gated, and the moment a user presses
+  Try again is exactly inside the window the gate would swallow. Same reasoning as F-290's
+  `load()`-not-`refresh()` on the delete confirm.
+- **What a block does is now explained whether or not anyone is blocked.** It used to render only in
+  the empty state — the one case where nobody needs to know.
+- **The list had ZERO spec coverage while it sat inline**: not the Unblock button, not the empty
+  state, not the failed-write message. Nine specs now.
+
+**A second vacuous assertion, found the same way as the first — and this is now a pattern worth
+naming.** `expect(refresh).toHaveBeenCalled()` after opening the sheet **could not fail**: the
+component's constructor already calls `blocks.refresh()` on page entry, so the spy was dirty before
+the sheet existed. Deleting `openBlockedSheet`'s refresh entirely left the suite green. The fix is
+`refresh.calls.reset()` immediately before the press — *measure the press, not the lifetime.*
+Together with the password sheet's close-side reset, that is two in two features: **an assertion is
+worthless if any path other than the one under test can satisfy it**, and the only thing that finds
+these is running the mutation.
+
+**Mutation runs are themselves a thing to verify.** The first run applied 2 of 5 mutations and the
+other 3 silently no-op'd — the script's `str.replace` used `
+` against a **CRLF** checkout, so every
+multi-line replacement missed while the single-line ones landed. A blanket `assert s != b` passed on
+the strength of the ones that worked. Two of the three "misses" were therefore not evidence of
+anything, and one was the real finding above. **Assert each replacement individually, and normalise
+line endings before matching** — this repo checks out CRLF on Windows and LF on the Mac. The rerun
+landed all five and turned exactly five specs red, one per mutation.
+
+**1243 specs** (up from 1234), **179 script tests**, lint, both typechecks, build **601.95 kB raw /
+150.35 kB transfer**, `verify:deploy`, `db:check-sync` — green by exit code. Live-walked on dev at
+360px, including the populated state: two real `user_blocks` rows written from outside this screen,
+then the sheet **reopened** and the row moved "Nobody blocked" → **"2 people"** with dev2 and dev3
+listed — which is the only real proof of the re-read on open — then both removed through the sheet's
+own Unblock buttons, the row back to "Nobody blocked", and **zero rows left on the server**. Empty
+state, focus landing on Back, and the light theme also checked.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
