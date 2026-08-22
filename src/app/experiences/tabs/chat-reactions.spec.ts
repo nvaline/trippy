@@ -4,11 +4,12 @@ import { provideRouter } from '@angular/router';
 import { ChatTabComponent } from './chat-tab.component';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
+import { TravelPlansStore } from '../travel-plans.store';
 import { ItineraryStore } from '../itinerary.store';
 import { TimelinePhotoStore } from '../timeline-photo.store';
 import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
 import { ReactionTally } from '../reaction-summary';
-import { experienceChatStoreStub, itineraryStoreStub, timelinePhotoStoreStub } from '../../../testing/store-stubs';
+import { experienceChatStoreStub, itineraryStoreStub, timelinePhotoStoreStub, travelPlansStoreStub } from '../../../testing/store-stubs';
 
 /**
  * Chat message reactions (design 11a/11b, `chat_message_reactions`).
@@ -36,6 +37,7 @@ describe('chat reactions', () => {
       itineraryItemId: null,
       itineraryItemDeletedById: null,
       itineraryItemDeletedAt: null,
+      travelPlanId: null,
       deletedById: null,
       deletedAt: null,
     };
@@ -70,6 +72,7 @@ describe('chat reactions', () => {
             },
           }),
         },
+        { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
         {
           provide: ExperienceContext,
           useValue: {

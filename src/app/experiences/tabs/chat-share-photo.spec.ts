@@ -4,10 +4,11 @@ import { provideRouter } from '@angular/router';
 import { ChatTabComponent } from './chat-tab.component';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
+import { TravelPlansStore } from '../travel-plans.store';
 import { ItineraryDay, ItineraryStore } from '../itinerary.store';
 import { TimelinePhotoStore } from '../timeline-photo.store';
 import { ChatMessage, ExperienceMember } from '../../dashboard/experience';
-import { experienceChatStoreStub, itineraryStoreStub, timelinePhotoStoreStub } from '../../../testing/store-stubs';
+import { experienceChatStoreStub, itineraryStoreStub, timelinePhotoStoreStub, travelPlansStoreStub } from '../../../testing/store-stubs';
 
 /**
  * The composer's "+" menu (design 11a/11b): add photos, or share an event.
@@ -82,6 +83,7 @@ describe('chat composer — add photos / share an event', () => {
             },
           }),
         },
+        { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
         {
           provide: ExperienceContext,
           useValue: {

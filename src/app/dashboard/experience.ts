@@ -401,6 +401,11 @@ export interface ChatMessage {
   itineraryItemId: string | null; // set on system messages that summarize an itinerary item, so it can be opened on click
   itineraryItemDeletedById: string | null; // set once the referenced item is deleted; null if it still exists
   itineraryItemDeletedAt: Date | null;
+  // Set on the travel trigger's system lines ("X's flight was added…"), so the
+  // thread can render them as travel cards (PR B). No tombstone columns beside
+  // it: a plan that is gone (or unshared) simply stops resolving, and the row
+  // falls back to its own text.
+  travelPlanId: string | null;
 }
 
 export interface ItineraryAttendee {

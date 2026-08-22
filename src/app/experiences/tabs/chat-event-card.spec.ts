@@ -4,10 +4,11 @@ import { provideRouter } from '@angular/router';
 import { ChatTabComponent } from './chat-tab.component';
 import { ExperienceChatStore } from '../experience-chat.store';
 import { ExperienceContext } from '../experience-context';
+import { TravelPlansStore } from '../travel-plans.store';
 import { ItineraryStore } from '../itinerary.store';
 import { TimelinePhotoStore } from '../timeline-photo.store';
 import { ChatMessage, ExperienceMember, ItineraryItem } from '../../dashboard/experience';
-import { experienceChatStoreStub, itineraryStoreStub, timelinePhotoStoreStub } from '../../../testing/store-stubs';
+import { experienceChatStoreStub, itineraryStoreStub, timelinePhotoStoreStub, travelPlansStoreStub } from '../../../testing/store-stubs';
 
 /**
  * Chat event cards (design 11a/11b), widened key.
@@ -36,6 +37,7 @@ describe('chat event cards (F-widened key)', () => {
       itineraryItemId: 'item-1',
       itineraryItemDeletedById: null,
       itineraryItemDeletedAt: null,
+      travelPlanId: null,
       deletedById: null,
       deletedAt: null,
       ...over,
@@ -72,6 +74,7 @@ describe('chat event cards (F-widened key)', () => {
           provide: ExperienceChatStore,
           useValue: experienceChatStoreStub({ messages: signal([message]) }),
         },
+        { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
         {
           provide: ExperienceContext,
           useValue: {

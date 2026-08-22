@@ -1,10 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router } from '@angular/router';
 import { signal } from '@angular/core';
 import { ItineraryTabComponent } from './itinerary-tab.component';
 import { ItineraryStore } from '../itinerary.store';
 import { ExperienceContext } from '../experience-context';
+import { TravelPlansStore } from '../travel-plans.store';
 import { ExperienceMember } from '../../dashboard/experience';
-import { itineraryStoreStub } from '../../../testing/store-stubs';
+import { itineraryStoreStub, travelPlansStoreStub } from '../../../testing/store-stubs';
 
 /**
  * The agenda/calendar toggle (design 7a/7b).
@@ -28,6 +30,9 @@ describe('ItineraryTabComponent — the agenda/calendar toggle', () => {
           provide: ItineraryStore,
           useValue: itineraryStoreStub({ itineraryDays: signal([{ date: '2026-08-10', items: [] }]) }),
         },
+        { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
+        { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
+        { provide: ActivatedRoute, useValue: {} },
         {
           provide: ExperienceContext,
           useValue: {

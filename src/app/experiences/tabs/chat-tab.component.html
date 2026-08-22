@@ -122,6 +122,64 @@
             {{ message.text }}
           </button>
         </div>
+      } @else if (message.travelPlanId; as planId) {
+        @if (travelPlanFor(planId); as plan) {
+          <!-- The travel card (PR B). Always author-less — only the share
+               trigger writes travel_plan_id lines — so there is no delete
+               control and no tombstone case here; a plan that is gone (or
+               unshared) simply stops resolving and falls to the pill below. -->
+          <div class="flex justify-center py-1 px-1">
+            <div class="w-full max-w-[85%] rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
+              <button
+                type="button"
+                (click)="openTravelBoard(plan)"
+                class="w-full flex items-start gap-2.5 px-3 py-2.5 text-left hover:opacity-90 transition-opacity"
+              >
+                <div class="h-8 w-8 rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <svg class="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9-7-9-7-9 7 9 7z" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">{{ travelCardTitle(plan) }}</p>
+                  <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ travelCardMeta(plan) }}</p>
+                </div>
+              </button>
+              @if (canCopyFlight(plan) || canAddMine(plan)) {
+                <div class="border-t border-gray-100 dark:border-gray-800 px-3 py-2 flex gap-2">
+                  @if (canCopyFlight(plan)) {
+                    <button
+                      type="button"
+                      (click)="copyFlight(plan)"
+                      [disabled]="copyingPlanId() === plan.id"
+                      class="flex-1 text-xs font-semibold rounded-lg px-3 py-1.5 bg-indigo-600 text-white hover:bg-indigo-700 transition-colors disabled:opacity-60"
+                    >
+                      {{ copyingPlanId() === plan.id ? 'Adding…' : "I'm on this flight too" }}
+                    </button>
+                  }
+                  @if (canAddMine(plan)) {
+                    <button
+                      type="button"
+                      (click)="addMineFromCard(plan)"
+                      class="flex-1 text-xs font-semibold rounded-lg px-3 py-1.5 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                    >
+                      Add yours
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        } @else {
+          <!-- The plan no longer resolves — removed, or no longer shared. The
+               system line's own text still reads true, so it renders as the
+               plain pill every travel line was before this card existed. -->
+          <div class="flex justify-center">
+            <p class="max-w-[85%] text-center text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800/60 rounded-full px-3 py-1">
+              {{ message.text }}
+            </p>
+          </div>
+        }
       } @else if (message.authorId; as authorId) {
         <!-- Resolved HERE, not in the store (F-294): the context re-resolves
              when the roster lands, so an author who arrived after the message
@@ -255,8 +313,8 @@
         </div>
       } @else {
         <!-- Unreached today (every author-less message carries an
-             itineraryItemId), kept as a defensive fallback rather than an
-             assumption. -->
+             itineraryItemId or a travelPlanId), kept as a defensive fallback
+             rather than an assumption. -->
         <div class="flex justify-center">
           <p class="max-w-[85%] text-center text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800/60 rounded-full px-3 py-1">
             {{ message.text }}
@@ -271,6 +329,12 @@
     <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-3 text-center">{{ error }}</p>
   }
   @if (joinError(); as error) {
+    <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-3 text-center">{{ error }}</p>
+  }
+  <!-- The travel card's copy action writes through TravelPlansStore; its
+       refusal has to surface HERE, where the button lives — an error signal
+       nothing renders is a silent failure (F-287's other half). -->
+  @if (travelPlans.actionError(); as error) {
     <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mt-3 text-center">{{ error }}</p>
   }
   @if (photos.photoError(); as error) {

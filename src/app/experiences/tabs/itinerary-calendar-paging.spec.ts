@@ -1,10 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router } from '@angular/router';
 import { signal } from '@angular/core';
 import { ItineraryTabComponent } from './itinerary-tab.component';
 import { ItineraryStore } from '../itinerary.store';
 import { ExperienceContext } from '../experience-context';
+import { TravelPlansStore } from '../travel-plans.store';
 import { ExperienceMember, formatDayHeader } from '../../dashboard/experience';
-import { itineraryStoreStub } from '../../../testing/store-stubs';
+import { itineraryStoreStub, travelPlansStoreStub } from '../../../testing/store-stubs';
 
 /**
  * The calendar view's 3-day paging: all trip days render (cheap; itinerary
@@ -31,6 +33,9 @@ describe('ItineraryTabComponent — calendar paging', () => {
       imports: [ItineraryTabComponent],
       providers: [
         { provide: ItineraryStore, useValue: itineraryStoreStub({ itineraryDays: days }) },
+        { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
+        { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
+        { provide: ActivatedRoute, useValue: {} },
         {
           provide: ExperienceContext,
           useValue: {

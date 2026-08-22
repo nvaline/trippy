@@ -23,6 +23,7 @@ interface ChatMessageRow {
   itinerary_item_id: string | null;
   itinerary_item_deleted_by: string | null;
   itinerary_item_deleted_at: string | null;
+  travel_plan_id: string | null;
 }
 
 /**
@@ -159,7 +160,7 @@ export class ExperienceChatStore implements OnDestroy {
   private chatChannel: RealtimeChannel | null = null;
 
   private readonly CHAT_SELECT =
-    'id, body, author_id, created_at, deleted_at, deleted_by, itinerary_item_id, itinerary_item_deleted_by, itinerary_item_deleted_at';
+    'id, body, author_id, created_at, deleted_at, deleted_by, itinerary_item_id, itinerary_item_deleted_by, itinerary_item_deleted_at, travel_plan_id';
 
   /**
    * Loads the newest page of the conversation. Runs on construction and again
@@ -273,6 +274,7 @@ export class ExperienceChatStore implements OnDestroy {
       itineraryItemId: row.itinerary_item_id,
       itineraryItemDeletedById: row.itinerary_item_deleted_by,
       itineraryItemDeletedAt: row.itinerary_item_deleted_at ? new Date(row.itinerary_item_deleted_at) : null,
+      travelPlanId: row.travel_plan_id,
       deletedById: row.deleted_by,
       deletedAt: row.deleted_at ? new Date(row.deleted_at) : null,
     };

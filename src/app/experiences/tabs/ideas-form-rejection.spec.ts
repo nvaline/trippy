@@ -4,9 +4,10 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { IdeasTabComponent } from './ideas-tab.component';
 import { IdeasStore } from '../ideas.store';
 import { ExperienceContext } from '../experience-context';
+import { TravelPlansStore } from '../travel-plans.store';
 import { ItineraryStore } from '../itinerary.store';
 import { Idea } from '../../dashboard/experience';
-import { itineraryStoreStub } from '../../../testing/store-stubs';
+import { itineraryStoreStub, travelPlansStoreStub } from '../../../testing/store-stubs';
 
 /**
  * The ideas tab's two forms, submitted in states they refuse.
@@ -104,6 +105,7 @@ describe('ideas tab — what happens when the entry is refused', () => {
             addIdeaToItinerary: (...args: unknown[]) => scheduled.push(args),
           },
         },
+        { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
         {
           provide: ExperienceContext,
           useValue: { days, isMe: (m: { id: string }) => m.id === 'me', resolveAuthor: () => author },

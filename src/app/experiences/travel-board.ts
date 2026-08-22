@@ -160,6 +160,68 @@ export function unsharedMemberIds(
   return memberIds.filter((id) => !covered.has(id));
 }
 
+/**
+ * A travel plan surfaced OUTSIDE the board (PR B): on the itinerary's agenda
+ * and calendar, anchored at the plan's own moment — landing for an arrival,
+ * takeoff for a departure, the arrival estimate for a drive. `time` is null
+ * when the plan cannot be placed on a rail; the agenda still lists it (a
+ * shared plan must never be invisible for being vague), the calendar skips
+ * it (a grid position needs a time).
+ */
+export interface TravelDayEvent {
+  plan: TravelPlan;
+  /** "HH:MM", or null when the plan carries no placeable time. */
+  time: string | null;
+}
+
+/** Every plan on this date as a derived event, timed first, timeless last. */
+export function travelEventsOn(plans: readonly TravelPlan[], date: string): TravelDayEvent[] {
+  return plans
+    .filter((plan) => plan.date === date)
+    .map((plan) => ({ plan, time: boardTime(plan, plan.direction) }))
+    .sort((a, b) => {
+      if (a.time === null && b.time === null) return 0;
+      if (a.time === null) return 1;
+      if (b.time === null) return -1;
+      return timeToMinutes(a.time) - timeToMinutes(b.time);
+    });
+}
+
+/**
+ * "«name» lands" / "«name» takes off" / "«name» arrives by car" — the derived
+ * event's verb phrase. Direction-first wording: on a mixed day the reader is
+ * separating arrivals from departures, not flights from drives.
+ */
+export function travelEventTitle(plan: TravelPlan, name: string): string {
+  if (plan.kind === 'driving') {
+    return plan.direction === 'arrival' ? `${name} arrives by car` : `${name} leaves by car`;
+  }
+  return plan.direction === 'arrival' ? `${name} lands` : `${name} takes off`;
+}
+
+/**
+ * The second line: "UA 1482 from SFO" / "AS 3391 · Alaska" / "from Reno
+ * airport". Null when the plan carries nothing beyond its verb — the row
+ * renders one line rather than an empty second one.
+ */
+export function travelEventDetail(plan: TravelPlan): string | null {
+  if (plan.kind === 'driving') {
+    return plan.arrivePlace ? `from ${plan.arrivePlace}` : null;
+  }
+  const parts: string[] = [];
+  if (plan.flightNumber) {
+    parts.push(plan.flightNumber);
+  }
+  const airport = plan.direction === 'arrival' ? plan.originCode : plan.destCode;
+  if (airport) {
+    parts.push(plan.direction === 'arrival' ? `from ${airport}` : `to ${airport}`);
+  }
+  if (parts.length === 0 && plan.airline) {
+    parts.push(plan.airline);
+  }
+  return parts.join(' ') || null;
+}
+
 /** "9:05 AM" from "09:05" — the itinerary's rendering, kept identical. */
 export function formatBoardTime(time: string): string {
   const minutes = timeToMinutes(time);
