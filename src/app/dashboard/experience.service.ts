@@ -217,12 +217,29 @@ export class ExperienceService {
    */
   private readonly refreshGate = new RefreshGate(() => void this.load());
 
+  /**
+   * The loud/quiet contract (the expenses store's, applied here the same day):
+   * the loading flag means "fetching with nothing trustworthy to show", not
+   * "fetching" — a re-read keeps the rows already on screen and swaps them in
+   * one pass. Loud only for the first-ever load, or after a failed one.
+   */
+  private everLoaded = false;
+  /**
+   * Dedupe for concurrent load() calls. This used to be `_loading`'s second
+   * job — but quiet re-reads leave `_loading` false, so the double-fetch
+   * guard needs its own flag or it stops guarding.
+   */
+  private inFlight = false;
+
   constructor() {
     this._ready = this.load();
 
     clearOnUserChange((userId) => {
       this._experiences.set([]);
       this._loadFailed.set(false);
+      // The next user's first load is a FIRST load: quiet here would render
+      // the previous account's rows for the length of the fetch (F-153).
+      this.everLoaded = false;
       // A signed-out cache has nothing to fetch, and asking would 401 — which
       // AuthService now turns into a redirect. Resolve immediately instead so
       // anything awaiting `ready` is not left hanging on the way out.
@@ -248,11 +265,14 @@ export class ExperienceService {
    */
   async load(): Promise<void> {
     // A double-click shouldn't start a second fetch racing the first.
-    if (this._loading()) {
+    if (this.inFlight) {
       return;
     }
+    this.inFlight = true;
 
-    this._loading.set(true);
+    if (!this.everLoaded || this._loadFailed()) {
+      this._loading.set(true);
+    }
 
     try {
       const { data, error } = await this.supabase.client
@@ -269,7 +289,9 @@ export class ExperienceService {
       this._loadFailed.set(false);
       this._experiences.set(sortByStartDate(await this.withSignedCovers(data.map(toExperience))));
     } finally {
+      this.inFlight = false;
       this._loading.set(false);
+      this.everLoaded = true;
       // Marked here rather than in the constructor so that every path which
       // loads closes the window behind it — construction, a user change, and
       // the four external callers alike. Otherwise the refresh fired on page
