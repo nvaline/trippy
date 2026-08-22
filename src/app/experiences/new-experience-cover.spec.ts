@@ -66,7 +66,19 @@ describe('new experience — the cover photo', () => {
     // via createImageBitmap, which zone.js does not patch, so whenStable()
     // returns while the decode is still in flight. Settles on whichever
     // outcome arrives — a preview or a refusal.
-    for (let i = 0; i < 40; i++) {
+    //
+    // The ceiling is deliberately generous. A REAL decode competes with
+    // whatever else the machine is doing, and at 400ms these four specs went
+    // red on a loaded CI runner (2026-08-22) while every local run and a
+    // replay of that run's own seed stayed green. Settling is immediate in
+    // the common case, so a high ceiling costs nothing — it only extends the
+    // wait where the old one gave up early.
+    //
+    // And giving up now THROWS. Returning silently made a harness timeout
+    // surface as "no preview" three assertions later, which reads exactly
+    // like the feature being broken: the probes directory's founding lesson,
+    // in a Karma spec.
+    for (let i = 0; i < 400; i++) {
       await fixture.whenStable();
       fixture.detectChanges();
       if (preview() || host().querySelector('[role="alert"]')) {
@@ -74,6 +86,7 @@ describe('new experience — the cover photo', () => {
       }
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
+    throw new Error('pick(): the decode produced neither a preview nor a refusal before the poll ceiling');
   }
 
   async function fillAndSubmit(): Promise<void> {

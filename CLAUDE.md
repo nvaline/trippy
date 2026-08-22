@@ -2395,6 +2395,77 @@ Mark paid** — the aggregated row included a real unsettled expense of the owne
 would have altered real data; it rests on the reworked spec and 1f's own prior live proof. Dev left
 as found (probes deleted, handles reset; the owner's own data untouched).
 
+**Expenses re-reads stopped unmounting the tab (2026-08-21, owner-reported) — client-only.** The
+report was "the screen does a reload of some sort before allowing the user to confirm delete", and
+the diagnosis matters more than the fix: F-290's pre-confirm re-read was CORRECT (the settled-share
+warning must be computed from fresh rows before `is_paid` can be destroyed) — what was wrong is
+that `load()` flipped the store's global `loading` flag, and the template unmounts the headline,
+both settle sections and the entire expense list while it is true. Every re-read blinked the whole
+tab into skeletons: tab entry (F-113), every post-mutation reconcile, and the F-290 check — where
+it fired mid-gesture, under the user's finger, which is why it was the one that got reported.
+Three things worth not rediscovering:
+
+- **`loading` now means "fetching with nothing trustworthy to show", not "fetching".** A re-read
+  keeps the rows already on screen — which is what the user was looking at anyway — and swaps them
+  in one change-detection pass. Two cases stay LOUD, and each is an invariant, not a nicety: a
+  first-ever load (rendering an empty store would show "$0.00 · settled up" built from nothing,
+  F-229), and a re-read after a FAILED load ("Balances unavailable" marks the rows stale, and a
+  quiet retry would swap that marker for the stale numbers themselves for the length of the fetch,
+  F-218). The gate is `everLoaded && !loadFailed()` — "ever loaded", not "has rows", so an empty
+  trip doesn't flash "Loading balances…" over "Nothing to split yet" on every tab entry.
+- **Only a real store over a DEFERRED fetch can hold this contract.** Every component suite stubs
+  `loading`, and the existing real-store harness resolves instantly — during-the-fetch assertions
+  need a thenable whose resolve is held. Four specs in `expenses-store-derived.spec.ts` now pin
+  loud-first / quiet-re-read / loud-after-failure / quiet-when-empty; both gate mutations (always
+  loud; quiet even after failure) turned exactly their own specs red.
+- **The live proof was a MutationObserver on the reported gesture**: expand → Delete → confirm,
+  watching for the skeleton strings and headline unmount across every DOM mutation in between —
+  zero skeletons, headline never unmounted, the row stayed expanded, the confirm appeared in
+  place. The same store pattern (loud flip on every re-read) exists in the OTHER stores; expenses
+  is the one with a mid-gesture re-read, but the itinerary/shopping/photos flashes on tab entry
+  are the same disease, unfixed here on scope.
+
+**1311 specs** (up from 1307), **181 script tests**, lint, both typechecks, build **606.23 kB raw /
+150.97 kB transfer**, `verify:deploy`, `db:check-sync` — green by exit code. The lint-pipeline trap
+fired AGAIN (`lint | tail` exits with tail's code, letting a commit chain past a lint error) —
+second time today; check lint's own tail line before chaining, or commit separately. Dev left as
+found.
+
+**The loud/quiet contract went app-wide the same day (owner-requested "fix the others as well").**
+Five more surfaces carried the expenses store's disease — ItineraryStore, IdeasStore,
+TimelinePhotoStore, **ExperienceService** (the dashboard's full skeleton grid, the most visible
+instance in the app) and **BlocksService** (the profile sheet's "Loading…") — and two turned out
+already quiet by a different mechanism worth knowing: **Shopping and Friends guard at the template**
+(`loading() && rows.length === 0`), so their stores still flip the flag and nothing shows. Same
+contract everywhere now; three store-specific wrinkles worth not rediscovering:
+
+- **Itinerary and Ideas track load failure in a private `lastLoadFailed`**, because their public
+  error signals double as WRITE error signals — gating "loud after failure" on `itineraryError`
+  would have made a failed join make the next re-read loud.
+- **`_loading` was moonlighting as ExperienceService's double-fetch guard** (`if (this._loading())
+  return`). Quiet re-reads leave it false, so the dedupe silently dies with the flash unless it gets
+  its own `inFlight` flag — the one mutation in this round that wasn't a gate break, and the spec
+  proves concurrent `load()` calls still collapse into one fetch.
+- **Both root singletons reset `everLoaded` on a user change**: the next account's first load is a
+  FIRST load, and a quiet one would render the previous account's rows for the length of the fetch
+  — F-153 recreated through a performance fix. The shell-provided tab stores don't need this (a
+  user change tears the shell down).
+
+`quiet-reload.spec.ts` holds the contract for all five with ONE shared deferred-fetch harness and a
+`holdsTheContract()` describe per store — a store that drifts fails next to the stores that still
+hold it, and the harness responds with empty data on purpose: the contract is about the flags, and
+rows would drag five select shapes into a file that is not about shapes. The private loaders are
+reached past visibility (refresh() is gate-swallowed for 2s after construction). Mutation run: all
+five gates forced always-loud plus the dedupe flag dropped — six red, one per mutation, each in its
+own describe.
+
+**1327 specs** (up from 1311), **181 script tests**, lint, both typechecks, build **606.48 kB raw /
+151.03 kB transfer**, `verify:deploy`, `db:check-sync` — green by exit code. Live-walked with
+MutationObservers watching for skeletons/loading strings across real router round trips: dashboard →
+calendar → dashboard past the gate window (**zero** skeleton mutations, hero present on arrival),
+and Itinerary → Chat → Itinerary → Timeline inside the Kyoto trip (no loading string ever mounted,
+the agenda held its content through re-entry). Blocked-sheet reopen rests on its spec.
+
 **"Getting there" exists (design 12a, 2026-08-21) — PR A of three, and dev is one migration ahead
 of production.** A travel-plans board under More: direction+day chips, the viewer's own plan
 pinned, everyone else in landing/takeoff order with a relative-to-you note, and a share toggle
@@ -2445,8 +2516,15 @@ orders), **181 script tests**, build **606.74 kB raw / 151.04 kB transfer** (the
 warning), `verify:deploy`, `db:check-sync`. The privacy policy names travel plans, guarded by the
 same enumeration `promised-capabilities` reads. **Not live-verified**: the discard guard and the
 store-refusal path (both spec- and mutation-covered), and everything PR C owns — seats and nudges
-ship dormant, server-side only. **The migration must reach production before any Getting-there
-client merges** (F-146's ordering); production has NOT been pushed as of this entry.
+ship dormant, server-side only. **The migration reached production 2026-08-22** (F-146's ordering, honoured): backup first
+(`trippy-production-20260822T060737Z.dump`, 439 kB, 840 TOC entries, 196 rows across 38
+tables), dry-run confirmed (banner + `dryRun: true`, exactly the one migration), pushed, then
+verified three ways — `db:check-live` **252 columns, 83 policies, 31 indexes** on production
+matching dev, parity **71/71 both ways**, and the grants read DIRECTLY (they are outside
+check-live's scope): all three RPCs authenticated-only with anon refused, the trigger function
+revoked from BOTH client roles (F-277), `travel_seat_claims`/`travel_nudges` write-revoked with
+select intact, `delete_my_account` carrying the travel cleanup, and `chat_messages.travel_plan_id`
+present. The link was switched back to dev afterward.
 
 **Getting there surfaces (PR B, 2026-08-21): chat cards and derived itinerary rows — client-only,
 stacked on PR A.** The share trigger's system line ("X's flight was added to the itinerary") is
@@ -2505,7 +2583,7 @@ trip, end to end: card → copy → F-106 withdrawal, agenda interleave (8:00 ev
 sheet on 08/28 with history.state consumed, the deleted-plan pill fallback, and the trip's
 cascade verified clean by re-read. **Not live-verified**: the blocked-plan doctrine (spec-only —
 the walk's two accounts have no block between them) and the refused-copy error line (spec-only).
-No migration; rides PR A's, so the same production-first ordering gates the merge.
+No migration; it rides PR A's, which reached production 2026-08-22 (see that entry).
 
 **Getting there completes (PR C, 2026-08-21): grab-a-seat and nudges — client-only, stacked on
 PR B.** The RPCs shipped dormant in PR A's migration; this wires them in: a seats offer on the
@@ -2550,7 +2628,7 @@ audit" settling to "Nudged audit ✓" with the notification and the `travel_nudg
 the recipient; the trip's cascade left zero plans, claims and nudges by re-read. **Not
 live-verified**: the seat bound and the driver's own pinned-card rider count (both probe- and
 spec-covered — the walk's rider was the browser account, and a bound needs a third live client).
-No migration; rides PR A's, so the same production-first ordering gates the merge.
+No migration; it rides PR A's, which reached production 2026-08-22 (see that entry).
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured

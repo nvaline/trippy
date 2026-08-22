@@ -334,14 +334,26 @@ export class TimelinePhotoStore {
    * chat's history, losing scroll depth on a tab switch is minor — and it
    * keeps the re-sign cost bounded to one page.
    */
+  /**
+   * The loud/quiet contract (the expenses store's, applied here the same day):
+   * the loading flag means "fetching with nothing trustworthy to show", not
+   * "fetching" — a re-read keeps the rows already on screen and swaps them in
+   * one pass. Loud only for the first-ever load, or after a failed one.
+   */
+  private everLoaded = false;
+
   private async loadPhotos(): Promise<void> {
     const experience = this.context.experience;
     if (!experience) {
       return;
     }
 
-    this.photosLoading.set(true);
-    this.photosLoadFailed.set(false);
+    // Loud after a failure too: that path CLEARS the grid, so there is
+    // nothing trustworthy left to keep on screen.
+    if (!this.everLoaded || this.photosLoadFailed()) {
+      this.photosLoading.set(true);
+      this.photosLoadFailed.set(false);
+    }
     // A reload is a fresh chance for every row: the objects are re-signed, so a
     // photo that failed last time deserves one more attempt rather than being
     // banned for the life of the store.
@@ -360,6 +372,7 @@ export class TimelinePhotoStore {
       this.allPhotos.set([]);
       this.photosLoadFailed.set(true);
       this.photosLoading.set(false);
+      this.everLoaded = true;
       return;
     }
 
@@ -368,6 +381,7 @@ export class TimelinePhotoStore {
       this.allPhotos.set([]);
       this.photosLoadFailed.set(true);
       this.photosLoading.set(false);
+      this.everLoaded = true;
       return;
     }
 
@@ -375,6 +389,8 @@ export class TimelinePhotoStore {
     this.hasMore.set(page.hasOlder);
     this.oldestCreatedAt = page.rows.at(-1)?.created_at ?? null;
     this.photosLoading.set(false);
+    this.everLoaded = true;
+    this.photosLoadFailed.set(false);
     // Cleared on a successful read (F-287). Without it a "Couldn't load more
     // photos" survived every later refresh, since nothing but an upload ever
     // reset it. Write handlers set theirs after awaiting this.
