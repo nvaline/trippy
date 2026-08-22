@@ -34,24 +34,39 @@ describe('TravelPlansStore', () => {
     arrive_place: null,
     seats_offered: null,
     shared: true,
+    // The claims embed (PR C) rides the same select.
+    travel_seat_claims: [{ id: 'c1', user_id: 'rider' }],
   };
 
   beforeEach(() => {
     pending = [];
-    const query: Record<string, unknown> = {};
-    Object.assign(query, {
-      select: () => query,
-      eq: () => query,
-      order: () => query,
+    // travel_plans is the deferred fetch under test; the nudges query that
+    // load() runs beside it (PR C) answers immediately, so `pending` keeps
+    // meaning "the plans fetch in flight".
+    const deferred: Record<string, unknown> = {};
+    Object.assign(deferred, {
+      select: () => deferred,
+      eq: () => deferred,
+      order: () => deferred,
       then: (resolve: (value: unknown) => unknown) => {
         pending.push(resolve as (value: unknown) => void);
       },
+    });
+    const immediate: Record<string, unknown> = {};
+    Object.assign(immediate, {
+      select: () => immediate,
+      eq: () => immediate,
+      then: (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({ data: [{ recipient_id: 'jake', travel_date: '2026-08-14' }], error: null }).then(resolve),
     });
 
     TestBed.configureTestingModule({
       providers: [
         TravelPlansStore,
-        { provide: SupabaseService, useValue: { client: { from: () => query } } },
+        {
+          provide: SupabaseService,
+          useValue: { client: { from: (table: string) => (table === 'travel_nudges' ? immediate : deferred) } },
+        },
         { provide: AuthService, useValue: { userId: () => 'me' } },
         { provide: ExperienceContext, useValue: { experience: { id: 'e1', name: 'Tahoe', members: [] } } },
       ],
@@ -86,6 +101,13 @@ describe('TravelPlansStore', () => {
         shared: true,
       },
     ]);
+  });
+
+  it('unpacks the claims embed and the nudge rows beside the plans (PR C)', async () => {
+    await respond({ data: [row], error: null });
+
+    expect(store.claims()).toEqual([{ id: 'c1', planId: 'p1', userId: 'rider' }]);
+    expect(store.nudges()).toEqual([{ recipientId: 'jake', travelDate: '2026-08-14' }]);
   });
 
   it('is loud while the first load is in flight (F-229)', async () => {

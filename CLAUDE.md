@@ -2583,7 +2583,52 @@ trip, end to end: card → copy → F-106 withdrawal, agenda interleave (8:00 ev
 sheet on 08/28 with history.state consumed, the deleted-plan pill fallback, and the trip's
 cascade verified clean by re-read. **Not live-verified**: the blocked-plan doctrine (spec-only —
 the walk's two accounts have no block between them) and the refused-copy error line (spec-only).
-No migration; rides PR A's, so the same production-first ordering gates the merge.
+No migration; it rides PR A's, which reached production 2026-08-22 (see that entry).
+
+**Getting there completes (PR C, 2026-08-21): grab-a-seat and nudges — client-only, stacked on
+PR B.** The RPCs shipped dormant in PR A's migration; this wires them in: a seats offer on the
+driving sheet (0–8, driving only), one seat state per driving row, rider names on the driver's
+pinned card, and per-member Nudge buttons on the unshared row. Probe now **30/30** on dev with a
+THIRD account. Five things worth not rediscovering:
+
+- **A full car is information, not a disabled button** (F-106): the row renders exactly one of
+  three states — mine ("You're riding along · Release seat"), open ("Grab a seat · N left"), or
+  the full-car text with the riders' names. There is nothing a viewer can do about a full car,
+  so a dead control would explain nothing.
+- **The nudge dedupe is per RECIPIENT per TRAVEL DAY, by anyone** — the unique constraint's
+  rule, mirrored client-side so the button settles to a visible "Nudged ✓" instead of collecting
+  a refusal. The probe pins the sharp edge: a DIFFERENT actor's second nudge is refused too
+  ('Already nudged today'), because the point is the recipient hears it once, not that everyone
+  gets a turn. A racing device still gets the server's own wording verbatim
+  (`describeRpcWriteError`, F-155).
+- **Claims ride the plans select as an embed** (`travel_seat_claims (id, user_id)` — one FK, so
+  no constraint-name disambiguation, the F-086 lesson checked); nudges load beside them, and a
+  failed nudges read deliberately does NOT fail the board — the button just can't prove
+  "already nudged" and stays offered, with the server's dedupe as the backstop.
+- **All three writes are RPCs because the rules are cross-row**: "not the driver", "seats
+  remaining" and the dedupe are inexpressible as policies, and the RPC is what notifies (the
+  driver on a claim, the recipient on a nudge — both proven live: "Nick Valine grabbed a seat
+  with you for GT-C walk" landed in audit's notifications, and the reverse for the nudge).
+  Every refusal was probed with its message printed: driver-claims-own, the seat BOUND with a
+  third rider, self-nudge, and release-frees-the-seat (u3 claims successfully after u2 lets go).
+- **The seats spec hit the NgModel-registers-on-a-microtask trap** the chat composer documented:
+  an event dispatched into a freshly-rendered sheet input before `whenStable` is silently
+  dropped, and the failure reads exactly like the feature refusing. `whenStable` between
+  renders, then dispatch.
+
+Mutation run from the committed tree, five breaks, each caught by exactly its predicted spec:
+`seatsLeft` counting every plan's claims, the grab button rendering on a full car, "nudged"
+ignoring the day, the sheet writing seats for flights, and "my claim" matching anyone's.
+Full gate green by exit code: lint, both typechecks, **1375 specs** (twice, different random
+orders), **181 script tests**, build **608.39 kB raw / 151.07 kB transfer** (the standing 600 kB
+warning), `verify:deploy`, `db:check-sync`. Live-walked on dev with two accounts on a throwaway
+trip: audit's 2-seat drive → "Grab a seat · 2 left" → grab → the emerald riding-along pill, the
+driver's notification read back over REST → release → "2 left" again; the Leaving chip's "Nudge
+audit" settling to "Nudged audit ✓" with the notification and the `travel_nudges` row verified as
+the recipient; the trip's cascade left zero plans, claims and nudges by re-read. **Not
+live-verified**: the seat bound and the driver's own pinned-card rider count (both probe- and
+spec-covered — the walk's rider was the browser account, and a bound needs a third live client).
+No migration; it rides PR A's, which reached production 2026-08-22 (see that entry).
 
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured

@@ -147,15 +147,22 @@ export function travelPlansStoreStub(
 ): PublicSurface<TravelPlansStore> {
   return {
     plans: signal([]),
+    claims: signal([]),
+    nudges: signal([]),
     loading: signal(false),
     loadFailed: signal(false),
     actionError: signal(null),
     saving: signal(false),
+    seatBusyPlanId: signal(null),
+    nudgingId: signal(null),
     myUserId: signal(null),
     refresh: unused('refresh'),
     load: () => Promise.resolve(),
     savePlan: () => Promise.resolve(false),
     deletePlan: () => Promise.resolve(false),
+    claimSeat: () => Promise.resolve(false),
+    releaseSeat: () => Promise.resolve(false),
+    nudge: () => Promise.resolve(false),
     ...overrides,
   };
 }
