@@ -2630,6 +2630,49 @@ live-verified**: the seat bound and the driver's own pinned-card rider count (bo
 spec-covered — the walk's rider was the browser account, and a bound needs a third live client).
 No migration; it rides PR A's, which reached production 2026-08-22 (see that entry).
 
+**2026-08-22: the Getting-there train reached production, and the deploy count was 11 of 3.**
+PRs #98 (quiet re-reads) and #99/#100/#101 (Getting there A/B/C) merged in dependency order at the
+owner's explicit request, on a budget `deploys:today` had already reported SPENT — measured before
+the first merge, not discovered after. The database went first, which is the whole of F-146:
+`20260821214559_travel_plans` was pushed to production BEFORE any client PR merged (see the PR A
+entry for the backup, the dry-run and the three-way verification). Re-measured on merged
+`main@5b4a2b2`: **1395 specs**, **181 script tests**, lint, both typechecks, `db:check-sync`,
+`verify:deploy` (11 origins), build **608.64 kB raw / 151.14 kB transfer**. Verified live:
+`itrippy.net` serves `main-STJFL3PH.js` / `styles-PUVW6ALI.css` **byte-identical to a local build
+of that commit**, the lazily-loaded `chunk-QZS7YJJH.js` answers 200 carrying "Grab a seat" /
+"riding along" / "Nudged" / "Only you", and the board itself renders on a real production trip
+against the real database with **zero console errors** — the one check that proves client and
+migration agree in production rather than only on dev. Nothing was written to production data.
+
+Four mechanical lessons, each paid for once today:
+
+- **Squash-merging a stacked PR CLOSES the next one, unreopenably.** Merging #99 with
+  `--delete-branch` destroyed `getting-there-a`, and GitHub closed #100 (whose base it was) and
+  then refused to reopen it — *"Could not open the pull request"* — because a PR cannot be
+  reopened while its base branch does not exist. The recovery is to push the base branch back
+  (`git push origin origin/main:refs/heads/getting-there-a`), reopen, retarget to `main`, delete
+  it again. **Retarget every dependent PR to `main` BEFORE merging its base**, which is what kept
+  #101 alive through #100's merge.
+- **Squash-merge also makes a stacked branch conflict add/add on every file its parent created.**
+  Main gets a brand-new blob with no shared history, so `travel-board.ts` and friends came back as
+  `AA`. Resolve by taking the branch's side — but *prove* it first: diff main's version against the
+  branch's and read the DELETIONS. Zero deletions means a strict superset; non-zero must each be a
+  line the branch deliberately replaced (here `openAdd()`'s signature, `seatsOffered: null`,
+  `friendshipId` → `friendshipIds`). Taking a side without reading the deletions is how a stacked
+  merge silently drops the parent's work.
+- **A heredoc script that aborts does NOT stop the `git add && git commit` on the next line.** A
+  resolution script asserted its way out (a sentence I had written into two entries, so
+  `count == 1` was wrong) and the following commit ran anyway — **conflict markers went into a
+  commit**, with the test suite passing right past them because Karma never reads CLAUDE.md. Chain
+  the whole sequence on the script's exit code, or verify the file after. Caught by grepping for
+  markers before pushing; fixed with `--amend`.
+- **A harness timeout reads exactly like a product defect.** Four cover-photo specs went red on a
+  loaded CI runner while every local run *and a replay of that run's own Jasmine seed* stayed
+  green. `pick()` polled 40 × 10 ms for a real `createImageBitmap` decode and then returned
+  SILENTLY, so the timeout surfaced as "no preview" three assertions later. The ceiling is now
+  generous (settling is immediate in the common case, so it costs nothing) and giving up throws
+  with its own name on it. The probes directory's founding lesson, in a Karma spec.
+
 **2026-08-09, the spec count only: 533.** `src/testing/viewport.ts` and the rewrite of
 `dashboard-header-fit.spec.ts` add one spec, so `npm run test:ci` now reported **533**, measured
 here along with `npm run lint`, `npm run typecheck`, and `npx tsc -p tsconfig.spec.json --noEmit`
