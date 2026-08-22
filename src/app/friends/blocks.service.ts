@@ -57,7 +57,12 @@ export class BlocksService {
 
   constructor() {
     void this.load();
-    clearOnUserChange(() => void this.load());
+    clearOnUserChange(() => {
+      // The next user's first load is a FIRST load — quiet would show the
+      // previous account's block list during the fetch (F-153's shape).
+      this.everLoaded = false;
+      void this.load();
+    });
   }
 
   /** Called on page entry. Gated, so navigating back and forth is not a fetch storm. */
@@ -69,15 +74,28 @@ export class BlocksService {
     return this.blockedIds().has(userId);
   }
 
+  /**
+   * The loud/quiet contract (the expenses store's): `loading` means "fetching
+   * with nothing trustworthy to show". A re-read — the profile page's gated
+   * refresh, the sheet's open — keeps the list on screen instead of flipping
+   * it to "Loading…"; loud only for the first load of a user, or after a
+   * failed one.
+   */
+  private everLoaded = false;
+
   async load(): Promise<void> {
     const userId = this.authService.userId();
     if (!userId) {
       this._blocked.set([]);
       this._loadFailed.set(false);
+      // Signed out: whoever signs in next gets a loud first load.
+      this.everLoaded = false;
       return;
     }
 
-    this._loading.set(true);
+    if (!this.everLoaded || this._loadFailed()) {
+      this._loading.set(true);
+    }
     try {
       // The profiles embed resolves names with no shared experience required:
       // the profiles select policy is using(true) with a column grant, which
@@ -113,6 +131,7 @@ export class BlocksService {
       );
     } finally {
       this._loading.set(false);
+      this.everLoaded = true;
       this.refreshGate.markLoaded();
     }
   }
