@@ -11,15 +11,14 @@ import { ExpensesStore } from '../expenses.store';
 import { IdeasStore } from '../ideas.store';
 import { TimelinePhotoStore } from '../timeline-photo.store';
 import { ShoppingStore } from '../shopping.store';
+import { TravelPlansStore } from '../travel-plans.store';
 import { ExperienceService } from '../../dashboard/experience.service';
-import {
-  experienceChatStoreStub,
+import { experienceChatStoreStub,
   experienceDetailStoreStub,
   experienceServiceStub,
   expensesStoreStub,
   itineraryStoreStub,
-  timelinePhotoStoreStub,
-} from '../../../testing/store-stubs';
+  timelinePhotoStoreStub, travelPlansStoreStub } from '../../../testing/store-stubs';
 
 /**
  * Keyboard-docking and bottom-nav hiding (design 11b).
@@ -102,6 +101,7 @@ describe('experience shell — bottom nav hides while the composer is focused', 
           { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: ExperienceChatStore, useValue: experienceChatStoreStub({ composerFocused }) },
           { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+          { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
         ],
       },
     });

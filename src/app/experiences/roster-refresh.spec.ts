@@ -10,6 +10,7 @@ import { IdeasStore } from './ideas.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ShoppingStore } from './shopping.store';
+import { TravelPlansStore } from './travel-plans.store';
 import { DashboardComponent } from '../dashboard/dashboard.component';
 import { ExperienceService } from '../dashboard/experience.service';
 import { AuthService } from '../core/auth.service';
@@ -19,16 +20,14 @@ import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from './member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
 import { REFRESH_MIN_INTERVAL_MS } from './refresh-gate';
-import {
-  experienceChatStoreStub,
+import { experienceChatStoreStub,
   experienceDetailStoreStub,
   experienceServiceStub,
   expensesStoreStub,
   friendsServiceStub,
   itineraryStoreStub,
   memberInvitesServiceStub,
-  pushServiceStub,
-} from '../../testing/store-stubs';
+  pushServiceStub, travelPlansStoreStub } from '../../testing/store-stubs';
 import { PushService } from '../core/push.service';
 
 /**
@@ -166,6 +165,7 @@ describe('the roster refreshes like everything else (F-285)', () => {
             { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
             { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
             { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+          { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
           ],
         },
       });

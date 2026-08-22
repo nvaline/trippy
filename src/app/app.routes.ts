@@ -126,6 +126,12 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./experiences/tabs/shopping-tab.component').then((m) => m.ShoppingTabComponent),
       },
+      {
+        path: 'getting-there',
+        title: 'Getting there · trippy',
+        loadComponent: () =>
+          import('./experiences/tabs/getting-there-tab.component').then((m) => m.GettingThereTabComponent),
+      },
     ],
   },
   {

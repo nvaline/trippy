@@ -9,14 +9,13 @@ import { IdeasStore } from './ideas.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ShoppingStore } from './shopping.store';
+import { TravelPlansStore } from './travel-plans.store';
 import { ExperienceService } from '../dashboard/experience.service';
-import {
-  experienceChatStoreStub,
+import { experienceChatStoreStub,
   experienceDetailStoreStub,
   experienceServiceStub,
   expensesStoreStub,
-  itineraryStoreStub,
-} from '../../testing/store-stubs';
+  itineraryStoreStub, travelPlansStoreStub } from '../../testing/store-stubs';
 
 /**
  * Arriving from the create page with nobody invited in-app opens the invite
@@ -66,6 +65,7 @@ describe('experience page — the invite modal opens itself after a solo create'
           { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
           { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+          { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
         ],
       },
     });

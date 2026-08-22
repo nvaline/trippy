@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>trippy — Add flight sheet 12b (design reference)</title>
+<style>
+@keyframes trippy-drift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+body{margin:0;background:#1d1b20;display:flex;justify-content:center;padding:24px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+*{scrollbar-width:none}*::-webkit-scrollbar{display:none}
+</style>
+</head>
+<body>
+<!-- DESIGN REFERENCE ONLY — recreate in Angular + Tailwind per README.md. Rendered in the "trippy" theme; production code uses theme-agnostic utilities. The sheet overlays the launching screen; the bottom navigation bar sits beneath the scrim in production. -->
+<div style="width:412px;height:892px;border-radius:18px;overflow:hidden;border:8px solid rgba(116,119,117,.5);box-shadow:0 30px 80px rgba(0,0,0,.25);display:flex;flex-direction:column;box-sizing:border-box">
+<div style="position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background-color:#0b0416;background-image:linear-gradient(130deg,#1a0533,#0b0416 30%,#2b0a4e 55%,#3b0764 75%,#500724);background-size:300% 300%">
+  <div style="position:absolute;inset:0;background:rgba(0,0,0,.55)"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;background:#161028;border-radius:24px 24px 0 0;box-shadow:0 -12px 40px rgba(0,0,0,.5);padding:10px 20px 24px;box-sizing:border-box">
+    <div style="width:40px;height:4px;border-radius:2px;background:#374151;margin:0 auto 14px"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+      <h3 style="margin:0;font-size:18px;font-weight:700;color:#f0abfc;background-image:linear-gradient(90deg,#a78bfa,#f472b6,#fb923c,#f472b6,#a78bfa);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">Add your flight</h3>
+      <svg style="height:20px;width:20px;color:#9ca3af" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path></svg>
+    </div>
+    <div style="display:flex;gap:10px;margin-bottom:14px">
+      <div style="flex:1.2;min-width:0">
+        <p style="margin:0 0 6px;font-size:12px;font-weight:600;color:#d1d5db">Flight number</p>
+        <div style="display:flex;align-items:center;border:1.5px solid #ec4899;border-radius:12px;padding:12px 14px;box-shadow:0 0 12px rgba(236,72,153,.25)">
+          <span style="font-size:15px;font-weight:600;color:#f3f4f6;letter-spacing:.04em">UA 1482</span>
+          <span style="width:2px;height:18px;background:#ec4899;margin-left:2px"></span>
+        </div>
+      </div>
+      <div style="flex:1;min-width:0">
+        <p style="margin:0 0 6px;font-size:12px;font-weight:600;color:#d1d5db">Date</p>
+        <div style="border:1px solid #374151;border-radius:12px;padding:12px 14px;font-size:15px;color:#f3f4f6">Fri, Aug 14</div>
+      </div>
+    </div>
+    <div style="background:#111827;border:1px solid #1f2937;border-radius:14px;padding:14px 16px;margin-bottom:6px">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="flex:none;text-align:center"><p style="margin:0;font-size:18px;font-weight:800;color:#f3f4f6">SFO</p><p style="margin:0;font-size:10px;color:#9ca3af">San Francisco</p><p style="margin:2px 0 0;font-size:12px;font-weight:600;color:#d1d5db">9:05 AM</p></div>
+        <div style="flex:1;display:flex;align-items:center;gap:4px">
+          <span style="height:1.5px;flex:1;background:#374151"></span>
+          <svg style="height:16px;width:16px;color:#f0abfc;transform:rotate(90deg)" fill="currentColor" viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"></path></svg>
+          <span style="height:1.5px;flex:1;background:#374151"></span>
+        </div>
+        <div style="flex:none;text-align:center"><p style="margin:0;font-size:18px;font-weight:800;color:#f3f4f6">RNO</p><p style="margin:0;font-size:10px;color:#9ca3af">Reno-Tahoe</p><p style="margin:2px 0 0;font-size:12px;font-weight:600;color:#d1d5db">10:22 AM</p></div>
+      </div>
+      <p style="margin:10px 0 0;font-size:11px;color:#9ca3af;text-align:center">United &middot; 1h 17m nonstop &middot; found automatically — check it's yours</p>
+    </div>
+    <p style="margin:0 0 16px;font-size:11px;font-weight:600;color:#f0abfc;background-image:linear-gradient(90deg,#a78bfa,#f472b6,#fb923c,#f472b6,#a78bfa);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;text-align:center">Not this one? Enter details manually</p>
+    <div style="display:flex;align-items:center;gap:12px;background:#111827;border:1px solid #1f2937;border-radius:14px;padding:12px 16px;margin-bottom:18px">
+      <div style="flex:1;min-width:0">
+        <p style="margin:0;font-size:13px;font-weight:600;color:#f3f4f6">Share with the group</p>
+        <p style="margin:0;font-size:11px;color:#9ca3af">Everyone on this trip sees your flight and landing time</p>
+      </div>
+      <span style="flex:none;width:44px;height:26px;border-radius:999px;padding:3px;box-sizing:border-box;background-color:#7c3aed;background-image:linear-gradient(90deg,#7c3aed,#db2777,#f97316,#db2777,#7c3aed);background-size:300% 100%;animation:trippy-drift 8s linear infinite;display:flex;justify-content:flex-end">
+        <span style="height:20px;width:20px;border-radius:999px;background:#fff"></span>
+      </span>
+    </div>
+    <div style="width:100%;text-align:center;padding:14px;border-radius:12px;color:#fff;font-size:15px;font-weight:700;box-sizing:border-box;background-color:#7c3aed;background-image:linear-gradient(90deg,#7c3aed,#db2777,#f97316,#db2777,#7c3aed);background-size:300% 100%;animation:trippy-drift 8s linear infinite">Add flight &middot; UA 1482</div>
+    <p style="margin:12px 0 0;text-align:center;font-size:13px;font-weight:500;color:#9ca3af">Cancel</p>
+  </div>
+</div>
+</div>
+</body>
+</html>

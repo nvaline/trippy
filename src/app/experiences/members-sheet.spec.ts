@@ -10,15 +10,14 @@ import { IdeasStore } from './ideas.store';
 import { TimelinePhotoStore } from './timeline-photo.store';
 import { ExperienceChatStore } from './experience-chat.store';
 import { ShoppingStore } from './shopping.store';
+import { TravelPlansStore } from './travel-plans.store';
 import { ExperienceService } from '../dashboard/experience.service';
 import { ExperienceMember, MemberRole } from '../dashboard/experience';
-import {
-  experienceChatStoreStub,
+import { experienceChatStoreStub,
   experienceDetailStoreStub,
   experienceServiceStub,
   expensesStoreStub,
-  itineraryStoreStub,
-} from '../../testing/store-stubs';
+  itineraryStoreStub, travelPlansStoreStub } from '../../testing/store-stubs';
 
 /**
  * The members sheet's permission rules (F-236, F-144).
@@ -82,6 +81,7 @@ describe('members sheet', () => {
           { provide: TimelinePhotoStore, useValue: { refresh: jasmine.createSpy('refresh') } },
           { provide: ExperienceChatStore, useValue: experienceChatStoreStub() },
           { provide: ShoppingStore, useValue: { refresh: jasmine.createSpy('refresh') } },
+          { provide: TravelPlansStore, useValue: travelPlansStoreStub() },
         ],
       },
     });

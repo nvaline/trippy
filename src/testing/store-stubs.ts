@@ -3,6 +3,7 @@ import { ExperienceChatStore } from '../app/experiences/experience-chat.store';
 import { ExperienceDetailStore } from '../app/experiences/experience-detail.store';
 import { TimelinePhotoStore } from '../app/experiences/timeline-photo.store';
 import { ShoppingStore } from '../app/experiences/shopping.store';
+import { TravelPlansStore } from '../app/experiences/travel-plans.store';
 import { ExpensesStore } from '../app/experiences/expenses.store';
 import { ItineraryStore } from '../app/experiences/itinerary.store';
 import { MemberInvitesService } from '../app/experiences/member-invites.service';
@@ -137,6 +138,24 @@ export function itineraryStoreStub(
     closeInviteMembersPicker: unused('closeInviteMembersPicker'),
     toggleInviteCandidate: unused('toggleInviteCandidate'),
     sendSelectedInvites: unused('sendSelectedInvites'),
+    ...overrides,
+  };
+}
+
+export function travelPlansStoreStub(
+  overrides: Partial<PublicSurface<TravelPlansStore>> = {},
+): PublicSurface<TravelPlansStore> {
+  return {
+    plans: signal([]),
+    loading: signal(false),
+    loadFailed: signal(false),
+    actionError: signal(null),
+    saving: signal(false),
+    myUserId: signal(null),
+    refresh: unused('refresh'),
+    load: () => Promise.resolve(),
+    savePlan: () => Promise.resolve(false),
+    deletePlan: () => Promise.resolve(false),
     ...overrides,
   };
 }

@@ -1,0 +1,409 @@
+<!-- ============================================================
+     "Getting there" (design 12a): direction+day chips, your pinned
+     plan, the landing/takeoff order, and who hasn't shared.
+
+     The mock's own slim header (back · title · trip name) is shell
+     chrome and is skipped — the chat/expenses/shopping precedent.
+     Status chips are absent on purpose: no flight-data provider
+     (owner decision), and the board works without them.
+     ============================================================ -->
+
+<div class="flex gap-2 overflow-x-auto pt-1 pb-3">
+  @for (chip of chips(); track chip.direction + ':' + chip.date) {
+    <button
+      type="button"
+      (click)="selectChip(chip)"
+      [attr.aria-pressed]="isSelected(chip)"
+      class="shrink-0 px-4 min-h-11 rounded-full text-[13px] font-semibold transition-colors"
+      [class]="
+        isSelected(chip)
+          ? 'bg-indigo-600 text-white'
+          : 'text-gray-500 dark:text-gray-400 border border-gray-300 dark:border-gray-700'
+      "
+    >
+      {{ chipLabel(chip) }}
+    </button>
+  }
+</div>
+
+@if (travel.actionError(); as message) {
+  <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 text-center mb-3">{{ message }}</p>
+}
+
+@if (travel.loading()) {
+  <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-8">Loading travel plans…</p>
+} @else if (travel.loadFailed()) {
+  <div class="flex flex-col items-center text-center py-8">
+    <p class="text-sm text-gray-500 dark:text-gray-400 mb-3">Couldn't load travel plans. Check your connection.</p>
+    <button
+      type="button"
+      (click)="travel.load()"
+      class="bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
+    >
+      Try again
+    </button>
+  </div>
+} @else {
+  <!-- Your plan, pinned — or the dashed invitation to add one. -->
+  @if (myPlan(); as mine) {
+    @let me = context.resolveAuthor(travel.myUserId() ?? '');
+    <button
+      type="button"
+      (click)="openEdit(mine)"
+      class="w-full text-left bg-white dark:bg-gray-900 rounded-2xl border-2 border-indigo-500 shadow-lg shadow-indigo-500/20 p-4 mb-5"
+    >
+      <div class="flex items-center gap-2 mb-3">
+        <span class="h-7 w-7 rounded-full text-white text-[11px] font-semibold flex items-center justify-center shrink-0 {{ me.color }}">{{ me.initials }}</span>
+        <span class="text-[13px] font-semibold text-gray-900 dark:text-gray-100">
+          {{ mine.kind === 'flight' ? 'Your flight' : 'Your drive' }}
+        </span>
+        @if (!mine.shared) {
+          <span class="ml-auto text-[11px] font-bold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-full px-2.5 py-1">Only you</span>
+        }
+      </div>
+
+      @if (mine.kind === 'flight') {
+        <div class="flex items-center gap-3">
+          <div class="text-center">
+            <p class="text-xl font-extrabold text-gray-900 dark:text-gray-100">{{ mine.originCode }}</p>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ mine.originTime ? formatTime(mine.originTime) : '' }}</p>
+          </div>
+          <div class="flex-1 flex items-center gap-1.5">
+            <div class="flex-1 h-px bg-gray-200 dark:bg-gray-700"></div>
+            <svg class="h-4 w-4 text-indigo-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9-7-9-7-9 7 9 7z" />
+            </svg>
+            <div class="flex-1 h-px bg-gray-200 dark:bg-gray-700"></div>
+          </div>
+          <div class="text-center">
+            <p class="text-xl font-extrabold text-gray-900 dark:text-gray-100">{{ mine.destCode }}</p>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ mine.destTime ? formatTime(mine.destTime) : '' }}</p>
+          </div>
+        </div>
+        <p class="text-center text-[11px] text-gray-500 dark:text-gray-400 mt-2.5">
+          {{ mine.flightNumber }}@if (mine.airline) { &middot; {{ mine.airline }}}@if (myCountdown(); as countdown) { &middot; {{ countdown }}}
+        </p>
+      } @else {
+        <p class="text-sm text-gray-700 dark:text-gray-300">
+          Driving{{ mine.arrivePlace ? ' from ' + mine.arrivePlace : '' }}
+          @if (planTime(mine); as time) { &middot; arrives ~{{ time }}}
+        </p>
+      }
+    </button>
+  } @else {
+    <div class="w-full rounded-2xl border-2 border-dashed border-gray-300 dark:border-gray-700 p-5 text-center mb-5">
+      <p class="text-sm font-medium text-gray-500 dark:text-gray-400">You haven't shared yours yet</p>
+      <p class="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Add your flight or drive with the + button.</p>
+    </div>
+  }
+
+  <!-- The order everyone lands (or takes off) in. -->
+  @if (otherPlans().length > 0 && selectedChip(); as chip) {
+    <p class="text-xs font-bold uppercase tracking-[.08em] text-gray-500 dark:text-gray-400 mb-2">
+      {{ chip.direction === 'arrival' ? 'Landing order' : 'Takeoff order' }} &middot; {{ chipLabel(chip).split('·')[1] }}
+    </p>
+    <ul aria-label="Travel order" class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm divide-y divide-gray-100 dark:divide-gray-800 mb-5">
+      @for (plan of otherPlans(); track plan.id) {
+        @let who = context.resolveAuthor(plan.userId);
+        <li class="flex items-center gap-3 px-4 py-3" [class.opacity-75]="plan.kind === 'driving'">
+          <span class="h-8 w-8 rounded-full text-white text-xs font-semibold flex items-center justify-center shrink-0 {{ who.color }}">{{ who.initials }}</span>
+          <div class="flex-1 min-w-0">
+            <p class="text-[13px] font-semibold text-gray-900 dark:text-gray-100 truncate">
+              {{ who.displayName }}
+              @if (plan.kind === 'driving') {
+                &middot; driving
+              } @else if (planTime(plan); as time) {
+                &middot; {{ time }}
+              }
+            </p>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+              @if (plan.kind === 'flight') {
+                {{ plan.flightNumber }} from {{ plan.originCode }}
+              } @else {
+                @if (planTime(plan); as time) {Arrives ~{{ time }}}
+                {{ plan.arrivePlace ? ' from ' + plan.arrivePlace : '' }}
+              }
+            </p>
+          </div>
+          @if (relativeNote(plan); as note) {
+            <span class="shrink-0 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 text-right max-w-[110px]">{{ note }}</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  <!-- Who hasn't shared. The Nudge action is PR C; the row states the fact. -->
+  @if (unsharedNames().length > 0) {
+    <div class="rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 px-4 py-3 mb-5">
+      <p class="text-xs text-gray-500 dark:text-gray-400">
+        {{ unsharedNames().join(', ') }} {{ unsharedNames().length === 1 ? "hasn't" : "haven't" }} shared travel plans yet
+      </p>
+    </div>
+  }
+}
+
+@if (fabVisible()) {
+  <button
+    type="button"
+    (click)="openAdd()"
+    aria-label="Add your travel plan"
+    class="fixed right-5 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 h-14 w-14 rounded-[18px] bg-indigo-600 text-white shadow-lg shadow-indigo-600/40 flex items-center justify-center hover:bg-indigo-700 transition-colors"
+  >
+    <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+    </svg>
+  </button>
+}
+
+<!-- ============================================================
+     The add/edit sheet (12b) — manual entry as the primary path.
+     ============================================================ -->
+@if (sheetOpen()) {
+  <div class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-4">
+    <button type="button" class="absolute inset-0 bg-black/40 cursor-default" aria-label="Close" (click)="closeSheet()"></button>
+    <div
+      appModal
+      (dismiss)="closeSheet()"
+      class="relative bg-white dark:bg-gray-900 rounded-t-3xl sm:rounded-2xl w-full sm:max-w-sm max-h-[90vh] overflow-y-auto p-5"
+    >
+      @if (discarding()) {
+        <!-- An in-sheet step, not a modal over a modal — the 1g rule. -->
+        <h3 class="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">Discard your changes?</h3>
+        <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">What you've entered here isn't saved yet.</p>
+        <div class="flex flex-col gap-2">
+          <button
+            type="button"
+            (click)="keepEditing()"
+            data-modal-initial-focus
+            class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-xl px-4 py-3 hover:bg-indigo-700 transition-colors"
+          >
+            Keep editing
+          </button>
+          <button type="button" (click)="discardAndClose()" class="w-full text-sm font-medium text-rose-600 dark:text-rose-400 min-h-11">
+            Discard
+          </button>
+        </div>
+      } @else {
+        <div class="h-1 w-10 rounded-full bg-gray-300 dark:bg-gray-700 mx-auto mb-3"></div>
+        <div class="flex items-start justify-between gap-3 mb-3.5">
+          <h3 class="text-lg font-bold text-indigo-600 dark:text-indigo-400">
+            {{ editingPlanId() ? 'Your travel plan' : (kind === 'flight' ? 'Add your flight' : 'Add your drive') }}
+          </h3>
+          <button type="button" (click)="closeSheet()" aria-label="Close" class="text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0">
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <form (ngSubmit)="submitSheet()" class="space-y-3.5">
+          <!-- Flight or drive — the handoff's "kind toggle at the top". -->
+          <div class="flex gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800">
+            <button
+              type="button"
+              (click)="kind = 'flight'"
+              [attr.aria-pressed]="kind === 'flight'"
+              class="flex-1 text-[13px] font-semibold rounded-lg px-2 min-h-11 sm:min-h-0 sm:py-2 transition-colors"
+              [class]="kind === 'flight' ? 'bg-indigo-600 text-white' : 'text-gray-500 dark:text-gray-400'"
+            >
+              Flying
+            </button>
+            <button
+              type="button"
+              (click)="kind = 'driving'"
+              [attr.aria-pressed]="kind === 'driving'"
+              class="flex-1 text-[13px] font-semibold rounded-lg px-2 min-h-11 sm:min-h-0 sm:py-2 transition-colors"
+              [class]="kind === 'driving' ? 'bg-indigo-600 text-white' : 'text-gray-500 dark:text-gray-400'"
+            >
+              Driving
+            </button>
+          </div>
+
+          <div class="flex gap-3">
+            @if (kind === 'flight') {
+              <div class="flex-1">
+                <label for="travel-flight-number" class="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">Flight number</label>
+                <input
+                  id="travel-flight-number"
+                  [(ngModel)]="flightNumber"
+                  name="flightNumber"
+                  type="text"
+                  placeholder="UA 1482"
+                  maxlength="12"
+                  autocapitalize="characters"
+                  data-modal-initial-focus
+                  class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2 text-sm uppercase text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            }
+            <div class="flex-1">
+              <label for="travel-date" class="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">Date</label>
+              <input
+                id="travel-date"
+                [(ngModel)]="date"
+                name="date"
+                type="date"
+                class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+          </div>
+
+          @if (kind === 'flight') {
+            <div class="rounded-xl bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 p-3.5">
+              <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2.5">Your flight's details</p>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="travel-origin" class="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">From (airport)</label>
+                  <input
+                    id="travel-origin"
+                    [(ngModel)]="originCode"
+                    name="originCode"
+                    type="text"
+                    placeholder="SFO"
+                    maxlength="8"
+                    class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm uppercase text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label for="travel-origin-time" class="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Takes off</label>
+                  <input
+                    id="travel-origin-time"
+                    [(ngModel)]="originTime"
+                    name="originTime"
+                    type="time"
+                    class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label for="travel-dest" class="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">To (airport)</label>
+                  <input
+                    id="travel-dest"
+                    [(ngModel)]="destCode"
+                    name="destCode"
+                    type="text"
+                    placeholder="RNO"
+                    maxlength="8"
+                    class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm uppercase text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label for="travel-dest-time" class="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Lands</label>
+                  <input
+                    id="travel-dest-time"
+                    [(ngModel)]="destTime"
+                    name="destTime"
+                    type="time"
+                    class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+              <div class="mt-3">
+                <label for="travel-airline" class="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Airline (optional)</label>
+                <input
+                  id="travel-airline"
+                  [(ngModel)]="airline"
+                  name="airline"
+                  type="text"
+                  placeholder="United"
+                  maxlength="40"
+                  class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-2.5">
+                Times are local to each airport, exactly as your ticket shows them.
+              </p>
+            </div>
+          } @else {
+            <div class="rounded-xl bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 p-3.5 space-y-3">
+              <div>
+                <label for="travel-arrive-place" class="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Coming from (optional)</label>
+                <input
+                  id="travel-arrive-place"
+                  [(ngModel)]="arrivePlace"
+                  name="arrivePlace"
+                  type="text"
+                  placeholder="Reno airport"
+                  maxlength="80"
+                  data-modal-initial-focus
+                  class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label for="travel-drive-time" class="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Arriving around</label>
+                <input
+                  id="travel-drive-time"
+                  [(ngModel)]="destTime"
+                  name="driveTime"
+                  type="time"
+                  class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+          }
+
+          <!-- Share toggle: on by default. Off = saved privately — a DATABASE
+               fact (the select policy hides it), not a client courtesy. -->
+          <label class="flex items-start gap-3 rounded-xl bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 p-3.5 cursor-pointer">
+            <input
+              type="checkbox"
+              [(ngModel)]="shareWithGroup"
+              name="shareWithGroup"
+              class="mt-0.5 h-5 w-5 rounded border-gray-300 dark:border-gray-700 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span>
+              <span class="block text-[13px] font-semibold text-gray-900 dark:text-gray-100">Share with the group</span>
+              <span class="block text-[11px] text-gray-500 dark:text-gray-400">
+                Everyone on this trip sees your plan and {{ kind === 'flight' ? 'landing time' : 'arrival time' }}. Off, it's visible only to you.
+              </span>
+            </span>
+          </label>
+
+          @if (formError(); as message) {
+            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
+          }
+          @if (travel.actionError(); as message) {
+            <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
+          }
+
+          <button
+            type="submit"
+            [disabled]="travel.saving()"
+            class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-xl px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+          >
+            {{ travel.saving() ? 'Saving…' : commitLabel() }}
+          </button>
+        </form>
+
+        @if (editingPlanId()) {
+          @if (confirmingRemove()) {
+            <div class="flex items-center gap-2 mt-3">
+              <button
+                type="button"
+                (click)="removePlan()"
+                class="flex-1 bg-rose-600 text-white text-sm font-semibold rounded-xl px-4 py-3 hover:bg-rose-700 transition-colors"
+              >
+                Confirm remove
+              </button>
+              <button
+                type="button"
+                (click)="cancelRemove()"
+                class="text-sm font-medium text-gray-500 dark:text-gray-400 px-3 min-h-11"
+              >
+                Cancel
+              </button>
+            </div>
+          } @else {
+            <button
+              type="button"
+              (click)="startRemove()"
+              class="w-full text-sm font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 mt-3 min-h-11"
+            >
+              Remove this plan
+            </button>
+          }
+        }
+      }
+    </div>
+  </div>
+}
