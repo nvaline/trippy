@@ -28,6 +28,16 @@ export class IdeasStore {
 
   private readonly refreshGate = new RefreshGate(() => void this.loadIdeas());
 
+  /**
+   * The loud/quiet contract (the expenses store's, applied here the same day):
+   * the loading flag means "fetching with nothing trustworthy to show", not
+   * "fetching" — a re-read keeps the rows already on screen and swaps them in
+   * one pass. Loud only for the first-ever load, or after a failed one.
+   */
+  private everLoaded = false;
+  /** Load-path failures only — ideasError doubles as the WRITE error signal. */
+  private lastLoadFailed = false;
+
   constructor() {
     if (this.context.experience) {
       this.loadIdeas();
@@ -64,7 +74,9 @@ export class IdeasStore {
       return;
     }
 
-    this.ideasLoading.set(true);
+    if (!this.everLoaded || this.lastLoadFailed) {
+      this.ideasLoading.set(true);
+    }
     const { data, error } = await this.supabase.client
       .from('ideas')
       .select('id, body, suggested_by, idea_votes ( user_id )')
@@ -72,11 +84,14 @@ export class IdeasStore {
       .order('created_at', { ascending: true });
 
     this.ideasLoading.set(false);
+    this.everLoaded = true;
 
     if (error || !data) {
+      this.lastLoadFailed = true;
       this.ideasError.set("Couldn't load ideas. Try again.");
       return;
     }
+    this.lastLoadFailed = false;
 
     // Cleared on a successful read (F-287); write handlers set theirs after
     // awaiting this.
