@@ -280,6 +280,18 @@ screens carry their handoff ids (6a, 1d, 1i, 1f then 3a, 1g, 5a/5b/4g, 11a/11b, 
 is the per-feature reasoning and the evidence — open it when a House rule sends you there, or when
 you are touching a surface `docs/areas/` does not cover yet.
 
+**Reference that would otherwise bloat this file:**
+
+| touching | read first |
+|---|---|
+| the auth URL config, redirect boundary, or F-134 | `docs/areas/auth-boundary.md` |
+| passwords, HIBP, or auth rate limits | `docs/areas/password-policy.md` |
+| DNS, DMARC, or mail that is not arriving | `docs/areas/dns-deliverability.md` |
+| the audit lanes, the ledger, or a probe | `docs/areas/auditing.md` |
+| Netlify, CSP, headers, DNS at the registrar | the **`deploy`** skill |
+| schema, policies, migrations, generated types | the **`db-migrations`** skill |
+| backups or a restore | the **`db-backup`** skill |
+
 ## House rules
 
 The invariants that apply whatever you are touching. Every one was learned expensively; the entry
@@ -338,6 +350,9 @@ Per-feature rationale lives in `docs/areas/`.
 - **A probe whose setup step failed will often still satisfy its own assertion.** Verify setup and
   cleanup by re-read: RLS filters a delete to zero rows and reports success.
 - **Stage a throwaway trip, never the seeded one** — some writes cannot be undone.
+- **Before recording that a tool cannot run, try running it.** A note here once said the probe
+  suite could not run for want of a credential that was present the whole time; three findings were
+  closed on a code reading while the suite that would have settled them sat unrun.
 - **Only the live database proves a policy.** A file-level mutation proves nothing; for an Edge
   Function boundary, mutate and redeploy the artifact itself.
 - **Verify the harness before believing what it says about the product.** A timeout, a race or a
@@ -475,259 +490,77 @@ runbook:
 
 Per project, under Authentication. Recorded here because it exists nowhere else in the repo, it can
 drift with no CI check noticing, and **the Site URL alone can be the whole vulnerability** — which
-is exactly what F-118 was.
+is exactly what F-118 was. The evidence behind every claim below, the measurement technique and the
+rollout history are in `docs/areas/auth-boundary.md`.
 
 | | Site URL | Redirect URLs | new signups | confirm email | SMTP | secure password change | JWT expiry |
 |---|---|---|---|---|---|---|---|
 | production `mbbgexgpxcljjukjkgav` | `https://itrippy.net` | `https://itrippy.net/**` | **on** | on | **Resend** (`no-reply@itrippy.net`) | on (2026-08-03, **not re-verified**) | 3600s (assumed) |
 | dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200` | `http://localhost:4200/` | on | **off** | built-in (shared) | **on** (dashboard, 2026-08-07) | **3600s** (probed) |
 
-**Password quality and rate limiting are NOT in that table, because neither is a setting here
-(F-139, 2026-08-11).** Two things worth knowing before touching either:
+**This table is asserted, not just written down (F-179).** `npm run check:auth` measures every row
+against both live projects and fails naming the mismatch. It needs no credentials — the publishable
+key it reads out of `src/environments/` already ships in the bundle — which is what lets
+`.github/workflows/auth-config.yml` run it **daily**. Keep three things in step: this table, that
+script's `EXPECTED` block, and the dashboard; a disagreement between them is itself a finding.
 
-- **Leaked-password protection is Supabase Pro-only.** The free tier accepts `Password123!` —
-  demonstrated, not assumed, by `npm run audit:probe:password-policy`, whose first probe asserts
-  exactly that and would *fail* if the server ever started refusing. So the check is **ours**:
-  `src/app/core/pwned-password.ts` queries HaveIBeenPwned's free range API — the same k-anonymity
-  mechanism Supabase's paid feature wraps — from all three password paths in `AuthService`, and
-  throws a **GoTrue-shaped** `weak_password`/`pwned` error so the copy already in
-  `describeAuthError` renders it unchanged. It **fails open**: an unreachable HIBP must not stop
-  people creating accounts. `api.pwnedpasswords.com` is in the CSP's `connect-src` for this.
-- **"Rate limit for sign-ups and sign-ins" is 30 per 5 minutes per IP (360/hour)** — the dashboard
-  value, and `npm run audit:rate-limit` measures a burst of exactly 30 against it, which is how we
-  know it is the field that governs the login form. Recovery is fast: a few seconds, not minutes.
-  **Deliberately left at 30.** trippy's users are groups in one room sharing an IP by construction,
-  so a trip onboarding together is a clump of 12-20 requests; lowering this risks locking out a real
-  group in its first five minutes. 360/hour cracks nothing with a HIBP-clean password, and spraying
-  is what the breach check above starves.
-  
-  **Beneath HIBP sits a local list of 5,727 common passwords** (`src/app/core/common-passwords.ts`,
-  rebuilt by `npm run gen:passwords`). It exists because the HIBP check **fails open**: without it a
-  network failure means no password check at all. It also catches what no downloaded list would —
-  `trippy`, `itrippy`, `trip2026` — and answers instantly with no round trip. Checked **first**, and
-  it throws `reasons: ['common']` rather than `['pwned']`, since a pattern match is not evidence of a
-  breach. **It is dynamically imported and must stay that way**: ~85 kB of source becomes a 68 kB
-  lazy chunk against ~23 kB of budget headroom, so a static import would blow the budget with a
-  warning nobody would connect to this file. `scripts/common-passwords.test.mjs` fails if the import
-  goes static, and regenerates the list to prove the committed artifact was not hand-edited.
-  
-  **The limit more likely to bite first is "sending emails": 30 per hour, PROJECT-WIDE, not per IP.**
-  Every confirmation and reset comes out of it, so twelve people joining a trip is twelve emails.
-  When it is hit, signups stop completing silently — invisible to us, and indistinguishable to the
-  user from F-168's spam problem.
-  
-  `audit:rate-limit` deliberately exhausts the budget, so nothing else should be authenticating
-  against dev while it runs; it is excluded from the default probe suite for that reason. Note its
-  printed "N/hour" summary is a naive extrapolation and has been wrong — trust the burst it counts
-  and the dashboard value, not its arithmetic.
-
-The last two columns were added 2026-08-07 and neither is covered by `check:auth`, for the same
-reason: `/auth/v1/settings` does not expose them. **JWT expiry** is asserted for dev by
-`password-change.mjs` (`jwt-expiry-matches-the-documented-window`), which needs a real token and so
-is dev-only; production's is an assumption, not a measurement. **Secure password change** is not
-probe-detectable at all — F-244 is the story of a probe that claimed to be its tripwire, reported
-the alarm state for four days while the setting was on, and had never produced a verdict before
-that. Both are dashboard looks. Production's row is the one carrying unverified claims, and it is
-the row that matters.
-
-Production row is the **F-118 rollout, executed 2026-08-04**: Site URL flipped from the deliberate
-`https://sign-in-disabled.invalid` placeholder to the live domain, the `/**` entry added, and
-signups re-enabled — the first time production sign-in has been functional *on purpose*. The Site
-URL and the whole redirect boundary were **measured** the same day (13-candidate probe, see below);
-the Redirect URLs list was entered by the owner. Note the dashboard change took a few minutes to
-reach GoTrue: the first probe after saving still measured the old Site URL, so probe after a delay
-before concluding anything. Dev row unchanged, verified 2026-08-03. Production runs custom SMTP
-through Resend (`itrippy.net` verified), which lifted the built-in 2-emails/hour cap (F-166).
-**F-168 is closed as of 2026-08-11: confirmation emails land in the inbox at both Gmail and
-Outlook**, verified by the owner against real sends. That is the bar the row itself set — its first
-data point (2026-08-04, one Gmail inbox) was explicitly recorded as "encouraging, not closing", and
-Outlook is the provider that usually decides these things.
-
-Worth separating the two halves, because they closed for different reasons and by different
-evidence. The **measurable** half — SPF, DKIM and DMARC present, aligned, and the `rua` destination
-actually authorized — is asserted daily by `npm run check:dns`. The **outcome** half is inbox
-placement, which no check here can ever observe: it took a human sending real mail to two providers.
-No amount of green DNS would have told you.
+**The last two columns are not covered by it** — `/auth/v1/settings` does not expose them, so both
+are dashboard looks, and production's row is the one carrying unverified claims.
 
 **The rule GoTrue actually applies**, measured rather than assumed:
 
 1. Any *path* on the Site URL's **exact scheme+host+port** is accepted, regardless of the Redirect
    URLs list. Same host on another port, or the same origin on another scheme, is rejected.
 2. The Redirect URLs list governs *other* origins.
-3. **Any loopback IP literal is accepted regardless of either** — the whole of `127.0.0.0/8` and
-   `::1` in any spelling, on **any scheme, any port, any path**, on both projects
-   (`net.IP.IsLoopback()` semantics: `127.255.255.254` is in, `128.0.0.1` is out, `127.1` is out).
-   So an allow-list does not mean "Site URL only"; it means "Site URL plus all of loopback".
-   Non-loopback lookalikes (`http://evil.localhost:4200/x`, `http://127.0.0.1.attacker.example/x`)
-   are correctly rejected. **This is F-134, re-graded HIGH on 2026-08-04** now that production has
-   real users and a working sender: the publishable key is in the shipped bundle, so anyone can
-   `POST /auth/v1/recover` for a known address with a loopback `redirect_to`. Nothing in this repo
-   can change it — **accepted 2026-08-07**, see below and `audit/ACCEPTED.md`.
+3. **Any loopback IP literal is accepted regardless of either** — all of `127.0.0.0/8` and `::1`,
+   on any scheme, port and path, on both projects. So an allow-list does not mean "Site URL only";
+   it means "Site URL plus all of loopback". Non-loopback lookalikes are correctly rejected.
 4. **`localhost` by name** is admitted at any port *only* when the Site URL's host is `localhost`,
-   and only on the Site URL's scheme.
+   and only on the Site URL's scheme. This is the entire dev/production difference — not drift.
 
-Rules 3 and 4 replace what this section long described as one unstable "loopback" rule. The auth
-lane characterised the real behaviour on 2026-08-04 with 60 measurements across both projects
-(`audit/reports/auth/2026-08-04-auth.md`, F-134): **the boundary is deterministic**, and the
-dev/production difference is rule 4, not drift. There has been exactly **one** drift event
-(round 8 → round 9 on dev), not one per round — an earlier note here claiming "three
-measurements, three shapes" was wrong, and that belief is part of why the setting went
-unmonitored. Re-measure it, but expect stability and treat a change as an event worth filing.
+Rule 3 is **F-134**, re-graded HIGH on 2026-08-04 once production had real users, and **accepted
+2026-08-07**: it is upstream behaviour with no configuration field gating it, so nothing in this
+repo can change it. Read `audit/ACCEPTED.md` and `docs/areas/auth-boundary.md` before proposing a
+fix — in particular, **`flowType: 'pkce'` is not one**, and must not be mistaken for one.
 
-**Rules 3 and 4 are one branch of upstream source, read 2026-08-07 rather than inferred.**
-`IsRedirectURLValid` (`supabase/auth`, `internal/utilities/request.go`) checks the Site URL origin
-first — skipping the *port* comparison when the host is localhost, which is rule 4 exactly — then
-short-circuits on any IP-literal host:
-
-```go
-} else if ip := net.ParseIP(refurl.Hostname()); ip != nil {
-    return ip.IsLoopback()
-}
-```
-
-That `return` is before the allow-list loop, so loopback is admitted and every *other* bare IP is
-refused without the allow-list ever being consulted. The adjacent comment gives the intent (RFC 8252
-§7.3: native apps need variable loopback ports) and **no configuration field gates it**, in
-v2.195.0 or in current master. Three consequences worth not rediscovering:
-
-- Asking Supabase to disable it per project — the 2026-08-04 fix sketch's first step — has its
-  answer already: there is no such setting. A feature request is fair; expect "working as intended".
-- **`flowType: 'pkce'` is not a fix**, and must not be mistaken for one. `getFlowFromChallenge()`
-  picks the flow from whether the *caller* sent `code_challenge`; an attacker POSTing
-  `/auth/v1/recover` omits it and gets an implicit-flow link regardless of how our client is
-  configured. (We are on the auth-js default, `implicit`.)
-- Tokens ride the **fragment** — `Location: http://127.0.0.1:8080/x#error=…`, confirmed live — and
-  fragments never reach a server. So exploitation needs a loopback service serving JavaScript that
-  reads `location.hash`, i.e. code execution on the victim's machine or a local account on a machine
-  they share; a port that merely logs requests captures nothing.
-
-**This table is asserted, not just written down (F-179).** `npm run check:auth`
-(`scripts/check-auth-config.mjs`) measures every row of it against both live projects — signups,
-confirmations, providers, the Site URL and the redirect boundary — and fails naming the mismatch.
-It needs no credentials: the publishable key it reads out of `src/environments/` already ships in
-the bundle, which is what lets `.github/workflows/auth-config.yml` run it **daily**, and on any push
-that touches the expectations. Keep the three in step — this table, that script's `EXPECTED` block,
-and the dashboard — because a disagreement between them is itself a finding.
-
-Note the script reports **UNMEASURED** separately from a mismatch: one run makes ~13 GETs of
-`/auth/v1/verify` and GoTrue budgets that endpoint per window, so two runs a minute apart draw a 429.
-That is never reported as drift, and the run retries a project once after 60s before giving up.
-
-Re-measure the full 60-candidate characterisation with
-`node audit/probes/archive/auth/2026-08-04-redirect-boundary.mjs` (read-only — an invalid token
-consumes nothing and sends no mail). Last run 2026-08-07: unchanged on both projects, GoTrue still
-v2.195.0 — re-confirmed the same day by `check:auth` against both projects.
-
-`localhost` *by name* is admitted only when the Site URL's host is `localhost` (dev qualifies;
-production rejects even `http://localhost:3000`, its own former default) — which is why the two
-projects look like they run different rules. Integer/hex hosts (`http://2130706433:8080`),
-IPv4-mapped `[::ffff:127.0.0.1]` and `169.254.169.254` never reach GoTrue at all: Supabase's edge
-WAF answers 403 with no `Location`, which is a different thing from acceptance and easy to
-misclassify.
-
-The 2026-08-04 run also confirmed the boundary that matters: `itrippy.net` deep paths and query
-strings accepted; `www.`, `evil.itrippy.net`, `itrippy.net.attacker.example`,
-`itrippy.netlify.app`, wrong scheme and wrong port all fall back to the Site URL. Note the
-`https://itrippy.net/**` allow-list entry is **entirely redundant** with rule 1 — harmless, but
-it admits nothing rule 1 did not.
-
-A redirect GoTrue declines falls back to the Site URL — which is how the Site URL can be measured
-without dashboard access:
-
-```
-GET https://<ref>.supabase.co/auth/v1/verify?token=<bogus>&type=magiclink&redirect_to=<candidate>
-```
-
-The landing URL is the allow-list's answer. Read-only: an invalid token consumes nothing and sends
-no mail.
-
-Consequences of the current state:
-
-- **Production sign-in is live as of 2026-08-04.** The history matters for reading old findings:
-  Supabase's default Site URL `http://localhost:3000` was delivering auth tokens to whatever a user
-  ran on their own port 3000 (F-118, CRITICAL); it was parked on `https://sign-in-disabled.invalid`
-  2026-08-03, then flipped to the real domain when hosting shipped. Real user data starts
-  accumulating from the first signup — the "neither project holds real user data" line in the
-  Supabase projects section is now false for production.
-- **Deep links after sign-in work on production and dev**, dev via the exact-origin rule, production
-  via both that rule and the explicit `/**` entry. `CLAUDE.md` asserted the opposite for weeks; it
-  was wrong (F-125).
-- **Dev has email confirmations off**, so signup completes with no inbox. Production keeps them on;
-  `signUpWithPassword`'s "check your inbox" branch ran against a live production signup for the
-  first time on 2026-08-04 (owner test signup) and worked end to end: email delivered to the
-  inbox (Gmail — F-168's first live data point), confirmation link landed back on
-  `https://itrippy.net` correctly.
-
-The rule when adding entries: **exact origin plus a path wildcard** — `https://example.com/**`. Never a
-bare wildcard, and never a wildcard in the host. A too-broad entry is what would make
+The rule when adding entries: **exact origin plus a path wildcard** — `https://example.com/**`.
+Never a bare wildcard, and never a wildcard in the host. A too-broad entry is what would make
 `safeReturnUrl` (`src/app/auth/return-url.ts`) the only thing standing between a crafted
 `/login?returnUrl=…` link and a leaked auth token.
+
+**Password quality and rate limiting are not settings here** (both are Pro-tier or absent), so both
+are ours: HaveIBeenPwned from all three password paths, over a dynamically-imported local list of
+5,727 common passwords, **both failing open**. Sign-in allows 30 per 5 minutes per IP — left loose
+deliberately, because a trip onboarding together shares one IP — while **email sending is 30 per
+hour, project-wide**, which is the limit that bites first and fails *silently*.
+`docs/areas/password-policy.md` has the reasoning and the traps.
 
 ## DNS and deliverability (registrar-only)
 
 Records at Squarespace decide whether a confirmation email reaches an inbox **and whether the domain
-can receive mail at all**, and they appear in no file here. Same category as the two tables below and
-above this one — measured 2026-08-12, asserted daily by **`npm run check:dns`** (public DNS, no
-credentials, so it runs in CI beside `check:auth`).
+can receive mail at all**, and they appear in no file here. Same category as the auth table above —
+measured 2026-08-12, asserted daily by **`npm run check:dns`** (public DNS, no credentials, so it
+runs in CI beside `check:auth`). Reasoning and the two traps that got through a green check are in
+`docs/areas/dns-deliverability.md`.
 
 | record | host | value | why |
 |---|---|---|---|
 | DKIM | `resend._domainkey` | Resend's public key | **The load-bearing one.** It signs `d=itrippy.net`, which is what makes DMARC pass by *alignment* |
 | SPF (return path) | `send` | `v=spf1 include:amazonses.com ~all` | Resend's envelope sender, via SES — this is the SPF receivers actually check |
 | SPF (apex) | `@` | `v=spf1 include:amazonses.com ~all` | Defensive; nothing sends with an `@itrippy.net` envelope today |
-| DMARC | `_dmarc` | `v=DMARC1; p=none; rua=…; fo=1` | The missing piece until 2026-08-11 |
-| MX | `@` | `10 mx1.improvmx.com`, `20 mx2.improvmx.com` | **Receiving** (F-270, 2026-08-12). The privacy policy and terms name `privacy@itrippy.net` four times; with no MX, delivery falls back to the apex A record — Netlify's web edge, which speaks no SMTP — so all of it bounced |
+| DMARC | `_dmarc` | `v=DMARC1; p=none; rua=…; fo=1` | `p=none` is deliberate while reports accumulate |
+| MX | `@` | `10 mx1.improvmx.com`, `20 mx2.improvmx.com` | **Receiving** (F-270). The privacy policy and terms name `privacy@itrippy.net` four times; with no MX, delivery falls back to the apex A record — Netlify's web edge, which speaks no SMTP — so all of it bounced |
 
-**The receiving half is ImprovMX, and two of its decisions must not be undone.**
+Three rules that a well-meaning edit would break:
 
-- **Add no SPF record for it.** SPF authorizes *sending*; forwarding here is receive-only, so the
-  include buys nothing — and a domain may publish exactly **one** SPF record, so a second `v=spf1`
-  TXT at the apex is a PermError that breaks SPF for everything, the Resend/SES path included. If an
-  include were ever needed it goes *inside* the existing string, never beside it.
-- **No wildcard alias.** Setup creates `*@itrippy.net`; it was removed in favour of named aliases
-  (`privacy@`, `support@`, `legal@`, all to one inbox). The free tier forwards **500/day** and a
-  catch-all collects every scraped-address guess aimed at the domain — exhausting the quota stops
-  forwarding, which breaks the legal contact address silently.
-
-Squarespace's own forwarding was tried first and **never provisioned**: the rule wrote nothing into
-the zone. Judge that class of failure on the **authoritative** nameservers (`nsc1`/`nsc2.squarespacedns.com`) — an authoritative zero is a provisioning failure at the provider, not
-propagation lag, and waiting never fixes it.
-
-**DNS presence is not delivery**, which is why F-270 stayed open for a day after MX resolved and was
-closed only by a real message seen to arrive. An SMTP `RCPT TO` probe cannot substitute from here:
-outbound port 25 has no TCP handshake on this machine (Gmail's MX included), a local block.
-
-**`p=none` is deliberate, not laziness.** It changes no receiver's handling while aggregate reports
-accumulate. Tighten to `quarantine` only on evidence that no legitimate sender is failing —
-tightening blind risks quarantining the confirmation emails this whole exercise is about.
-
-**The trap worth not rediscovering:** a `rua=` address at a domain you do not control is **refused**
-by compliant reporters unless *that* domain publishes `itrippy.net._report._dmarc.<their-domain>`.
-So `rua=mailto:you@gmail.com` looks correct, passes every syntax validator, and receives nothing
-forever — verified: `itrippy.net._report._dmarc.gmail.com` is NXDOMAIN, while `itrippy.net._report._dmarc.dmarc.postmarkapp.com` returns `v=DMARC1;`. A reporting address that
-collects nothing is worse than none, because it reads as evidence of a healthy domain. `check:dns`
-resolves that authorization record rather than trusting the address, and both directions were tested
-against real domains (netlify.com's dmarcian `rua` is authorized; the same domain pointed at
-gmail.com is not).
-
-**And the trap that got through that one (F-278, 2026-08-12).** The published record read
-`rua=mailto:rua=mailto:re+…@dmarc.postmarkapp.com` — the scheme duplicated — so reporters addressed a
-mailbox literally named `rua=mailto:re+…`, and **zero reports were collected for a day while the daily
-check printed `✓ … is authorized` and exited 0**. The old parse stripped the *first* `mailto:` and
-took the field after the *first* `@`, which recovers the real, genuinely-authorizing host out of a
-broken address — so the authorization lookup passed on its merits and the placeholder guard passed
-too. Both watch the host; the defect was entirely in front of the `@`.
-
-Two things follow, both now asserted by `scripts/check-dns.test.mjs`:
-
-- **Validate the shape before trusting the host** — one scheme, one `@`, non-empty local part, dotted
-  host, while still accepting RFC 7489 §6.2 size limits (`!10m`) so the guard cannot cry wolf on a
-  conforming record.
-- **A record at the wrong NAME is invisible to a check that queries the right one.** The correct
-  DMARC value was simultaneously live at `_dmarc.itrippy.net.itrippy.net`, because Squarespace's Name
-  field is relative to the zone and a fully-qualified entry doubles the suffix. The config was split
-  in two, each half broken in the way the other would have fixed, with everything green. `check:dns`
-  now asserts nothing is stranded at a double-suffixed twin of any host it expects.
+- **Add no second SPF record.** A domain may publish exactly one; a second `v=spf1` TXT at the apex
+  is a PermError that breaks SPF for everything, the Resend/SES path included. ImprovMX needs none —
+  forwarding is receive-only.
+- **No wildcard alias.** Named aliases only. A catch-all collects every scraped-address guess and
+  exhausts the 500/day free tier, which breaks the legal contact address silently.
+- **DNS presence is not delivery.** F-270 stayed open a day after MX resolved and closed only on a
+  real message seen to arrive; F-168 closed only when a human sent mail to Gmail and Outlook. No
+  amount of green DNS tells you an inbox was reached, and port 25 is blocked from this machine.
 
 ## GitHub Actions configuration (settings-only)
 
@@ -780,52 +613,19 @@ not because Netlify learned to care. A commit that reaches `main` by any other r
 
 ## Auditing
 
-Thirteen read-only audit agents in `.claude/agents/`, each owning one lane. Invoke the one that
-matches the question; `trippy-security-auditor` and `trippy-auditor` together are the closest thing
-to "the audit", since they own the probe-backed core between them. **Three** have a subject outside
-the code and are the three directed to use web research — `trippy-marketing-auditor` (how users
-arrive) and `trippy-monetization-auditor` (how revenue does), both added 2026-08-08, and
-`trippy-playstore-auditor` (what Google Play would demand), added 2026-08-11. All three still bind
-to the conventions file and the shared ledger (lanes `marketing`, `monetization`, `playstore`) like
-the rest.
+Thirteen read-only agents in `.claude/agents/`, one lane each, sharing one `F-nnn` id space. Invoke
+the one matching the question; each lane is its own `description:` frontmatter, which the session is
+handed automatically. `trippy-security-auditor` and `trippy-auditor` together are the closest thing
+to "the audit". `docs/areas/auditing.md` covers the roster's quirks (two lanes are pinned to Fable 5
+deliberately — do not "fix" that), the ledger's history, and the dev accounts.
 
-**`trippy-playstore-auditor` audits a channel that does not exist yet**, which is the whole
-difficulty of its lane: there is no Android project, no manifest and no decision on record that
-trippy is going to a store. So its agent file spends its severity section insisting that a missing
-store artifact is **not** a defect in a working web app — grading one HIGH would corrupt a severity
-scale twelve other lanes share. Most of its output is `INFO` by design. It also inherits
-`docs/mobile-evaluation.md` as prior art and is told, in as many words, that the document's *status*
-claims are stale (it lists F-243, F-140 and F-147 as blocking; all three are fixed) while its
-reasoning is still sound.
-
-All run on Opus except **`trippy-security-auditor`, which is pinned to Fable 5** (`model: fable` in
-its frontmatter) — deliberate, because that lane is the deepest and most adversarial of the thirteen.
-**`trippy-playstore-auditor` is pinned to Fable 5 too**, at the owner's instruction.
-Don't "fix" that line to match the others.
-
-Each agent's lane is its `description:` frontmatter in `.claude/agents/` — the session is handed
-that roster automatically, so it is not restated here.
-
-Three documents support them, plus two narrative directories — `audit/README.md` is the entry point
-and maps the rest:
-
-- **`audit/AUDITOR-CONVENTIONS.md`** — the shared contract: the roster, operating rules, confidence
-  labels, severity scale, and the report format. Agent files own *what* to look for; this owns
-  *how*, so a convention changes in one place.
-- **`audit/ACCEPTED.md`** — deliberate tradeoffs no auditor may re-report. Each entry's `Scope:` line
-  matters: an entry can accept an *omission* without accepting its *consequence*.
-- **`audit/FINDINGS.md`** — the cross-round ledger, shared by all thirteen with one `F-nnn` space. Every
-  finding ever reported, with a stable id and a status. Reports are snapshots; this is the memory,
-  and every run updates it. Since **2026-08-07 it is an index and nothing else**: one table, one row
-  per finding. The narrative moved to `audit/rounds/<date>.md` (what a round concluded) and
-  `audit/fixes/<date>.md` (how a fix went), because the file had reached 4,687 lines / ~111k tokens —
-  of which 3,149 were prose — and `AUDITOR-CONVENTIONS.md` rule 6 tells every lane to read it
-  before starting. That instruction was no longer possible to follow, which meant duplicate detection
-  was degrading silently. **Status may appear only in the index**; `check-ledger.mjs` fails if a
-  canonical row shows up in a narrative file, and that invariant is what made moving the prose safe.
-
-The lane split happened 2026-08-03; rounds 1–4 were a single eight-dimension agent, which is why
-their rows carry `auditor` in the `Lane` column rather than a specific lane.
+- **`audit/AUDITOR-CONVENTIONS.md`** — the shared contract: operating rules, confidence labels,
+  severity scale, report format. Agent files own *what* to look for; this owns *how*.
+- **`audit/ACCEPTED.md`** — deliberate tradeoffs no auditor may re-report. Each entry's `Scope:`
+  line matters: an entry can accept an *omission* without accepting its *consequence*.
+- **`audit/FINDINGS.md`** — the cross-round ledger, an index and nothing else since 2026-08-07.
+  **Status may appear only there**; narrative lives in `audit/rounds/` and `audit/fixes/`, and
+  `check-ledger.mjs` enforces the split. Reports are snapshots; this is the memory.
 
 ```
 npm run audit:probe            # baseline RLS suite — dev only, always
@@ -841,62 +641,20 @@ npm run monitors:setup:dry     # UptimeRobot monitors, printed without calling a
 npm run audit:check-ledger     # validates the index + audit/rounds/ + audit/fixes/; also in CI
 ```
 
-Probes sign in to the **dev** project as a normal user and attempt writes that policies should
-refuse, because reading a policy is not enough to know what it permits: a `FOR ALL` policy with no
-`WITH CHECK` reads like it restricts writes and pins nothing, and an unqualified `name` inside a
-policy subquery silently resolves to the wrong table's column. Both shipped here; both were only
-caught by attempting the write.
+`package.json` is the complete list — the `audit:*` family is larger than this.
 
-**Probed 2026-08-05 (round 19): baseline 41/41, `security-fixes.mjs` 15/15.** This paragraph
-previously said nothing had been probed since 2026-08-04 "because `.env.audit` is absent from the
-working copy" — **that was false**, and the file was present and complete the whole time. The cost
-of believing it was a day in which F-185, F-186 and F-187 were closed on a reading of the SQL plus a
-green toolchain, and the suite written to settle them sat unrun. Running it took one command and it
-failed 5 of 15 — not because those fixes were wrong (they were correct, and are now measured) but
-because the morning's restore rehearsal had silently stripped the privileges they depend on
-(**F-215**; see the **`db-backup`** skill). Before recording that a tool cannot run, try running it.
+**Probes attempt writes that policies should refuse**, because reading a policy is not enough to
+know what it permits: a `FOR ALL` policy with no `WITH CHECK` reads like it restricts writes and
+pins nothing, and an unqualified `name` inside a policy subquery silently resolves to the wrong
+table's column. Both shipped here; both were caught only by attempting the write.
 
-**Probed 2026-08-09: baseline 41/41, `client-reports-ceiling.mjs` 8/8, `client-reports.mjs`
-10/10.** The three data skips that stood since the 2026-08-05 restore rehearsals (the honest
-number was "38/41 with 3 data skips" from 2026-08-06 until this run) are closed: dev was re-seeded
-via psql — `supabase_migrations.seed_files` cleared, `db:seed` re-run with the trust marker
-present — and the ceiling/sec20 probe rows deleted from dev `client_reports` (11 organic rows
-remain). The dashboard-SQL-editor dependency for re-seeding is gone; psql with
-`SUPABASE_DB_PASSWORD_DEV` covers it.
+Three rules for writing one:
 
-**Eight dev test accounts exist**, so multi-user behaviour can actually be exercised: the probe user
-(`SUPABASE_AUDIT_*` in `.env.audit`, gitignored), a second account whose credentials live only in
-the Supabase dashboard, **`dev1@trippy.local`, `dev2` and `dev3`** (added 2026-08-05), and
-**`dev4`–`dev6@trippy.local`** (added 2026-08-06). `seed.sql` adds
-every other dev auth user to `[seed] Kyoto Autumn 2026`, so they are members of the seeded
-experience. `trippy-collab-auditor` needs at least two and is instructed to stop if it can only get
-one.
-
-**`.env.audit` is per-machine, and the machines differ.** The copy on this Mac held only the
-`SUPABASE_AUDIT_*` pair on 2026-08-06 — no `DEV_USER_*`, no `SUPABASE_DB_PASSWORD_*`, no service
-role, no UptimeRobot key — while the paragraph above (written on another machine) described a
-complete file. That is why dev4–6 exist: dev1–3's passwords weren't available here, and dev signups
-are open with confirmation off, so minting fresh accounts was cheaper than recovering. This Mac's
-copy now maps `DEV_USER_{1,2,3}_*` to **dev4/dev5/dev6**, and since 2026-08-09 holds both DB
-passwords and the production service-role key, so `db:check-live` and `db:backup` run from here.
-Still absent: the dev service-role key.
-
-Three accounts is the threshold that matters: two can prove "a friend may, a stranger may not", but
-only a third can prove a *non-member who is a friend* still cannot reach in — which is a different
-policy clause. `audit/probes/suites/invite-flow-e2e.mjs` (22 assertions, standalone) is the first
-suite to use all three.
-
-**`.env.audit` must stay LF-terminated.** Appending a CRLF line to it makes that line invisible to
-`scripts/check-live-schema.mjs`, whose `/(.*)$/` cannot match before a `\r` — the key parses as
-absent and the script reports a *missing* credential for one that is plainly in the file. Cost an
-otherwise inexplicable debugging detour on 2026-08-05; `audit-probe.mjs` and the e2e suite tolerate
-both, `check-live-schema.mjs` does not.
-
-The dev-only rule is enforced in `scripts/audit-probe.mjs`, not by convention — the URL and key are
-hard-coded and a `SUPABASE_URL` pointing elsewhere aborts the run. Probes authenticate with the
-publishable key as a real user, never a service-role key, since RLS is the thing being tested.
-Credentials live in `.env.audit` (gitignored); the dev test user needs a password set in the
-dashboard.
-
-Note that PostgREST returns 204 for an `update` that RLS filtered to zero rows, so a probe asserting
-"this is denied" must re-read the row to tell denial apart from a silent overwrite.
+- **Dev only, enforced rather than trusted** — `scripts/audit-probe.mjs` hard-codes the URL and key,
+  and a `SUPABASE_URL` pointing elsewhere aborts the run. Probes sign in with the publishable key as
+  a real user, never a service-role key, since RLS is the thing being tested.
+- **PostgREST returns 204 for an `update` RLS filtered to zero rows**, so a probe asserting "this is
+  denied" must re-read the row to tell denial apart from a silent overwrite.
+- **Eight dev accounts exist** and three is the threshold that matters: two prove "a friend may, a
+  stranger may not", but only a third proves a *non-member who is a friend* still cannot reach in.
+  `DEV_USER_n` names **different accounts on each machine** — run `node scripts/whereami.mjs`.

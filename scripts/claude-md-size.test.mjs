@@ -41,11 +41,11 @@ const source = readFileSync(CLAUDE, 'utf8').replace(/\r\n/g, '\n');
 
 /**
  * Ratchets DOWN through the phases in `docs/claude-md-restructure.md` and never
- * up. 59,344 after CM-02; CM-03 adds House rules, CM-04 takes the auth-boundary
- * prose out to `docs/areas/`, CM-06 takes the measurements out to
- * `docs/STATE.md`. Target is 45,000.
+ * up. 59,344 after CM-02, 64,570 after CM-03, 46,346 after CM-04 moved the
+ * config prose out to `docs/areas/`. CM-06 takes the measurements out to
+ * `docs/STATE.md`, at which point the target is 45,000.
  */
-const MAX_CHARS = 65_000;
+const MAX_CHARS = 48_000;
 
 /**
  * No single section may dominate. This is what would have caught the broken
@@ -58,13 +58,11 @@ const MAX_SECTION_CHARS = 8_000;
  * that retires them. Declared rather than silently tolerated: an undeclared
  * exemption is indistinguishable from a rule that was never enforced.
  */
-const OVERSIZED = new Map([
-  [
-    'Supabase auth configuration (dashboard-only)',
-    { max: 13_900, retiredBy: 'CM-04 (the GoTrue boundary prose moves to docs/areas/auth-boundary.md)' },
-  ],
-  ['Auditing', { max: 9_000, retiredBy: 'CM-04' }],
-]);
+const OVERSIZED = new Map([]);
+
+// Empty since CM-04: both entries retired themselves, the test below naming the
+// phase that did it. It is dormant while the map is empty, by design — it exists
+// to stop the NEXT exemption outliving its reason.
 
 /**
  * Point-in-time measurements belong in the build log (per entry) or, once CM-06

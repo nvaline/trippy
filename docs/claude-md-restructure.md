@@ -9,19 +9,37 @@ and both machines, and per-machine memory does not travel (see CLAUDE.md, "The t
 
 ## Status
 
-**CM-01, CM-02 and CM-03 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
+**CM-01, CM-02, CM-03 and CM-04a landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
 (a 77% reduction, ~15k tokens per session), the log moved to `docs/build-log/2026-08.md`
 byte-identically, and `scripts/claude-md-size.test.mjs` now enforces the result — 9 assertions,
 `test:scripts` 181 → 190. **CM-03 then added the House rules section** — 33 cross-cutting
 invariants distilled from the log's 200 "worth not rediscovering" bullets, of which the great
 majority are area-specific and are CM-04's material. `CLAUDE.md` is now **64,570 chars**.
 
-**CM-04 is effectively forced next: only 430 chars of headroom remain.** That is a planning error
-in the table below, not a surprise — CM-03 *adds* ~5k while its ceiling stayed flat at CM-02's
-65,000, and CM-04 is the phase that takes ~8k of GoTrue-boundary prose out to `docs/areas/`. The
-ceiling was NOT raised to accommodate the mistake: a ratchet that moves up on demand is not a
-ratchet. Paid for instead by compressing the topic-map paragraph CM-02 wrote as a stopgap for the
-pre-CM-03 window, which House rules now supersedes.
+CM-03 left only 430 chars of headroom — a planning error in the table below, since CM-03 *adds*
+~5k while its ceiling stayed flat at CM-02's 65,000. The ceiling was NOT raised to accommodate it:
+a ratchet that moves up on demand is not a ratchet.
+
+**CM-04a then took the config prose out** — the GoTrue boundary, password policy, DNS reasoning and
+the audit-lane narrative — into four `docs/areas/` files, with a pointer table in CLAUDE.md.
+**64,570 → 46,624 chars**, the ceiling ratcheted 65,000 → 48,000, and **both oversized-section
+exemptions retired themselves**: the guard failed naming the phase that made them obsolete, which
+is exactly what that test was written for. Headroom is now 1,376 and no section exceeds 5,635.
+
+**CM-04b is what remains**: the per-surface notes (photo viewer, expenses, itinerary, chat,
+shopping, travel plans, dashboard, profile, timeline media, edge functions). Those draw from the
+build log rather than from CLAUDE.md, so they change no size number — they are about making the
+log's per-feature reasoning findable without reading 205k chars.
+
+**CM-04a is a rewrite, not a move, so it cannot be proven the way CM-02 was.** Instead every
+backticked identifier and `F-nnn` in the removed prose was checked against the new files: **185 of
+193 survive**. Of the eight that do not, four are formatting artifacts (the text now reads
+``dev1``–``dev3@trippy.local`` rather than the exact old string) and four are probe-suite filenames
+that appeared only inside the stale "Probed 2026-08-05/09" result paragraphs, still reachable
+through their npm aliases. **Those two paragraphs' measured counts were deliberately dropped** —
+they are exactly the point-in-time numbers the guard now rejects — while both of their lessons were
+kept, one of them promoted into House rules. That check found real precision loss on its first run
+(the loopback boundary examples and F-134's attack framing), which was restored before commit.
 
 Two results from the mutation run worth keeping:
 
@@ -210,7 +228,8 @@ place, so its size is a function of the app's current shape rather than of its h
 | **CM-01** | Guard | **Done 2026-08-24.** `claude-md-size.test.mjs`, 9 assertions, every one mutation-verified. Ratchets down only. | **65,000** (at 59,846) |
 | **CM-02** | Lift-and-shift | **Done 2026-08-24.** 203,629 chars → `docs/build-log/2026-08.md`, byte-identical, verified against `git show HEAD:CLAUDE.md`. Index generated (106 entries). Extracting the Edge Functions runbook moved to CM-04, to keep this a pure move. | **65,000** |
 | **CM-03** | House rules | **Done 2026-08-24.** 33 cross-cutting invariants, each verified findable in the log. | **65,000** (at 64,570 — 430 left) |
-| **CM-04** | Area docs | `docs/areas/*.md` written per surface, one PR per two or three areas. Includes splitting `auth-boundary` out of the auth section. | 48,000 |
+| **CM-04a** | Config prose → areas | **Done 2026-08-24.** auth-boundary, password-policy, dns-deliverability, auditing + pointer table. 185/193 identifiers verified preserved. | **48,000** (at 46,624) |
+| **CM-04b** | Per-surface notes | The ten feature areas, written from the build log. No size effect. | 48,000 |
 | **CM-05** | Skills | The four process skills | 48,000 |
 | **CM-06** | `npm run state` | `docs/STATE.md` generated; measurement patterns banned by the guard | 45,000 |
 | **CM-07** | Convention + agents | The convention written into CLAUDE.md; `trippy-docs-auditor` scope widened to cover `docs/areas` and the build-log index | 45,000 |
