@@ -9,7 +9,7 @@ and both machines, and per-machine memory does not travel (see CLAUDE.md, "The t
 
 ## Status
 
-**CM-01 through CM-04 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
+**CM-01 through CM-05 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
 (a 77% reduction, ~15k tokens per session), the log moved to `docs/build-log/2026-08.md`
 byte-identically, and `scripts/claude-md-size.test.mjs` now enforces the result — 9 assertions,
 `test:scripts` 181 → 190. **CM-03 then added the House rules section** — 33 cross-cutting
@@ -34,6 +34,13 @@ pointer table cost ~1,750 and was paid for by compressing "Long-term production 
 gone stale anyway, still describing push delivery as the thing mobile would add, five days after the
 web channel shipped. Nothing was lost with it: every finding it narrated (F-202, F-151, F-127,
 F-147, F-140, F-164) has a ledger row, checked before cutting.
+
+**CM-05 added the four process skills** — `angular-specs`, `guards`, `probes`, `design-handoff` —
+beside the existing `deploy`, `db-migrations` and `db-backup`. They are **process** lanes rather
+than feature areas on purpose: the recurring disciplines were scattered across all 200 build-log
+bullets, and a skill auto-loads by description exactly when that work starts, which a pointer
+cannot. The guard gained a tenth assertion so a skill named in CLAUDE.md must exist — a skill is
+invoked by name, so a pointer at a renamed one fails at the moment someone needs it, silently.
 
 **One correction to the table below: CM-06 will not reach 45,000, and the ceiling stays 48,000.**
 That target assumed CM-06 would remove the hand-written measurements — but CM-01's pattern ban
@@ -239,7 +246,7 @@ place, so its size is a function of the app's current shape rather than of its h
 | **CM-03** | House rules | **Done 2026-08-24.** 33 cross-cutting invariants, each verified findable in the log. | **65,000** (at 64,570 — 430 left) |
 | **CM-04a** | Config prose → areas | **Done 2026-08-24.** auth-boundary, password-policy, dns-deliverability, auditing + pointer table. 185/193 identifiers verified preserved. | **48,000** (at 46,624) |
 | **CM-04b** | Per-surface notes | **Done 2026-08-24.** Ten area docs, 80,797 chars; every cited path and symbol verified to resolve. | **48,000** (at 45,949) |
-| **CM-05** | Skills | The four process skills | 48,000 |
+| **CM-05** | Skills | **Done 2026-08-24.** `angular-specs`, `guards`, `probes`, `design-handoff`; guard asserts every named skill exists. | 48,000 (at 46,282) |
 | **CM-06** | `npm run state` | `docs/STATE.md` generated; measurement patterns banned by the guard | 48,000 — not a size lever, see Status |
 | **CM-07** | Convention + agents | The convention written into CLAUDE.md; `trippy-docs-auditor` scope widened to cover `docs/areas` and the build-log index | 45,000 |
 

@@ -207,6 +207,22 @@ test('every docs path CLAUDE.md names exists', () => {
   assert.ok(named.size >= 3, `only ${named.size} docs pointers found — the pointer pattern is wrong`);
 });
 
+test('every skill CLAUDE.md names exists', () => {
+  // Same dangling-pointer rule as the docs paths above. A skill is invoked by
+  // name, so a pointer at one that was renamed or never written fails at the
+  // moment someone needs it, silently, with no build ever complaining.
+  const named = new Set(
+    [...source.matchAll(/the \*\*`([\w-]+)`\*\* skill/g)].map((m) => m[1]),
+  );
+  for (const name of named) {
+    assert.ok(
+      existsSync(join(ROOT, '.claude', 'skills', name, 'SKILL.md')),
+      `CLAUDE.md names the ${name} skill, but .claude/skills/${name}/SKILL.md does not exist`,
+    );
+  }
+  assert.ok(named.size >= 3, `only ${named.size} skill pointers found — the pattern is wrong`);
+});
+
 test('CLAUDE.md points at the build-log index', () => {
   // Orphan half of the biconditional: a log nothing points at is a file
   // nobody opens.

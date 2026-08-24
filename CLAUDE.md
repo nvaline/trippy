@@ -283,6 +283,10 @@ describes the code as it stands rather than how it got there.
 | the **`deploy`** skill | Netlify, CSP, headers, the registrar |
 | the **`db-migrations`** skill | schema, policies, migrations, generated types |
 | the **`db-backup`** skill | backups and restores |
+| the **`angular-specs`** skill | writing a spec, or deciding whether a red run is real |
+| the **`guards`** skill | writing or fixing a `scripts/*.test.mjs` invariant |
+| the **`probes`** skill | proving a policy, grant, trigger or function boundary |
+| the **`design-handoff`** skill | building a screen from a `design/` handoff |
 
 ## House rules
 
