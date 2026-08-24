@@ -163,51 +163,32 @@ Repo was initialized automatically by `ns create` with an initial commit; the pr
 
 ## Long-term production goals
 
-- **Native Android/iOS apps** — a stated long-term goal, evaluated 2026-08-04 in
-  `docs/mobile-evaluation.md`. Recommendation is a sequence, not a single decision: PWA first, then
-  Capacitor once store presence is wanted, and **not** a NativeScript return or a React Native
-  rewrite — 21 templates and 492 Tailwind attributes now exist that did not when this repo pivoted
-  away from NativeScript on 2026-07-29, so that move is no longer cheap in reverse.
+**Native Android/iOS apps.** Evaluated 2026-08-04 in `docs/mobile-evaluation.md`; the
+recommendation is a sequence, not a decision — PWA first, then Capacitor once store presence is
+wanted, and **not** a NativeScript return or a React Native rewrite, because 21 templates and 492
+Tailwind attributes now exist that did not when this repo pivoted away from NativeScript.
 
-  **Each store road has its own tracked plan, deliberately OUTSIDE the audit ledger:**
-  `docs/play-store-roadmap.md` (`PS-nn` ids) and `docs/app-store-roadmap.md` (`AS-nn` ids), both
-  researched 2026-08-15 with every policy claim fetched that day. The two roads have opposite
-  shapes — worth knowing without opening either:
+Each store road has its own tracked plan, deliberately **outside** the audit ledger:
+`docs/play-store-roadmap.md` (`PS-nn`) and `docs/app-store-roadmap.md` (`AS-nn`). Their shapes are
+opposite, which is worth knowing without opening either: **Play is calendar-dominated** (12 testers
+opted in for 14 continuous days before production access, so recruiting starts before any build
+work matters), while **Apple is engineering-dominated** (no tester gate, but guideline 4.2 rejects
+repackaged websites and 1.2 requires user blocking unconditionally for UGC — both now built).
 
-  - **Play is calendar-dominated**: 12 testers opted in for 14 continuous days before production
-    access, so recruiting starts before any build work matters; new apps must target API 36 from
-    2026-08-31 while the TWA tooling still templates 35; and the TWA route needs a minimal service
-    worker after all, designed against F-181's stale-chunk recovery rather than beside it.
-  - **Apple is engineering-dominated**: no tester gate, but guideline 1.2 requires **user
-    blocking** unconditionally for UGC apps (the iOS road's F-271), and guideline 4.2 rejects
-    repackaged websites — the recommended answer is shipping push delivery in v1, which the
-    notifications schema already half-builds. Capacitor is the only route, so `ACCEPTED.md`'s two
-    measured blockers (auth origin, CSP-less WebView) become engineering items, and bundled
-    clients break the client-deploys-with-the-database assumption (versioned-client tolerance is
-    AS-23's subject).
+Four things that affect work happening now:
 
-  Four things follow from it that affect work happening now, listed here because they are easy to
-  forget while doing something else:
-
-  - The **hosting decision gated mobile too** — resolved 2026-08-04: `itrippy.net` now serves the
-    app, and `public/_headers` already carries the `/.well-known/apple-app-site-association`
-    content-type rule universal links need (inert until an app exists). Email confirmation/reset
-    links land on the live domain, which is the deep-link entry point a future app will claim.
-  - **Both of the mobile-blocking findings closed on 2026-08-10**: F-147 (HEIC) and F-140 (video).
-    HEIC's client half had in fact been fixed since 2026-08-04 as a side effect of F-164 and was
-    never credited — a fix arriving inside other work is the kind no round closes. What replaces
-    them is **F-265**: an uploader-side decode gate cannot prove a viewer-side decode, so an iPhone
-    HEVC `.mov` can upload cleanly and be a dead player for part of the group. This list said four until 2026-08-07: **F-151 and F-127 are fixed** (indexes
-    2026-08-04 — `grep -c '^create index' supabase/schema.sql` returns 19, applied to both
-    projects; session-storage hygiene 2026-08-03), and leaving them here made the two real items
-    read as part of a backlog nobody had touched (F-202).
-  - **Push notifications and offline** are the two large additions mobile actually requires. The
-    `notifications` table is now read, dismissible and written by two triggers (F-143, 2026-08-05),
-    so the in-app half exists; what mobile adds is *delivery* — push, when the app is closed —
-    which is the reason an app stays installed.
-  - **Retiring magic link removed a mobile blocker** without setting out to — email-link sign-in on
-    mobile needs the universal-link machinery for *every sign-in*, not just recovery.
-
+- **The prerequisites are already in place and inert.** `itrippy.net` serves the app, and
+  `public/_headers` carries the `/.well-known/apple-app-site-association` content-type rule
+  universal links need. Auth emails land on the live domain, which is the deep-link entry point a
+  future app will claim.
+- **Offline is the one large addition still missing.** Push delivery shipped 2026-08-15 (web
+  channel) and the service worker exists with **no fetch handler**, deliberately — adding one is
+  where offline and the stale-chunk recovery start deciding the same question. See
+  `docs/areas/edge-functions.md`.
+- **F-265 is the open mobile-media risk**: an uploader-side decode gate cannot prove a viewer-side
+  decode, so an iPhone HEVC `.mov` can upload cleanly and be a dead player for part of the group.
+- **A bundled client breaks the client-deploys-with-the-database assumption** (AS-23). The brake is
+  `client_requirements`; see the additive-first rule in the tripwires below.
 ## Open decisions
 
 - **Payment provider integrations** — deep-links shipped 2026-08-03 (`src/app/experiences/payment-links.ts`); still **no** direct payment API integration, since each provider's policies/APIs vary and trippy deliberately handles no funds and no credentials. See the payment-link entry in `audit/ACCEPTED.md` for what leaves the app.
@@ -280,17 +261,28 @@ screens carry their handoff ids (6a, 1d, 1i, 1f then 3a, 1g, 5a/5b/4g, 11a/11b, 
 is the per-feature reasoning and the evidence — open it when a House rule sends you there, or when
 you are touching a surface `docs/areas/` does not cover yet.
 
-**Reference that would otherwise bloat this file:**
+**Read before touching the thing it covers.** Each area note is rewritten in place, so it
+describes the code as it stands rather than how it got there.
 
-| touching | read first |
+| read first | covers |
 |---|---|
-| the auth URL config, redirect boundary, or F-134 | `docs/areas/auth-boundary.md` |
-| passwords, HIBP, or auth rate limits | `docs/areas/password-policy.md` |
-| DNS, DMARC, or mail that is not arriving | `docs/areas/dns-deliverability.md` |
-| the audit lanes, the ledger, or a probe | `docs/areas/auditing.md` |
-| Netlify, CSP, headers, DNS at the registrar | the **`deploy`** skill |
-| schema, policies, migrations, generated types | the **`db-migrations`** skill |
-| backups or a restore | the **`db-backup`** skill |
+| `docs/areas/dashboard.md` | home screen, experience shell and bottom bar, roster freshness |
+| `docs/areas/timeline-media.md` | uploads, the media bucket, signed URLs, stored bytes, covers |
+| `docs/areas/photo-viewer.md` | the immersive viewer and its vertical pager |
+| `docs/areas/expenses.md` | split math, settle-up, the add sheet, payment handover |
+| `docs/areas/itinerary.md` | agenda + calendar, RSVPs, calendar export, the public feed |
+| `docs/areas/chat.md` | messages, deletion, reactions, event cards, the composer |
+| `docs/areas/shopping.md` | lists, quantities, assignment, Shop mode |
+| `docs/areas/travel-plans.md` | the travel board, seats and nudges |
+| `docs/areas/profile-identity.md` | names, handles, security, blocking, deletion, roles |
+| `docs/areas/edge-functions.md` | the four functions, caller checks, secrets, the cron path |
+| `docs/areas/auth-boundary.md` | the auth URL config, redirect boundary, F-134 |
+| `docs/areas/password-policy.md` | passwords, HIBP, auth rate limits |
+| `docs/areas/dns-deliverability.md` | DNS, DMARC, mail that is not arriving |
+| `docs/areas/auditing.md` | the audit lanes, the ledger, writing a probe |
+| the **`deploy`** skill | Netlify, CSP, headers, the registrar |
+| the **`db-migrations`** skill | schema, policies, migrations, generated types |
+| the **`db-backup`** skill | backups and restores |
 
 ## House rules
 

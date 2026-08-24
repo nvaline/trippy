@@ -9,7 +9,7 @@ and both machines, and per-machine memory does not travel (see CLAUDE.md, "The t
 
 ## Status
 
-**CM-01, CM-02, CM-03 and CM-04a landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
+**CM-01 through CM-04 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
 (a 77% reduction, ~15k tokens per session), the log moved to `docs/build-log/2026-08.md`
 byte-identically, and `scripts/claude-md-size.test.mjs` now enforces the result — 9 assertions,
 `test:scripts` 181 → 190. **CM-03 then added the House rules section** — 33 cross-cutting
@@ -26,10 +26,19 @@ the audit-lane narrative — into four `docs/areas/` files, with a pointer table
 exemptions retired themselves**: the guard failed naming the phase that made them obsolete, which
 is exactly what that test was written for. Headroom is now 1,376 and no section exceeds 5,635.
 
-**CM-04b is what remains**: the per-surface notes (photo viewer, expenses, itinerary, chat,
-shopping, travel plans, dashboard, profile, timeline media, edge functions). Those draw from the
-build log rather than from CLAUDE.md, so they change no size number — they are about making the
-log's per-feature reasoning findable without reading 205k chars.
+**CM-04b then wrote the ten per-surface notes** — 80,797 chars across `docs/areas/`, drawn from the
+build log so its per-feature reasoning is findable without reading 205k chars. They were written
+largely from context, so every file path and symbol they cite was checked mechanically against the
+repo: **all resolve**. CLAUDE.md ended at **45,949, with 2,051 chars of headroom**. The 14-row
+pointer table cost ~1,750 and was paid for by compressing "Long-term production goals" — which had
+gone stale anyway, still describing push delivery as the thing mobile would add, five days after the
+web channel shipped. Nothing was lost with it: every finding it narrated (F-202, F-151, F-127,
+F-147, F-140, F-164) has a ledger row, checked before cutting.
+
+**One correction to the table below: CM-06 will not reach 45,000, and the ceiling stays 48,000.**
+That target assumed CM-06 would remove the hand-written measurements — but CM-01's pattern ban
+already did, so there is nothing left for it to take out. `docs/STATE.md` is still worth building,
+because it makes the numbers trustworthy rather than merely absent; it is simply not a size lever.
 
 **CM-04a is a rewrite, not a move, so it cannot be proven the way CM-02 was.** Instead every
 backticked identifier and `F-nnn` in the removed prose was checked against the new files: **185 of
@@ -229,9 +238,9 @@ place, so its size is a function of the app's current shape rather than of its h
 | **CM-02** | Lift-and-shift | **Done 2026-08-24.** 203,629 chars → `docs/build-log/2026-08.md`, byte-identical, verified against `git show HEAD:CLAUDE.md`. Index generated (106 entries). Extracting the Edge Functions runbook moved to CM-04, to keep this a pure move. | **65,000** |
 | **CM-03** | House rules | **Done 2026-08-24.** 33 cross-cutting invariants, each verified findable in the log. | **65,000** (at 64,570 — 430 left) |
 | **CM-04a** | Config prose → areas | **Done 2026-08-24.** auth-boundary, password-policy, dns-deliverability, auditing + pointer table. 185/193 identifiers verified preserved. | **48,000** (at 46,624) |
-| **CM-04b** | Per-surface notes | The ten feature areas, written from the build log. No size effect. | 48,000 |
+| **CM-04b** | Per-surface notes | **Done 2026-08-24.** Ten area docs, 80,797 chars; every cited path and symbol verified to resolve. | **48,000** (at 45,949) |
 | **CM-05** | Skills | The four process skills | 48,000 |
-| **CM-06** | `npm run state` | `docs/STATE.md` generated; measurement patterns banned by the guard | 45,000 |
+| **CM-06** | `npm run state` | `docs/STATE.md` generated; measurement patterns banned by the guard | 48,000 — not a size lever, see Status |
 | **CM-07** | Convention + agents | The convention written into CLAUDE.md; `trippy-docs-auditor` scope widened to cover `docs/areas` and the build-log index | 45,000 |
 
 CM-02 is a pure, reversible move and should land on its own — it takes the file under the harness
