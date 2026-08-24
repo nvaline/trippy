@@ -9,7 +9,7 @@ and both machines, and per-machine memory does not travel (see CLAUDE.md, "The t
 
 ## Status
 
-**CM-01 through CM-06 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
+**The restructure is complete: CM-01 through CM-07 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
 (a 77% reduction, ~15k tokens per session), the log moved to `docs/build-log/2026-08.md`
 byte-identically, and `scripts/claude-md-size.test.mjs` now enforces the result — 9 assertions,
 `test:scripts` 181 → 190. **CM-03 then added the House rules section** — 33 cross-cutting
@@ -54,6 +54,24 @@ than no document, since the whole problem was numbers nobody could tell were sta
 deliberately does **not** run `db:check-live`: that reads `supabase/.temp/project-ref`, so it
 answers only for whatever was linked last, and the link is global state a reporting command must
 not change. That row says so rather than going quietly missing.
+
+**CM-07 widened `trippy-docs-auditor`**, whose own file calls CLAUDE.md highest-stakes because
+it is loaded into every session. Its Pass 1 sources gained an entry for `docs/areas/`,
+`docs/build-log/` and `docs/STATE.md`, modelled on the entry the `FINDINGS.md` split already
+earned — because the risk is identical: **a lane that checks only CLAUDE.md now covers about a
+fifth of the prose it used to.** The entry also tells it what NOT to report: build-log entries
+are historical by construction, so a stale measurement there is a false positive, and so is an
+UNMEASURED row in `docs/STATE.md`.
+
+Three stale claims turned up while doing it, all in the lane that exists to catch exactly this:
+two files said there were **ten** agent definitions and one said **twelve** lanes (there are
+thirteen), and the sources list still named a `"Verified working"` section that CM-02 had moved.
+The seven `.claude/skills/` files were covered by nothing at all — and a wrong claim in a skill
+is worse than one in an agent file, because a skill auto-loads by description and so arrives
+unasked at the moment the work starts.
+
+Historical `FINDINGS.md` rows naming the old counts were left alone: a ledger row records what
+was true when it was written, and editing one falsifies the record.
 
 **One correction to the table below: CM-06 will not reach 45,000, and the ceiling stays 48,000.**
 That target assumed CM-06 would remove the hand-written measurements — but CM-01's pattern ban
@@ -261,7 +279,7 @@ place, so its size is a function of the app's current shape rather than of its h
 | **CM-04b** | Per-surface notes | **Done 2026-08-24.** Ten area docs, 80,797 chars; every cited path and symbol verified to resolve. | **48,000** (at 45,949) |
 | **CM-05** | Skills | **Done 2026-08-24.** `angular-specs`, `guards`, `probes`, `design-handoff`; guard asserts every named skill exists. | 48,000 (at 46,282) |
 | **CM-06** | `npm run state` | **Done 2026-08-24.** `docs/STATE.md` generated; 6 parser tests, every parser throwing on unknown input. | 48,000 (at 46,562) |
-| **CM-07** | Convention + agents | The convention written into CLAUDE.md; `trippy-docs-auditor` scope widened to cover `docs/areas` and the build-log index | 45,000 |
+| **CM-07** | Convention + agents | **Done 2026-08-24.** docs-auditor scope widened to the split-out prose and the skills; three stale counts fixed. | 48,000 (at 46,562) |
 
 CM-02 is a pure, reversible move and should land on its own — it takes the file under the harness
 limit immediately, and it is reviewable as a diff that adds and deletes the same bytes.
