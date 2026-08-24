@@ -3,7 +3,7 @@
 **Generated — do not edit.** Run `npm run state` to refresh; it takes a few minutes because it
 runs the real suite and a real production build. Anything less would be an estimate.
 
-Measured on **DESKTOP-MD20NM9** (win32), 2026-08-24, at commit `1d61799` **(working tree dirty)**.
+Measured on **DESKTOP-MD20NM9** (win32), 2026-08-24, at commit `c5be694`.
 
 A measurement names its machine because the two differ — see CLAUDE.md, "The two machines".
 Every number here is true of that commit on that machine and nothing more; re-run rather than
