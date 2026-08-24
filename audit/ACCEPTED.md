@@ -151,6 +151,14 @@ load-bearing.
 > render control, not a grant. **Referred to `trippy-security-auditor`;** this entry does not accept
 > the co-member scope for a phone number, it only records that nobody has decided it.
 >
+> **Security verdict — 2026-08-24 (F-325).** Executed against dev: a co-member does get `zelle_handle`
+> via `payment_handles_for([id])` with no expense between them, while a direct `profiles` select is
+> denied. The scope is **defensible** — it matches the three handles beside it, the settle-up use
+> case, and Zelle is opt-in — so this is not graded a defect. But because Zelle is PII (email/phone)
+> where the others are nicknames, narrowing its visibility to expense-counterparties is reasonable
+> hardening left to the owner. This entry may accept the co-member scope explicitly, or the schema may
+> narrow it; today it does neither, which is the only thing that is wrong.
+>
 > Note the enumeration in `schema.sql`'s F-186 comment was stale in the same place and was corrected
 > the same day: three columns named, six actually excluded.
 
@@ -365,6 +373,13 @@ that one exists. The reasoning here was "not worth the blast radius blind", not 
 > `anon`, `auth.uid()` is null and it answers about an arbitrary user id, so it is a membership
 > oracle keyed on two uuids the caller must already hold — but **this entry does not accept it**.
 > **Referred to `trippy-security-auditor`.**
+>
+> **Security verdict — 2026-08-24.** Confirmed on dev: `anon` executes `is_list_experience_member`
+> and it answers a real membership question (TRUE for a member, FALSE for a non-member); both
+> siblings refuse `anon`. This is **already the security lane's open F-283** (a hazard, not accepted)
+> — the fix is the sibling's two lines (`revoke … from public, anon` / `grant … to authenticated`),
+> whose blast radius is narrow (two shopping policies) and testable on dev, so it should simply be
+> closed rather than left here. This entry's own scope (the two policy-wide helpers) is unchanged.
 
 **Amended 2026-08-03 (F-082).** That trigger fired: the F-057 migration
 (`20260803181440_revoke_anon_rpc_execute.sql`) revoked `anon` EXECUTE on all seven client-callable
@@ -488,6 +503,16 @@ and the deliberate half of a deliberate decision was not in it.
 > report rather than skip. **Referred to `trippy-security-auditor`.** The general sentence above
 > ("authorship stops conferring rights the moment membership ends") is the rule this project
 > intends; it is not currently true everywhere.
+>
+> **Security verdict — 2026-08-24 (F-324).** Executed both ways. Through the PostgREST client a
+> removed member's write does **not** take effect: a filtered `.delete()/.update()` references a
+> column so the SELECT policy is applied and matches 0 rows, and a filterless write is refused by
+> PostgREST — so there is no exploit path today. But a `set role authenticated` + `request.jwt.claims`
+> impersonation shows the writes WOULD fire at the DB, and a filterless `delete from shopping_lists`
+> cascades an OWNER-authored item away. So the three tables are a genuine **latent** hazard (plus
+> `itinerary_items` UPDATE and `shopping_lists` UPDATE, found by enumeration — the same table F-193
+> fixed the DELETE on). Filed as F-324, LOW; the fix is to add `is_experience_member(...)` to each,
+> matching the eight sibling policies.
 
 **Scope:** covers the *write* revocation on removal, for the nine objects named above. It does not
 accept a removed member losing *read* access to anything they are still entitled to see elsewhere,
