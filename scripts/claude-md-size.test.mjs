@@ -1,0 +1,237 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { render, buildLogFiles } from './gen-build-log-index.mjs';
+
+/**
+ * `CLAUDE.md` is loaded into every session on both machines. This keeps it that
+ * size (CM-01/CM-02, see `docs/claude-md-restructure.md`).
+ *
+ * It reached **263,773 chars — about 66k tokens per session** — by growing
+ * ~20k chars a day: 77% of it was one append-only feature log, and the section
+ * boundary after `## Edge Functions` had silently broken so that 191k chars of
+ * unrelated entries sat beneath a heading claiming to be about Edge Functions.
+ * Nothing noticed for two weeks, because nothing read this file mechanically.
+ *
+ * That is the same failure `audit/FINDINGS.md` hit one level down at 4,687
+ * lines, and the reason recorded there is the one that matters: an instruction
+ * to read a file that has become impossible to read degrades **silently**. A
+ * ceiling is the only thing that converts it into a build failure.
+ *
+ * Measured LF-NORMALIZED, deliberately. This repo checks out CRLF on Windows
+ * and LF on the Mac, so the raw char count differs by one per line between the
+ * two machines (263,773 vs 260,459 on the day this was written) — a ceiling
+ * tuned on either would be a different rule on the other. The harness counts
+ * on-disk chars, so the Windows number is the LF number plus the line count;
+ * the ceilings here are set with enough room that the difference never decides
+ * a run.
+ *
+ * What this does NOT check: whether the prose is TRUE. That is
+ * `trippy-docs-auditor`'s lane, and no size guard substitutes for it.
+ */
+
+const HERE = fileURLToPath(new URL('.', import.meta.url));
+const ROOT = join(HERE, '..');
+const CLAUDE = join(ROOT, 'CLAUDE.md');
+
+/** LF-normalized, per the header. */
+const source = readFileSync(CLAUDE, 'utf8').replace(/\r\n/g, '\n');
+
+/**
+ * Ratchets DOWN through the phases in `docs/claude-md-restructure.md` and never
+ * up. 59,344 after CM-02; CM-03 adds House rules, CM-04 takes the auth-boundary
+ * prose out to `docs/areas/`, CM-06 takes the measurements out to
+ * `docs/STATE.md`. Target is 45,000.
+ */
+const MAX_CHARS = 65_000;
+
+/**
+ * No single section may dominate. This is what would have caught the broken
+ * `Edge Functions` boundary on the day it broke rather than 191k chars later.
+ */
+const MAX_SECTION_CHARS = 8_000;
+
+/**
+ * Sections over the cap TODAY, with the size they may not exceed and the phase
+ * that retires them. Declared rather than silently tolerated: an undeclared
+ * exemption is indistinguishable from a rule that was never enforced.
+ */
+const OVERSIZED = new Map([
+  [
+    'Supabase auth configuration (dashboard-only)',
+    { max: 13_900, retiredBy: 'CM-04 (the GoTrue boundary prose moves to docs/areas/auth-boundary.md)' },
+  ],
+  ['Auditing', { max: 9_000, retiredBy: 'CM-04' }],
+]);
+
+/**
+ * Point-in-time measurements belong in the build log (per entry) or, once CM-06
+ * lands, in the generated `docs/STATE.md`. Written here they are stale within a
+ * commit and, worse, believed — this file's own retired policy said exactly
+ * that ("worthless once stale; delete rather than leave them to be believed")
+ * and went unenforced for weeks.
+ *
+ * Pattern-specific, never a blanket digit ban: CLAUDE.md legitimately carries
+ * `300 credits`, `500 MB`, `30 per 5 minutes`, `3 published production deploys`.
+ */
+const MEASUREMENT_PATTERNS = [
+  [/\b\d[\d,]* specs\b/, 'a spec count'],
+  [/\b\d[\d,]* script tests\b/, 'a script-test count'],
+  [/\bkB (?:raw|transfer)\b/, 'a bundle size'],
+  [/\bmigrations? ahead\b/, 'a dev/production migration lead'],
+  [/\b\d[\d,]* TOC entries\b/, 'a backup dump measurement'],
+  [/\b\d+ columns, \d+ policies\b/, 'a db:check-live reading'],
+  [/\b\d+\/\d+ both ways\b/, 'a db:check-parity reading'],
+  [/check-ledger \(\d+ findings\)/, 'a ledger finding count'],
+];
+
+/**
+ * Lines exempt from the rule above, quoted exactly. Each one records what a
+ * PAST decision was verified against, which does not rot the way a claim about
+ * the current tree does — the numbers are part of the argument, not a status.
+ */
+const MEASUREMENT_EXEMPT = [
+  'risk being taken; it was accepted only after lint, both typechecks, 92 script tests, 754 specs and',
+];
+
+function sections(text) {
+  const out = [];
+  for (const part of text.split(/(?=^## )/m)) {
+    const heading = /^## (.+)$/m.exec(part);
+    out.push({ title: heading ? heading[1].trim() : '(preamble)', chars: part.length });
+  }
+  return out;
+}
+
+const parsed = sections(source);
+
+test('the parse found the sections that obviously exist', () => {
+  // Guards the guard. A parse that breaks the other way sees one giant section
+  // and fails loudly; a parse that sees nothing demands nothing and passes
+  // forever, which is the direction that costs weeks (the policyless-tables
+  // lesson).
+  const titles = parsed.map((s) => s.title);
+  for (const expected of ['App concept', 'Common commands', 'Open decisions', 'Auditing']) {
+    assert.ok(titles.includes(expected), `"## ${expected}" is in CLAUDE.md but the parse missed it`);
+  }
+  assert.ok(parsed.length >= 10, `only ${parsed.length} sections parsed — the heading pattern is wrong`);
+  assert.equal(
+    parsed.reduce((a, s) => a + s.chars, 0),
+    source.length,
+    'the sections do not account for the whole file — the split dropped text',
+  );
+});
+
+test('CLAUDE.md stays under the ceiling', () => {
+  const lines = source.split('\n').length;
+  assert.ok(
+    source.length <= MAX_CHARS,
+    `CLAUDE.md is ${source.length.toLocaleString()} chars (LF-normalized; ~${(
+      source.length + lines
+    ).toLocaleString()} on a CRLF checkout), over the ${MAX_CHARS.toLocaleString()} ceiling.\n` +
+      `    It is loaded into every session on both machines, so this is a context budget, not tidiness.\n` +
+      `    A feature entry belongs in docs/build-log/YYYY-MM.md (then: npm run build-log:index).\n` +
+      `    Design rationale for one surface belongs in docs/areas/<area>.md, rewritten in place.\n` +
+      `    Only a new CROSS-CUTTING invariant belongs here. See docs/claude-md-restructure.md.`,
+  );
+});
+
+test('no single section dominates the file', () => {
+  for (const { title, chars } of parsed) {
+    const exemption = OVERSIZED.get(title);
+    if (exemption) {
+      assert.ok(
+        chars <= exemption.max,
+        `"## ${title}" is ${chars.toLocaleString()} chars, over its declared ${exemption.max.toLocaleString()} ` +
+          `ratchet. It is already an exemption from the ${MAX_SECTION_CHARS.toLocaleString()} cap and must ` +
+          `not grow further; ${exemption.retiredBy} removes it.`,
+      );
+      continue;
+    }
+    assert.ok(
+      chars <= MAX_SECTION_CHARS,
+      `"## ${title}" is ${chars.toLocaleString()} chars, over the ${MAX_SECTION_CHARS.toLocaleString()} ` +
+        `per-section cap.\n    A section growing without bound is how the last one reached 191,010 chars ` +
+        `under a heading about something else.\n    Split it, or move the narrative to docs/areas/.`,
+    );
+  }
+});
+
+test('every oversized-section exemption is still needed', () => {
+  // An exemption that no longer applies is a rule nobody removed. Without this
+  // the two below outlive CM-04 and quietly re-permit 13k sections forever.
+  for (const [title, { max, retiredBy }] of OVERSIZED) {
+    const section = parsed.find((s) => s.title === title);
+    assert.ok(section, `"## ${title}" has a size exemption but no longer exists — delete the exemption`);
+    assert.ok(
+      section.chars > MAX_SECTION_CHARS,
+      `"## ${title}" is now ${section.chars.toLocaleString()} chars, under the cap. ${retiredBy} is done — ` +
+        `delete its entry from OVERSIZED (its ratchet is ${max.toLocaleString()}).`,
+    );
+  }
+});
+
+test('CLAUDE.md carries no point-in-time measurements', () => {
+  const lines = source.split('\n');
+  for (const [index, line] of lines.entries()) {
+    if (MEASUREMENT_EXEMPT.includes(line.trim())) continue;
+    for (const [pattern, what] of MEASUREMENT_PATTERNS) {
+      assert.ok(
+        !pattern.test(line),
+        `CLAUDE.md:${index + 1} carries ${what}, which is stale the moment the next commit lands:\n` +
+          `      ${line.trim()}\n` +
+          `    Measurements belong to the build-log entry that made them, or to the generated docs/STATE.md.`,
+      );
+    }
+  }
+});
+
+test('every measurement exemption still matches a line', () => {
+  const lines = source.split('\n').map((l) => l.trim());
+  for (const exempt of MEASUREMENT_EXEMPT) {
+    assert.ok(
+      lines.includes(exempt),
+      `a measurement exemption matches nothing any more — delete it:\n      ${exempt}`,
+    );
+  }
+});
+
+test('every docs path CLAUDE.md names exists', () => {
+  // Dangling half of the biconditional. A pointer to a file that is not there
+  // is worse than no pointer: it reads as though the content was preserved.
+  const named = new Set([...source.matchAll(/`(docs\/[\w./-]+\.md)`/g)].map((m) => m[1]));
+  for (const path of named) {
+    if (path.includes('YYYY')) continue; // the append-target pattern, not a file
+    assert.ok(existsSync(join(ROOT, path)), `CLAUDE.md names ${path}, which does not exist`);
+  }
+  assert.ok(named.size >= 3, `only ${named.size} docs pointers found — the pointer pattern is wrong`);
+});
+
+test('every build-log file is reachable from CLAUDE.md', () => {
+  // Orphan half. A log file nothing points at is a file nobody opens.
+  assert.ok(
+    source.includes('docs/build-log/README.md'),
+    'CLAUDE.md does not point at the build-log index',
+  );
+  const index = readFileSync(join(ROOT, 'docs', 'build-log', 'README.md'), 'utf8');
+  for (const name of readdirSync(join(ROOT, 'docs', 'build-log'))) {
+    if (name === 'README.md' || !name.endsWith('.md')) continue;
+    assert.ok(
+      index.includes(name),
+      `docs/build-log/${name} is not in the index — run: npm run build-log:index`,
+    );
+  }
+});
+
+test('the committed build-log index matches the log', () => {
+  // Regenerate and compare, the `common-passwords` pattern: proves the
+  // committed artifact was not hand-edited and has not fallen behind an append.
+  const committed = readFileSync(join(ROOT, 'docs', 'build-log', 'README.md'), 'utf8');
+  assert.equal(
+    committed.replace(/\r\n/g, '\n'),
+    render(buildLogFiles).replace(/\r\n/g, '\n'),
+    'docs/build-log/README.md is stale — run: npm run build-log:index',
+  );
+});
