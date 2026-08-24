@@ -100,6 +100,11 @@ cleanup by re-read.
 
 ## Finish by writing it down
 
-Append the entry to `docs/build-log/YYYY-MM.md`, rewrite the affected `docs/areas/<area>.md` **in
-place**, and touch CLAUDE.md only for a genuinely new cross-cutting invariant. See CLAUDE.md, "Where
-the history lives".
+Four steps, in this order — CLAUDE.md's "Where the history lives" is the canonical copy:
+
+1. append the entry to `docs/build-log/YYYY-MM.md`, then `npm run build-log:index`;
+2. rewrite the affected `docs/areas/<area>.md` **in place**;
+3. `npm run state`, regenerating `docs/STATE.md`;
+4. touch CLAUDE.md **only** for a genuinely new cross-cutting invariant.
+
+Steps 1 and 3 are the ones most often skipped, and only step 1 is guarded.

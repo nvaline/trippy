@@ -79,7 +79,9 @@ filtered **client-side at the stores' computed seams** rather than by an RLS rew
 comment records the tradeoff and the e2e suite pins it: blocked-author content is *asserted* to stay
 server-readable, so a future security pass finds a decision rather than a surprise.
 
-Hidden: chat, photos, comments, ideas, friend requests, experience invites. **Visible on purpose:
+Hidden: chat, photos, comments, ideas, friend requests, experience invites, and **notifications** —
+seven seams. The delivery half is suppressed server-side too (`push-sender` records
+`suppressed_block`), which is why `notifications.actor_id` exists at all. **Visible on purpose:
 itinerary, shopping, the roster, travel plans, and above all expenses** — hiding a blocked member's
 splits would corrupt what everyone else owes.
 

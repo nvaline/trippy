@@ -241,17 +241,17 @@ the convention that keeps it out; `scripts/claude-md-size.test.mjs` enforces the
 
 1. the entry → `docs/build-log/YYYY-MM.md` (append, full length, exactly as entries read today),
    then `npm run build-log:index`;
-2. the affected area note → `docs/areas/<area>.md`, **rewritten in place**, never appended
-   (CM-04 writes these; until it lands, the build log is the only home);
-3. **this file only if a new cross-cutting invariant was learned** — one or two lines, with a
-   build-log date pointer. A feature shipping is not by itself a reason to edit `CLAUDE.md`.
+2. the affected note in `docs/areas/` — **rewritten in place**, never appended;
+3. `npm run state`, regenerating **`docs/STATE.md`**: spec and script-test counts, bundle size,
+   migration and index counts, ledger findings and parity, each naming the command that measured
+   it and the machine it ran on;
+4. **this file only if a new cross-cutting invariant was learned** — one or two lines, with a
+   build-log pointer. A feature shipping is not by itself a reason to edit `CLAUDE.md`.
 
-Step 3 is `npm run state`, which regenerates **`docs/STATE.md`** — spec and script-test counts,
-bundle size, migration and index counts, ledger findings and migration parity, each with the
-command that measured it and the machine it was measured on. **No measurement belongs in this
-file**, and `scripts/claude-md-size.test.mjs` rejects one: spec counts, bundle sizes, migration
-leads and check-live readings are stale within a commit. The retired policy that used to say so
-in prose went unenforced for weeks, which is the difference a guard makes.
+**No measurement belongs in this file**, and `scripts/claude-md-size.test.mjs` rejects one: spec
+counts, bundle sizes, migration leads and check-live readings are stale within a commit. The
+retired policy that used to say so in prose went unenforced for weeks, which is the difference a
+guard makes.
 
 That is the whole mechanism: append-only growth goes to a file nothing loads, and every file that
 IS loaded is rewritten in place, so its size tracks the app's current shape rather than its history.
@@ -293,20 +293,21 @@ describes the code as it stands rather than how it got there.
 
 ## House rules
 
-The invariants that apply whatever you are touching. Every one was learned expensively; the entry
-that earned it is in `docs/build-log/2026-08.md`, and the **bold phrase is the search key**.
-Per-feature rationale lives in `docs/areas/`.
+The invariants that apply whatever you are touching. Every one was learned expensively, and the
+story is in `docs/build-log/2026-08.md` — reach it through the index (`docs/build-log/README.md`)
+by topic, or by the `F-nnn` id where one is given. **These are paraphrases, not quotations**, so
+searching a rule's own wording often will not hit. Per-feature rationale lives in `docs/areas/`.
 
 **Schema, policies, ordering**
 
-- **The migration reaches production before the client does.** A client deployed first calls RPCs
+- **The migration reaches production before the client does** (F-146). A client deployed first calls RPCs
   and reads columns that do not exist yet; the reverse only trails, which is the safe direction.
-- **One realtime binding on an unpublished table silences the ENTIRE channel**, while
+- **One realtime binding on an unpublished table silences the ENTIRE channel** (F-286), while
   `subscribe()` still reports `SUBSCRIBED`. Every bound table needs an `alter publication
   supabase_realtime add table` in `schema.sql`; a guard enforces it.
 - **A subquery inside a policy is subject to the referenced table's RLS** — use a `security
   definer` helper, or you rebuild the dependency one level down.
-- **A definer function never passes through a policy**, so a membership check written inside it is
+- **A definer function never passes through a policy** (F-193), so a membership check inside it is
   the entire boundary. Omit it and any signed-in user reaches every row.
 - **Revoking EXECUTE does not stop a trigger firing** — Postgres checks it at CREATE time.
 - **`db:check-live` sees columns, policies and indexes, never grants.** Prove a grant with
@@ -319,7 +320,7 @@ Per-feature rationale lives in `docs/areas/`.
 - **Strip comments before reading source.** Seven guards have now failed on a paragraph that
   *explained* the thing they count. Replace comments with newlines so line numbers stay true.
 - **Guard the guard** — assert the parse still finds what obviously exists. Broken toward finding
-  nothing it demands nothing and passes forever. Four guards already carry the test; copy one.
+  nothing it demands nothing and passes forever. Copy `policyless-tables.test.mjs`, which has one.
 - **Prefer a biconditional to a ban.** A guard forbidding a word inverts into a guard against
   telling the truth on the day that feature ships.
 - **Derive the set from the source of truth**, never from a list somebody remembered.
@@ -338,7 +339,7 @@ Per-feature rationale lives in `docs/areas/`.
   spies immediately before the act: measure the press, not the lifetime.
 - **A property guaranteed by two independent paths is invisible to a spec watching only their
   shared effect.** Split it, or deleting either path stays green.
-- **A store gaining a member breaks distant suites.** Add the factory to `store-stubs.ts` instead
+- **A store gaining a member breaks distant suites** (F-285). Add the factory to `store-stubs.ts` instead
   of hand-writing `useValue`, and never let a spec build a real Supabase client — its timers hang
   every `whenStable`.
 - **NgModel writes a changed bound value to the DOM one microtask late.** `whenStable` first, or
@@ -362,11 +363,11 @@ Per-feature rationale lives in `docs/areas/`.
 
 **Saying true things to the user**
 
-- **Explain, never disable silently.** A dead control tells nobody why; withdraw it or caption it.
+- **Explain, never disable silently** (F-106). A dead control tells nobody why; withdraw or caption it.
 - **Loud only when there is nothing trustworthy to show.** A re-read keeps what is on screen; a
   first load and a retry after failure are loud.
-- **Re-read before setting the message**, never after — the loader clears the same signal.
-- **One refusal at a time**, beside the thing that refused.
+- **Re-read before setting the message** (F-287), never after — the loader clears the same signal.
+- **One refusal at a time** (F-240), beside the thing that refused.
 
 **Process**
 

@@ -9,10 +9,16 @@ and both machines, and per-machine memory does not travel (see CLAUDE.md, "The t
 
 ## Status
 
-**The restructure is complete: CM-01 through CM-07 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
-(a 77% reduction, ~15k tokens per session), the log moved to `docs/build-log/2026-08.md`
-byte-identically, and `scripts/claude-md-size.test.mjs` now enforces the result — 9 assertions,
-`test:scripts` 181 → 190. **CM-03 then added the House rules section** — 33 cross-cutting
+**The restructure is complete: CM-01 through CM-07 landed 2026-08-24.** `CLAUDE.md` went **260,459
+→ 46,562 LF-normalized chars** — an 82% reduction, from ~66k to ~12k tokens per session — the log
+moved to `docs/build-log/2026-08.md` byte-identically, and `scripts/claude-md-size.test.mjs` now
+enforces the result with 10 assertions. `test:scripts` went 181 → 197.
+
+The figures below are each true **of their own phase** and are not restated as final: CM-02 left the
+file at 59,846 with 9 assertions and 190 script tests; CM-03 added 33 House rules, which CM-04a took
+to 34 by promoting the `db:check-live` grants rule.
+
+**CM-03 added the House rules section** — 33 cross-cutting
 invariants distilled from the log's 200 "worth not rediscovering" bullets, of which the great
 majority are area-specific and are CM-04's material. `CLAUDE.md` is now **64,570 chars**.
 

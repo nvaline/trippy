@@ -57,8 +57,13 @@ import { ReceiptScanService } from '../app/core/receipt-scan.service';
  * dozen specs assert.
  *
  * It is also **not** exhaustive by ambition. An injectable earns a factory by
- * being wide enough that hand-stubbing it is a hazard — these nine are.
- * Narrow services are clearer stubbed inline at their one call site.
+ * being wide enough that hand-stubbing it is a hazard. Narrow services are
+ * clearer stubbed inline at their one call site.
+ *
+ * **No count here, deliberately.** It has been stale three times — "five" while
+ * seven existed, then "nine" while thirteen did, and the `angular-specs` skill
+ * copied the stale nine out of this comment. A number nobody re-reads is worse
+ * than no number; `grep -c "^export function" ` answers it on demand.
  *
  * The count was stale at "five" while seven factories existed, which is a small
  * instance of the same disease: a number nobody re-reads. `ExperienceService`

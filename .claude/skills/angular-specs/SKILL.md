@@ -52,7 +52,7 @@ Two instances in two consecutive features, so treat this as the default suspicio
 
 ## `store-stubs.ts`
 
-Nine typed factories. **Add the factory rather than hand-writing `useValue`** — `PublicSurface<T>`
+Typed factories, one per widely-injected store. **Add the factory rather than hand-writing `useValue`** — `PublicSurface<T>`
 makes the compiler enumerate every call site the moment a store changes, which is the whole point:
 the breakage belongs at the moment the service changes, not scattered across unrelated suites.
 

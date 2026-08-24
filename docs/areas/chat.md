@@ -46,8 +46,10 @@ the text until reload.
 ## No optimism, deliberately
 
 `sendMessage()` and `toggleReaction()` write and stop; the UI updates only when realtime returns the
-row. One code path, and it is a convention worth keeping — the photo viewer's reactions do the
-opposite and that is fine, but chat's consistency is the point here.
+row. One code path, and it is a convention worth keeping. The photo viewer **re-reads after its
+write** instead of waiting for realtime — also non-optimistic, just a different code path.
+**Nothing in this app paints a reaction locally first**, so neither is precedent for an optimistic
+update.
 
 ## Event cards
 

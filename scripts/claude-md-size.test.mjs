@@ -40,10 +40,15 @@ const CLAUDE = join(ROOT, 'CLAUDE.md');
 const source = readFileSync(CLAUDE, 'utf8').replace(/\r\n/g, '\n');
 
 /**
- * Ratchets DOWN through the phases in `docs/claude-md-restructure.md` and never
- * up. 59,344 after CM-02, 64,570 after CM-03, 46,346 after CM-04 moved the
- * config prose out to `docs/areas/`. CM-06 takes the measurements out to
- * `docs/STATE.md`, at which point the target is 45,000.
+ * The CEILING ratchets down and never up; the file itself moves either way
+ * beneath it (46,346 after CM-04, then back to 46,562 as CM-05 and CM-07 added
+ * pointer-table rows).
+ *
+ * **45,000 was the original target and is retired.** CM-06 was supposed to reach
+ * it by moving the hand-written measurements to `docs/STATE.md` — but CM-01's
+ * measurement pattern-ban had already removed them, so there was nothing left
+ * for it to take out. Do not drop this to 45,000: it fails immediately, for a
+ * reason recorded in `docs/claude-md-restructure.md` under "One correction".
  */
 const MAX_CHARS = 48_000;
 
@@ -205,6 +210,25 @@ test('every docs path CLAUDE.md names exists', () => {
     assert.ok(existsSync(join(ROOT, path)), `CLAUDE.md names ${path}, which does not exist`);
   }
   assert.ok(named.size >= 3, `only ${named.size} docs pointers found — the pointer pattern is wrong`);
+});
+
+test('every finding id CLAUDE.md cites exists in the ledger', () => {
+  // House rules point at their evidence by `F-nnn`, because the rules are
+  // PARAPHRASES and searching their own wording mostly does not hit — that was
+  // F-303, and the claim it replaced ("the bold phrase is the search key") held
+  // for 9 of 34 rules while reading as though it held for all of them.
+  //
+  // A pointer that resolves to nothing fails the way the old one did: silently,
+  // and looking like absence of evidence rather than a broken reference.
+  const ledger = readFileSync(join(ROOT, 'audit', 'FINDINGS.md'), 'utf8');
+  const cited = new Set([...source.matchAll(/\bF-(\d{3})\b/g)].map((m) => m[1]));
+  for (const id of cited) {
+    assert.ok(
+      new RegExp(`^\\|\\s*F-${id}\\s*\\|`, "m").test(ledger),
+      `CLAUDE.md cites F-${id}, which has no row in audit/FINDINGS.md`,
+    );
+  }
+  assert.ok(cited.size >= 8, `only ${cited.size} finding ids found — the pattern is wrong`);
 });
 
 test('every skill CLAUDE.md names exists', () => {
