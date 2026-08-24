@@ -55,6 +55,7 @@ npm run check:deploy     # netlify.toml + _headers/_redirects parse and agree wi
 npm run verify:deploy    # check:deploy against a real build — run before ANY manual deploy
 npm run check:auth       # the dashboard-only auth config, measured against both live projects
 npm run build-log:index  # regenerate docs/build-log/README.md after appending an entry
+npm run state            # re-measure docs/STATE.md (runs the real suite and a real build)
 ```
 
 `test:scripts`, `check:deploy` and `verify:deploy` were missing from this list until 2026-08-07
@@ -245,10 +246,12 @@ the convention that keeps it out; `scripts/claude-md-size.test.mjs` enforces the
 3. **this file only if a new cross-cutting invariant was learned** — one or two lines, with a
    build-log date pointer. A feature shipping is not by itself a reason to edit `CLAUDE.md`.
 
-CM-06 adds a fourth step — `npm run state`, regenerating a measured-state file — which is why no
-measurement belongs here even now. `scripts/claude-md-size.test.mjs` already rejects spec counts,
-bundle sizes, migration leads and check-live readings: they are stale within a commit, and the
-retired policy that used to say so in prose went unenforced for weeks.
+Step 3 is `npm run state`, which regenerates **`docs/STATE.md`** — spec and script-test counts,
+bundle size, migration and index counts, ledger findings and migration parity, each with the
+command that measured it and the machine it was measured on. **No measurement belongs in this
+file**, and `scripts/claude-md-size.test.mjs` rejects one: spec counts, bundle sizes, migration
+leads and check-live readings are stale within a commit. The retired policy that used to say so
+in prose went unenforced for weeks, which is the difference a guard makes.
 
 That is the whole mechanism: append-only growth goes to a file nothing loads, and every file that
 IS loaded is rewritten in place, so its size tracks the app's current shape rather than its history.

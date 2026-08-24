@@ -26,6 +26,7 @@
     "db:gen-types": "node scripts/gen-types.mjs",
     "gen:passwords": "node scripts/generate-common-passwords.mjs",
     "build-log:index": "node scripts/gen-build-log-index.mjs",
+    "state": "node scripts/generate-state.mjs",
     "audit:probe": "node scripts/audit-probe.mjs",
     "audit:probe:security": "node scripts/audit-probe.mjs --file audit/probes/suites/security-fixes.mjs",
     "audit:probe:names": "node scripts/audit-probe.mjs --file audit/probes/suites/profile-names.mjs",

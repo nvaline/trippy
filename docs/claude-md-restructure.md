@@ -9,7 +9,7 @@ and both machines, and per-machine memory does not travel (see CLAUDE.md, "The t
 
 ## Status
 
-**CM-01 through CM-05 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
+**CM-01 through CM-06 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
 (a 77% reduction, ~15k tokens per session), the log moved to `docs/build-log/2026-08.md`
 byte-identically, and `scripts/claude-md-size.test.mjs` now enforces the result — 9 assertions,
 `test:scripts` 181 → 190. **CM-03 then added the House rules section** — 33 cross-cutting
@@ -41,6 +41,19 @@ than feature areas on purpose: the recurring disciplines were scattered across a
 bullets, and a skill auto-loads by description exactly when that work starts, which a pointer
 cannot. The guard gained a tenth assertion so a skill named in CLAUDE.md must exist — a skill is
 invoked by name, so a pointer at a renamed one fails at the moment someone needs it, silently.
+
+**CM-06 built `npm run state` and `docs/STATE.md`** — spec and script-test counts, bundle size,
+migration and index counts, ledger findings and migration parity, each row carrying the command
+that measured it, alongside the machine, the date, the commit, and whether the tree was dirty. It
+runs the real suite and a real production build, because anything less is an estimate.
+
+The fragile part is scraping four tools' output, so **every parser throws rather than guessing**,
+and the assertions that matter in `generate-state.test.mjs` are the negative ones: a parser
+returning `0` or "unknown" writes a document that reads as measured and is not — strictly worse
+than no document, since the whole problem was numbers nobody could tell were stale. It also
+deliberately does **not** run `db:check-live`: that reads `supabase/.temp/project-ref`, so it
+answers only for whatever was linked last, and the link is global state a reporting command must
+not change. That row says so rather than going quietly missing.
 
 **One correction to the table below: CM-06 will not reach 45,000, and the ceiling stays 48,000.**
 That target assumed CM-06 would remove the hand-written measurements — but CM-01's pattern ban
@@ -247,7 +260,7 @@ place, so its size is a function of the app's current shape rather than of its h
 | **CM-04a** | Config prose → areas | **Done 2026-08-24.** auth-boundary, password-policy, dns-deliverability, auditing + pointer table. 185/193 identifiers verified preserved. | **48,000** (at 46,624) |
 | **CM-04b** | Per-surface notes | **Done 2026-08-24.** Ten area docs, 80,797 chars; every cited path and symbol verified to resolve. | **48,000** (at 45,949) |
 | **CM-05** | Skills | **Done 2026-08-24.** `angular-specs`, `guards`, `probes`, `design-handoff`; guard asserts every named skill exists. | 48,000 (at 46,282) |
-| **CM-06** | `npm run state` | `docs/STATE.md` generated; measurement patterns banned by the guard | 48,000 — not a size lever, see Status |
+| **CM-06** | `npm run state` | **Done 2026-08-24.** `docs/STATE.md` generated; 6 parser tests, every parser throwing on unknown input. | 48,000 (at 46,562) |
 | **CM-07** | Convention + agents | The convention written into CLAUDE.md; `trippy-docs-auditor` scope widened to cover `docs/areas` and the build-log index | 45,000 |
 
 CM-02 is a pure, reversible move and should land on its own — it takes the file under the harness
