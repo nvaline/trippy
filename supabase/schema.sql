@@ -4599,16 +4599,26 @@ begin
     else 'something'
   end;
 
-  -- Only what this organiser can actually do about this kind of thing. The
-  -- first version said "You can remove content or members from the trip",
-  -- and the content half was false for everything they did not write: there is
-  -- no organiser moderation right in this schema. F-146 made it true for chat
-  -- by authorising the creator in delete_chat_message(); it remains false for
-  -- media, comments and ideas, which is filed as its own finding rather than
-  -- papered over here.
+  -- Only what this organiser can actually do about this kind of thing, and the
+  -- history is why it is worded per kind rather than once. The first version
+  -- said "You can remove content or members from the trip", and the content
+  -- half was false for everything they did not write: there was no organiser
+  -- moderation right in this schema at all. F-146 made it true for chat by
+  -- authorising the creator in delete_chat_message(), and F-275
+  -- (20260812185457_organiser_moderation) made it true for media, comments and
+  -- ideas. So it is now true for every kind EXCEPT member, where the remedy is
+  -- removal because there is no content to delete.
+  --
+  -- This comment denied the privilege existed for twelve days after it shipped
+  -- (F-311). The capability migration landed the SAME DAY as the copy migration
+  -- that wrote this text, hours later, and overtook it. The report sheet was
+  -- updated in that PR; this function was not, so an organiser was told their
+  -- only remedy was removing a member — a sledgehammer for one bad photo, which
+  -- is the exact outcome F-275 set out to remove. A comment DENYING a privilege
+  -- exists is how a privilege surface goes unaudited; keep this one true.
   v_remedy := case new.target_kind
-    when 'message' then 'You can delete the message, or remove members from the trip.'
-    else 'You can remove members from the trip.'
+    when 'member' then 'You can remove members from the trip.'
+    else 'You can delete it, or remove members from the trip.'
   end;
 
   insert into public.notifications (experience_id, recipient_id, body)
