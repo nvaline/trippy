@@ -9,11 +9,19 @@ and both machines, and per-machine memory does not travel (see CLAUDE.md, "The t
 
 ## Status
 
-**CM-01 and CM-02 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
+**CM-01, CM-02 and CM-03 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
 (a 77% reduction, ~15k tokens per session), the log moved to `docs/build-log/2026-08.md`
 byte-identically, and `scripts/claude-md-size.test.mjs` now enforces the result — 9 assertions,
-`test:scripts` 181 → 190. **CM-03 is next and should follow quickly:** until it lands, the
-cross-cutting invariants live only in the build log.
+`test:scripts` 181 → 190. **CM-03 then added the House rules section** — 33 cross-cutting
+invariants distilled from the log's 200 "worth not rediscovering" bullets, of which the great
+majority are area-specific and are CM-04's material. `CLAUDE.md` is now **64,570 chars**.
+
+**CM-04 is effectively forced next: only 430 chars of headroom remain.** That is a planning error
+in the table below, not a surprise — CM-03 *adds* ~5k while its ceiling stayed flat at CM-02's
+65,000, and CM-04 is the phase that takes ~8k of GoTrue-boundary prose out to `docs/areas/`. The
+ceiling was NOT raised to accommodate the mistake: a ratchet that moves up on demand is not a
+ratchet. Paid for instead by compressing the topic-map paragraph CM-02 wrote as a stopgap for the
+pre-CM-03 window, which House rules now supersedes.
 
 Two results from the mutation run worth keeping:
 
@@ -27,6 +35,10 @@ Two results from the mutation run worth keeping:
   better, by the regenerate-and-compare. Narrowed to the one assertion that does fail under
   mutation. Third instance in this repo of *an assertion is worthless if any path other than the
   one under test can satisfy it*, and the first found by mutating a guard rather than a spec.
+- **Every House rule was checked for findability**, not just written. 32 of 33 resolve in the log
+  by their own bold phrase; the one that did not was reworded rather than left aspirational, and
+  *Guard the guard* was pointed at the four guards that encode it, since the log words it
+  differently. A pointer convention nobody verified is the failure this whole plan is about.
 
 ## The problem, measured
 
@@ -197,7 +209,7 @@ place, so its size is a function of the app's current shape rather than of its h
 |---|---|---|---|
 | **CM-01** | Guard | **Done 2026-08-24.** `claude-md-size.test.mjs`, 9 assertions, every one mutation-verified. Ratchets down only. | **65,000** (at 59,846) |
 | **CM-02** | Lift-and-shift | **Done 2026-08-24.** 203,629 chars → `docs/build-log/2026-08.md`, byte-identical, verified against `git show HEAD:CLAUDE.md`. Index generated (106 entries). Extracting the Edge Functions runbook moved to CM-04, to keep this a pure move. | **65,000** |
-| **CM-03** | House rules | Read all 92 entries; extract cross-cutting invariants into CLAUDE.md's new House rules section with date pointers | 65,000 |
+| **CM-03** | House rules | **Done 2026-08-24.** 33 cross-cutting invariants, each verified findable in the log. | **65,000** (at 64,570 — 430 left) |
 | **CM-04** | Area docs | `docs/areas/*.md` written per surface, one PR per two or three areas. Includes splitting `auth-boundary` out of the auth section. | 48,000 |
 | **CM-05** | Skills | The four process skills | 48,000 |
 | **CM-06** | `npm run state` | `docs/STATE.md` generated; measurement patterns banned by the guard | 45,000 |

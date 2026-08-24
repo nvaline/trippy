@@ -272,20 +272,97 @@ retired policy that used to say so in prose went unenforced for weeks.
 That is the whole mechanism: append-only growth goes to a file nothing loads, and every file that
 IS loaded is rewritten in place, so its size tracks the app's current shape rather than its history.
 
-**Open the build log when you need:** why a screen is shaped the way it is (dashboard 6a,
-experience 1d, photo viewer 1i and its vertical pager, itinerary agenda/calendar, expenses 1f then
-3a, add-expense 1g, shopping 5a/5b/4g, chat 11a/11b, the profile and security sheets); how a
-feature was built and what it deliberately does not do (blocks, push delivery, calendar export and
-the public feed function, travel plans, account deletion, chat deletion, cover photos, Zelle,
-storage metering, role management, leaving a trip); or what an operational change cost (the move
-to `sb_secret_` keys, the four Edge Functions, backups and the offsite copy, the restore rehearsal
-that failed four ways, the origin contract, the PWA manifest).
+**Open the build log** for why a screen is shaped the way it is, what a feature deliberately does
+not do, or what an operational change cost. Its index is keyword-searchable, and the redesigned
+screens carry their handoff ids (6a, 1d, 1i, 1f then 3a, 1g, 5a/5b/4g, 11a/11b, 12a).
 
-**Its cross-cutting lessons are being promoted into this file as House rules (CM-03).** Until that
-lands, the build log is the only home for rules like *a guard that reads source must strip prose
-first*, *the migration must reach production before the client*, *mutate from a committed tree*,
-and *a probe whose setup step failed will often still satisfy its own assertion* — so read it
-before writing a guard, a probe, or a migration.
+**Its cross-cutting lessons are promoted into House rules below (CM-03).** What stays in the log
+is the per-feature reasoning and the evidence — open it when a House rule sends you there, or when
+you are touching a surface `docs/areas/` does not cover yet.
+
+## House rules
+
+The invariants that apply whatever you are touching. Every one was learned expensively; the entry
+that earned it is in `docs/build-log/2026-08.md`, and the **bold phrase is the search key**.
+Per-feature rationale lives in `docs/areas/`.
+
+**Schema, policies, ordering**
+
+- **The migration reaches production before the client does.** A client deployed first calls RPCs
+  and reads columns that do not exist yet; the reverse only trails, which is the safe direction.
+- **One realtime binding on an unpublished table silences the ENTIRE channel**, while
+  `subscribe()` still reports `SUBSCRIBED`. Every bound table needs an `alter publication
+  supabase_realtime add table` in `schema.sql`; a guard enforces it.
+- **A subquery inside a policy is subject to the referenced table's RLS** — use a `security
+  definer` helper, or you rebuild the dependency one level down.
+- **A definer function never passes through a policy**, so a membership check written inside it is
+  the entire boundary. Omit it and any signed-in user reaches every row.
+- **Revoking EXECUTE does not stop a trigger firing** — Postgres checks it at CREATE time.
+- **`db:check-live` sees columns, policies and indexes, never grants.** Prove a grant with
+  `has_function_privilege`/`has_table_privilege` read directly against both projects.
+- **A migration runs on every project**, so anything project-specific inside one is a bug waiting
+  for the second project. Read per-project values from `vault`.
+
+**Guards (`scripts/*.test.mjs`)**
+
+- **Strip comments before reading source.** Seven guards have now failed on a paragraph that
+  *explained* the thing they count. Replace comments with newlines so line numbers stay true.
+- **Guard the guard** — assert the parse still finds what obviously exists. Broken toward finding
+  nothing it demands nothing and passes forever. Four guards already carry the test; copy one.
+- **Prefer a biconditional to a ban.** A guard forbidding a word inverts into a guard against
+  telling the truth on the day that feature ships.
+- **Derive the set from the source of truth**, never from a list somebody remembered.
+- **An exemption needs a ceiling, a reason, and a test that retires it.** Exempt has already meant
+  unbounded here. Never cap coverage silently — print what was dropped.
+
+**Specs and mutation**
+
+- **Run the mutation even when you are sure which specs cover it.** It has found holes in code
+  that looked obviously covered.
+- **Mutate from a committed tree, or the revert is a deletion.**
+- **Assert each replacement individually, and normalise line endings first.** CRLF here and LF on
+  the Mac, so an `\n` pattern silently no-ops on half a batch while the batch reports success.
+- **A mutation must still typecheck** — one that breaks narrowing fails the build and runs nothing.
+- **An assertion is worthless if any path other than the one under test can satisfy it.** Reset
+  spies immediately before the act: measure the press, not the lifetime.
+- **A property guaranteed by two independent paths is invisible to a spec watching only their
+  shared effect.** Split it, or deleting either path stays green.
+- **A store gaining a member breaks distant suites.** Add the factory to `store-stubs.ts` instead
+  of hand-writing `useValue`, and never let a spec build a real Supabase client — its timers hang
+  every `whenStable`.
+- **NgModel writes a changed bound value to the DOM one microtask late.** `whenStable` first, or
+  the DOM reads exactly as though the feature never ran.
+
+**Probes and harnesses**
+
+- **A probe whose setup step failed will often still satisfy its own assertion.** Verify setup and
+  cleanup by re-read: RLS filters a delete to zero rows and reports success.
+- **Stage a throwaway trip, never the seeded one** — some writes cannot be undone.
+- **Only the live database proves a policy.** A file-level mutation proves nothing; for an Edge
+  Function boundary, mutate and redeploy the artifact itself.
+- **Verify the harness before believing what it says about the product.** A timeout, a race or a
+  stale cache reads exactly like the defect you are hunting.
+- **This automation surface cannot verify anything rAF-driven** — smooth scrolling and animation
+  callbacks never advance, because the tab renders occluded. It also hangs on a real OS file
+  dialog. Substitute deliberately, and record what went unverified.
+
+**Saying true things to the user**
+
+- **Explain, never disable silently.** A dead control tells nobody why; withdraw it or caption it.
+- **Loud only when there is nothing trustworthy to show.** A re-read keeps what is on screen; a
+  first load and a retry after failure are loud.
+- **Re-read before setting the message**, never after — the loader clears the same signal.
+- **One refusal at a time**, beside the thing that refused.
+
+**Process**
+
+- **`lint | tail` exits with tail's code**, so a commit chained onto it lands over a lint error.
+  Twice so far.
+- **A heredoc script that aborts does not stop the next command in the chain** — conflict
+  markers reached a commit that way. Chain on its exit code, or verify the file after.
+- **Stage what you wrote.** `git add -A` has swept the owner's untracked files into a commit.
+- **Retarget every dependent PR to `main` before merging its base** — a squash merge deletes the
+  base branch and closes the stacked PR unreopenably.
 
 ## What trippy costs
 
