@@ -56,6 +56,26 @@ before then: a native bundle is trivially unpackable, so nothing new may be hidd
 the Nominatim entry's "isn't worth a whole server tier yet" reasoning expires at the same moment,
 because the tier will exist.
 
+> **Fired — 2026-08-15, recorded 2026-08-24 (F-317).** It fired the way this entry said it would:
+> push shipped, and with it a server tier. There are now **four** Edge Functions —
+> `storage-sweep`, `push-sender`, `receipt-scan`, `itinerary-feed` — holding
+> `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEYS`, `VAPID_PRIVATE_KEY` and `OPENAI_API_KEY`.
+>
+> **The acceptance stands, and the rule it protects is being honoured.** Every one of those secrets
+> is platform-injected or owner-set as a function secret; none is in git, in CI, or in a bundle.
+> What ships in `src/environments/` is still only the publishable key and the VAPID **public**
+> half, which is deliberate — `subscribe()` runs from the page. `.env.audit` is gitignored.
+> Both pre-registered consequences also hold: nothing new has been hidden client-side, and a native
+> bundle would still be trivially unpackable.
+>
+> The knock-on it predicted is real and is recorded in the two geocoding entries below: their
+> "no server tier" premise expired on this date, so both now decline a proxy on request volume
+> alone.
+>
+> **This is the most self-aware trigger in the file and it still fired silently for nine days**,
+> which is the strongest argument available that "record it on the day" needs a mechanism rather
+> than a habit.
+
 ---
 
 ## `profiles` is readable by every authenticated user
@@ -114,6 +134,25 @@ load-bearing.
 > read and is refused — `permission denied for table profiles` — with a paired probe proving the
 > display columns still work, because a denial-only suite passes just as happily against a table
 > nobody can use.
+
+> **Fired a fourth time — 2026-08-20, recorded 2026-08-24 (F-315).** `20260820201704_add_zelle_handle`
+> added `zelle_handle`, which this entry's revisit condition names almost literally: its own schema
+> comment calls it *"an email address or US mobile number, not a username"*, and the trigger reads
+> *"a phone number, an address, anything a stranger shouldn't read"*. The answer was again a column
+> grant rather than a policy change — measured, `zelle_handle` is `select=false, update=true` — and
+> it reaches co-members only through `payment_handles_for()`, exactly as the previous three firings
+> were handled. **The acceptance stands for a fourth time.**
+>
+> One question it raises that the previous three did not, recorded here rather than answered:
+> `payment_handles_for()` returns the contact to **every co-member of any shared experience**, not
+> only to a counterparty in an unsettled expense. For a Venmo nickname that is unremarkable; for a
+> phone number it is a wider audience than the three handles beside it. The client mitigates it
+> behind a tap (the contact is absent from the DOM until pressed, pinned by spec) — but that is a
+> render control, not a grant. **Referred to `trippy-security-auditor`;** this entry does not accept
+> the co-member scope for a phone number, it only records that nobody has decided it.
+>
+> Note the enumeration in `schema.sql`'s F-186 comment was stale in the same place and was corrected
+> the same day: three columns named, six actually excluded.
 
 ---
 
@@ -213,8 +252,10 @@ very different product than one built on a narrow RPC.
 identifying itself via the default `Referer` (browsers won't let `fetch` set `User-Agent`).
 
 **Why:** Documented in the service. At personal-project request volume this is within Nominatim's
-usage policy, and proxying it through an edge function to set a proper `User-Agent` isn't worth a
-whole server tier yet.
+usage policy, and proxying it through an edge function to set a proper `User-Agent` was judged not
+worth a whole server tier. **That premise expired on 2026-08-15 (F-317):** a tier now exists (four
+Edge Functions), so a proxy costs one more function rather than an architecture. Still declined —
+but now on request volume alone, which is the only remaining reason.
 
 **Known residual:** user-typed location text and our origin leave the app to a third party.
 
@@ -262,6 +303,18 @@ itinerary live — hanging a binding on the channel that already exists — brea
 `scripts/realtime-publication.test.mjs` enforces the pairing: every binding's table must appear in
 an `alter publication supabase_realtime add table` in `schema.sql`.
 
+> **Fired — 2026-08-21, recorded 2026-08-24 (F-316).** `chat_message_reactions` joined the
+> publication in `20260821014633_add_chat_message_reactions`, so it now holds **two** tables, not
+> one. This entry's trigger is calibrated for exactly this case — *"the answer isn't automatically
+> yes for tables whose policies lean on subqueries"* — and the new table's three policies **do**:
+> `exists (select 1 from chat_messages ... is_experience_member(...))`.
+>
+> The check was done and passed: the policies mirror `reactions`' own, scoping through
+> `chat_messages.experience_id`, and the publication row was added in the same migration that
+> created the table, per F-286's rule. **The acceptance stands for two tables.** What was missing was
+> only this note — and future additions are now self-announcing, because
+> `realtime-publication.test.mjs` fails if a binding's table is not published.
+
 ---
 
 ## `anyComponentStyle` budget raised to 12/16 kB
@@ -293,6 +346,25 @@ entire app's read path at once, and unlike the RPCs there is no exploit path beh
 
 **Revisit when:** doing it as part of a change that can be tested against the dev project first, now
 that one exists. The reasoning here was "not worth the blast radius blind", not "never".
+
+> **Measured 2026-08-24 (F-318): the set is five, not two.** Functions executable by `PUBLIC` on
+> dev:
+>
+> | function | status |
+> |---|---|
+> | `is_experience_member` | **deliberate** — this entry |
+> | `is_experience_admin` | **deliberate** — this entry |
+> | `is_list_experience_member` | **omission**, not covered by this acceptance |
+> | `display_name_from` | pure text helper; nothing to reach |
+> | `normalize_search_email` | pure text helper; nothing to reach |
+>
+> `is_list_experience_member` is the one that matters: its two siblings written for the same
+> reason, `is_idea_experience_member` and `is_itinerary_item_experience_member`, both carry the
+> `revoke … from public, anon` / `grant … to authenticated` pair. It carries neither, and
+> `schema.sql`'s comment on it does not mention grants at all. The exposure is small — called as
+> `anon`, `auth.uid()` is null and it answers about an arbitrary user id, so it is a membership
+> oracle keyed on two uuids the caller must already hold — but **this entry does not accept it**.
+> **Referred to `trippy-security-auditor`.**
 
 **Amended 2026-08-03 (F-082).** That trigger fired: the F-057 migration
 (`20260803181440_revoke_anon_rpc_execute.sql`) revoked `anon` EXECUTE on all seven client-callable
@@ -345,9 +417,17 @@ its constraints do.
 
 ---
 
-## `ItineraryStore` is deliberately still 665 lines
+## `ItineraryStore` is deliberately not split
 
 **What:** Audit M10 split a 1,213-line store into six files and stopped with itinerary as one unit.
+
+> **No line count in the title, deliberately (F-322, 2026-08-24).** It read "665 lines"; the
+> 2026-08-07 note inside already corrected that to 816 and left the heading alone; `wc -l` now
+> returns **1,023**. Twice wrong in the same direction is the shape this file's preamble warns
+> about, so the number is gone from the title rather than corrected a third time. The growth since
+> the correction is travel-plan row derivation, agenda/calendar view state and the feed sheet — none
+> of which introduced the seam this entry says would justify a split. **Judge the seam, not the
+> number:** the trigger below is unchanged and is the thing to argue with.
 
 **Why:** Conflict detection spans items *and* attendee status, and the item detail modal drives
 joining, leaving, deleting and inviting from the same shared state. Splitting further means inventing
@@ -397,6 +477,17 @@ explain it; that is the same arithmetic that made account deletion anonymise rat
 words *"Recorded in `audit/ACCEPTED.md`"*, and it was not — found while adding the F-193 half. The
 consequence was real: for nine days ten audit lanes were told to read this file before reporting,
 and the deliberate half of a deliberate decision was not in it.
+
+> **Three later tables do not follow this rule (F-323, measured 2026-08-24).** Every DELETE policy
+> on member-authored content was checked for a membership clause. Following it and added since:
+> `chat_message_reactions` (2026-08-21). **Not following it:** `shopping_lists` and
+> `shopping_items` (2026-08-10) and `travel_plans` (2026-08-21) — their DELETE policies key on
+> authorship alone, so a removed member can still delete rows in a trip they are no longer in.
+>
+> Those three are **explicitly not covered by this acceptance**, so a lane that finds them should
+> report rather than skip. **Referred to `trippy-security-auditor`.** The general sentence above
+> ("authorship stops conferring rights the moment membership ends") is the rule this project
+> intends; it is not currently true everywhere.
 
 **Scope:** covers the *write* revocation on removal, for the nine objects named above. It does not
 accept a removed member losing *read* access to anything they are still entitled to see elsewhere,
@@ -923,8 +1014,10 @@ URL change, not a rewrite.
 accept any other field's text leaving the app this way, nor attaching any identifier to the
 queries.
 
-**Revisit when:** a server tier exists (the Nominatim entry's proxy reasoning applies here
-identically), or if the request volume ever stops being personal-project-sized.
+**Revisit when:** ~~a server tier exists~~ — **that fired 2026-08-15 (F-317)**; four Edge Functions
+now exist, so the Nominatim entry's expired premise applies here identically and a proxy is one
+function rather than an architecture. Still declined on request volume. What remains as a live
+trigger: if the request volume ever stops being personal-project-sized.
 
 ## Daily counts of invite-funnel events, with no identifiers
 

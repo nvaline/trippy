@@ -83,7 +83,9 @@ create table experiences (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   description text,
-  -- Dead since 2026-08-10 (F-086): written by nothing, read by nothing. The
+  -- Dead since 2026-08-10 (F-086): written by nothing and rendered by nothing —
+  -- though ExperienceService's select list still FETCHES it, so dropping it means
+  -- editing that select and regenerating types, not nothing. The
   -- client used to fall back to picsum.photos whenever it was null, which it
   -- always was — so every trip showed a stranger's stock photograph. Kept
   -- rather than dropped because dropping a column is its own decision and this
@@ -305,9 +307,12 @@ create table comments (
 -- for the same reason as chat_messages.itinerary_item_id below: the archive
 -- has to outlive the rows it points at, including a deleted photo or a
 -- deleted experience.
--- The profile FKs cascade (named, so db:check-sync tracks them): archived text
--- lives until the author's account is deleted, then goes with it — that is the
--- retention story, decided 2026-08-03. A time-based TTL was considered and
+-- The profile FKs cascade (named, so db:check-sync tracks them) — but since
+-- F-243 (2026-08-10) deleting an account SCRUBS its profile row rather than
+-- removing it, and only the auth.users row goes, so the cascade never fires:
+-- archived text OUTLIVES the account. That is accepted knowingly (ACCEPTED.md)
+-- and is what the privacy policy now says. The cascade stays declared because a
+-- profile row genuinely deleted by hand should still take its archive with it. A time-based TTL was considered and
 -- deliberately not adopted; revisit if a privacy policy ever sets one. Without
 -- the cascade these rows, removable by no client role, would have made account
 -- deletion permanently unhonourable (F-060).
@@ -1545,7 +1550,8 @@ create policy "users manage their own profile"
 create policy "users insert their own profile"
   on profiles for insert to authenticated with check (id = auth.uid());
 
--- F-186: venmo_handle, cashapp_handle and paypal_handle are excluded from the
+-- F-186: venmo_handle, cashapp_handle, paypal_handle, zelle_handle, first_name
+-- and last_name are excluded from the
 -- select grant, so `using (true)` no longer hands every signed-in user the
 -- whole directory's payment handles. ACCEPTED.md's entry for the broad read
 -- was written when this table held only display-facing columns; handles
@@ -1638,7 +1644,7 @@ create policy "creator can delete their experience"
 -- set_experience_coordinates: lets any member (not just owners/admins) cache
 -- a geocoded lat/lng for an experience's free-text location. Deliberately
 -- narrower than the admin-gated "owners/admins can update experiences"
--- policy would allow via a plain update — this function only ever writes
+-- UPDATE policy would allow — which is why `experiences` has none at all — this function only ever writes
 -- latitude/longitude (never name/dates/etc), so it can't be used as a
 -- backdoor around that policy for anything sensitive. Any member can call
 -- it because caching a geocode result is a harmless, idempotent, purely
@@ -2295,9 +2301,13 @@ create policy "uploader or organiser can delete media" on media for delete to au
 --
 -- NOTE: db:check-sync compares these grant/revoke lines as per-role atoms
 -- (F-059), so drift between here and the migration fails CI. It compares two
--- files, never a file to a database; db:check-live does that against the
--- linked project (F-198 — this comment said "only the probes do that" until
--- 2026-08-07, which stopped being true when db:check-live shipped).
+-- files, never a file to a database. db:check-live does compare a file to the
+-- linked project, but its scope is columns, policies and indexes — GRANTS ARE
+-- OUTSIDE IT, so grant drift must be read directly with has_table_privilege /
+-- has_column_privilege (the F-277 rollout is the worked example).
+-- History: this said "only the probes do that" until 2026-08-07 (F-198), then
+-- over-corrected into claiming db:check-live covers grants, which it never has
+-- (F-314).
 revoke update on table public.media from anon, authenticated;
 grant update (caption) on table public.media to authenticated;
 
@@ -4214,7 +4224,7 @@ grant execute on function public.experience_storage_report() to service_role;
 -- preview_experience_invite (F-245): what an invite link tells a stranger
 -- before they have an account.
 --
--- The FIFTH anon-executable function in this schema (F-195 tracks the set), and
+-- An anon-executable function, one of the deliberate few (F-195 tracks the set), and
 -- it is safe for a reason worth stating rather than re-deriving: the token is
 -- 128 bits, so guessing is not a threat model, and anyone holding a valid one
 -- can already join and read the whole experience. A trip name and an inviter's
@@ -4415,16 +4425,22 @@ create index deleted_comments_deleted_by_idx on deleted_comments (deleted_by);
 create index experience_member_removals_user_idx on experience_member_removals (user_id);
 create index experience_member_removals_removed_by_idx on experience_member_removals (removed_by);
 
--- Forward-looking: nothing reads notifications yet (F-143), but recipient_id is
+-- Notifications are read by the in-app list, the unread badge and push
+-- delivery (F-143 shipped 2026-08-05); recipient_id is what every one of them
+-- filters on, and recipient_id is
 -- the only column any future query would filter on. Recorded so the gap does
 -- not silently return when that UI lands.
 create index notifications_recipient_idx on notifications (recipient_id);
 
 -- Deliberately NOT indexed: the ~18 no-action FKs to profiles (created_by,
 -- author_id, paid_by, uploaded_by, suggested_by, invited_by, …). They are
--- restrict-by-omission (F-162) and would only matter for account deletion,
--- which does not exist (F-129). Eighteen indexes carrying write cost for an
--- unbuilt delete path is speculative; add them when that flow is built.
+-- restrict-by-omission (F-162) and would only matter if a profiles row were
+-- ever genuinely DELETED. Account deletion shipped 2026-08-10 (F-243) and does
+-- not delete it — it scrubs the row in place and removes only the auth.users
+-- record — so these FKs still never fire and the indexes are still not worth
+-- their write cost. The conclusion is unchanged; the reason is not the one
+-- originally written here (F-320). Revisit only if a real profile delete path
+-- appears.
 
 -- ============================================================
 -- content_reports (F-271)
