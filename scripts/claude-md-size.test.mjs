@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render, buildLogFiles } from './gen-build-log-index.mjs';
@@ -209,20 +209,24 @@ test('every docs path CLAUDE.md names exists', () => {
   assert.ok(named.size >= 3, `only ${named.size} docs pointers found — the pointer pattern is wrong`);
 });
 
-test('every build-log file is reachable from CLAUDE.md', () => {
-  // Orphan half. A log file nothing points at is a file nobody opens.
+test('CLAUDE.md points at the build-log index', () => {
+  // Orphan half of the biconditional: a log nothing points at is a file
+  // nobody opens.
+  //
+  // This one assertion is the WHOLE of that half, deliberately. A first
+  // version also looped over docs/build-log/*.md requiring each filename to
+  // appear in the index — and a mutation proved it could not fail: the index
+  // links every entry by filename, so deleting a log file’s own heading left
+  // hundreds of rows still naming it. The case it was reaching for — a log
+  // file nobody indexed — is already caught, strictly better, by the
+  // regenerate-and-compare below, which reads the directory itself.
+  //
+  // An assertion that can only pass is worse than no assertion, because it
+  // reads as coverage.
   assert.ok(
     source.includes('docs/build-log/README.md'),
-    'CLAUDE.md does not point at the build-log index',
+    'CLAUDE.md does not point at the build-log index (docs/build-log/README.md)',
   );
-  const index = readFileSync(join(ROOT, 'docs', 'build-log', 'README.md'), 'utf8');
-  for (const name of readdirSync(join(ROOT, 'docs', 'build-log'))) {
-    if (name === 'README.md' || !name.endsWith('.md')) continue;
-    assert.ok(
-      index.includes(name),
-      `docs/build-log/${name} is not in the index — run: npm run build-log:index`,
-    );
-  }
 });
 
 test('the committed build-log index matches the log', () => {

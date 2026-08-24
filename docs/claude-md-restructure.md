@@ -7,6 +7,27 @@ working app — it is a documentation architecture that outgrew its container.
 This file lives in the repo rather than in a session plan on purpose: the work spans several PRs
 and both machines, and per-machine memory does not travel (see CLAUDE.md, "The two machines").
 
+## Status
+
+**CM-01 and CM-02 landed 2026-08-24.** `CLAUDE.md` went **260,459 → 59,846 LF-normalized chars**
+(a 77% reduction, ~15k tokens per session), the log moved to `docs/build-log/2026-08.md`
+byte-identically, and `scripts/claude-md-size.test.mjs` now enforces the result — 9 assertions,
+`test:scripts` 181 → 190. **CM-03 is next and should follow quickly:** until it lands, the
+cross-cutting invariants live only in the build log.
+
+Two results from the mutation run worth keeping:
+
+- **The guard found a real dangling pointer on its first run.** The CM-02 prose named
+  `docs/STATE.md`, which CM-06 has not built. The prose was fixed rather than the rule — the
+  biconditional earning its place on day one.
+- **One assertion could not fail, and only mutation showed it.** The orphan half originally looped
+  over `docs/build-log/*.md` requiring each filename to appear in the index; but the index links
+  every entry *by filename*, so deleting a log file’s own heading left hundreds of rows still
+  naming it. The case it reached for — a log file nobody indexed — is already caught, strictly
+  better, by the regenerate-and-compare. Narrowed to the one assertion that does fail under
+  mutation. Third instance in this repo of *an assertion is worthless if any path other than the
+  one under test can satisfy it*, and the first found by mutating a guard rather than a spec.
+
 ## The problem, measured
 
 `CLAUDE.md` is **263,773 chars / 3,315 lines**, about **66k tokens loaded into every session on
@@ -174,8 +195,8 @@ place, so its size is a function of the app's current shape rather than of its h
 
 | id | phase | outcome | ceiling after |
 |---|---|---|---|
-| **CM-01** | Guard first, ratchet start | `claude-md-size.test.mjs` lands green at today's size, so the ceiling can only move down | 264,000 |
-| **CM-02** | Lift-and-shift | The whole log → `docs/build-log/2026-08.md`, verbatim. Fixes the broken `Edge Functions` heading; its genuine ~1,633-char runbook → `docs/areas/edge-functions.md`. Build-log index generated. | 65,000 |
+| **CM-01** | Guard | **Done 2026-08-24.** `claude-md-size.test.mjs`, 9 assertions, every one mutation-verified. Ratchets down only. | **65,000** (at 59,846) |
+| **CM-02** | Lift-and-shift | **Done 2026-08-24.** 203,629 chars → `docs/build-log/2026-08.md`, byte-identical, verified against `git show HEAD:CLAUDE.md`. Index generated (106 entries). Extracting the Edge Functions runbook moved to CM-04, to keep this a pure move. | **65,000** |
 | **CM-03** | House rules | Read all 92 entries; extract cross-cutting invariants into CLAUDE.md's new House rules section with date pointers | 65,000 |
 | **CM-04** | Area docs | `docs/areas/*.md` written per surface, one PR per two or three areas. Includes splitting `auth-boundary` out of the auth section. | 48,000 |
 | **CM-05** | Skills | The four process skills | 48,000 |
