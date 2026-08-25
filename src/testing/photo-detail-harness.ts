@@ -61,6 +61,17 @@ export interface HarnessOptions {
   members?: { id: string; displayName: string; initials: string; color: string; role: 'owner' | 'admin' | 'member' }[];
   /** Makes the media list query fail, exercising the sequence fallback. */
   sequenceFails?: boolean;
+  /**
+   * The photo is deleted while a comment is being posted (F-288).
+   *
+   * `comments.media_id` is ON DELETE CASCADE, so the insert is ACCEPTED, the
+   * delete commits, and the cascade takes the comment row. Modelling it needs
+   * three things a static row list cannot express: the write returns an id, a
+   * later read of comments does not contain it, **and the media row is gone
+   * too** — because that is what caused the cascade. Leaving the photo in place
+   * would test a state the database cannot produce.
+   */
+  photoDeletedDuringComment?: boolean;
 }
 
 export interface PhotoHarness {
@@ -118,6 +129,10 @@ export async function renderPhotoDetail(options: HarnessOptions): Promise<PhotoH
 
   TestBed.resetTestingModule();
 
+  /** The row the most recent comment insert produced, awaiting its RETURNING read. */
+  let insertedComment: HarnessCommentRow | null = null;
+  let insertedCommentCount = 0;
+
   function rowsFor(table: string): unknown[] {
     if (table === 'media') return options.media;
     if (table === 'comments') return comments;
@@ -149,6 +164,29 @@ export async function renderPhotoDetail(options: HarnessOptions): Promise<PhotoH
       },
       insert: (payload: unknown) => {
         writes.push({ table, op: 'insert', payload });
+        // A real insert makes the row readable, both to this statement's own
+        // RETURNING and to any later select. Before F-288 nothing here did
+        // that, so `.select().single()` after an insert handed back whichever
+        // row happened to be first — which passes for the wrong reason when
+        // rows exist, and reports PGRST116 when they do not.
+        if (table === 'comments') {
+          const row = payload as { body: string; author_id: string };
+          insertedComment = {
+            id: `inserted-${++insertedCommentCount}`,
+            body: row.body,
+            author_id: row.author_id,
+            created_at: new Date().toISOString(),
+            edited_at: null,
+            deleted_at: null,
+          };
+          // The cascade case: the write is accepted, the row never appears,
+          // and the photo that caused it is gone from every later read.
+          if (options.photoDeletedDuringComment) {
+            options.media.length = 0;
+          } else {
+            comments.push(insertedComment);
+          }
+        }
         return self;
       },
       update: (payload: unknown) => {
@@ -160,6 +198,14 @@ export async function renderPhotoDetail(options: HarnessOptions): Promise<PhotoH
         return self;
       },
       single: () => {
+        // An insert reads back its OWN row. Falling through to rowsFor()[0]
+        // here is what made a vanished insert indistinguishable from a
+        // successful one (F-288).
+        if (insertedComment) {
+          const inserted = insertedComment;
+          insertedComment = null;
+          return Promise.resolve({ data: inserted, error: null });
+        }
         const rows = rowsFor(table) as { id: string }[];
         const row = singleId ? rows.find((candidate) => candidate.id === singleId) : rows[0];
         return Promise.resolve(
