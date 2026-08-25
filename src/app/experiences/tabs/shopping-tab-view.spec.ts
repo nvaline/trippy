@@ -631,7 +631,7 @@ describe('ShoppingTabComponent', () => {
       expect(pills().length).withContext('one keystroke is noise, not help').toBe(0);
 
       await typeDraft('mil');
-      expect(pills().map((pill) => pill.textContent!.trim())).toContain('+ milk');
+      expect(pills().map((pill) => pill.textContent!.trim())).toContain('milk');
     });
 
     it('a tapped suggestion fills the field and writes NOTHING, keeping the details set so far', async () => {
@@ -667,7 +667,7 @@ describe('ShoppingTabComponent', () => {
       await settle();
 
       await typeDraft('mil');
-      pills().find((pill) => pill.textContent!.trim() === '+ milk')!.click();
+      pills().find((pill) => pill.textContent!.trim() === 'milk')!.click();
       await settle();
       await settle();
 
@@ -722,7 +722,7 @@ describe('ShoppingTabComponent', () => {
       expect(already.getAttribute('aria-label')).toBe('milk is already on this list');
 
       // …while its longer relatives stay live.
-      expect(pills().map((pill) => pill.textContent!.trim())).toContain('+ oat milk');
+      expect(pills().map((pill) => pill.textContent!.trim())).toContain('oat milk');
     });
 
     it('does not add an already-listed term even if the click gets through', async () => {

@@ -491,7 +491,7 @@
                     : 'rounded-full border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 text-xs font-medium px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors'
                 "
               >
-                {{ suggestion.onList ? '✓' : '+' }} {{ suggestion.term }}
+                {{ suggestion.onList ? '✓ ' + suggestion.term : suggestion.term }}
               </button>
             }
           </div>
