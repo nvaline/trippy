@@ -1146,6 +1146,14 @@ as $$
       and em.user_id = target_user_id
   );
 $$;
+-- F-283: the pair both siblings carry. NOT covered by ACCEPTED.md's helper
+-- entry, which accepts the omission only for is_experience_member and
+-- is_experience_admin — those answer solely about auth.uid() and are inert to
+-- anon, while this one takes an explicit target_user_id and so is a live
+-- membership oracle: a list id plus a user id discloses that user's membership
+-- of the list's experience, bypassing the roster-read policy.
+revoke execute on function public.is_list_experience_member(uuid, uuid) from public, anon;
+grant execute on function public.is_list_experience_member(uuid, uuid) to authenticated;
 
 -- Policies.
 create policy "members can view shopping lists"
@@ -1156,11 +1164,17 @@ create policy "members can create shopping lists"
   with check (is_experience_member(experience_id) and created_by = auth.uid());
 create policy "creator can rename their shopping list"
   on shopping_lists for update to authenticated
-  using (created_by = auth.uid())
-  with check (created_by = auth.uid());
+  using (created_by = auth.uid() and is_experience_member(experience_id))
+  with check (created_by = auth.uid() and is_experience_member(experience_id));
+-- F-324 (2026-08-24): the membership clause is what makes authorship stop
+-- conferring writes when membership ends. Without it the write is refused only
+-- by PostgREST's filterless-DELETE guard and by the sibling SELECT policy —
+-- incidental layers, proven to let the write through under `set role`.
+-- This one first among equals: the delete cascades to shopping_items, so a
+-- list deleted by a departed member takes other members' items with it.
 create policy "creator can delete their shopping list"
   on shopping_lists for delete to authenticated
-  using (created_by = auth.uid());
+  using (created_by = auth.uid() and is_experience_member(experience_id));
 
 create policy "members can view shopping items"
   on shopping_items for select to authenticated
@@ -1182,9 +1196,11 @@ create policy "members can update shopping items"
     is_list_experience_member(list_id, auth.uid())
     and (assigned_to is null or is_list_experience_member(list_id, assigned_to))
   );
+-- List-scoped, so it takes the same helper its SELECT/INSERT/UPDATE siblings
+-- use rather than reaching for experience_id it does not have (F-324).
 create policy "adder can delete their shopping item"
   on shopping_items for delete to authenticated
-  using (added_by = auth.uid());
+  using (added_by = auth.uid() and is_list_experience_member(list_id, auth.uid()));
 
 -- The column pin. Direct UPDATE may touch name and assignment, nothing
 --    else — list_id and added_by stay immutable to the client role, and the
@@ -2885,9 +2901,11 @@ create policy "creator can delete their itinerary item" on itinerary_items for d
 -- unwritable — an item that could change experience would escape the
 -- membership check that authorised it. The existing check (end_time >
 -- start_time) applies to UPDATE unchanged.
+-- The column grant below narrows WHICH columns; this narrows WHO. F-193 fixed
+-- this table's DELETE and never reached its UPDATE (F-324).
 create policy "creator can edit their itinerary item" on itinerary_items for update to authenticated
-  using (created_by = auth.uid())
-  with check (created_by = auth.uid());
+  using (created_by = auth.uid() and is_experience_member(experience_id))
+  with check (created_by = auth.uid() and is_experience_member(experience_id));
 revoke update on table public.itinerary_items from anon, authenticated;
 grant update (title, item_date, start_time, end_time) on table public.itinerary_items to authenticated;
 
@@ -3703,9 +3721,13 @@ create policy "owners edit their own plan"
   using (user_id = auth.uid())
   with check (user_id = auth.uid() and is_experience_member(experience_id));
 
+-- F-324 (2026-08-24): the membership clause is what makes authorship stop
+-- conferring writes when membership ends. Without it the write is refused only
+-- by PostgREST's filterless-DELETE guard and by the sibling SELECT policy —
+-- incidental layers, proven to let the write through under `set role`.
 create policy "owners delete their own plan"
   on travel_plans for delete to authenticated
-  using (user_id = auth.uid());
+  using (user_id = auth.uid() and is_experience_member(experience_id));
 
 -- ------------------------------------------------------------
 -- Seat claims: riders on a driving plan. Readable by members (the board
