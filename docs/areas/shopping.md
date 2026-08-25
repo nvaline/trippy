@@ -38,6 +38,12 @@ already anticipated it.
   count rendered as a plain number rather than the row-badge "12×", because a badge convention is
   not a sentence convention. Assignee survives across commits within one sheet opening (batches skew
   to one buyer); quantity clears per item.
+- **A suggestion chip FILLS the field; the commit button is the only control that writes** (owner
+  decision 2026-08-25, reversing the original). Tapping used to add immediately, which was fewer
+  taps and also committed whatever quantity, unit and assignee happened to be set at that instant —
+  so the sheet's own detail controls were unreachable on its fastest path. A chip changes the name
+  and nothing else, so details already set survive it. The label is "Use <term>", not "Add <term>";
+  two spec helpers selected on that exact string and matched nothing when it changed.
 - **Errors render beside the sheet's own form**, and the top-of-tab copy hides while a sheet is open,
   so one refusal is never two simultaneous alerts.
 
