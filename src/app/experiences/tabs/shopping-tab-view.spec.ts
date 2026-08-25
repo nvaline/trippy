@@ -886,6 +886,57 @@ describe('ShoppingTabComponent', () => {
     });
   });
 
+  it('keeps the list cards and their rows compact', async () => {
+    // Owner feedback 2026-08-25, the same complaint the Shop rows got: the
+    // cards felt large and far apart. Measured on the real component before
+    // the change — header 69px around a 24px title, item rows 54px, collapsed
+    // card 71px — and after: 61 / 48 / 63.
+    //
+    // The item row stops at py-2 rather than going tighter for a reason worth
+    // keeping: the assignee button is h-11 (44px, the iOS floor) pulled in by
+    // -m-1.5, so it occupies 32px of layout while keeping its full hit area.
+    // At 48px rows those hit areas still do not touch; tighter would overlap
+    // them and invite mis-taps in a list people tap down quickly.
+    //
+    // Measured rather than asserted on class names, so it survives a refactor
+    // that keeps the look and fails one that quietly restores the bulk.
+    await setup([
+      { id: 'l1', name: 'General', createdBy: 'me', items: [
+        item({ id: 'i1', name: 'ice' }),
+        item({ id: 'i2', name: 'buns' }),
+      ] },
+    ]);
+
+    const card = fixture.nativeElement.querySelector('section') as HTMLElement;
+    const header = card.querySelector('button[aria-expanded]') as HTMLElement;
+    const collapsed = card.getBoundingClientRect().height;
+    const headerHeight = header.getBoundingClientRect().height;
+
+    // Lower bounds are the guard-the-guard half: with no stylesheet these
+    // would be far shorter, and upper bounds alone would pass for the wrong
+    // reason.
+    expect(headerHeight).withContext(`header is ${headerHeight.toFixed(1)}px — styles did not load?`).toBeGreaterThan(45);
+    expect(headerHeight).withContext(`header is ${headerHeight.toFixed(1)}px, back toward the old 69px`).toBeLessThan(66);
+    expect(collapsed).withContext(`collapsed card is ${collapsed.toFixed(1)}px, back toward the old 71px`).toBeLessThan(68);
+
+    await openList('General');
+    const row = card.querySelector('li') as HTMLElement;
+    const rowHeight = row.getBoundingClientRect().height;
+
+    expect(rowHeight).withContext(`row is ${rowHeight.toFixed(1)}px — styles did not load?`).toBeGreaterThan(36);
+    expect(rowHeight).withContext(`row is ${rowHeight.toFixed(1)}px, back toward the old 54px`).toBeLessThan(52);
+
+    // And the assignee hit areas must not overlap at this density.
+    const assign = row.querySelector('button[aria-haspopup="dialog"]') as HTMLElement;
+    const assignHeight = assign.getBoundingClientRect().height;
+    expect(assignHeight).withContext('the assignee target keeps its 44px floor').toBeGreaterThanOrEqual(44);
+    // The real invariant: the 44px target must FIT the row. It does at 48px
+    // (the -m-1.5 pulls its 44px box inside the row's 8px padding). Any tighter
+    // row and adjacent targets start overlapping — a mis-tap assigns the wrong
+    // item, which is worse than a few px of extra height.
+    expect(assignHeight).withContext(`a ${assignHeight}px target does not fit a ${rowHeight}px row — neighbours overlap`).toBeLessThanOrEqual(rowHeight);
+  });
+
   it('expands and collapses from the header', async () => {
     await setup([
       { id: 'l1', name: 'General', createdBy: 'me', items: [item({ id: 'i1', name: 'charcoal', assignedTo: 'me' })] },

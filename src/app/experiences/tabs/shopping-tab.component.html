@@ -56,18 +56,23 @@
     </div>
   }
 
-  <div class="space-y-4">
+  <div class="space-y-3">
     @for (list of shopping.lists(); track list.id) {
       <section class="bg-white dark:bg-gray-900 rounded-[18px] border border-gray-100 dark:border-gray-800 shadow-sm">
         <!-- The whole header is the expand toggle — collapsed lists ARE the
              landing view, so the header carries the summary: name, count and
              the progress bar. The delete control lives inside the expanded
-             body, so a destructive action is never one mis-tap from a browse. -->
+             body, so a destructive action is never one mis-tap from a browse.
+
+             Density measured 2026-08-25 on the real component: the header was
+             69px around a 24px title and item rows were 54px. Tightened the
+             same way the Shop rows were. Text sizes are left alone here — the
+             title is a heading at 16px and the rows are already 15px. -->
         <button
           type="button"
           (click)="toggleList(list.id)"
           [attr.aria-expanded]="isExpanded(list.id)"
-          class="w-full text-left px-4.5 pt-4 pb-3.5"
+          class="w-full text-left px-4.5 pt-3 pb-3"
         >
           <span class="flex items-baseline justify-between gap-3">
             <h3 class="text-base font-bold text-gray-900 dark:text-gray-100 truncate">{{ list.name }}</h3>
@@ -79,7 +84,7 @@
             </span>
           </span>
           @if (list.items.length > 0) {
-            <span class="block mt-2.5 h-[5px] rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+            <span class="block mt-2 h-[5px] rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
               <span
                 class="block h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none"
                 [class]="allDone(list) ? 'bg-emerald-500/70' : 'bg-indigo-600'"
@@ -152,7 +157,7 @@
                     </div>
                   </li>
                 } @else {
-                  <li class="flex items-center gap-3 py-[11px]">
+                  <li class="flex items-center gap-3 py-2">
                     <!-- Disabled unless the RPC would allow it, so the box never
                          offers a press the server refuses: only the assignee checks
                          an assigned item (or the adder, while unassigned). -->
@@ -236,7 +241,7 @@
               type="button"
               (click)="openAddSheet(list.id)"
               aria-haspopup="dialog"
-              class="w-full flex items-center gap-2.5 text-indigo-600 dark:text-indigo-400 text-sm font-semibold py-3 border-t border-gray-100 dark:border-gray-800 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors"
+              class="w-full flex items-center gap-2.5 text-indigo-600 dark:text-indigo-400 text-sm font-semibold py-2.5 border-t border-gray-100 dark:border-gray-800 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors"
             >
               <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
