@@ -768,7 +768,7 @@ describe('ShoppingTabComponent', () => {
     /** The item names as rendered, in order. */
     function shopNames(): string[] {
       return Array.from(
-        fixture.nativeElement.querySelectorAll('ul[aria-label="Your shopping items"] li'),
+        fixture.nativeElement.querySelectorAll('section[aria-label="Your shopping items"] li'),
       ).map((row) => ((row as HTMLElement).querySelector('span > span') as HTMLElement).textContent!.trim());
     }
 
@@ -845,7 +845,7 @@ describe('ShoppingTabComponent', () => {
       ]);
       enterShop();
 
-      const row = fixture.nativeElement.querySelector('ul[aria-label="Your shopping items"] li') as HTMLElement;
+      const row = fixture.nativeElement.querySelector('section[aria-label="Your shopping items"] li') as HTMLElement;
       const height = row.getBoundingClientRect().height;
 
       // The lower bound is the guard-the-guard half: if the stylesheet failed
@@ -864,7 +864,7 @@ describe('ShoppingTabComponent', () => {
       ]);
       enterShop();
 
-      const row = fixture.nativeElement.querySelector('ul[aria-label="Your shopping items"] li') as HTMLElement;
+      const row = fixture.nativeElement.querySelector('section[aria-label="Your shopping items"] li') as HTMLElement;
       const qty = row.querySelector('.font-bold') as HTMLElement;
       expect(qty.textContent!.trim()).toBe('2.5 lb');
       expect(row.textContent).toContain('chicken');
@@ -893,35 +893,69 @@ describe('ShoppingTabComponent', () => {
       expect(fixture.nativeElement.textContent).toContain('Nothing on your list');
     });
 
+    it('groups the aisle list by department, in store-walk order with Other last', async () => {
+      // The feature: an aisle list is only faster if it is in aisle order.
+      // Departments come from the bundled vocabulary (grocery-departments.ts),
+      // so nothing is stored and nothing round-trips.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'sparklers', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'milk', listName: 'General' }),
+        shopItem({ id: 'i3', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i4', name: 'ground beef', listName: 'General' }),
+      ]);
+      enterShop();
+
+      const headings = Array.from(
+        fixture.nativeElement.querySelectorAll('section[aria-label="Your shopping items"] h3'),
+      ).map((heading) => (heading as HTMLElement).textContent!.trim());
+
+      // Produce before meat before dairy is the walk, not the alphabet — and
+      // 'sparklers' is in no vocabulary, so it lands in Other, last.
+      expect(headings).toEqual(['Produce', 'Meat & fish', 'Dairy & eggs', 'Other']);
+      expect(shopNames()).toEqual(['limes', 'ground beef', 'milk', 'sparklers']);
+    });
+
+    it('drops empty aisles rather than rendering bare headings', async () => {
+      await setup([], [shopItem({ id: 'i1', name: 'limes', listName: 'General' })]);
+      enterShop();
+
+      const headings = fixture.nativeElement.querySelectorAll(
+        'section[aria-label="Your shopping items"] h3',
+      );
+      expect(Array.from(headings).map((h) => (h as HTMLElement).textContent!.trim())).toEqual(['Produce']);
+    });
+
     it('holds the order while you shop — a check dims in place, it does not move', async () => {
       // Owner request 2026-08-25. The store sorts checked items to the bottom,
       // which is right on arrival and wrong in the aisle: every check made the
       // list jump under the thumb that had just tapped it, so the next item you
       // meant to tap had moved. The order is frozen per component instance now.
+      // All produce, so the frozen order is what decides the sequence rather
+      // than the aisle grouping that wraps it.
       await setup([], [
-        shopItem({ id: 'i1', name: 'ice', listName: 'General' }),
-        shopItem({ id: 'i2', name: 'buns', listName: 'General' }),
-        shopItem({ id: 'i3', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i1', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'apples', listName: 'General' }),
+        shopItem({ id: 'i3', name: 'lettuce', listName: 'General' }),
       ]);
       enterShop();
-      expect(shopNames()).toEqual(['ice', 'buns', 'limes']);
+      expect(shopNames()).toEqual(['limes', 'apples', 'lettuce']);
 
       // Exactly what the store does when the first item is checked: the same
       // items, re-sorted with the checked one last.
       myItemsSignal.set([
-        shopItem({ id: 'i2', name: 'buns', listName: 'General' }),
-        shopItem({ id: 'i3', name: 'limes', listName: 'General' }),
-        shopItem({ id: 'i1', name: 'ice', listName: 'General', checkedAt: new Date() }),
+        shopItem({ id: 'i2', name: 'apples', listName: 'General' }),
+        shopItem({ id: 'i3', name: 'lettuce', listName: 'General' }),
+        shopItem({ id: 'i1', name: 'limes', listName: 'General', checkedAt: new Date() }),
       ]);
       await settle();
 
       expect(shopNames())
         .withContext('the checked row must stay where the thumb left it')
-        .toEqual(['ice', 'buns', 'limes']);
+        .toEqual(['limes', 'apples', 'lettuce']);
 
       // …and it is visibly done, which is what carries the state now that
       // position no longer does.
-      const first = fixture.nativeElement.querySelector('ul[aria-label="Your shopping items"] li label') as HTMLElement;
+      const first = fixture.nativeElement.querySelector('section[aria-label="Your shopping items"] li label') as HTMLElement;
       expect(first.className).toContain('opacity-55');
     });
 
@@ -929,16 +963,17 @@ describe('ShoppingTabComponent', () => {
       // Someone else assigns you something while you are in the aisle. It has
       // to go somewhere; the one place it cannot go is above a row you are
       // about to tap.
+      // One department again, for the same reason.
       await setup([], [
-        shopItem({ id: 'i1', name: 'ice', listName: 'General' }),
-        shopItem({ id: 'i2', name: 'buns', listName: 'General' }),
+        shopItem({ id: 'i1', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'lettuce', listName: 'General' }),
       ]);
       enterShop();
 
       myItemsSignal.set([
         shopItem({ id: 'i3', name: 'apples', listName: 'General' }),
-        shopItem({ id: 'i2', name: 'buns', listName: 'General' }),
-        shopItem({ id: 'i1', name: 'ice', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'lettuce', listName: 'General' }),
+        shopItem({ id: 'i1', name: 'limes', listName: 'General' }),
       ]);
 
       // BEFORE change detection: the recorder is an effect, so it has not run
@@ -950,14 +985,14 @@ describe('ShoppingTabComponent', () => {
         fixture.componentInstance as unknown as { shopItems(): { name: string }[] }
       ).shopItems();
       expect(midFlush.map((entry) => entry.name))
-        .withContext('an unseen item sorts last even before it is recorded')
-        .toEqual(['ice', 'buns', 'apples']);
+      .withContext('an unseen item sorts last even before it is recorded')
+        .toEqual(['limes', 'lettuce', 'apples']);
 
       await settle();
 
       expect(shopNames())
         .withContext('alphabetical would have put apples first; the frozen order wins')
-        .toEqual(['ice', 'buns', 'apples']);
+        .toEqual(['limes', 'lettuce', 'apples']);
     });
 
     it('sinks checked items again on the next arrival', async () => {
@@ -965,12 +1000,12 @@ describe('ShoppingTabComponent', () => {
       // the component is built per navigation (F-113). Arriving with something
       // already checked shows it at the bottom, where the store put it.
       await setup([], [
-        shopItem({ id: 'i2', name: 'buns', listName: 'General' }),
-        shopItem({ id: 'i1', name: 'ice', listName: 'General', checkedAt: new Date() }),
+        shopItem({ id: 'i2', name: 'apples', listName: 'General' }),
+        shopItem({ id: 'i1', name: 'limes', listName: 'General', checkedAt: new Date() }),
       ]);
       enterShop();
 
-      expect(shopNames()).withContext("a fresh arrival takes the store's order").toEqual(['buns', 'ice']);
+      expect(shopNames()).withContext("a fresh arrival takes the store's order").toEqual(['apples', 'limes']);
     });
 
     it('has no FAB — you do not author in the aisle', async () => {

@@ -340,8 +340,22 @@
       </div>
     }
 
-    <ul aria-label="Your shopping items" class="space-y-1">
-      @for (item of shopItems(); track item.id) {
+    <!-- Grouped by aisle. The heading is sticky so the department you are
+         standing in stays named while you scroll past its items, and each
+         group is its own list so a screen reader announces the aisle and its
+         length rather than one list of everything.
+
+         The section keeps the whole thing named: splitting one labelled list
+         into per-aisle lists would otherwise leave the region anonymous. -->
+    <section aria-label="Your shopping items">
+    @for (group of shopGroups(); track group.group) {
+      <h3
+        class="sticky top-0 z-10 -mx-1 px-1 py-1.5 bg-gray-50 dark:bg-gray-950 text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400"
+      >
+        {{ group.label }}
+      </h3>
+      <ul [attr.aria-label]="group.label" class="space-y-1 mb-3">
+      @for (item of group.items; track item.id) {
         <li>
           <!-- The whole card is the tap target — the screen someone actually
                holds in a store. Checking DIMS in place: the order is frozen on
@@ -381,7 +395,9 @@
           </label>
         </li>
       }
-    </ul>
+      </ul>
+    }
+    </section>
   }
 }
 </div>

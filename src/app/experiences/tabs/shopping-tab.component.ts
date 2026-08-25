@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ExperienceContext } from '../experience-context';
 import { ShoppingItem, ShoppingList, ShoppingStore } from '../shopping.store';
 import { GrocerySuggestion, markExisting, suggestGroceries } from '../grocery-suggestions';
+import { DEPARTMENT_LABEL, DEPARTMENT_ORDER, ShopGroup, shopGroupOf } from '../grocery-departments';
 import { SHOPPING_UNIT_GROUPS, formatQuantity, parseQuantity } from '../shopping-quantity';
 import { toShoppingUnit } from '../../core/db-enums';
 import { ModalDirective } from '../../shared/modal.directive';
@@ -406,6 +407,38 @@ export class ShoppingTabComponent {
       (a, b) =>
         (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER),
     );
+  });
+
+  /**
+   * The Shop list, grouped by aisle.
+   *
+   * Two orders, and they do not fight: the DEPARTMENT order is a walk
+   * through a store, and inside each one the rows keep `shopItems`' frozen
+   * sequence, so checking something still dims it in place. Empty aisles are
+   * dropped rather than rendered as bare headers.
+   *
+   * Grouping is always on — an aisle list that sometimes groups is one more
+   * thing to explain in a shop — and Other is last, so the curated aisles
+   * lead even when the catch-all is the biggest group.
+   */
+  protected readonly shopGroups = computed(() => {
+    const grouped = new Map<ShopGroup, ReturnType<typeof this.shopItems>>();
+    for (const item of this.shopItems()) {
+      const group = shopGroupOf(item.name);
+      const bucket = grouped.get(group);
+      if (bucket) {
+        bucket.push(item);
+      } else {
+        grouped.set(group, [item]);
+      }
+    }
+    // Walk the canonical order rather than the Map, so a department can
+    // never render out of place because of what got added first.
+    return DEPARTMENT_ORDER.filter((group) => grouped.has(group)).map((group) => ({
+      group,
+      label: DEPARTMENT_LABEL[group],
+      items: grouped.get(group)!,
+    }));
   });
 
   protected shopChecked(): number {
