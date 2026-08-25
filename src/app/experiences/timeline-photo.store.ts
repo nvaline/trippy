@@ -232,6 +232,29 @@ export class TimelinePhotoStore {
   readonly photoError = signal<string | null>(null);
 
   /**
+   * Bumped by every write to `photoError` that is NOT a loader clearing up
+   * after itself (F-326).
+   *
+   * `loadPhotos` reads it before its first await and clears the error only if
+   * it has not moved — so a load may retire an error that PREDATES it, and
+   * may never retire one raised while it was in flight. A later load still
+   * clears a stale "Couldn't load more photos", which is what F-287 wanted;
+   * an earlier one can no longer swallow the refusal a member is waiting to
+   * read.
+   *
+   * A counter rather than a boolean because loads overlap: two in flight
+   * would each have to know whether the OTHER had been superseded, and a
+   * flag cannot say that.
+   */
+  private errorGeneration = 0;
+
+  /** Every non-loader write. See `errorGeneration`. */
+  private setPhotoError(message: string | null): void {
+    this.errorGeneration++;
+    this.photoError.set(message);
+  }
+
+  /**
    * Set after a SUCCESSFUL `.mov` upload — advice, not a failure, which is why
    * it is not folded into photoError. See uploadPhotos for why it exists.
    */
@@ -343,6 +366,8 @@ export class TimelinePhotoStore {
   private everLoaded = false;
 
   private async loadPhotos(): Promise<void> {
+    // Read BEFORE any await, so it names the state this load set out from.
+    const generationAtStart = this.errorGeneration;
     const experience = this.context.experience;
     if (!experience) {
       return;
@@ -393,8 +418,19 @@ export class TimelinePhotoStore {
     this.photosLoadFailed.set(false);
     // Cleared on a successful read (F-287). Without it a "Couldn't load more
     // photos" survived every later refresh, since nothing but an upload ever
-    // reset it. Write handlers set theirs after awaiting this.
-    this.photoError.set(null);
+    // reset it.
+    //
+    // But ONLY if nothing set one while this load was in flight (F-326). The
+    // rule used to be "write handlers set theirs after awaiting this", which
+    // holds when the write controls the ordering — and does not when a load
+    // that started EARLIER lands later. The constructor fires this
+    // un-awaited, so on a slow first load a member who picks files
+    // immediately gets their storage-cap refusal wiped by the initial read:
+    // no message, nothing uploaded, no way to tell why. F-269 exposed it
+    // when a spec stopped relying on a JPEG encode to serialise the two.
+    if (this.errorGeneration === generationAtStart) {
+      this.photoError.set(null);
+    }
   }
 
   /** Pages older photos in, appending to the grid. */
@@ -420,13 +456,13 @@ export class TimelinePhotoStore {
       if (!page) {
         // A failed "load more" leaves what's shown intact — it is additive, so
         // there is nothing to blank out; surfacing the error is enough.
-        this.photoError.set("Couldn't load more photos. Try again.");
+        this.setPhotoError("Couldn't load more photos. Try again.");
         return;
       }
 
       const signed = await this.signRows(page.rows);
       if (!signed) {
-        this.photoError.set("Couldn't load more photos. Try again.");
+        this.setPhotoError("Couldn't load more photos. Try again.");
         return;
       }
 
@@ -516,12 +552,12 @@ export class TimelinePhotoStore {
       p_experience_id: experience.id,
     });
     if (!usageError && typeof used === 'number' && used + incoming > MAX_EXPERIENCE_STORAGE_BYTES) {
-      this.photoError.set(describeStorageCap(used, incoming));
+      this.setPhotoError(describeStorageCap(used, incoming));
       return;
     }
 
     this.uploadingPhotos.set(true);
-    this.photoError.set(null);
+    this.setPhotoError(null);
 
     // Held rather than set immediately: the re-read at the end clears
     // photoError, so a partial-batch outcome ("2 skipped") announced before it
@@ -579,7 +615,7 @@ export class TimelinePhotoStore {
       if (isStaleStateError(error)) {
         await this.loadPhotos();
       }
-      this.photoError.set(describeWriteError(error, "Couldn't upload one or more photos. Try again."));
+      this.setPhotoError(describeWriteError(error, "Couldn't upload one or more photos. Try again."));
       return;
     } finally {
       this.uploadingPhotos.set(false);
@@ -591,7 +627,7 @@ export class TimelinePhotoStore {
     // telling the user to retry photos that are already stored (F-287).
     await this.loadPhotos();
     if (outcome) {
-      this.photoError.set(outcome);
+      this.setPhotoError(outcome);
     }
   }
 
