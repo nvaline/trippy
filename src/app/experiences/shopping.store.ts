@@ -96,6 +96,24 @@ export class ShoppingStore {
   readonly loadFailed = signal(false);
   readonly actionError = signal<string | null>(null);
 
+  /**
+   * Bumped by every write to `actionError` that is NOT the loader clearing up
+   * after itself (F-326, applied here as F-327 — TimelinePhotoStore is the
+   * reference implementation and carries the full reasoning).
+   *
+   * The loader reads it before its first await and clears only if it has not
+   * moved: a load may retire an error that PREDATES it, never one raised
+   * while it was in flight. A counter rather than a boolean because loads
+   * overlap.
+   */
+  private errorGeneration = 0;
+
+  /** Every non-loader-clear write. See `errorGeneration`. */
+  private setActionError(message: string | null): void {
+    this.errorGeneration++;
+    this.actionError.set(message);
+  }
+
   /** Item ids with an in-flight check/uncheck, so the box disables per-row. */
   readonly togglingIds = signal<ReadonlySet<string>>(new Set());
 
@@ -158,6 +176,8 @@ export class ShoppingStore {
     if (!experience) {
       return;
     }
+    // Read BEFORE any await, so it names the state this load set out from.
+    const generationAtStart = this.errorGeneration;
 
     this.loading.set(true);
     const { data, error } = await this.supabase.client
@@ -179,7 +199,16 @@ export class ShoppingStore {
     this.loadFailed.set(false);
     // Cleared on a successful read (F-287) — a write's message from minutes ago
     // must not outlive the condition it described.
-    this.actionError.set(null);
+    //
+    // But ONLY if nothing set one while this load was in flight (F-326,
+    // applied here as F-327). "Write handlers set theirs after awaiting this"
+    // holds when the write controls the ordering — and does not when a load
+    // that started EARLIER lands LATER. The constructor fires this load
+    // un-awaited, so on a slow first read a refusal raised by a write in that
+    // window was wiped: no message, nothing done, no way to tell why.
+    if (this.errorGeneration === generationAtStart) {
+      this.actionError.set(null);
+    }
     this.lists.set(
       (data as ShoppingListRow[]).map((row) => ({
         id: row.id,
@@ -219,7 +248,7 @@ export class ShoppingStore {
       return null;
     }
 
-    this.actionError.set(null);
+    this.setActionError(null);
     const { data, error } = await this.supabase.client
       .from('shopping_lists')
       .insert({ experience_id: experience.id, created_by: me, name: trimmed })
@@ -231,7 +260,7 @@ export class ShoppingStore {
       // actionError, so a message set first would be wiped by the refresh that
       // makes it true.
       await this.reconcile(error);
-      this.actionError.set(describeWriteError(error, "Couldn't create that list. Try again."));
+      this.setActionError(describeWriteError(error, "Couldn't create that list. Try again."));
       return null;
     }
     await this.load();
@@ -239,11 +268,11 @@ export class ShoppingStore {
   }
 
   async deleteList(listId: string): Promise<void> {
-    this.actionError.set(null);
+    this.setActionError(null);
     const { error } = await this.supabase.client.from('shopping_lists').delete().eq('id', listId);
     if (error) {
       await this.reconcile(error);
-      this.actionError.set(describeWriteError(error, "Couldn't delete that list. Try again."));
+      this.setActionError(describeWriteError(error, "Couldn't delete that list. Try again."));
       return;
     }
     this.lists.update((lists) => lists.filter((list) => list.id !== listId));
@@ -272,7 +301,7 @@ export class ShoppingStore {
       return false;
     }
 
-    this.actionError.set(null);
+    this.setActionError(null);
     const { error } = await this.supabase.client
       .from('shopping_items')
       .insert({
@@ -287,7 +316,7 @@ export class ShoppingStore {
       });
     if (error) {
       await this.reconcile(error);
-      this.actionError.set(describeWriteError(error, "Couldn't add that item. Try again."));
+      this.setActionError(describeWriteError(error, "Couldn't add that item. Try again."));
       return false;
     }
     await this.load();
@@ -295,11 +324,11 @@ export class ShoppingStore {
   }
 
   async deleteItem(itemId: string): Promise<void> {
-    this.actionError.set(null);
+    this.setActionError(null);
     const { error } = await this.supabase.client.from('shopping_items').delete().eq('id', itemId);
     if (error) {
       await this.reconcile(error);
-      this.actionError.set(describeWriteError(error, "Couldn't delete that item. Try again."));
+      this.setActionError(describeWriteError(error, "Couldn't delete that item. Try again."));
       return;
     }
     this.lists.update((lists) =>
@@ -309,14 +338,14 @@ export class ShoppingStore {
 
   /** Assign to a member, or null to unassign. The server re-verifies membership. */
   async assignItem(itemId: string, userId: string | null): Promise<void> {
-    this.actionError.set(null);
+    this.setActionError(null);
     const { error } = await this.supabase.client
       .from('shopping_items')
       .update({ assigned_to: userId })
       .eq('id', itemId);
     if (error) {
       await this.reconcile(error);
-      this.actionError.set(describeWriteError(error, "Couldn't assign that item. Try again."));
+      this.setActionError(describeWriteError(error, "Couldn't assign that item. Try again."));
       return;
     }
     this.lists.update((lists) =>
@@ -338,14 +367,14 @@ export class ShoppingStore {
   async setQuantity(itemId: string, quantity: number | null, unit: string | null): Promise<boolean> {
     const resolvedUnit = quantity === null ? null : unit;
 
-    this.actionError.set(null);
+    this.setActionError(null);
     const { error } = await this.supabase.client
       .from('shopping_items')
       .update({ quantity, unit: resolvedUnit })
       .eq('id', itemId);
     if (error) {
       await this.reconcile(error);
-      this.actionError.set(describeWriteError(error, "Couldn't update that quantity. Try again."));
+      this.setActionError(describeWriteError(error, "Couldn't update that quantity. Try again."));
       return false;
     }
     this.lists.update((lists) =>
@@ -365,7 +394,7 @@ export class ShoppingStore {
       return;
     }
 
-    this.actionError.set(null);
+    this.setActionError(null);
     this.togglingIds.update((ids) => new Set(ids).add(itemId));
     try {
       const { error } = await this.supabase.client.rpc('set_shopping_item_checked', {
@@ -376,7 +405,7 @@ export class ShoppingStore {
         // An RPC, so describeRpcWriteError: set_shopping_item_checked's own
         // refusals are written for a person to read.
         await this.reconcile(error);
-        this.actionError.set(describeRpcWriteError(error, "Couldn't update that item. Try again."));
+        this.setActionError(describeRpcWriteError(error, "Couldn't update that item. Try again."));
         return;
       }
       this.lists.update((lists) =>

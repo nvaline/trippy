@@ -54,6 +54,24 @@ export class IdeasStore {
   readonly ideas = signal<Idea[]>([]);
   readonly ideasLoading = signal(false);
   readonly ideasError = signal<string | null>(null);
+
+  /**
+   * Bumped by every write to `ideasError` that is NOT the loader clearing up
+   * after itself (F-326, applied here as F-327 — TimelinePhotoStore is the
+   * reference implementation and carries the full reasoning).
+   *
+   * The loader reads it before its first await and clears only if it has not
+   * moved: a load may retire an error that PREDATES it, never one raised
+   * while it was in flight. A counter rather than a boolean because loads
+   * overlap.
+   */
+  private errorGeneration = 0;
+
+  /** Every non-loader-clear write. See `errorGeneration`. */
+  private setIdeasError(message: string | null): void {
+    this.errorGeneration++;
+    this.ideasError.set(message);
+  }
   readonly addingIdea = signal(false);
   readonly votingIdeaIds = signal<Set<string>>(new Set());
   readonly deletingIdeaIds = signal<Set<string>>(new Set());
@@ -73,6 +91,8 @@ export class IdeasStore {
     if (!this.context.experience) {
       return;
     }
+    // Read BEFORE any await, so it names the state this load set out from.
+    const generationAtStart = this.errorGeneration;
 
     if (!this.everLoaded || this.lastLoadFailed) {
       this.ideasLoading.set(true);
@@ -88,14 +108,23 @@ export class IdeasStore {
 
     if (error || !data) {
       this.lastLoadFailed = true;
-      this.ideasError.set("Couldn't load ideas. Try again.");
+      this.setIdeasError("Couldn't load ideas. Try again.");
       return;
     }
     this.lastLoadFailed = false;
 
     // Cleared on a successful read (F-287); write handlers set theirs after
     // awaiting this.
-    this.ideasError.set(null);
+    //
+    // But ONLY if nothing set one while this load was in flight (F-326,
+    // applied here as F-327). "Write handlers set theirs after awaiting this"
+    // holds when the write controls the ordering — and does not when a load
+    // that started EARLIER lands LATER. The constructor fires this load
+    // un-awaited, so on a slow first read a refusal raised by a write in that
+    // window was wiped: no message, nothing done, no way to tell why.
+    if (this.errorGeneration === generationAtStart) {
+      this.ideasError.set(null);
+    }
     // The id, unresolved (F-294): resolving here froze whatever the roster
     // held mid-refresh into the row. The tab resolves at render.
     this.ideas.set(
@@ -137,9 +166,9 @@ export class IdeasStore {
       if (isStaleStateError(error)) {
         await this.loadIdeas();
       }
-      this.ideasError.set(describeWriteError(error, "Couldn't save your vote. Try again."));
+      this.setIdeasError(describeWriteError(error, "Couldn't save your vote. Try again."));
     } else {
-      this.ideasError.set(null);
+      this.setIdeasError(null);
       this.ideas.update((ideas) =>
         ideas.map((i) =>
           i.id === idea.id
@@ -182,7 +211,7 @@ export class IdeasStore {
     }
 
     this.addingIdea.set(true);
-    this.ideasError.set(null);
+    this.setIdeasError(null);
 
     const { data: inserted, error } = await this.supabase.client
       .from('ideas')
@@ -193,7 +222,7 @@ export class IdeasStore {
     this.addingIdea.set(false);
 
     if (error || !inserted) {
-      this.ideasError.set(describeWriteError(error, "Couldn't add that idea. Try again."));
+      this.setIdeasError(describeWriteError(error, "Couldn't add that idea. Try again."));
       return false;
     }
 

@@ -3,7 +3,7 @@
 **Generated — do not edit.** Run `npm run state` to refresh; it takes a few minutes because it
 runs the real suite and a real production build. Anything less would be an estimate.
 
-Measured on **DESKTOP-MD20NM9** (win32), 2026-08-24, at commit `af8cb92`.
+Measured on **DESKTOP-MD20NM9** (win32), 2026-08-25, at commit `8b6fa8f`.
 
 A measurement names its machine because the two differ — see CLAUDE.md, "The two machines".
 Every number here is true of that commit on that machine and nothing more; re-run rather than
@@ -12,11 +12,11 @@ measure it, and the reason is given.
 
 | | measured | how |
 |---|---|---|
-| Specs | 1395 | `npm run test:ci` |
-| Script tests | 198 | `npm run test:scripts` |
+| Specs | 1413 | `npm run test:ci` |
+| Script tests | 207 | `npm run test:scripts` |
 | Bundle (initial) | 608.64 kB raw / 151.14 kB transfer | `npm run build` |
-| Migrations in the repo | 71 | `supabase/migrations/*.sql` |
+| Migrations in the repo | 75 | `supabase/migrations/*.sql` |
 | Indexes declared | 31 | `grep -c '^create index' supabase/schema.sql` |
-| Ledger findings | 310 (259 fixed, 42 open, 6 obsolete, 2 accepted, 1 regressed) | `npm run audit:check-ledger` |
-| Migration parity | dev 71/71, production 71/71 | `npm run db:check-parity` |
+| Ledger findings | 327 (280 fixed, 38 open, 6 obsolete, 2 accepted, 1 regressed) | `npm run audit:check-ledger` |
+| Migration parity | dev 75/75, production 75/75 | `npm run db:check-parity` |
 | Live schema (columns / policies / indexes) | **UNMEASURED** — deliberately not run here — it reads supabase/.temp/project-ref, so it answers only for whatever was linked last, and the link is global state this command must not change. Run it per project, checking `npm run db:which` first. | `npm run db:check-live` |
