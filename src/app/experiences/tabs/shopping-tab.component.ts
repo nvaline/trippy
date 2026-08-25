@@ -243,21 +243,29 @@ export class ShoppingTabComponent {
   }
 
   /**
-   * Tapping a suggestion ADDS it (house precedent, kept over the mock's
-   * fill-the-field): in a 15-item session fill-then-Add doubles the taps, the
-   * sheet's whole intent is adding, and a mis-add is one tap to delete. It
-   * carries the sheet's current quantity and assignee, so what it does is
-   * what the commit button's label says.
+   * Tapping a suggestion FILLS the field; only the commit button writes
+   * (owner decision 2026-08-25, reversing what this comment used to argue).
+   *
+   * The old behaviour added on tap, and the reasoning recorded here was that
+   * fill-then-Add doubles the taps in a 15-item session. That is true, and it
+   * was not the whole cost: adding on tap also COMMITTED whatever quantity,
+   * unit and assignee happened to be set at that instant, so anything the
+   * user meant to adjust first was decided for them — the sheet's own
+   * quantity and assignee controls were unreachable on its fastest path.
+   * Filling makes the chips a completion aid and leaves exactly one control
+   * that writes, which is what the original mock specified.
+   *
+   * It changes the NAME and nothing else, so a quantity, unit or assignee
+   * already set survives the tap and is still there to edit.
    */
-  protected async addSheetSuggestion(suggestion: GrocerySuggestion): Promise<void> {
-    const listId = this.addSheetListId();
+  protected useSheetSuggestion(suggestion: GrocerySuggestion): void {
     // The template disables on-list chips; the guard here is the enforcement.
-    if (!listId || suggestion.onList) {
+    if (suggestion.onList) {
       return;
     }
-    if (await this.shopping.addItem(listId, suggestion.term, ...this.pendingSheetQuantity(), this.sheetAssignee())) {
-      this.afterSheetAdd();
-    }
+    // Through the field's own handler, so the "Added ✓" flash retires exactly
+    // as it does for typing — a chip is another way of filling the same field.
+    this.onSheetDraftChange(suggestion.term);
   }
 
   /** Clears for the next entry, keeping the assignee, and flashes "Added ✓". */

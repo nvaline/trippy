@@ -468,21 +468,22 @@
           class="w-full rounded-[14px] border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
         />
 
-        <!-- Suggest-as-you-type from the bundled grocery vocabulary. Real
-             buttons that ADD (labelled as such), carrying the sheet's current
-             quantity and assignee — what they do is what the commit label
-             says. Already-on-list terms are dimmed with a check. -->
+        <!-- Suggest-as-you-type from the bundled grocery vocabulary. A chip
+             FILLS the field with its term and writes nothing; the commit
+             button below is the only control that adds, so quantity, unit and
+             assignee can all be set before anything is written. Already-on-list
+             terms are dimmed with a check and are not tappable. -->
         @if (sheetSuggestions().length > 0) {
           <div class="flex flex-wrap gap-1.5">
             @for (suggestion of sheetSuggestions(); track suggestion.term) {
               <button
                 type="button"
                 [disabled]="suggestion.onList"
-                (click)="addSheetSuggestion(suggestion)"
+                (click)="useSheetSuggestion(suggestion)"
                 [attr.aria-label]="
                   suggestion.onList
                     ? suggestion.term + ' is already on this list'
-                    : 'Add ' + suggestion.term
+                    : 'Use ' + suggestion.term
                 "
                 [class]="
                   suggestion.onList

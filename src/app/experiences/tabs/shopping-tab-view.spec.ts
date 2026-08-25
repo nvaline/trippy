@@ -492,15 +492,19 @@ describe('ShoppingTabComponent', () => {
       fixture.detectChanges();
     }
 
+    // Chips are labelled "Use <term>" since 2026-08-25 — they fill the field
+    // rather than adding. These selectors tracked the old "Add " label and
+    // silently matched NOTHING when it changed, failing three specs at once,
+    // two of which were about the vocabulary rather than the label.
     function pills(): HTMLButtonElement[] {
-      return Array.from(fixture.nativeElement.querySelectorAll('button[aria-label^="Add "]'));
+      return Array.from(fixture.nativeElement.querySelectorAll('button[aria-label^="Use "]'));
     }
 
-    /** Both kinds — the addable ones and the greyed already-on-the-list ones. */
+    /** Both kinds — the usable ones and the greyed already-on-the-list ones. */
     function allPills(): HTMLButtonElement[] {
       return Array.from(
         fixture.nativeElement.querySelectorAll(
-          'button[aria-label^="Add "], button[aria-label$="is already on this list"]',
+          'button[aria-label^="Use "], button[aria-label$="is already on this list"]',
         ),
       );
     }
@@ -630,7 +634,12 @@ describe('ShoppingTabComponent', () => {
       expect(pills().map((pill) => pill.textContent!.trim())).toContain('+ milk');
     });
 
-    it('adds a tapped suggestion with the sheet state, and clears for the next', async () => {
+    it('a tapped suggestion fills the field and writes NOTHING, keeping the details set so far', async () => {
+      // Owner decision 2026-08-25, reversing the original: tapping used to add
+      // immediately, which committed whatever quantity, unit and assignee
+      // happened to be set at that instant — so anything you meant to adjust
+      // first was decided for you. Now the chip is a completion aid and the
+      // commit button is the only control that writes.
       const added: [string, string, number | null | undefined, string | null | undefined, string | null | undefined][] = [];
       await setup(
         emptyGeneral,
@@ -662,22 +671,40 @@ describe('ShoppingTabComponent', () => {
       await settle();
       await settle();
 
-      expect(added).toEqual([['l1', 'milk', 2, 'lb', null]]);
-      expect(qty.value).withContext('a successful add clears the whole entry').toBe('');
+      expect(added).withContext('a chip must not write').toEqual([]);
+      expect(itemInput().value).withContext('it fills the field with the full term').toBe('milk');
+
+      // The details set BEFORE the tap survive it — the entire point of the
+      // change, and the half a fill-only implementation could still get wrong
+      // by resetting the sheet.
+      expect(qty.value).withContext('quantity survives the tap').toBe('2');
+      expect((fixture.nativeElement.querySelector('select[aria-label="Unit"]') as HTMLSelectElement).value)
+        .withContext('unit survives the tap')
+        .toBe('lb');
+
+      // And the commit button now describes what pressing it will do.
+      expect(commitButton().textContent!.trim()).toContain('2 lb milk');
+      expect(commitButton().disabled).toBeFalse();
     });
 
     it('keeps the draft when the add is refused', async () => {
-      // The F-239 rule reaches suggestions too: a refusal must not eat what
-      // was typed, because the typed text is how the user retries.
+      // The F-239 rule: a refusal must not eat what was typed, because the
+      // typed text is how the user retries.
+      //
+      // This drove a suggestion CHIP until 2026-08-25, when chips stopped
+      // writing at all — a chip can no longer be refused, so the assertion had
+      // nothing left to test and would have passed forever. Retargeted to the
+      // commit button, which is now the only path a refusal can come back on,
+      // rather than deleted: the invariant is still real, it just moved.
       await setup(emptyGeneral, [], () => Promise.resolve(null), () => Promise.resolve(false));
       await openAddSheet('General');
-      await typeDraft('mil');
+      await typeDraft('milk');
 
-      pills()[0].click();
+      commitButton().click();
       await settle();
       await settle();
 
-      expect(itemInput().value).toBe('mil');
+      expect(itemInput().value).toBe('milk');
     });
 
     it('greys out a term the list already holds instead of hiding it', async () => {
