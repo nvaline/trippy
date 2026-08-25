@@ -88,6 +88,23 @@ const ALREADY_DONE_CONSTRAINTS = [
   'idea_votes_idea_id_user_id_key',
 ];
 
+/**
+ * Whether this is a unique violation on one NAMED constraint.
+ *
+ * Exported so a caller can supply its own wording where the shared "you've
+ * already done that" would be actively wrong. F-289 is the case that needed it:
+ * two members promoting the same idea is SOMEONE ELSE having acted, not the
+ * caller repeating themselves, and telling them they already did it describes
+ * the wrong person.
+ *
+ * Named rather than keyed on a bare 23505, for the same reason
+ * `ALREADY_DONE_CONSTRAINTS` is: every other unique violation would be
+ * swallowed, and `supabase-error.spec.ts` pins that a bare 23505 falls back.
+ */
+export function isUniqueViolationOn(error: unknown, constraint: string): boolean {
+  return errorCode(error) === UNIQUE_VIOLATION && errorMessage(error).includes(constraint);
+}
+
 /** plpgsql's `raise exception` — the code our own RPC validation messages arrive under. */
 const RAISED_EXCEPTION = 'P0001';
 
