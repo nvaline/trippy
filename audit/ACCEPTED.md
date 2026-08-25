@@ -1131,6 +1131,54 @@ anything beyond an aggregate health count needs its own argument here.
 **Revisit when:** push moves to a monitoring path that can hold a real credential (the RPC could
 then require `authenticated`), or if anyone proposes returning more than a single aggregate count.
 
+## An anonymous caller can ask how a list of migrations compares to production
+
+**What:** `migration_gap(p_versions text[])` is `security definer` and executable by `anon`. It
+takes the migration versions the caller already holds and returns two integers — how many of them
+this database has not applied (`missing`), and how many it has applied that the caller did not name
+(`unknown`). `uptime.yml` calls it against production every 15 minutes with the publishable key.
+
+**Why:** F-170 stayed open for three weeks on its structural half — *"nothing enforces parity, the
+client deploys itself from `main` while migrations go by hand, and every migration is
+forward-only."* `db:check-parity` measures it correctly and **cannot run unattended**, because it
+needs both database passwords (F-178). Twice in one week the drift was real and was caught only
+because somebody ran the command by hand.
+
+The obvious alternative is a GitHub secret and a scheduled `db:check-parity`. That puts a
+full-access production database password into Actions, where a compromised workflow or a malicious
+dependency install script would reach it — the exact class this repo has spent real effort
+avoiding (`--ignore-scripts`, `persist-credentials: false`, the move off legacy JWT keys, all of
+F-191). Weighed against that, two integers is the cheaper exposure by a wide margin.
+
+This is the **fourth** deliberate exception to the no-anon-EXECUTE rule, on exactly the footing of
+the first three (`recent_client_report_count`, `hours_since_last_backup`, `stalled_push_count`):
+a definer function returning counts, no user data, granted for one alarm.
+
+**What it does NOT disclose, which is the reason it takes an argument rather than returning a
+list:** it never enumerates anything. An anonymous caller learns only how a list they already held
+compares — strictly less than "how many migrations exist", and nothing at all about what any
+migration contains. The repo is public-ish in shape but the migration filenames are not published,
+and this does not publish them.
+
+Cost of the information itself: knowing a deployment is mid-rollout. That is already inferable
+from the app, and it buys an attacker nothing they could act on — every schema object it might
+reveal the existence of is still behind RLS.
+
+**Bounded on purpose.** The comparison is O(caller list × applied), and the function is
+anon-callable, so an unbounded array is a cheap way to burn database CPU. It raises above 1000
+versions — F-296/F-173's cost-DoS lesson applied before it was needed rather than after.
+
+**Scope:** covers exposing *those two counts* to anonymous callers. It does **not** accept
+exposing the version list itself, the migration contents, or any other `supabase_migrations`
+column, and it does **not** widen the no-anon-EXECUTE rule for anything else.
+
+**Revisit when:** the repo gains a way to run credentialed checks unattended that does not put a
+production database password in CI — a read-only role with access to nothing but
+`supabase_migrations`, say. At that point this function has a strictly better replacement and
+should be dropped rather than kept alongside it.
+
+---
+
 ## A calendar feed URL is a bearer capability, served by a public function
 
 **What:** `itinerary-feed` is the project's first Edge Function deployed with JWT verification OFF
