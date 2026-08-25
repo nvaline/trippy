@@ -4,6 +4,7 @@ import { ExperienceService } from './experience.service';
 import { SupabaseService } from '../core/supabase.service';
 import { SignedUrlCache } from '../experiences/signed-url-cache';
 import { AuthService } from '../core/auth.service';
+import { tinyJpegFile } from '../../testing/tiny-jpeg';
 
 /**
  * `ExperienceService.setCoverFromFile` — the three steps behind "add a cover
@@ -31,11 +32,17 @@ describe('ExperienceService.setCoverFromFile', () => {
   let rpcFails: boolean;
   let signedIn: boolean;
 
+  /**
+   * A real, decodable JPEG — COMMITTED BYTES, never encoded here (F-269).
+   *
+   * This drew and encoded one per run. Encoding is the fragile half: it is
+   * what made both video specs flake on two different machines, and the class
+   * `avatar-fixture.ts` was created to remove. Nothing here asserts on the
+   * picture, only that a browser can decode it, so committed bytes are
+   * strictly better. `scripts/spec-media-encoding.test.mjs` keeps it that way.
+   */
   async function realImage(): Promise<File> {
-    const canvas = new OffscreenCanvas(32, 32);
-    canvas.getContext('2d')!.fillRect(0, 0, 32, 32);
-    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 });
-    return new File([blob], 'cover.jpg', { type: 'image/jpeg' });
+    return tinyJpegFile('cover.jpg');
   }
 
   beforeEach(() => {

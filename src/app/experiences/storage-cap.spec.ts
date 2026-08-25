@@ -6,6 +6,7 @@ import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 import { ExperienceContext } from './experience-context';
 import { SignedUrlCache } from './signed-url-cache';
+import { tinyJpegFile } from '../../testing/tiny-jpeg';
 
 /**
  * What a member is told when a trip is out of storage (F-173).
@@ -147,16 +148,34 @@ describe('uploadPhotos — the storage pre-flight', () => {
    * runs the file through `image-downscale`, which needs something a browser
    * can actually decode. Same trap the video specs already record.
    */
+  /**
+   * A real, decodable JPEG — COMMITTED BYTES, never encoded here (F-269).
+   *
+   * Encoding at test time is the fragile half: it made both video specs flake
+   * on two different machines. Nothing here asserts on the picture, only that
+   * a browser accepts it, so committed bytes are strictly better.
+   * `scripts/spec-media-encoding.test.mjs` keeps it that way.
+   */
   async function realImage(): Promise<File> {
-    const canvas = document.createElement('canvas');
-    canvas.width = 8;
-    canvas.height = 8;
-    const context = canvas.getContext('2d')!;
-    context.fillStyle = '#4f46e5';
-    context.fillRect(0, 0, 8, 8);
-    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/jpeg'));
-    return new File([blob], 'photo.jpg', { type: 'image/jpeg' });
+    return tinyJpegFile('photo.jpg');
   }
+
+  /**
+   * Lets the constructor's initial load finish before a write runs.
+   *
+   * `TimelinePhotoStore`'s constructor fires `loadPhotos()`, and that method
+   * ENDS by clearing `photoError` — its own comment says write handlers "set
+   * theirs after awaiting this" (F-287). This spec never awaited it. It passed
+   * anyway because `realImage()` used to ENCODE a JPEG at runtime, and that
+   * latency happened to let the load land first: the ordering was satisfied by
+   * accident, by the very call F-269 removed.
+   *
+   * With committed bytes the file arrives instantly, `uploadPhotos` sets the
+   * cap error, and the in-flight initial load then wipes it — the assertion
+   * failed reading `null`, which looks exactly like the pre-flight not firing.
+   * One macrotask is enough because every stubbed promise resolves at once.
+   */
+  const initialLoadSettled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
   it('uploads nothing when the batch would not fit', async () => {
     // Exactly at the cap, so any file at all pushes it over. The first version
@@ -164,6 +183,7 @@ describe('uploadPhotos — the storage pre-flight', () => {
     // — the assertion failed for arithmetic reasons and looked like the
     // pre-flight not firing.
     const store = build(MAX_EXPERIENCE_STORAGE_BYTES);
+    await initialLoadSettled();
     await store.uploadPhotos([await realImage()]);
 
     expect(uploads).withContext('no bytes left the browser').toEqual([]);
@@ -175,6 +195,7 @@ describe('uploadPhotos — the storage pre-flight', () => {
     // The other direction, and the one that would break the product: a
     // pre-flight that refuses everything satisfies the assertion above.
     const store = build(1_000);
+    await initialLoadSettled();
     await store.uploadPhotos([await realImage()]);
 
     expect(uploads.length).withContext('the object was uploaded').toBeGreaterThan(0);
@@ -187,6 +208,7 @@ describe('uploadPhotos — the storage pre-flight', () => {
     // letting a network blip stop someone posting their holiday photos would be
     // the worse bug.
     const store = build(0, { message: 'network' });
+    await initialLoadSettled();
     await store.uploadPhotos([await realImage()]);
 
     expect(uploads.length).withContext('failed check must not become a gate').toBeGreaterThan(0);
