@@ -170,10 +170,15 @@ describe('uploadPhotos — the storage pre-flight', () => {
    * latency happened to let the load land first: the ordering was satisfied by
    * accident, by the very call F-269 removed.
    *
-   * With committed bytes the file arrives instantly, `uploadPhotos` sets the
-   * cap error, and the in-flight initial load then wipes it — the assertion
-   * failed reading `null`, which looks exactly like the pre-flight not firing.
-   * One macrotask is enough because every stubbed promise resolves at once.
+   * With committed bytes the file arrives instantly, `uploadPhotos` set the
+   * cap error, and the in-flight initial load wiped it — the assertion failed
+   * reading `null`, which looks exactly like the pre-flight not firing.
+   *
+   * **That underlying defect is fixed (F-326):** a load now clears only an
+   * error it is genuinely newer than, so this await is no longer what makes
+   * the spec pass. It stays because a spec should not depend on two async
+   * chains resolving in a particular order at all — which was the whole
+   * lesson. One macrotask is enough; every stubbed promise resolves at once.
    */
   const initialLoadSettled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
