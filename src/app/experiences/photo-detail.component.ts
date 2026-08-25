@@ -1465,19 +1465,58 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     }
 
     this.commentError.set(null);
-    const { error } = await this.supabase.client.from('comments').insert({
-      experience_id: this.experienceId,
-      media_id: this.photoId(),
-      author_id: userId,
-      body: text,
-    });
+    const { data: inserted, error } = await this.supabase.client
+      .from('comments')
+      .insert({
+        experience_id: this.experienceId,
+        media_id: this.photoId(),
+        author_id: userId,
+        body: text,
+      })
+      .select('id')
+      .single();
 
-    if (error) {
+    if (error || !inserted) {
       this.commentError.set(describeWriteError(error, "Couldn't post your comment. Try again."));
       return false;
     }
 
     await this.loadComments();
+
+    // **A 201 is not proof the row survived** (F-288).
+    //
+    // `comments.media_id` is ON DELETE CASCADE, so the two orderings differ
+    // entirely and only one used to be handled. Delete-wins is fine: the
+    // insert fails 23503 and describeWriteError explains it. INSERT-wins was
+    // the defect — the insert is accepted, the cascade then takes the row,
+    // and the comment is gone with a 201 in hand. Measured: `photo delete ->
+    // ok`, `comment write -> ok`, `DB: 0 comment row(s) survive`.
+    //
+    // The window is not milliseconds: it is every comment written between
+    // this page loading and the owner's delete committing. Nothing announced
+    // it either — the composer cleared, the draft was discarded, the thread
+    // came back empty, and the photo stayed on screen because its signed URL
+    // is good for an hour.
+    //
+    // The reload was already here, so it becomes the check rather than a new
+    // round trip. `allComments` rather than the block-filtered view: the
+    // author cannot have blocked themselves, and reading the raw signal
+    // cannot mistake a filter for a deletion.
+    if (!this.allComments().some((comment) => comment.id === inserted.id)) {
+      // The photo is gone, so say so with the machinery that already exists.
+      // reloadAfterMissingRow() is what the 403/409 effect calls: it re-reads,
+      // and when the row is genuinely absent it sets `deletedWhileOpen` — the
+      // DEFINITE "This photo was deleted / someone removed it while you were
+      // looking at it", rather than the hedged "may have been deleted" that
+      // reads as a second malfunction to someone who was just looking at it.
+      await this.reloadAfterMissingRow();
+      // Set AFTER both reads: they are what make the message true, and a
+      // message set first is the F-287 mistake — a loader clearing the very
+      // signal that explains it.
+      this.commentError.set("That photo was deleted, so your comment wasn't saved.");
+      return false;
+    }
+
     return true;
   }
 }
