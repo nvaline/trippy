@@ -7,6 +7,7 @@ import { LocationSearchService } from '../shared/location-search.service';
 import { FriendsService } from '../friends/friends.service';
 import { MemberInvitesService } from './member-invites.service';
 import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub } from '../../testing/store-stubs';
+import { tinyJpegFile } from '../../testing/tiny-jpeg';
 
 /**
  * Choosing a cover photo while creating a trip.
@@ -26,14 +27,18 @@ describe('new experience — the cover photo', () => {
   let coverSucceeds: boolean;
   let navigations: unknown[][];
 
-  /** A real, decodable JPEG — the picker's accept path runs a genuine decode. */
+  /**
+   * A real, decodable JPEG — COMMITTED BYTES, never encoded here (F-269).
+   *
+   * The picker's accept path runs a genuine
+   * decode, which is the point; the ENCODE was never the point. Encoding is the fragile half: it is
+   * what made both video specs flake on two different machines, and the class
+   * `avatar-fixture.ts` was created to remove. Nothing here asserts on the
+   * picture, only that a browser can decode it, so committed bytes are
+   * strictly better. `scripts/spec-media-encoding.test.mjs` keeps it that way.
+   */
   async function realImage(name = 'beach.jpg'): Promise<File> {
-    const canvas = new OffscreenCanvas(64, 48);
-    const context = canvas.getContext('2d')!;
-    context.fillStyle = '#3366cc';
-    context.fillRect(0, 0, 64, 48);
-    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 });
-    return new File([blob], name, { type: 'image/jpeg' });
+    return tinyJpegFile(name);
   }
 
   /** Claims to be an image and is not — the undecodable case, without needing a real HEIC. */
