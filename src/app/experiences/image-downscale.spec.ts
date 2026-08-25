@@ -107,6 +107,24 @@ describe('image downscale', () => {
   });
 
   describe('downscaleImage', () => {
+    // Every spec in this block runs a REAL createImageBitmap + canvas encode —
+    // the one media suite F-269 leaves encoding at runtime, deliberately,
+    // because it is the encoder under test. That makes it the last spec here
+    // that can time out on a loaded CI runner: seed 55430 tripped the EXIF case
+    // at the 5s Jasmine default on 2026-08-25 CI, and passed on replay locally
+    // (environmental, not order-dependent). F-269 handled the video half the
+    // same way — a generous ceiling costs nothing when the work is milliseconds
+    // and only ever matters under load. Saved and restored so a raised global
+    // cannot leak into another suite under random order and mask a real hang.
+    let originalTimeout: number;
+    beforeEach(() => {
+      originalTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = 20000;
+    });
+    afterEach(() => {
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = originalTimeout;
+    });
+
     it('resizes a phone-sized photo to the cap and re-encodes it as JPEG', async () => {
       const result = await downscaleImage(await makeJpeg(4032, 3024), FULL_IMAGE);
 
