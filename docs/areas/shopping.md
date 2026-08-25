@@ -38,6 +38,13 @@ already anticipated it.
   count rendered as a plain number rather than the row-badge "12×", because a badge convention is
   not a sentence convention. Assignee survives across commits within one sheet opening (batches skew
   to one buyer); quantity clears per item.
+- **Shop rows are ~61px, and that is measured rather than styled by feel.** They were 75.5px (six
+  filled 493px at 390px), which is a lot of scrolling for a list worked through one item at a time;
+  now ~386px for six. The checkbox stops at **24px** deliberately — the whole row is the tap target,
+  so the box is an indicator, not the hit area, and shrinking it further eats affordance rather than
+  padding. The list-name caption is what makes a row two lines and it stays: Shop spans several
+  lists, so "which list is this from" is a real question in an aisle. A spec measures the rendered
+  row (both bounds — an unstyled row would pass an upper bound alone for the wrong reason).
 - **A suggestion chip FILLS the field; the commit button is the only control that writes** (owner
   decision 2026-08-25, reversing the original). Tapping used to add immediately, which was fewer
   taps and also committed whatever quantity, unit and assignee happened to be set at that instant —
