@@ -45,6 +45,14 @@ already anticipated it.
   48px rows that box still fits inside the row; tighter and adjacent rows' targets overlap, so a
   mis-tap assigns the wrong item. The spec asserts target height ≤ row height — the invariant, not a
   number someone picked.
+- **Each aisle folds**, and Shop stores the COLLAPSED set rather than the expanded one — it opens
+  with everything visible, the inverse of the Lists view where collapsed headers are the landing
+  summary. In an aisle you want the items; folding is for departments already done. Component-scoped
+  like `expandedListIds`, so arriving starts from open. **The heading carries its count**
+  (`done/total`) and that count lives outside the part that folds — it is the reason you would open
+  the aisle again. `aria-controls` is deliberately absent: the list is removed rather than hidden,
+  and a control pointing at an absent element is worse than none, which is the trade the list cards
+  already make.
 - **Shop groups by grocery department, derived rather than stored** (`grocery-departments.ts`).
   The vocabulary already carried 12 aisles as section comments; it is keyed by department now and
   `GROCERY_TERMS` is DERIVED from it, so the suggestion ranking and the aisle headings cannot
