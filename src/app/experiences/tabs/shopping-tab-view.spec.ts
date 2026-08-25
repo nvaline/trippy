@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { WritableSignal, signal } from '@angular/core';
 import { ShoppingTabComponent } from './shopping-tab.component';
 import { ShoppingStore, ShoppingItem, ShoppingList } from '../shopping.store';
 import { ExperienceContext } from '../experience-context';
@@ -17,6 +17,13 @@ import { shoppingStoreStub } from '../../../testing/store-stubs';
  */
 describe('ShoppingTabComponent', () => {
   let fixture: ComponentFixture<ShoppingTabComponent>;
+
+  /**
+   * The stub's `myItems`, held so a spec can land a check the way the real
+   * store would — by replacing the array with a re-sorted one. That is the
+   * only way to test that the VIEW refuses to follow the re-sort.
+   */
+  let myItemsSignal: WritableSignal<ReturnType<ShoppingStore['myItems']>>;
 
   const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500', role: 'member' as const };
   const ada = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500', role: 'member' as const };
@@ -49,6 +56,8 @@ describe('ShoppingTabComponent', () => {
       Promise.resolve(true),
     assignItem: (itemId: string, userId: string | null) => Promise<void> = () => Promise.resolve(),
   ): Promise<void> {
+    myItemsSignal = signal(myItems);
+
     await TestBed.configureTestingModule({
       imports: [ShoppingTabComponent],
       providers: [
@@ -56,7 +65,7 @@ describe('ShoppingTabComponent', () => {
           provide: ShoppingStore,
           useValue: shoppingStoreStub({
             lists: signal(lists),
-            myItems: signal(myItems),
+            myItems: myItemsSignal,
             myUncheckedCount: signal(myItems.filter((entry) => entry.checkedAt === null).length),
             myListCount: signal(new Set(myItems.map((entry) => entry.listId)).size),
             myUserId: signal('me'),
@@ -756,6 +765,13 @@ describe('ShoppingTabComponent', () => {
   });
 
   describe('shop mode (design 4g)', () => {
+    /** The item names as rendered, in order. */
+    function shopNames(): string[] {
+      return Array.from(
+        fixture.nativeElement.querySelectorAll('ul[aria-label="Your shopping items"] li'),
+      ).map((row) => ((row as HTMLElement).querySelector('span > span') as HTMLElement).textContent!.trim());
+    }
+
     function shopItem(overrides: Partial<ShoppingItem> & { listName: string }): ReturnType<ShoppingStore['myItems']>[number] {
       const { listName, ...rest } = overrides;
       return { ...item(rest), listName };
@@ -875,6 +891,73 @@ describe('ShoppingTabComponent', () => {
       enterShop();
 
       expect(fixture.nativeElement.textContent).toContain('Nothing on your list');
+    });
+
+    it('holds the order while you shop — a check dims in place, it does not move', async () => {
+      // Owner request 2026-08-25. The store sorts checked items to the bottom,
+      // which is right on arrival and wrong in the aisle: every check made the
+      // list jump under the thumb that had just tapped it, so the next item you
+      // meant to tap had moved. The order is frozen per component instance now.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'ice', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'buns', listName: 'General' }),
+        shopItem({ id: 'i3', name: 'limes', listName: 'General' }),
+      ]);
+      enterShop();
+      expect(shopNames()).toEqual(['ice', 'buns', 'limes']);
+
+      // Exactly what the store does when the first item is checked: the same
+      // items, re-sorted with the checked one last.
+      myItemsSignal.set([
+        shopItem({ id: 'i2', name: 'buns', listName: 'General' }),
+        shopItem({ id: 'i3', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i1', name: 'ice', listName: 'General', checkedAt: new Date() }),
+      ]);
+      await settle();
+
+      expect(shopNames())
+        .withContext('the checked row must stay where the thumb left it')
+        .toEqual(['ice', 'buns', 'limes']);
+
+      // …and it is visibly done, which is what carries the state now that
+      // position no longer does.
+      const first = fixture.nativeElement.querySelector('ul[aria-label="Your shopping items"] li label') as HTMLElement;
+      expect(first.className).toContain('opacity-55');
+    });
+
+    it('lands an item that arrives mid-shop at the end, displacing nothing', async () => {
+      // Someone else assigns you something while you are in the aisle. It has
+      // to go somewhere; the one place it cannot go is above a row you are
+      // about to tap.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'ice', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'buns', listName: 'General' }),
+      ]);
+      enterShop();
+
+      myItemsSignal.set([
+        shopItem({ id: 'i3', name: 'apples', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'buns', listName: 'General' }),
+        shopItem({ id: 'i1', name: 'ice', listName: 'General' }),
+      ]);
+      await settle();
+
+      expect(shopNames())
+        .withContext('alphabetical would have put apples first; the frozen order wins')
+        .toEqual(['ice', 'buns', 'apples']);
+    });
+
+    it('sinks checked items again on the next arrival', async () => {
+      // The other half of the request: freezing is per component instance, and
+      // the component is built per navigation (F-113). Arriving with something
+      // already checked shows it at the bottom, where the store put it.
+      await setup([], [
+        shopItem({ id: 'i2', name: 'buns', listName: 'General' }),
+        shopItem({ id: 'i1', name: 'ice', listName: 'General', checkedAt: new Date() }),
+      ]);
+      enterShop();
+
+      expect(shopNames()).withContext("a fresh arrival takes the store's order").toEqual(['buns', 'ice']);
     });
 
     it('has no FAB — you do not author in the aisle', async () => {

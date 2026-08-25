@@ -341,11 +341,12 @@
     }
 
     <ul aria-label="Your shopping items" class="space-y-1">
-      @for (item of shopping.myItems(); track item.id) {
+      @for (item of shopItems(); track item.id) {
         <li>
           <!-- The whole card is the tap target — the screen someone actually
-               holds in a store. Checked items sink (the store's sort) and dim,
-               staying visible for un-checking mistakes.
+               holds in a store. Checking DIMS in place: the order is frozen on
+               arrival (shopDisplayOrder), so the list never jumps under the
+               thumb that just tapped it. Checked items sink on the next visit.
 
                Density measured 2026-08-25 at 390px with six items: the row was
                75.5px and six filled 493px, which is a lot of scrolling for a
