@@ -4431,6 +4431,15 @@ create index comments_experience_idx on comments (experience_id);
 
 -- set null from ideas. Deleting an idea is a live user action.
 create index itinerary_items_source_idea_idx on itinerary_items (source_idea_id);
+-- F-289: one itinerary item per idea. Nothing refused a second promotion, and
+-- the window is not a race — IdeasStore reads the itinerary signal, which
+-- refreshes on tab entry, so it is "B has not re-entered the tab since A
+-- promoted it": minutes wide. Two members promoting the same idea produced a
+-- duplicate calendar event, and deleting the one the "already scheduled" link
+-- pointed at left the other behind with the idea still reading as scheduled.
+-- Partial because source_idea_id is null for every directly-created event; a
+-- plain unique index would permit exactly one of those in the whole table.
+create unique index itinerary_items_one_per_idea on itinerary_items (source_idea_id) where source_idea_id is not null;
 
 -- set null from experiences. The deletion trigger writes notifications rows, so
 -- experience deletion touches this table today.

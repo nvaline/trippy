@@ -5,7 +5,13 @@ import { SupabaseService } from '../core/supabase.service';
 import { ExperienceContext } from './experience-context';
 import { ExperienceMember, ItineraryAttendee, ItineraryItem, defaultEndTime, timeToMinutes } from '../dashboard/experience';
 import { RefreshGate } from './refresh-gate';
-import { describeWriteError, isStaleStateError } from '../core/supabase-error';
+import { describeWriteError, isStaleStateError, isUniqueViolationOn } from '../core/supabase-error';
+
+/**
+ * The partial unique index added by `20260825010522_f289_one_itinerary_item_per_idea`.
+ * Named here because the message below is only correct for THIS constraint.
+ */
+const ONE_ITEM_PER_IDEA_INDEX = 'itinerary_items_one_per_idea';
 
 export interface ItineraryDay {
   date: string;
@@ -981,6 +987,23 @@ export class ItineraryStore {
       .single();
 
     if (insertError || !inserted) {
+      // Re-read BEFORE setting any message: loadItinerary() clears the same
+      // signal, so a message set first is wiped by the refresh that makes it
+      // true (F-287). It matters more here than anywhere — this whole defect is
+      // that the tab is stale, so the re-read is what makes the idea show as
+      // already scheduled instead of leaving the refusal as the only signal.
+      if (isStaleStateError(insertError)) {
+        await this.loadItinerary();
+      }
+
+      // F-289: someone ELSE promoted this idea while this tab was stale. The
+      // shared "you've already done that" would name the wrong person, so this
+      // is the caller's own wording — the case isUniqueViolationOn exists for.
+      if (isUniqueViolationOn(insertError, ONE_ITEM_PER_IDEA_INDEX)) {
+        this.itineraryError.set('Someone already added that idea to the itinerary.');
+        return null;
+      }
+
       // Through describeWriteError (F-155): a title over the length cap, a
       // deleted experience, or an expired session each get their specific
       // explanation instead of a "Try again" that cannot work.
