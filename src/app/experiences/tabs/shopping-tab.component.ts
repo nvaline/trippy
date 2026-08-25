@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ExperienceContext } from '../experience-context';
 import { ShoppingItem, ShoppingList, ShoppingStore } from '../shopping.store';
 import { GrocerySuggestion, markExisting, suggestGroceries } from '../grocery-suggestions';
+import { DEPARTMENT_LABEL, DEPARTMENT_ORDER, ShopGroup, shopGroupOf } from '../grocery-departments';
 import { SHOPPING_UNIT_GROUPS, formatQuantity, parseQuantity } from '../shopping-quantity';
 import { toShoppingUnit } from '../../core/db-enums';
 import { ModalDirective } from '../../shared/modal.directive';
@@ -13,8 +14,9 @@ import { ModalDirective } from '../../shared/modal.directive';
  * Two modes behind one toggle: **Lists** is where the group plans (create
  * lists via the FAB, add items through the smart add sheet, assign by tapping
  * the row's avatar), **Shop** is the store-aisle checklist of everything the
- * viewer can check off — quantity leading each line, checked items sinking to
- * the bottom, a progress ring on top.
+ * viewer can check off — quantity leading each line, a progress ring on top,
+ * and an order frozen on arrival so checking something does not move it
+ * (`shopDisplayOrder`).
  */
 @Component({
   selector: 'app-shopping-tab',
@@ -29,6 +31,17 @@ export class ShoppingTabComponent {
   constructor() {
     // Constructed per navigation; the store is not (F-113).
     this.shopping.refresh();
+
+    // Append anything the frozen order has not seen, in `myItems`' order.
+    // The sequence is read UNTRACKED so writing it cannot re-run this.
+    effect(() => {
+      const ids = this.shopping.myItems().map((item) => item.id);
+      const known = untracked(this.shopDisplayOrder);
+      const unseen = ids.filter((id) => !known.includes(id));
+      if (unseen.length > 0) {
+        this.shopDisplayOrder.set([...known, ...unseen]);
+      }
+    });
   }
 
   protected readonly view = signal<'lists' | 'shop'>('lists');
@@ -243,21 +256,29 @@ export class ShoppingTabComponent {
   }
 
   /**
-   * Tapping a suggestion ADDS it (house precedent, kept over the mock's
-   * fill-the-field): in a 15-item session fill-then-Add doubles the taps, the
-   * sheet's whole intent is adding, and a mis-add is one tap to delete. It
-   * carries the sheet's current quantity and assignee, so what it does is
-   * what the commit button's label says.
+   * Tapping a suggestion FILLS the field; only the commit button writes
+   * (owner decision 2026-08-25, reversing what this comment used to argue).
+   *
+   * The old behaviour added on tap, and the reasoning recorded here was that
+   * fill-then-Add doubles the taps in a 15-item session. That is true, and it
+   * was not the whole cost: adding on tap also COMMITTED whatever quantity,
+   * unit and assignee happened to be set at that instant, so anything the
+   * user meant to adjust first was decided for them — the sheet's own
+   * quantity and assignee controls were unreachable on its fastest path.
+   * Filling makes the chips a completion aid and leaves exactly one control
+   * that writes, which is what the original mock specified.
+   *
+   * It changes the NAME and nothing else, so a quantity, unit or assignee
+   * already set survives the tap and is still there to edit.
    */
-  protected async addSheetSuggestion(suggestion: GrocerySuggestion): Promise<void> {
-    const listId = this.addSheetListId();
+  protected useSheetSuggestion(suggestion: GrocerySuggestion): void {
     // The template disables on-list chips; the guard here is the enforcement.
-    if (!listId || suggestion.onList) {
+    if (suggestion.onList) {
       return;
     }
-    if (await this.shopping.addItem(listId, suggestion.term, ...this.pendingSheetQuantity(), this.sheetAssignee())) {
-      this.afterSheetAdd();
-    }
+    // Through the field's own handler, so the "Added ✓" flash retires exactly
+    // as it does for typing — a chip is another way of filling the same field.
+    this.onSheetDraftChange(suggestion.term);
   }
 
   /** Clears for the next entry, keeping the assignee, and flashes "Added ✓". */
@@ -355,6 +376,105 @@ export class ShoppingTabComponent {
 
   /** 2πr for the ring's r=28 — the dasharray both arcs share. */
   protected readonly RING_CIRCUMFERENCE = 2 * Math.PI * 28;
+
+  /**
+   * Shop's display order, frozen for the life of this component.
+   *
+   * `myItems` sorts checked items to the bottom, which is right when you
+   * ARRIVE — the work left is at the top — and wrong while you are standing
+   * in the aisle: every check made the list jump under the thumb that just
+   * tapped it, and the next thing you meant to tap had moved. So the order
+   * is taken on arrival and then held; checking something dims it in place.
+   *
+   * Held as an id sequence that only ever APPENDS. Anything it has not seen
+   * — an item added mid-shop, someone else's assignment arriving over
+   * realtime — sorts after everything known, in `myItems`' own order, and is
+   * then recorded. So a new item never displaces one you are looking at.
+   *
+   * The component is constructed per navigation (F-113), so leaving the tab
+   * and coming back re-sorts. That is the "only on load" half, and it is why
+   * this lives in the component rather than the store, which outlives it.
+   */
+  private readonly shopDisplayOrder = signal<readonly string[]>([]);
+
+  /** `myItems`, re-ordered by the frozen sequence. The Shop list renders this. */
+  protected readonly shopItems = computed(() => {
+    const items = this.shopping.myItems();
+    const rank = new Map(this.shopDisplayOrder().map((id, index) => [id, index] as const));
+    // Array#sort is stable, so items the sequence has not seen yet compare
+    // equal and keep `myItems`' order among themselves.
+    return [...items].sort(
+      (a, b) =>
+        (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+    );
+  });
+
+  /**
+   * The Shop list, grouped by aisle.
+   *
+   * Two orders, and they do not fight: the DEPARTMENT order is a walk
+   * through a store, and inside each one the rows keep `shopItems`' frozen
+   * sequence, so checking something still dims it in place. Empty aisles are
+   * dropped rather than rendered as bare headers.
+   *
+   * Grouping is always on — an aisle list that sometimes groups is one more
+   * thing to explain in a shop — and Other is last, so the curated aisles
+   * lead even when the catch-all is the biggest group.
+   */
+  protected readonly shopGroups = computed(() => {
+    const grouped = new Map<ShopGroup, ReturnType<typeof this.shopItems>>();
+    for (const item of this.shopItems()) {
+      const group = shopGroupOf(item.name);
+      const bucket = grouped.get(group);
+      if (bucket) {
+        bucket.push(item);
+      } else {
+        grouped.set(group, [item]);
+      }
+    }
+    // Walk the canonical order rather than the Map, so a department can
+    // never render out of place because of what got added first.
+    return DEPARTMENT_ORDER.filter((group) => grouped.has(group)).map((group) => {
+      const items = grouped.get(group)!;
+      return {
+        group,
+        label: DEPARTMENT_LABEL[group],
+        items,
+        // Carried on the group so a COLLAPSED aisle still says where it stands —
+        // the count is the reason you would open it again.
+        done: items.filter((item) => item.checkedAt !== null).length,
+      };
+    });
+  });
+
+  /**
+   * Which aisles are folded away.
+   *
+   * Stored as the COLLAPSED set, not the expanded one, because Shop defaults to
+   * open — the mirror image of the Lists view, where collapsed headers ARE the
+   * landing summary. In an aisle you want the items; folding is for the
+   * departments you have finished or are not walking today.
+   *
+   * Component-scoped like `expandedListIds` and the frozen order, so arriving
+   * at the tab always starts from everything open.
+   */
+  protected readonly collapsedGroups = signal<ReadonlySet<ShopGroup>>(new Set());
+
+  protected isGroupCollapsed(group: ShopGroup): boolean {
+    return this.collapsedGroups().has(group);
+  }
+
+  protected toggleGroup(group: ShopGroup): void {
+    this.collapsedGroups.update((groups) => {
+      const next = new Set(groups);
+      if (next.has(group)) {
+        next.delete(group);
+      } else {
+        next.add(group);
+      }
+      return next;
+    });
+  }
 
   protected shopChecked(): number {
     return this.shopping.myItems().filter((item) => item.checkedAt !== null).length;

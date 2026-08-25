@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { WritableSignal, signal } from '@angular/core';
 import { ShoppingTabComponent } from './shopping-tab.component';
 import { ShoppingStore, ShoppingItem, ShoppingList } from '../shopping.store';
 import { ExperienceContext } from '../experience-context';
@@ -17,6 +17,13 @@ import { shoppingStoreStub } from '../../../testing/store-stubs';
  */
 describe('ShoppingTabComponent', () => {
   let fixture: ComponentFixture<ShoppingTabComponent>;
+
+  /**
+   * The stub's `myItems`, held so a spec can land a check the way the real
+   * store would — by replacing the array with a re-sorted one. That is the
+   * only way to test that the VIEW refuses to follow the re-sort.
+   */
+  let myItemsSignal: WritableSignal<ReturnType<ShoppingStore['myItems']>>;
 
   const me = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-rose-500', role: 'member' as const };
   const ada = { id: 'u2', displayName: 'Ada Lovelace', initials: 'AB', color: 'bg-indigo-500', role: 'member' as const };
@@ -49,6 +56,8 @@ describe('ShoppingTabComponent', () => {
       Promise.resolve(true),
     assignItem: (itemId: string, userId: string | null) => Promise<void> = () => Promise.resolve(),
   ): Promise<void> {
+    myItemsSignal = signal(myItems);
+
     await TestBed.configureTestingModule({
       imports: [ShoppingTabComponent],
       providers: [
@@ -56,7 +65,7 @@ describe('ShoppingTabComponent', () => {
           provide: ShoppingStore,
           useValue: shoppingStoreStub({
             lists: signal(lists),
-            myItems: signal(myItems),
+            myItems: myItemsSignal,
             myUncheckedCount: signal(myItems.filter((entry) => entry.checkedAt === null).length),
             myListCount: signal(new Set(myItems.map((entry) => entry.listId)).size),
             myUserId: signal('me'),
@@ -492,15 +501,19 @@ describe('ShoppingTabComponent', () => {
       fixture.detectChanges();
     }
 
+    // Chips are labelled "Use <term>" since 2026-08-25 — they fill the field
+    // rather than adding. These selectors tracked the old "Add " label and
+    // silently matched NOTHING when it changed, failing three specs at once,
+    // two of which were about the vocabulary rather than the label.
     function pills(): HTMLButtonElement[] {
-      return Array.from(fixture.nativeElement.querySelectorAll('button[aria-label^="Add "]'));
+      return Array.from(fixture.nativeElement.querySelectorAll('button[aria-label^="Use "]'));
     }
 
-    /** Both kinds — the addable ones and the greyed already-on-the-list ones. */
+    /** Both kinds — the usable ones and the greyed already-on-the-list ones. */
     function allPills(): HTMLButtonElement[] {
       return Array.from(
         fixture.nativeElement.querySelectorAll(
-          'button[aria-label^="Add "], button[aria-label$="is already on this list"]',
+          'button[aria-label^="Use "], button[aria-label$="is already on this list"]',
         ),
       );
     }
@@ -627,10 +640,15 @@ describe('ShoppingTabComponent', () => {
       expect(pills().length).withContext('one keystroke is noise, not help').toBe(0);
 
       await typeDraft('mil');
-      expect(pills().map((pill) => pill.textContent!.trim())).toContain('+ milk');
+      expect(pills().map((pill) => pill.textContent!.trim())).toContain('milk');
     });
 
-    it('adds a tapped suggestion with the sheet state, and clears for the next', async () => {
+    it('a tapped suggestion fills the field and writes NOTHING, keeping the details set so far', async () => {
+      // Owner decision 2026-08-25, reversing the original: tapping used to add
+      // immediately, which committed whatever quantity, unit and assignee
+      // happened to be set at that instant — so anything you meant to adjust
+      // first was decided for you. Now the chip is a completion aid and the
+      // commit button is the only control that writes.
       const added: [string, string, number | null | undefined, string | null | undefined, string | null | undefined][] = [];
       await setup(
         emptyGeneral,
@@ -658,26 +676,44 @@ describe('ShoppingTabComponent', () => {
       await settle();
 
       await typeDraft('mil');
-      pills().find((pill) => pill.textContent!.trim() === '+ milk')!.click();
+      pills().find((pill) => pill.textContent!.trim() === 'milk')!.click();
       await settle();
       await settle();
 
-      expect(added).toEqual([['l1', 'milk', 2, 'lb', null]]);
-      expect(qty.value).withContext('a successful add clears the whole entry').toBe('');
+      expect(added).withContext('a chip must not write').toEqual([]);
+      expect(itemInput().value).withContext('it fills the field with the full term').toBe('milk');
+
+      // The details set BEFORE the tap survive it — the entire point of the
+      // change, and the half a fill-only implementation could still get wrong
+      // by resetting the sheet.
+      expect(qty.value).withContext('quantity survives the tap').toBe('2');
+      expect((fixture.nativeElement.querySelector('select[aria-label="Unit"]') as HTMLSelectElement).value)
+        .withContext('unit survives the tap')
+        .toBe('lb');
+
+      // And the commit button now describes what pressing it will do.
+      expect(commitButton().textContent!.trim()).toContain('2 lb milk');
+      expect(commitButton().disabled).toBeFalse();
     });
 
     it('keeps the draft when the add is refused', async () => {
-      // The F-239 rule reaches suggestions too: a refusal must not eat what
-      // was typed, because the typed text is how the user retries.
+      // The F-239 rule: a refusal must not eat what was typed, because the
+      // typed text is how the user retries.
+      //
+      // This drove a suggestion CHIP until 2026-08-25, when chips stopped
+      // writing at all — a chip can no longer be refused, so the assertion had
+      // nothing left to test and would have passed forever. Retargeted to the
+      // commit button, which is now the only path a refusal can come back on,
+      // rather than deleted: the invariant is still real, it just moved.
       await setup(emptyGeneral, [], () => Promise.resolve(null), () => Promise.resolve(false));
       await openAddSheet('General');
-      await typeDraft('mil');
+      await typeDraft('milk');
 
-      pills()[0].click();
+      commitButton().click();
       await settle();
       await settle();
 
-      expect(itemInput().value).toBe('mil');
+      expect(itemInput().value).toBe('milk');
     });
 
     it('greys out a term the list already holds instead of hiding it', async () => {
@@ -695,7 +731,7 @@ describe('ShoppingTabComponent', () => {
       expect(already.getAttribute('aria-label')).toBe('milk is already on this list');
 
       // …while its longer relatives stay live.
-      expect(pills().map((pill) => pill.textContent!.trim())).toContain('+ oat milk');
+      expect(pills().map((pill) => pill.textContent!.trim())).toContain('oat milk');
     });
 
     it('does not add an already-listed term even if the click gets through', async () => {
@@ -729,6 +765,27 @@ describe('ShoppingTabComponent', () => {
   });
 
   describe('shop mode (design 4g)', () => {
+    /** The aisle headings, label only — the heading also carries its count. */
+    function aisleLabels(): string[] {
+      return Array.from(
+        fixture.nativeElement.querySelectorAll('section[aria-label="Your shopping items"] h3'),
+      ).map((heading) => ((heading as HTMLElement).querySelector('span') as HTMLElement).textContent!.trim());
+    }
+
+    /** An aisle's fold toggle, by label. */
+    function aisleToggle(label: string): HTMLButtonElement {
+      return Array.from(
+        fixture.nativeElement.querySelectorAll('section[aria-label="Your shopping items"] h3 button'),
+      ).find((button) => (button as HTMLElement).textContent!.includes(label)) as HTMLButtonElement;
+    }
+
+    /** The item names as rendered, in order. */
+    function shopNames(): string[] {
+      return Array.from(
+        fixture.nativeElement.querySelectorAll('section[aria-label="Your shopping items"] li'),
+      ).map((row) => ((row as HTMLElement).querySelector('span > span') as HTMLElement).textContent!.trim());
+    }
+
     function shopItem(overrides: Partial<ShoppingItem> & { listName: string }): ReturnType<ShoppingStore['myItems']>[number] {
       const { listName, ...rest } = overrides;
       return { ...item(rest), listName };
@@ -753,13 +810,75 @@ describe('ShoppingTabComponent', () => {
       expect(text).toContain('Assigned to you across 2 lists');
     });
 
+    it('centres the count on the ring', async () => {
+      // The measured 2026-08-25 defect: the count was a SIBLING of the ring,
+      // dragged back over it by a negative margin whose value encoded both the
+      // ring width and the flex gap (4.75rem = 64px + 12px). The gap is 4
+      // (16px), so the correct number was 5rem and the count sat 3.99px right
+      // of centre — measured in a browser, not inferred. The gap changed and
+      // the magic number did not follow it.
+      //
+      // The fix puts both in one relative box and centres the label with
+      // `inset-0`, which has nothing to encode and so cannot drift. This spec
+      // measures the geometry rather than reading the classes, so it fails for
+      // ANY reason the count stops being centred — Karma loads src/styles.css,
+      // so the real Tailwind CSS is applied here.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'chicken', listName: 'Saturday dinner', checkedAt: new Date() }),
+        shopItem({ id: 'i2', name: 'ice', listName: 'General' }),
+      ]);
+      enterShop();
+
+      const ring = fixture.nativeElement.querySelector('svg[viewBox="0 0 64 64"]') as SVGSVGElement;
+      const label = ring.parentElement!.querySelector('span') as HTMLElement;
+      expect(label.textContent!.trim()).withContext('found the count, not some other span').toBe('1/2');
+
+      const ringBox = ring.getBoundingClientRect();
+      const labelBox = label.getBoundingClientRect();
+      const offBy = Math.abs(
+        labelBox.left + labelBox.width / 2 - (ringBox.left + ringBox.width / 2),
+      );
+
+      expect(ringBox.width).withContext('the ring rendered at its real size').toBe(64);
+      expect(offBy).withContext(`the count is ${offBy.toFixed(2)}px off the ring centre`).toBeLessThan(1);
+    });
+
+    it('keeps the aisle rows compact', async () => {
+      // Owner feedback 2026-08-25: the rows felt large and far apart. Measured
+      // at 390px with six items, the row was 75.5px and six filled 493px — a
+      // lot of scrolling for a list you work through one item at a time.
+      // Tightened to ~61px (six ≈ 386px, −22%): padding 16→10, gap 14→12,
+      // radius 16→12, checkbox 28→24, name 17→15px, caption 12→11px.
+      //
+      // Pinned by MEASUREMENT rather than by asserting class names, so it
+      // survives a refactor that keeps the look and fails one that quietly
+      // restores the bulk.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'coffee beans', quantity: 2, unit: 'lb', listName: 'Saturday dinner' }),
+        shopItem({ id: 'i2', name: 'ice', listName: 'General' }),
+      ]);
+      enterShop();
+
+      const row = fixture.nativeElement.querySelector('section[aria-label="Your shopping items"] li') as HTMLElement;
+      const height = row.getBoundingClientRect().height;
+
+      // The lower bound is the guard-the-guard half: if the stylesheet failed
+      // to load, an unstyled row would be far shorter and the upper bound alone
+      // would pass for entirely the wrong reason.
+      expect(height).withContext(`row is ${height.toFixed(1)}px — styles did not load?`).toBeGreaterThan(45);
+      expect(height).withContext(`row is ${height.toFixed(1)}px, back toward the old 75.5px`).toBeLessThan(68);
+
+      // The caption is what makes a row two lines, and it stays (owner call).
+      expect(row.textContent).toContain('Saturday dinner');
+    });
+
     it('leads each line with the quantity, bold, and names the source list', async () => {
       await setup([], [
         shopItem({ id: 'i1', name: 'chicken', quantity: 2.5, unit: 'lb', listName: 'Saturday dinner' }),
       ]);
       enterShop();
 
-      const row = fixture.nativeElement.querySelector('ul[aria-label="Your shopping items"] li') as HTMLElement;
+      const row = fixture.nativeElement.querySelector('section[aria-label="Your shopping items"] li') as HTMLElement;
       const qty = row.querySelector('.font-bold') as HTMLElement;
       expect(qty.textContent!.trim()).toBe('2.5 lb');
       expect(row.textContent).toContain('chicken');
@@ -788,6 +907,161 @@ describe('ShoppingTabComponent', () => {
       expect(fixture.nativeElement.textContent).toContain('Nothing on your list');
     });
 
+    it('groups the aisle list by department, in store-walk order with Other last', async () => {
+      // The feature: an aisle list is only faster if it is in aisle order.
+      // Departments come from the bundled vocabulary (grocery-departments.ts),
+      // so nothing is stored and nothing round-trips.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'sparklers', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'milk', listName: 'General' }),
+        shopItem({ id: 'i3', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i4', name: 'ground beef', listName: 'General' }),
+      ]);
+      enterShop();
+
+      // Produce before meat before dairy is the walk, not the alphabet — and
+      // 'sparklers' is in no vocabulary, so it lands in Other, last.
+      expect(aisleLabels()).toEqual(['Produce', 'Meat & fish', 'Dairy & eggs', 'Other']);
+      expect(shopNames()).toEqual(['limes', 'ground beef', 'milk', 'sparklers']);
+    });
+
+    it('drops empty aisles rather than rendering bare headings', async () => {
+      await setup([], [shopItem({ id: 'i1', name: 'limes', listName: 'General' })]);
+      enterShop();
+
+      expect(aisleLabels()).toEqual(['Produce']);
+    });
+
+    it('folds an aisle away and leaves the others alone', async () => {
+      // Owner request 2026-08-25. Shop opens with everything expanded — the
+      // inverse of the Lists view, where collapsed headers are the summary —
+      // because in an aisle you want the items. Folding is for departments you
+      // have finished or are not walking today.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'milk', listName: 'General' }),
+      ]);
+      enterShop();
+
+      expect(shopNames()).withContext('everything is open on arrival').toEqual(['limes', 'milk']);
+      expect(aisleToggle('Produce').getAttribute('aria-expanded')).toBe('true');
+
+      aisleToggle('Produce').click();
+      await settle();
+
+      expect(shopNames()).withContext('only produce folded away').toEqual(['milk']);
+      expect(aisleToggle('Produce').getAttribute('aria-expanded')).toBe('false');
+      expect(aisleToggle('Dairy & eggs').getAttribute('aria-expanded'))
+        .withContext('folding one aisle must not touch another')
+        .toBe('true');
+
+      // The heading survives, which is what you tap to get it back.
+      expect(aisleLabels()).toEqual(['Produce', 'Dairy & eggs']);
+
+      aisleToggle('Produce').click();
+      await settle();
+      expect(shopNames()).toEqual(['limes', 'milk']);
+    });
+
+    it('a folded aisle still says how much is left in it', async () => {
+      // The count is the reason you would open it again, so it cannot live
+      // inside the part that folds away.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'apples', listName: 'General', checkedAt: new Date() }),
+      ]);
+      enterShop();
+      aisleToggle('Produce').click();
+      await settle();
+
+      expect(aisleToggle('Produce').textContent!.replace(/\s+/g, ' ').trim())
+        .withContext('one of two done, still visible while folded')
+        .toContain('1/2');
+    });
+
+    it('holds the order while you shop — a check dims in place, it does not move', async () => {
+      // Owner request 2026-08-25. The store sorts checked items to the bottom,
+      // which is right on arrival and wrong in the aisle: every check made the
+      // list jump under the thumb that had just tapped it, so the next item you
+      // meant to tap had moved. The order is frozen per component instance now.
+      // All produce, so the frozen order is what decides the sequence rather
+      // than the aisle grouping that wraps it.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'apples', listName: 'General' }),
+        shopItem({ id: 'i3', name: 'lettuce', listName: 'General' }),
+      ]);
+      enterShop();
+      expect(shopNames()).toEqual(['limes', 'apples', 'lettuce']);
+
+      // Exactly what the store does when the first item is checked: the same
+      // items, re-sorted with the checked one last.
+      myItemsSignal.set([
+        shopItem({ id: 'i2', name: 'apples', listName: 'General' }),
+        shopItem({ id: 'i3', name: 'lettuce', listName: 'General' }),
+        shopItem({ id: 'i1', name: 'limes', listName: 'General', checkedAt: new Date() }),
+      ]);
+      await settle();
+
+      expect(shopNames())
+        .withContext('the checked row must stay where the thumb left it')
+        .toEqual(['limes', 'apples', 'lettuce']);
+
+      // …and it is visibly done, which is what carries the state now that
+      // position no longer does.
+      const first = fixture.nativeElement.querySelector('section[aria-label="Your shopping items"] li label') as HTMLElement;
+      expect(first.className).toContain('opacity-55');
+    });
+
+    it('lands an item that arrives mid-shop at the end, displacing nothing', async () => {
+      // Someone else assigns you something while you are in the aisle. It has
+      // to go somewhere; the one place it cannot go is above a row you are
+      // about to tap.
+      // One department again, for the same reason.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'lettuce', listName: 'General' }),
+      ]);
+      enterShop();
+
+      myItemsSignal.set([
+        shopItem({ id: 'i3', name: 'apples', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'lettuce', listName: 'General' }),
+        shopItem({ id: 'i1', name: 'limes', listName: 'General' }),
+      ]);
+
+      // BEFORE change detection: the recorder is an effect, so it has not run
+      // and `apples` is genuinely unseen. This one-pass window is the only
+      // place the unseen-sorts-last rank is observable — asserted here because
+      // a mutation that made unseen items sort FIRST passed everything else,
+      // the effect having already caught up by the time the DOM was read.
+      const midFlush = (
+        fixture.componentInstance as unknown as { shopItems(): { name: string }[] }
+      ).shopItems();
+      expect(midFlush.map((entry) => entry.name))
+      .withContext('an unseen item sorts last even before it is recorded')
+        .toEqual(['limes', 'lettuce', 'apples']);
+
+      await settle();
+
+      expect(shopNames())
+        .withContext('alphabetical would have put apples first; the frozen order wins')
+        .toEqual(['limes', 'lettuce', 'apples']);
+    });
+
+    it('sinks checked items again on the next arrival', async () => {
+      // The other half of the request: freezing is per component instance, and
+      // the component is built per navigation (F-113). Arriving with something
+      // already checked shows it at the bottom, where the store put it.
+      await setup([], [
+        shopItem({ id: 'i2', name: 'apples', listName: 'General' }),
+        shopItem({ id: 'i1', name: 'limes', listName: 'General', checkedAt: new Date() }),
+      ]);
+      enterShop();
+
+      expect(shopNames()).withContext("a fresh arrival takes the store's order").toEqual(['apples', 'limes']);
+    });
+
     it('has no FAB — you do not author in the aisle', async () => {
       await setup([], [shopItem({ id: 'i1', name: 'ice', listName: 'General' })]);
       expect(fixture.nativeElement.querySelector('button[aria-label="New list"]')).not.toBeNull();
@@ -795,6 +1069,59 @@ describe('ShoppingTabComponent', () => {
       enterShop();
       expect(fixture.nativeElement.querySelector('button[aria-label="New list"]')).toBeNull();
     });
+  });
+
+  it('keeps the list cards and their rows compact', async () => {
+    // Owner feedback 2026-08-25, the same complaint the Shop rows got: the
+    // cards felt large and far apart. Measured on the real component before
+    // the change — header 69px around a 24px title, item rows 54px, collapsed
+    // card 71px — and after: 61 / 48 / 63.
+    //
+    // The item row stops at py-2 rather than going tighter for a reason worth
+    // keeping: the assignee button is h-11 (44px, the iOS floor) pulled in by
+    // -m-1.5, so it occupies 32px of layout while keeping its full hit area.
+    // At 48px rows those hit areas still do not touch; tighter would overlap
+    // them and invite mis-taps in a list people tap down quickly.
+    //
+    // Measured rather than asserted on class names, so it survives a refactor
+    // that keeps the look and fails one that quietly restores the bulk.
+    await setup([
+      { id: 'l1', name: 'General', createdBy: 'me', items: [
+        item({ id: 'i1', name: 'ice' }),
+        item({ id: 'i2', name: 'buns' }),
+      ] },
+    ]);
+
+    const card = fixture.nativeElement.querySelector('section') as HTMLElement;
+    const header = card.querySelector('button[aria-expanded]') as HTMLElement;
+    const collapsed = card.getBoundingClientRect().height;
+    const headerHeight = header.getBoundingClientRect().height;
+
+    // Lower bounds are the guard-the-guard half: with no stylesheet these
+    // would be far shorter, and upper bounds alone would pass for the wrong
+    // reason.
+    expect(headerHeight).withContext(`header is ${headerHeight.toFixed(1)}px — styles did not load?`).toBeGreaterThan(45);
+    expect(headerHeight).withContext(`header is ${headerHeight.toFixed(1)}px, back toward the old 69px`).toBeLessThan(66);
+    expect(collapsed).withContext(`collapsed card is ${collapsed.toFixed(1)}px, back toward the old 71px`).toBeLessThan(68);
+
+    await openList('General');
+    const row = card.querySelector('li') as HTMLElement;
+    const rowHeight = row.getBoundingClientRect().height;
+
+    expect(rowHeight)
+      .withContext(`row is ${rowHeight.toFixed(1)}px — either the stylesheet did not load, or it has been tightened past the point the 44px assignee target fits`)
+      .toBeGreaterThan(36);
+    expect(rowHeight).withContext(`row is ${rowHeight.toFixed(1)}px, back toward the old 54px`).toBeLessThan(52);
+
+    // And the assignee hit areas must not overlap at this density.
+    const assign = row.querySelector('button[aria-haspopup="dialog"]') as HTMLElement;
+    const assignHeight = assign.getBoundingClientRect().height;
+    expect(assignHeight).withContext('the assignee target keeps its 44px floor').toBeGreaterThanOrEqual(44);
+    // The real invariant: the 44px target must FIT the row. It does at 48px
+    // (the -m-1.5 pulls its 44px box inside the row's 8px padding). Any tighter
+    // row and adjacent targets start overlapping — a mis-tap assigns the wrong
+    // item, which is worse than a few px of extra height.
+    expect(assignHeight).withContext(`a ${assignHeight}px target does not fit a ${rowHeight}px row — neighbours overlap`).toBeLessThanOrEqual(rowHeight);
   });
 
   it('expands and collapses from the header', async () => {

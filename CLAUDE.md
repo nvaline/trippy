@@ -332,6 +332,9 @@ searching a rule's own wording often will not hit. Per-feature rationale lives i
 - **Run the mutation even when you are sure which specs cover it.** It has found holes in code
   that looked obviously covered.
 - **Mutate from a committed tree, or the revert is a deletion.**
+- **Anchor a mutation on a UNIQUE string, and watch the WHOLE suite.** A shared anchor edits the
+  first occurrence — which was a different function — and a failure filter narrowed to one describe
+  hides the collateral. Both let a mutation report "unguarded" when the real problem was the runner.
 - **Assert each replacement individually, and normalise line endings first.** CRLF here and LF on
   the Mac, so an `\n` pattern silently no-ops on half a batch while the batch reports success.
 - **A mutation must still typecheck** — one that breaks narrowing fails the build and runs nothing.
