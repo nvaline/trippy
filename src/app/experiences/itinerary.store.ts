@@ -109,6 +109,24 @@ export class ItineraryStore {
   readonly itinerary = signal<ItineraryItem[]>([]);
   readonly itineraryLoading = signal(false);
   readonly itineraryError = signal<string | null>(null);
+
+  /**
+   * Bumped by every write to `itineraryError` that is NOT the loader clearing up
+   * after itself (F-326, applied here as F-327 — TimelinePhotoStore is the
+   * reference implementation and carries the full reasoning).
+   *
+   * The loader reads it before its first await and clears only if it has not
+   * moved: a load may retire an error that PREDATES it, never one raised
+   * while it was in flight. A counter rather than a boolean because loads
+   * overlap.
+   */
+  private errorGeneration = 0;
+
+  /** Every non-loader-clear write. See `errorGeneration`. */
+  private setItineraryError(message: string | null): void {
+    this.errorGeneration++;
+    this.itineraryError.set(message);
+  }
   readonly creatingItem = signal(false);
 
   // Ids only, no resolution (F-294): a member resolved here was frozen into
@@ -140,6 +158,8 @@ export class ItineraryStore {
     if (!this.context.experience) {
       return;
     }
+    // Read BEFORE any await, so it names the state this load set out from.
+    const generationAtStart = this.errorGeneration;
 
     if (!this.everLoaded || this.lastLoadFailed) {
       this.itineraryLoading.set(true);
@@ -156,7 +176,7 @@ export class ItineraryStore {
 
     if (error || !data) {
       this.lastLoadFailed = true;
-      this.itineraryError.set("Couldn't load the itinerary. Try again.");
+      this.setItineraryError("Couldn't load the itinerary. Try again.");
       return;
     }
     this.lastLoadFailed = false;
@@ -164,7 +184,16 @@ export class ItineraryStore {
     // Cleared on a successful read, so a failure message cannot outlive the
     // condition it described. Write handlers set theirs AFTER awaiting this,
     // for exactly that reason (F-287).
-    this.itineraryError.set(null);
+    //
+    // But ONLY if nothing set one while this load was in flight (F-326,
+    // applied here as F-327). "Write handlers set theirs after awaiting this"
+    // holds when the write controls the ordering — and does not when a load
+    // that started EARLIER lands LATER. The constructor fires this load
+    // un-awaited, so on a slow first read a refusal raised by a write in that
+    // window was wiped: no message, nothing done, no way to tell why.
+    if (this.errorGeneration === generationAtStart) {
+      this.itineraryError.set(null);
+    }
     this.itinerary.set(data.map((row) => this.toItineraryItem(row)));
   }
 
@@ -437,11 +466,11 @@ export class ItineraryStore {
       if (isStaleStateError(error)) {
         await this.loadItinerary();
       }
-      this.itineraryError.set(describeWriteError(error, "Couldn't join that event. Try again."));
+      this.setItineraryError(describeWriteError(error, "Couldn't join that event. Try again."));
       return;
     }
 
-    this.itineraryError.set(null);
+    this.setItineraryError(null);
     // The optimistic row freezes only the ID — freezing context.me() here
     // rendered a grey "?" for yourself whenever the roster was late (F-294).
     this.itinerary.update((items) =>
@@ -483,11 +512,11 @@ export class ItineraryStore {
       if (isStaleStateError(error)) {
         await this.loadItinerary();
       }
-      this.itineraryError.set(describeWriteError(error, "Couldn't update that event. Try again."));
+      this.setItineraryError(describeWriteError(error, "Couldn't update that event. Try again."));
       return;
     }
 
-    this.itineraryError.set(null);
+    this.setItineraryError(null);
     this.itinerary.update((items) =>
       items.map((i) => (i.id === itemId ? { ...i, attendees: i.attendees.filter((a) => a.id !== attendeeId) } : i)),
     );
@@ -534,13 +563,13 @@ export class ItineraryStore {
       if (isStaleStateError(error)) {
         await this.loadItinerary();
       }
-      this.itineraryError.set(describeWriteError(error, "Couldn't delete that event. Try again."));
+      this.setItineraryError(describeWriteError(error, "Couldn't delete that event. Try again."));
       return;
     }
 
     // Cleared on success like every other write here — without it a message
     // from an earlier failure outlives the condition it described (F-287).
-    this.itineraryError.set(null);
+    this.setItineraryError(null);
     this.itinerary.update((items) => items.filter((i) => i.id !== item.id));
 
     if (otherNames.length > 0) {
@@ -573,7 +602,7 @@ export class ItineraryStore {
     if (!item || !this.context.isMe({ id: item.ownerId })) {
       return;
     }
-    this.itineraryError.set(null);
+    this.setItineraryError(null);
     this.confirmingDelete.set(false);
     this.editingItemId.set(item.id);
   }
@@ -632,11 +661,11 @@ export class ItineraryStore {
     // 200 with an empty body, not an error, so RLS refusing the write and the
     // item having been deleted both look like success from the status alone.
     if (error || !data || data.length === 0) {
-      this.itineraryError.set("Couldn't save that event. It may have been deleted — reload to check.");
+      this.setItineraryError("Couldn't save that event. It may have been deleted — reload to check.");
       return;
     }
 
-    this.itineraryError.set(null);
+    this.setItineraryError(null);
     this.editingItemId.set(null);
     this.itinerary.update((items) =>
       items.map((i) => (i.id === itemId ? { ...i, date, startTime, endTime, title } : i)),
@@ -698,11 +727,11 @@ export class ItineraryStore {
     // for an event that no longer exists, and that belief then drove hasJoined
     // and findConflicts (F-112).
     if (error || !data || data.length === 0) {
-      this.itineraryError.set("Couldn't accept that invite. It may have been deleted — reload to check.");
+      this.setItineraryError("Couldn't accept that invite. It may have been deleted — reload to check.");
       return;
     }
 
-    this.itineraryError.set(null);
+    this.setItineraryError(null);
     this.itinerary.update((items) =>
       items.map((i) =>
         i.id === itemId
@@ -1000,14 +1029,14 @@ export class ItineraryStore {
       // shared "you've already done that" would name the wrong person, so this
       // is the caller's own wording — the case isUniqueViolationOn exists for.
       if (isUniqueViolationOn(insertError, ONE_ITEM_PER_IDEA_INDEX)) {
-        this.itineraryError.set('Someone already added that idea to the itinerary.');
+        this.setItineraryError('Someone already added that idea to the itinerary.');
         return null;
       }
 
       // Through describeWriteError (F-155): a title over the length cap, a
       // deleted experience, or an expired session each get their specific
       // explanation instead of a "Try again" that cannot work.
-      this.itineraryError.set(describeWriteError(insertError, "Couldn't create that event. Try again."));
+      this.setItineraryError(describeWriteError(insertError, "Couldn't create that event. Try again."));
       return null;
     }
 
@@ -1022,7 +1051,7 @@ export class ItineraryStore {
       );
 
       if (inviteError) {
-        this.itineraryError.set('Event created, but some invites failed to send.');
+        this.setItineraryError('Event created, but some invites failed to send.');
       }
     }
 
@@ -1039,7 +1068,7 @@ export class ItineraryStore {
       // already announced it. Only the read back failed, so saying nothing
       // would show the event in Chat and not on the calendar, and the user
       // would create it a second time (F-223).
-      this.itineraryError.set("Event created, but the itinerary couldn't be refreshed — reload to see it.");
+      this.setItineraryError("Event created, but the itinerary couldn't be refreshed — reload to see it.");
     }
     return item;
   }
