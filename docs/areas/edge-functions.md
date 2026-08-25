@@ -77,7 +77,10 @@ ciphertext) and fans out to `device_push_tokens`.
 - **It is a steal-on-conflict definer RPC**, because a browser endpoint is per-profile: when a second
   account signs in on the same browser the row must MOVE, which no owner-scoped policy can express.
   Sign-out hygiene deletes best-effort; the steal is the load-bearing guarantee. The sender prunes on
-  404/410, and boot reconciliation re-registers — never trust `pushsubscriptionchange`.
+  404/410, and boot reconciliation re-registers — never trust `pushsubscriptionchange`. **The move is
+  gated on the subscription `p256dh` key (F-297), not the endpoint alone:** the legitimate same-browser
+  mover presents it (endpoint and keys rotate together), an attacker who leaked only the endpoint URL
+  does not, and the update silently does not fire. Not a challenge-response — a proportionate binding.
 - **`notifications.actor_id` exists because block-suppression was impossible without it.** The report
   writer deliberately stays actor-less: an actor there would deanonymize the reporter.
 - **`npm:web-push` runs in the Edge runtime**, proven by a deployed spike before anything was built.
