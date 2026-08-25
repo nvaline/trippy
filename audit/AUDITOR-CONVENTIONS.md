@@ -21,7 +21,7 @@ exists to prevent.
 | `trippy-collab-auditor` | Two-client behaviour: races, realtime, presence, permissions in practice |
 | `trippy-scale-auditor` | Cost, quotas, growth curves, performance at realistic data volumes |
 | `trippy-auth-auditor` | Password sign-in/signup/reset, sessions, tokens, sign-out, identity & redirect config |
-| `trippy-docs-auditor` | Whether the prose (CLAUDE.md, schema comments, ledgers) matches executable truth |
+| `trippy-docs-auditor` | Whether the prose (CLAUDE.md, `docs/areas/`, the build log, `docs/STATE.md`, schema comments, ledgers) matches executable truth |
 | `trippy-marketing-auditor` | How trippy reaches users — positioning, the pre-signup public surface, the invite loop as acquisition, SEO/social-share readiness, competitors, channel and store readiness |
 | `trippy-monetization-auditor` | How trippy makes money — the monetization option space, comparator business models and pricing, unit economics, billing/store prerequisites, revenue sequencing |
 | `trippy-playstore-auditor` | What stands between trippy and an approved Google Play listing — packaging (TWA vs Capacitor), repo prerequisites, Play's policy and submission gates, Android review risk |

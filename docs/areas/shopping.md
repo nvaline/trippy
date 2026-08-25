@@ -1,0 +1,60 @@
+# Shopping lists
+
+Per-experience lists and items, quantities, assignment, and Shop mode (design 5a/5b/4g).
+
+Full story: `docs/build-log/2026-08.md` — "Late the same day (UTC 2026-08-10), dev moved one ahead
+again", "Then dev moved ahead once more", "The shopping tab is design 5a/5b/4g".
+
+## The column grant is the whole trap
+
+`shopping_items` is column-pinned: `checked_at`/`checked_by` are writable only through
+`set_shopping_item_checked()`, after a `revoke update … / grant update (name, assigned_to)`.
+
+**A column added later inherits the revoke and gets no grant of its own.** That is why the quantities
+migration had to include `grant update (quantity, unit)` — without it every quantity edit fails with
+a permission error that reads exactly like an RLS bug. This could not have been a client-only change.
+
+Each refusal in `audit:probe:shopping` is asserted to **name its own constraint**, because "denied"
+alone would also be satisfied by a missing grant.
+
+## Assign-as-you-add is one insert
+
+The `shopping_items` INSERT policy has always validated `assigned_to` membership on insert — only the
+UPDATE path is column-pinned — so `addItem` takes an optional `assignedTo` and the
+assignment-notification trigger fires exactly once. Same shape as chat's share-an-event: the schema
+already anticipated it.
+
+## The tab
+
+- **Shop mode shows exactly `canCheck()`'s set** — assigned to me, plus unassigned items I added.
+  The mock's broader "anyone" list would have shown rows the server then refuses to check.
+- **Quantity is folded into the item name** rather than a badge, and its editor opens from the
+  name·qty text. Delete stays the adder-only ✕.
+- **The "Added ✓" flash is cleared by the next keystroke, not a timer** — and the reason is the
+  harness, stated in the code. `whenStable()` waits out zone macrotasks, so a 1500ms flash timer
+  would hold every sheet spec open for 1.5s *and* clear the flash before the assertion. "Visible
+  until you start the next item" is also the honest lifetime. Found by the spec failing.
+- **The commit label is computed from four signals** — "Add 12 eggs · you're buying" — with a bare
+  count rendered as a plain number rather than the row-badge "12×", because a badge convention is
+  not a sentence convention. Assignee survives across commits within one sheet opening (batches skew
+  to one buyer); quantity clears per item.
+- **Errors render beside the sheet's own form**, and the top-of-tab copy hides while a sheet is open,
+  so one refusal is never two simultaneous alerts.
+
+## Two testing notes
+
+- **A truncating span defeats a bounding-rect overflow check.** The phone-containment helper measures
+  `getBoundingClientRect().right` of descendants, and the quantity suffix lives *inside* an
+  `overflow:hidden` truncate span, so its rect legitimately extends past the clip and reads as
+  overflow. The row spec measures controls only — clipped-by-design text is not an escape.
+- **This tab guards loading at the template** (`loading() && rows.length === 0`) rather than in the
+  store, which is why it never had the loud/quiet disease the other stores did. Same contract,
+  different mechanism; don't "unify" it without checking the rendered behaviour.
+
+## Deliberately not built
+
+Swipe or long-press item actions (none exist anywhere here), expense linking (no such link exists),
+ghost autocomplete inside the input (the chips beneath deliver the same completions from the same
+source, and a text overlay aligned with an input is a rendering hazard across four themes), and
+drag-down sheet dismissal (house sheets dismiss via ✕, backdrop and Escape — a cosmetic handle
+renders, with no gesture code behind it).
