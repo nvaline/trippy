@@ -188,11 +188,19 @@ test('a function deliberately granted back to anon is not flaggable', () => {
 
 test('the real schema declares exactly the known anon-executable exceptions', () => {
   const real = declaredAbsentPrivileges(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
-  // ACCEPTED.md's register. A fourth name appearing here must arrive with its
-  // own entry there — this assertion is what makes that visible.
+  // ACCEPTED.md's register. A new name appearing here must arrive with its own
+  // entry there — this assertion is what makes that visible, and it did: it
+  // failed the moment migration_gap was declared (F-170), before the entry
+  // existed.
   assert.deepEqual(
     [...real.anonExecutableFunctions].sort(),
-    ['hours_since_last_backup', 'preview_experience_invite', 'recent_client_report_count', 'stalled_push_count'],
+    [
+      'hours_since_last_backup',
+      'migration_gap',
+      'preview_experience_invite',
+      'recent_client_report_count',
+      'stalled_push_count',
+    ],
   );
 });
 

@@ -87,6 +87,46 @@ test('the CSP check has something to read, which means a checkout', () => {
   assert.match(workflow, /actions\/checkout/, 'the CSP step reads the repo but nothing checks it out');
 });
 
+test('the migration parity check can actually match a healthy response', () => {
+  // This one shipped broken and was caught before merge, which is the exact
+  // failure mode this file exists for.
+  //
+  // `migration_gap` returns json_build_object output, and Postgres renders it
+  // as `{"missing" : 0, "unknown" : 0}` — WITH SPACES around the colons. The
+  // obvious `case "$gap" in *'"missing":0'*` therefore matches nothing, so the
+  // step fails on every run including healthy ones: an alarm that cries wolf
+  // permanently, which people learn to ignore faster than one that never
+  // fires at all.
+  //
+  // So the pattern must tolerate whitespace. Asserted rather than trusted,
+  // because the natural direction of drift is back toward the simpler literal
+  // that reads fine and cannot work.
+  const healthy = '{"missing" : 0, "unknown" : 0}';
+
+  for (const field of ["missing", "unknown"]) {
+    const pattern = new RegExp(`"${field}"\\[\\[:space:\\]\\]\\*:\\[\\[:space:\\]\\]\\*0`);
+    assert.ok(
+      pattern.test(workflow),
+      `the parity step must match "${field}" tolerantly — json_build_object emits spaces around the colon`,
+    );
+  }
+
+  // And prove the tolerant form really does match what the database sends,
+  // rather than only looking tolerant.
+  assert.match(healthy, /"missing"\s*:\s*0/);
+  assert.match(healthy, /"unknown"\s*:\s*0/);
+  assert.doesNotMatch(healthy, /"missing":0/, 'the compact form is NOT what Postgres sends');
+});
+
+test('the migration parity check reports both directions', () => {
+  // Behind-main and hand-applied-SQL fail differently and need different
+  // instructions. One check covering both would name the wrong remedy half
+  // the time.
+  assert.match(workflow, /production is BEHIND main/);
+  assert.match(workflow, /production has a migration this repo does not/);
+  assert.match(workflow, /rpc\/migration_gap/, 'it must call the function, not infer parity from something else');
+});
+
 test('the redirect rules are tested in both directions', () => {
   // A deep route must serve the app; a missing asset must 404 (F-267). Together
   // they prove the rules are ORDERED correctly, which neither shows alone — and

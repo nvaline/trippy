@@ -197,9 +197,12 @@ jobs:
       #
       # F-180's alert half. The app reports browser errors and CSP violations
       # into the write-only client_reports table; this reads the 24h count via
-      # a definer RPC that returns a bare integer to anon — the first of two
-      # deliberate anon-EXECUTE exceptions (the backup step below is the
-      # other), granted for exactly this step. Threshold 25:
+      # a definer RPC that returns a bare integer to anon — the FIRST of the
+      # deliberate anon-EXECUTE exceptions, granted for exactly this step.
+      # (This comment said "the first of two" until 2026-08-25, by which point
+      # there were four; a count in prose decays every time one is added, so
+      # audit/ACCEPTED.md is the list and this just says which one it is.)
+      # Threshold 25:
       # each client caps itself at 10 reports per session, so a lone bad
       # session cannot page anyone, while a shipped defect hitting real users
       # (launch day's unstyled hour, F-181's stale-chunk failures) clears it
@@ -257,3 +260,67 @@ jobs:
             || { echo "::error::stalled_push_count RPC unreachable"; exit 1; }
           echo "stalled push notifications (24h): $count"
           [ "$count" -lt 3 ] || { echo "::error::$count push notifications had no send in 24h — the pipeline may be broken (vault/VAPID/function). See push_send_runs (F-300)"; exit 1; }
+
+      # F-170, the half that stayed open for three weeks: nothing ENFORCED
+      # migration parity. db:check-parity measures it correctly and cannot run
+      # unattended, because it needs both database passwords (F-178). Twice in
+      # one week the drift was real and was caught only because somebody ran
+      # the command by hand.
+      #
+      # This compares the migrations THIS CHECKOUT holds against what
+      # production has applied, through the FOURTH deliberate anon-EXECUTE
+      # exception (audit/ACCEPTED.md). It needs the checkout that the CSP step
+      # above already requires.
+      #
+      # Both directions, because they fail differently:
+      #
+      #   missing  production is BEHIND main. The dangerous one: netlify.toml
+      #            deploys the client from main on push while migrations go by
+      #            hand, so a client can already be live against schema that
+      #            does not exist yet. This is the state F-170 is about.
+      #   unknown  production has a version this repo does not — SQL applied by
+      #            hand. F-176 and F-177 were one each, in opposite directions,
+      #            both under fully green CI, and both cost real time.
+      #
+      # It fails HARD rather than warning, deliberately. A migration sitting on
+      # a BRANCH triggers nothing; this only fires once it is on main, which is
+      # exactly when the client that needs it may already be deployed. A
+      # deliberate deferral is expected to be short — if it is not, the alarm
+      # is telling the truth.
+      - name: production has every migration this repo holds
+        run: |
+          versions=$(ls supabase/migrations/*.sql \
+            | xargs -n1 basename \
+            | cut -d_ -f1 \
+            | sed 's/^/"/; s/$/"/' \
+            | paste -sd, -)
+          [ -n "$versions" ] || { echo "::error::no migrations found — is the checkout complete?"; exit 1; }
+
+          gap=$(curl -sf --retry 2 --retry-delay 5 \
+            -X POST "https://mbbgexgpxcljjukjkgav.supabase.co/rest/v1/rpc/migration_gap" \
+            -H "apikey: sb_publishable_8fMvSPx1myYVRW7nF7M5Sw_x_--TAWO" \
+            -H "Content-Type: application/json" \
+            -d "{\"p_versions\":[$versions]}") \
+            || { echo "::error::migration_gap RPC unreachable"; exit 1; }
+          echo "migration gap vs this checkout: $gap"
+
+          # Whitespace-TOLERANT, and that is not fussiness. json_build_object
+          # renders `{"missing" : 0, "unknown" : 0}` — with spaces around the
+          # colons — so the obvious `*'"missing":0'*` matches NOTHING and this
+          # step fails on every run, including healthy ones. It was written that
+          # way first and caught before merge only because the probe checks this
+          # exact parsing against the real response rather than a guessed one.
+          # A check that cannot pass is worse than no check: it is an alarm
+          # everyone learns to ignore.
+          #
+          # grep -E rather than jq: every other step here parses without it, and
+          # a tolerant pattern survives a PostgREST serializer change that an
+          # exact-bytes comparison would not.
+          echo "$gap" | grep -qE '"missing"[[:space:]]*:[[:space:]]*0' || {
+            echo "::error::production is BEHIND main — a migration on main is not applied ($gap). The client may already be deployed against schema that does not exist (F-170). Run: npm run db:link:prod, then db:push:dry"
+            exit 1
+          }
+          echo "$gap" | grep -qE '"unknown"[[:space:]]*:[[:space:]]*0' || {
+            echo "::error::production has a migration this repo does not ($gap) — SQL was applied by hand (F-176/F-177). Reconcile before pushing anything else"
+            exit 1
+          }
