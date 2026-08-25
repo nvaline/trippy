@@ -923,7 +923,9 @@ describe('ShoppingTabComponent', () => {
     const row = card.querySelector('li') as HTMLElement;
     const rowHeight = row.getBoundingClientRect().height;
 
-    expect(rowHeight).withContext(`row is ${rowHeight.toFixed(1)}px — styles did not load?`).toBeGreaterThan(36);
+    expect(rowHeight)
+      .withContext(`row is ${rowHeight.toFixed(1)}px — either the stylesheet did not load, or it has been tightened past the point the 44px assignee target fits`)
+      .toBeGreaterThan(36);
     expect(rowHeight).withContext(`row is ${rowHeight.toFixed(1)}px, back toward the old 54px`).toBeLessThan(52);
 
     // And the assignee hit areas must not overlap at this density.

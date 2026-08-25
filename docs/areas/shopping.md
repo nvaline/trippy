@@ -38,6 +38,13 @@ already anticipated it.
   count rendered as a plain number rather than the row-badge "12×", because a badge convention is
   not a sentence convention. Assignee survives across commits within one sheet opening (batches skew
   to one buyer); quantity clears per item.
+- **List cards got the same pass**: header 69→61px, item rows 54→48px, collapsed card 71→63px,
+  expanded 292→262px. Text sizes were left alone here — the title is a heading at 16px and the rows
+  are already 15px. **The item row stops at `py-2`**: the assignee button is `h-11` (44px, the iOS
+  floor) pulled in by `-m-1.5`, so it occupies 32px of layout while keeping its full hit area. At
+  48px rows that box still fits inside the row; tighter and adjacent rows' targets overlap, so a
+  mis-tap assigns the wrong item. The spec asserts target height ≤ row height — the invariant, not a
+  number someone picked.
 - **Shop rows are ~61px, and that is measured rather than styled by feel.** They were 75.5px (six
   filled 493px at 390px), which is a lot of scrolling for a list worked through one item at a time;
   now ~386px for six. The checkbox stops at **24px** deliberately — the whole row is the tap target,
