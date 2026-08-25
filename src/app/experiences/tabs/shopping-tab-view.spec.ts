@@ -753,6 +753,39 @@ describe('ShoppingTabComponent', () => {
       expect(text).toContain('Assigned to you across 2 lists');
     });
 
+    it('centres the count on the ring', async () => {
+      // The measured 2026-08-25 defect: the count was a SIBLING of the ring,
+      // dragged back over it by a negative margin whose value encoded both the
+      // ring width and the flex gap (4.75rem = 64px + 12px). The gap is 4
+      // (16px), so the correct number was 5rem and the count sat 3.99px right
+      // of centre — measured in a browser, not inferred. The gap changed and
+      // the magic number did not follow it.
+      //
+      // The fix puts both in one relative box and centres the label with
+      // `inset-0`, which has nothing to encode and so cannot drift. This spec
+      // measures the geometry rather than reading the classes, so it fails for
+      // ANY reason the count stops being centred — Karma loads src/styles.css,
+      // so the real Tailwind CSS is applied here.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'chicken', listName: 'Saturday dinner', checkedAt: new Date() }),
+        shopItem({ id: 'i2', name: 'ice', listName: 'General' }),
+      ]);
+      enterShop();
+
+      const ring = fixture.nativeElement.querySelector('svg[viewBox="0 0 64 64"]') as SVGSVGElement;
+      const label = ring.parentElement!.querySelector('span') as HTMLElement;
+      expect(label.textContent!.trim()).withContext('found the count, not some other span').toBe('1/2');
+
+      const ringBox = ring.getBoundingClientRect();
+      const labelBox = label.getBoundingClientRect();
+      const offBy = Math.abs(
+        labelBox.left + labelBox.width / 2 - (ringBox.left + ringBox.width / 2),
+      );
+
+      expect(ringBox.width).withContext('the ring rendered at its real size').toBe(64);
+      expect(offBy).withContext(`the count is ${offBy.toFixed(2)}px off the ring centre`).toBeLessThan(1);
+    });
+
     it('leads each line with the quantity, bold, and names the source list', async () => {
       await setup([], [
         shopItem({ id: 'i1', name: 'chicken', quantity: 2.5, unit: 'lb', listName: 'Saturday dinner' }),
