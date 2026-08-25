@@ -45,6 +45,16 @@ already anticipated it.
   48px rows that box still fits inside the row; tighter and adjacent rows' targets overlap, so a
   mis-tap assigns the wrong item. The spec asserts target height ≤ row height — the invariant, not a
   number someone picked.
+- **Shop freezes its row order on arrival** (`shopDisplayOrder`, owner request 2026-08-25). The
+  store still sorts checked items to the bottom — right when you arrive, wrong in an aisle, where
+  every check made the list jump under the thumb that had just tapped it. The view holds the order
+  for the life of the component, so a check dims a row in place; the component is built per
+  navigation (F-113), so coming back re-sorts. It lives in the component and not the store for
+  exactly that reason — the store outlives the tab, and the ring, the counts and Lists all still want
+  the sorted `myItems`. The sequence only ever APPENDS, so an item arriving mid-shop lands last
+  instead of displacing a row you are about to tap. **The unseen-sorts-last rank is only observable
+  in the one change-detection pass before the recording effect runs**, and a spec reads the computed
+  directly to pin it — a mutation that made unseen items sort first passed everything else.
 - **Shop rows are ~61px, and that is measured rather than styled by feel.** They were 75.5px (six
   filled 493px at 390px), which is a lot of scrolling for a list worked through one item at a time;
   now ~386px for six. The checkbox stops at **24px** deliberately — the whole row is the tap target,
