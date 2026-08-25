@@ -765,6 +765,20 @@ describe('ShoppingTabComponent', () => {
   });
 
   describe('shop mode (design 4g)', () => {
+    /** The aisle headings, label only — the heading also carries its count. */
+    function aisleLabels(): string[] {
+      return Array.from(
+        fixture.nativeElement.querySelectorAll('section[aria-label="Your shopping items"] h3'),
+      ).map((heading) => ((heading as HTMLElement).querySelector('span') as HTMLElement).textContent!.trim());
+    }
+
+    /** An aisle's fold toggle, by label. */
+    function aisleToggle(label: string): HTMLButtonElement {
+      return Array.from(
+        fixture.nativeElement.querySelectorAll('section[aria-label="Your shopping items"] h3 button'),
+      ).find((button) => (button as HTMLElement).textContent!.includes(label)) as HTMLButtonElement;
+    }
+
     /** The item names as rendered, in order. */
     function shopNames(): string[] {
       return Array.from(
@@ -905,13 +919,9 @@ describe('ShoppingTabComponent', () => {
       ]);
       enterShop();
 
-      const headings = Array.from(
-        fixture.nativeElement.querySelectorAll('section[aria-label="Your shopping items"] h3'),
-      ).map((heading) => (heading as HTMLElement).textContent!.trim());
-
       // Produce before meat before dairy is the walk, not the alphabet — and
       // 'sparklers' is in no vocabulary, so it lands in Other, last.
-      expect(headings).toEqual(['Produce', 'Meat & fish', 'Dairy & eggs', 'Other']);
+      expect(aisleLabels()).toEqual(['Produce', 'Meat & fish', 'Dairy & eggs', 'Other']);
       expect(shopNames()).toEqual(['limes', 'ground beef', 'milk', 'sparklers']);
     });
 
@@ -919,10 +929,54 @@ describe('ShoppingTabComponent', () => {
       await setup([], [shopItem({ id: 'i1', name: 'limes', listName: 'General' })]);
       enterShop();
 
-      const headings = fixture.nativeElement.querySelectorAll(
-        'section[aria-label="Your shopping items"] h3',
-      );
-      expect(Array.from(headings).map((h) => (h as HTMLElement).textContent!.trim())).toEqual(['Produce']);
+      expect(aisleLabels()).toEqual(['Produce']);
+    });
+
+    it('folds an aisle away and leaves the others alone', async () => {
+      // Owner request 2026-08-25. Shop opens with everything expanded — the
+      // inverse of the Lists view, where collapsed headers are the summary —
+      // because in an aisle you want the items. Folding is for departments you
+      // have finished or are not walking today.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'milk', listName: 'General' }),
+      ]);
+      enterShop();
+
+      expect(shopNames()).withContext('everything is open on arrival').toEqual(['limes', 'milk']);
+      expect(aisleToggle('Produce').getAttribute('aria-expanded')).toBe('true');
+
+      aisleToggle('Produce').click();
+      await settle();
+
+      expect(shopNames()).withContext('only produce folded away').toEqual(['milk']);
+      expect(aisleToggle('Produce').getAttribute('aria-expanded')).toBe('false');
+      expect(aisleToggle('Dairy & eggs').getAttribute('aria-expanded'))
+        .withContext('folding one aisle must not touch another')
+        .toBe('true');
+
+      // The heading survives, which is what you tap to get it back.
+      expect(aisleLabels()).toEqual(['Produce', 'Dairy & eggs']);
+
+      aisleToggle('Produce').click();
+      await settle();
+      expect(shopNames()).toEqual(['limes', 'milk']);
+    });
+
+    it('a folded aisle still says how much is left in it', async () => {
+      // The count is the reason you would open it again, so it cannot live
+      // inside the part that folds away.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'limes', listName: 'General' }),
+        shopItem({ id: 'i2', name: 'apples', listName: 'General', checkedAt: new Date() }),
+      ]);
+      enterShop();
+      aisleToggle('Produce').click();
+      await settle();
+
+      expect(aisleToggle('Produce').textContent!.replace(/\s+/g, ' ').trim())
+        .withContext('one of two done, still visible while folded')
+        .toContain('1/2');
     });
 
     it('holds the order while you shop — a check dims in place, it does not move', async () => {

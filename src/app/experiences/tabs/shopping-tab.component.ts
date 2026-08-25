@@ -434,12 +434,47 @@ export class ShoppingTabComponent {
     }
     // Walk the canonical order rather than the Map, so a department can
     // never render out of place because of what got added first.
-    return DEPARTMENT_ORDER.filter((group) => grouped.has(group)).map((group) => ({
-      group,
-      label: DEPARTMENT_LABEL[group],
-      items: grouped.get(group)!,
-    }));
+    return DEPARTMENT_ORDER.filter((group) => grouped.has(group)).map((group) => {
+      const items = grouped.get(group)!;
+      return {
+        group,
+        label: DEPARTMENT_LABEL[group],
+        items,
+        // Carried on the group so a COLLAPSED aisle still says where it stands —
+        // the count is the reason you would open it again.
+        done: items.filter((item) => item.checkedAt !== null).length,
+      };
+    });
   });
+
+  /**
+   * Which aisles are folded away.
+   *
+   * Stored as the COLLAPSED set, not the expanded one, because Shop defaults to
+   * open — the mirror image of the Lists view, where collapsed headers ARE the
+   * landing summary. In an aisle you want the items; folding is for the
+   * departments you have finished or are not walking today.
+   *
+   * Component-scoped like `expandedListIds` and the frozen order, so arriving
+   * at the tab always starts from everything open.
+   */
+  protected readonly collapsedGroups = signal<ReadonlySet<ShopGroup>>(new Set());
+
+  protected isGroupCollapsed(group: ShopGroup): boolean {
+    return this.collapsedGroups().has(group);
+  }
+
+  protected toggleGroup(group: ShopGroup): void {
+    this.collapsedGroups.update((groups) => {
+      const next = new Set(groups);
+      if (next.has(group)) {
+        next.delete(group);
+      } else {
+        next.add(group);
+      }
+      return next;
+    });
+  }
 
   protected shopChecked(): number {
     return this.shopping.myItems().filter((item) => item.checkedAt !== null).length;
