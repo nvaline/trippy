@@ -797,18 +797,38 @@ begin
     raise exception 'Unsupported push endpoint' using errcode = '22023';
   end if;
 
-  -- One statement, so the steal is atomic: the previous holder's row is
-  -- replaced, never left beside the new one. (F-297: the steal still has no
-  -- proof-of-possession, but the validation above shrinks a stolen endpoint to
-  -- a real vendor URL an attacker would have to already know, and the denial
-  -- self-heals on the victim's next reconcile.)
+  -- One statement, so the move is atomic: the previous holder's row is
+  -- replaced, never left beside the new one. The cross-user move is gated on
+  -- the subscription key (F-297) — see the WHERE clause below.
   insert into device_push_tokens (user_id, platform, token, keys)
   values (v_user, p_platform, p_token, p_keys)
   on conflict (token) do update
     set user_id = excluded.user_id,
         platform = excluded.platform,
         keys = excluded.keys,
-        created_at = now();
+        created_at = now()
+    -- PROOF-OF-POSSESSION, weak form (F-297). The move above is deliberate and
+    -- load-bearing: one browser profile has ONE push subscription, so when a
+    -- second account signs in on it the row must MOVE to the new account, and
+    -- that legitimate mover presents the SAME endpoint AND the same subscription
+    -- keys (endpoint and keys are generated together and change together).
+    --
+    -- An attacker who learned only the victim's endpoint URL out of band — the
+    -- finding's entire precondition — cannot present its p256dh, so gate the
+    -- cross-user move on it. Same user always updates their own row (a browser
+    -- re-subscribe rotates both, and this is the reconcile path). A different
+    -- user with a matching key is the legitimate same-browser move. A different
+    -- user with a different key is the steal F-297 is about, and the update
+    -- simply does not fire — no row changes, no error, no oracle for whether
+    -- the endpoint even exists.
+    --
+    -- NOT the full challenge-response the auditor deferred as disproportionate;
+    -- it binds the move to the SUBSCRIPTION KEYS rather than the endpoint alone,
+    -- exactly the bar the stated threat clears. If the whole subscription object
+    -- leaks, keys included, this does not help — a strictly higher bar than an
+    -- endpoint URL in a log.
+    where device_push_tokens.user_id = excluded.user_id
+       or device_push_tokens.keys->>'p256dh' = excluded.keys->>'p256dh';
 end;
 $$;
 

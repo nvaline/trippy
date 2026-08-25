@@ -128,6 +128,43 @@ try {
     );
   }
 
+  // ---- F-297: the steal needs the KEY, not just the endpoint ---------------
+  {
+    // u1 now stands in for an attacker who learned the endpoint URL out of band
+    // but not the subscription key. The move must NOT fire: u2 keeps the row.
+    const WRONG_KEYS = { p256dh: 'attacker-p256dh', auth: 'attacker-auth' };
+    const { error } = await u1.client.rpc('register_push_token', {
+      p_platform: 'web',
+      p_token: ENDPOINT,
+      p_keys: WRONG_KEYS,
+    });
+    const { data: u2Still } = await u2.client.from('device_push_tokens').select('token').eq('token', ENDPOINT);
+    const { data: u1Got } = await u1.client.from('device_push_tokens').select('token').eq('token', ENDPOINT);
+    // Silent no-op by design (no oracle), so no error is expected — the proof
+    // is the row: it stayed with u2 and never reached u1.
+    check(
+      'an endpoint-only attacker (wrong key) CANNOT steal the row — it stays put (F-297)',
+      !error && (u2Still ?? []).length === 1 && (u1Got ?? []).length === 0,
+    );
+  }
+
+  {
+    // And the legitimate same-browser move still works with the matching key:
+    // u1 re-registers with the real KEYS and takes the row back. Without this,
+    // a fix that simply refused every cross-user move would pass the test above.
+    const { error } = await u1.client.rpc('register_push_token', {
+      p_platform: 'web',
+      p_token: ENDPOINT,
+      p_keys: KEYS,
+    });
+    const { data: u1Row } = await u1.client.from('device_push_tokens').select('token').eq('token', ENDPOINT);
+    const { data: u2Row } = await u2.client.from('device_push_tokens').select('token').eq('token', ENDPOINT);
+    check(
+      'a matching key still moves the row — the legitimate same-browser case survives',
+      !error && (u1Row ?? []).length === 1 && (u2Row ?? []).length === 0,
+    );
+  }
+
   // ---- SSRF defence: the endpoint allowlist (F-295) -----------------------
   {
     // The whole finding: an arbitrary host would let push-sender POST anywhere
@@ -185,10 +222,11 @@ try {
 
   // ---- the sender's refusal branches, through the real trigger path -------
   {
-    // Clean slate: u1 holds no tokens (the steal moved the only one to u2,
-    // and u2's is about to be deleted so no_tokens is deterministic).
-    await u2.client.from('device_push_tokens').delete().eq('token', ENDPOINT);
-    const { data: left } = await u2.client.from('device_push_tokens').select('token').eq('token', ENDPOINT);
+    // Clean slate: the F-297 blocks above left ENDPOINT with u1 (the matching-
+    // key move took it back), so u1 deletes it — after which neither account
+    // holds a token and no_tokens is deterministic.
+    await u1.client.from('device_push_tokens').delete().eq('token', ENDPOINT);
+    const { data: left } = await u1.client.from('device_push_tokens').select('token').eq('token', ENDPOINT);
     check('the owner can delete their registration, verified by re-read', (left ?? []).length === 0);
   }
 
