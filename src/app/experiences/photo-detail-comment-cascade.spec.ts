@@ -79,6 +79,13 @@ describe('a comment whose photo is deleted underneath it', () => {
     await type('mine too');
     await submit();
 
+    // Precondition, folded in rather than standing alone: this has to be the
+    // ACCEPTED-insert ordering for the assertion below to mean anything. As
+    // its own `it` it could not fail — an insert is recorded in every
+    // scenario, including the unfixed one — which is the shape this repo keeps
+    // relearning: an assertion satisfied by every path is not coverage.
+    expect(harness.writes.some((w) => w.table === 'comments' && w.op === 'insert')).toBeTrue();
+
     expect(harness.host.textContent).toContain('This photo was deleted');
   });
 
@@ -100,20 +107,6 @@ describe('a comment whose photo is deleted underneath it', () => {
     expect(harness.host.textContent).not.toContain('may have been deleted');
   });
 
-  it('reached that state through an ACCEPTED insert, not a refused one', async () => {
-    // Without this the suite would pass just as happily against the delete-wins
-    // ordering, which was never broken. The insert has to have been accepted
-    // for this to be the finding's case at all.
-    harness = await renderPhotoDetail({
-      media: [mediaRow('photo-1')],
-      photoDeletedDuringComment: true,
-    });
-
-    await type('mine too');
-    await submit();
-
-    expect(harness.writes.some((w) => w.table === 'comments' && w.op === 'insert')).toBeTrue();
-  });
 
   it('does not mistake a normal post for a vanished one', async () => {
     // The check reads the reloaded thread for the id the insert returned, so a
