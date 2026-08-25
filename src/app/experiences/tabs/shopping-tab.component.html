@@ -335,14 +335,20 @@
       </div>
     }
 
-    <ul aria-label="Your shopping items" class="space-y-2">
+    <ul aria-label="Your shopping items" class="space-y-1">
       @for (item of shopping.myItems(); track item.id) {
         <li>
           <!-- The whole card is the tap target — the screen someone actually
                holds in a store. Checked items sink (the store's sort) and dim,
-               staying visible for un-checking mistakes. -->
+               staying visible for un-checking mistakes.
+
+               Density measured 2026-08-25 at 390px with six items: the row was
+               75.5px and six filled 493px, which is a lot of scrolling for a
+               list you work through one item at a time. Now 61px / 386px
+               (−22%). The checkbox stops at 24px on purpose — the whole row
+               is the target, so the box is an indicator, not the hit area. -->
           <label
-            class="flex items-center gap-3.5 rounded-2xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm px-4 py-4 cursor-pointer transition-opacity"
+            class="flex items-center gap-3 rounded-xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm px-3.5 py-2.5 cursor-pointer transition-opacity"
             [class.opacity-55]="item.checkedAt !== null"
           >
             <input
@@ -350,11 +356,11 @@
               [checked]="item.checkedAt !== null"
               [disabled]="shopping.togglingIds().has(item.id)"
               (change)="toggle(item)"
-              class="h-7 w-7 rounded-lg border-2 border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500 shrink-0"
+              class="h-6 w-6 rounded-md border-2 border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500 shrink-0"
             />
             <span class="flex-1 min-w-0">
               <span
-                class="block truncate text-[17px]"
+                class="block truncate text-[15px]"
                 [class]="item.checkedAt !== null ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'"
               >
                 <!-- Quantity LEADS the line in bold (design 4g): "2 lb Coffee
@@ -364,7 +370,7 @@
                 }
                 {{ item.name }}
               </span>
-              <span class="block text-xs text-gray-500 dark:text-gray-400">{{ item.listName }}</span>
+              <span class="block text-[11px] text-gray-500 dark:text-gray-400">{{ item.listName }}</span>
             </span>
           </label>
         </li>

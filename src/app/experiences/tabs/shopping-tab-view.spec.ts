@@ -813,6 +813,35 @@ describe('ShoppingTabComponent', () => {
       expect(offBy).withContext(`the count is ${offBy.toFixed(2)}px off the ring centre`).toBeLessThan(1);
     });
 
+    it('keeps the aisle rows compact', async () => {
+      // Owner feedback 2026-08-25: the rows felt large and far apart. Measured
+      // at 390px with six items, the row was 75.5px and six filled 493px — a
+      // lot of scrolling for a list you work through one item at a time.
+      // Tightened to ~61px (six ≈ 386px, −22%): padding 16→10, gap 14→12,
+      // radius 16→12, checkbox 28→24, name 17→15px, caption 12→11px.
+      //
+      // Pinned by MEASUREMENT rather than by asserting class names, so it
+      // survives a refactor that keeps the look and fails one that quietly
+      // restores the bulk.
+      await setup([], [
+        shopItem({ id: 'i1', name: 'coffee beans', quantity: 2, unit: 'lb', listName: 'Saturday dinner' }),
+        shopItem({ id: 'i2', name: 'ice', listName: 'General' }),
+      ]);
+      enterShop();
+
+      const row = fixture.nativeElement.querySelector('ul[aria-label="Your shopping items"] li') as HTMLElement;
+      const height = row.getBoundingClientRect().height;
+
+      // The lower bound is the guard-the-guard half: if the stylesheet failed
+      // to load, an unstyled row would be far shorter and the upper bound alone
+      // would pass for entirely the wrong reason.
+      expect(height).withContext(`row is ${height.toFixed(1)}px — styles did not load?`).toBeGreaterThan(45);
+      expect(height).withContext(`row is ${height.toFixed(1)}px, back toward the old 75.5px`).toBeLessThan(68);
+
+      // The caption is what makes a row two lines, and it stays (owner call).
+      expect(row.textContent).toContain('Saturday dinner');
+    });
+
     it('leads each line with the quantity, bold, and names the source list', async () => {
       await setup([], [
         shopItem({ id: 'i1', name: 'chicken', quantity: 2.5, unit: 'lb', listName: 'Saturday dinner' }),
