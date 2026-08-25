@@ -45,6 +45,23 @@ already anticipated it.
   48px rows that box still fits inside the row; tighter and adjacent rows' targets overlap, so a
   mis-tap assigns the wrong item. The spec asserts target height ≤ row height — the invariant, not a
   number someone picked.
+- **Shop groups by grocery department, derived rather than stored** (`grocery-departments.ts`).
+  The vocabulary already carried 12 aisles as section comments; it is keyed by department now and
+  `GROCERY_TERMS` is DERIVED from it, so the suggestion ranking and the aisle headings cannot
+  disagree. `departmentOf()` runs exact → folded (lowercase, parentheticals dropped, digits as gaps,
+  words singularised) → longest-containment, in that order because containment is the pass that can
+  be wrong. Unknown entries reach **Other**, which renders last by owner decision.
+  **Nothing is stored on the row**, so there is no migration, no round trip in a shop with bad
+  signal, and every member on a version sees the same grouping. The price: a user cannot correct one
+  item — that is a vocabulary edit and a deploy. If people start trying, the shape is a `department`
+  column on `shopping_items`, written at add time and editable.
+  Departments are the OUTER order and the frozen sequence the inner one, so grouping and
+  [the frozen order] coexist: checking still dims in place.
+  The match rate was measured before building (81% on 47 realistic entries); the misses drove a deli
+  aisle and ~20 terms. **The sample now scores 100% and the spec says plainly that this is a
+  regression guard, not a coverage estimate** — the vocabulary was tuned against that sample, so it
+  cannot also measure it. A separate holdout of unlisted entries asserts they reach Other rather
+  than being guessed into an aisle.
 - **Shop freezes its row order on arrival** (`shopDisplayOrder`, owner request 2026-08-25). The
   store still sorts checked items to the bottom — right when you arrive, wrong in an aisle, where
   every check made the list jump under the thumb that had just tapped it. The view holds the order
