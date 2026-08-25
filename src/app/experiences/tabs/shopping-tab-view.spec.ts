@@ -940,6 +940,19 @@ describe('ShoppingTabComponent', () => {
         shopItem({ id: 'i2', name: 'buns', listName: 'General' }),
         shopItem({ id: 'i1', name: 'ice', listName: 'General' }),
       ]);
+
+      // BEFORE change detection: the recorder is an effect, so it has not run
+      // and `apples` is genuinely unseen. This one-pass window is the only
+      // place the unseen-sorts-last rank is observable — asserted here because
+      // a mutation that made unseen items sort FIRST passed everything else,
+      // the effect having already caught up by the time the DOM was read.
+      const midFlush = (
+        fixture.componentInstance as unknown as { shopItems(): { name: string }[] }
+      ).shopItems();
+      expect(midFlush.map((entry) => entry.name))
+        .withContext('an unseen item sorts last even before it is recorded')
+        .toEqual(['ice', 'buns', 'apples']);
+
       await settle();
 
       expect(shopNames())
