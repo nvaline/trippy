@@ -8,6 +8,27 @@ Full story: `docs/build-log/2026-08.md` — "A chat message can be taken back", 
 
 ## Deletion is the only write path
 
+- **Delete is one action reached two ways, chosen by ONE signal.** `PointerService.coarse`
+  (`(hover: none) and (pointer: coarse)`) decides both whether the "×" renders and whether the
+  long-press is armed, so the two cannot drift into a state with neither — nothing can delete — or
+  both, a gesture and a button competing for the same bubble. It asks about the INPUT, not the
+  screen: a narrow desktop window keeps hover affordances, a touchscreen laptop counts as a pointer
+  device because the mouse is there, and the query is tracked so plugging in a mouse changes the
+  answer live.
+- **The long-press is armed only on messages the viewer can delete, and that scoping IS the
+  select-to-copy protection.** Holding a bubble displaces the browser's own text selection, so the
+  gesture exists only where it buys something; everyone else's messages — which you could not
+  delete anyway — stay fully selectable. Both directions have specs.
+- **It opens the confirm the "×" opens.** One destructive dialog, one copy of the wording about the
+  tombstone everyone sees, `appModal`'s focus trap and Esc unchanged.
+- **A press that travels more than 10px is a scroll**, and cancelling on that is what stops a flick
+  through the conversation raising a delete dialog under the thumb. The directive also refuses
+  non-primary and non-left buttons, and suppresses the native callout only while armed so
+  right-click still works on a pointer device.
+- **Testing note:** the gesture specs use REAL timers, because `jasmine.clock()` leakage is a
+  documented hazard here and a 500ms hold costs less than a flaky suite. Dispatch the pointer events
+  on the LEAF bubble — an ancestor also matches the message text, and an event dispatched there
+  never reaches the directive, which makes every negative assertion pass for the wrong reason.
 `chat_messages` had no UPDATE and no DELETE policy at all — the only permanent-by-accident content in
 the app. `delete_chat_message()` is now the only way a message changes: soft, archived, tombstoned,
 author **or trip organiser**, and system messages resist both (`author_id is null`).
