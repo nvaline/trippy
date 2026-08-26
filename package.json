@@ -71,7 +71,8 @@
     "audit:e2e:client-requirements": "node audit/probes/suites/client-requirements-e2e.mjs",
     "audit:e2e:push-health": "node audit/probes/suites/push-health-e2e.mjs",
     "audit:e2e:receipt-scan": "node audit/probes/suites/receipt-scan-e2e.mjs",
-    "deploys:today": "node scripts/deploys-today.mjs"
+    "deploys:today": "node scripts/deploys-today.mjs",
+    "audit:e2e:private-lists": "node audit/probes/suites/private-lists-e2e.mjs"
   },
   "dependencies": {
     "@angular/common": "^21.2.19",

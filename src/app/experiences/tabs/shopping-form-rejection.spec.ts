@@ -38,7 +38,7 @@ describe('shopping forms — what happens when the entry is refused', () => {
         {
           provide: ShoppingStore,
           useValue: shoppingStoreStub({
-            lists: signal([{ id: 'l1', name: 'General', createdBy: 'me', items: [] }]),
+            lists: signal([{ id: 'l1', name: 'General', createdBy: 'me', isPrivate: false, items: [] }]),
             actionError,
             addList,
             addItem,
@@ -111,7 +111,9 @@ describe('shopping forms — what happens when the entry is refused', () => {
     actionError.set("Couldn't create that list. Try again.");
     fixture.detectChanges();
 
-    expect(addList).toHaveBeenCalledWith('Saturday dinner');
+    // The privacy flag always travels, like the add-item sheet's quantity pair
+    // below: the store's default exists for other callers, not for this one.
+    expect(addList).toHaveBeenCalledWith('Saturday dinner', false);
     expect(input('New list name').value).withContext('a refused entry must survive').toBe('Saturday dinner');
     // The sheet stays open, so the message is reachable where the entry is.
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain("Couldn't create");
