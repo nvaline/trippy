@@ -831,6 +831,25 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       this.loadSequence(),
     ]);
     this.loading.set(false);
+
+    // Park the track on the photo that was actually opened.
+    //
+    // This was missing, and it was the whole of the "tapping any photo but the
+    // newest opens a viewer that never loads" bug. syncPagerToActive was
+    // called from the warm path and from collapsing the sheet, and nowhere
+    // else — so a COLD open (a tap from the grid, a deep link, a refresh) left
+    // the track at slide 0 while photo() held the tapped photo. Slide 0 is
+    // then not the active slide, so it renders a preloaded still, and the
+    // preloader only signs active-1/active/active+1: nothing to render, blank
+    // screen. Index 0 was the one case that worked, which is why it read as
+    // "only the hero opens".
+    //
+    // AFTER the await, not before: activeIndex is derived from the sequence
+    // loadSequence() fetches, so syncing earlier would scroll to a confident 0.
+    // 'auto' rather than 'smooth' — arriving somewhere should not animate from
+    // a slide the user never asked for, and instant scrolling is also the half
+    // this project can actually verify.
+    this.syncPagerToActive('auto');
   }
 
   /**
