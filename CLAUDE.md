@@ -275,6 +275,7 @@ describes the code as it stands rather than how it got there.
 | `docs/areas/expenses.md` | split math, settle-up, the add sheet, payment handover |
 | `docs/areas/itinerary.md` | agenda + calendar, RSVPs, calendar export, the public feed |
 | `docs/areas/chat.md` | messages, deletion, reactions, event cards, the composer |
+| `docs/areas/activity.md` | notifications, the Activity screen, the dashboard badge |
 | `docs/areas/shopping.md` | lists, quantities, assignment, Shop mode |
 | `docs/areas/travel-plans.md` | the travel board, seats and nudges |
 | `docs/areas/profile-identity.md` | names, handles, security, blocking, deletion, roles |
