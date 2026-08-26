@@ -27,6 +27,9 @@ interface NotificationRow {
   created_at: string;
 }
 
+/** The newest N. The Activity screen names this number when it hits it. */
+export const NOTIFICATION_LIMIT = 50;
+
 /**
  * The user's notifications (F-143).
  *
@@ -100,7 +103,12 @@ export class NotificationsService {
     const { data, error } = await this.supabase.client
       .from('notifications')
       .select('id, body, experience_id, actor_id, read_at, created_at')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      // Capped, because this used to fetch EVERY notification the account had
+      // ever received and Activity is where that history piles up. The screen
+      // says when it is showing a capped list rather than stopping silently at
+      // fifty, which would read as "that is everything".
+      .limit(NOTIFICATION_LIMIT);
 
     if (error || !data) {
       this._loadFailed.set(true);

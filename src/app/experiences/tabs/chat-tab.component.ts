@@ -24,18 +24,28 @@ import { TimelinePhotoStore } from '../timeline-photo.store';
 import { TravelPlansStore } from '../travel-plans.store';
 import { TravelPlan, boardTime, formatBoardTime, travelEventDetail } from '../travel-board';
 import { ModalDirective } from '../../shared/modal.directive';
+import { LongPressDirective } from '../../shared/long-press.directive';
+import { PointerService } from '../../core/pointer.service';
 import { REACTION_EMOJI, ReactionEmoji } from '../../core/db-enums';
 import { totalReactions } from '../reaction-summary';
 
 @Component({
   selector: 'app-chat-tab',
   templateUrl: './chat-tab.component.html',
-  imports: [FormsModule, DatePipe, ModalDirective, ReportSheetComponent],
+  imports: [FormsModule, DatePipe, ModalDirective, ReportSheetComponent, LongPressDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block h-full min-h-0' },
 })
 export class ChatTabComponent {
   protected readonly chat = inject(ExperienceChatStore);
+  /**
+   * Touch-primary devices get the long-press; pointer devices keep the "×".
+   *
+   * Read once here and used for BOTH decisions, so there is no state with
+   * neither (nothing can delete) or both (a gesture and a button competing for
+   * the same bubble).
+   */
+  protected readonly coarsePointer = inject(PointerService).coarse;
   protected readonly context = inject(ExperienceContext);
   protected readonly itinerary = inject(ItineraryStore);
   protected readonly photos = inject(TimelinePhotoStore);

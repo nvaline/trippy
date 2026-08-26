@@ -66,6 +66,42 @@ describe('photo detail — the pager', () => {
     expect(chevronHref('Next photo')).not.toContain('photo-2');
   });
 
+  /** Four unblocked photos, so the active index is plain arithmetic. */
+  const plainPhotos = [mediaRow('photo-1'), mediaRow('photo-2'), mediaRow('photo-3'), mediaRow('photo-4')];
+
+  const pagerTrack = () => harness.host.querySelector('.snap-y') as HTMLElement;
+
+  it('opens parked on the photo that was tapped, not the top of the sequence', async () => {
+    // The reported bug: tapping any photo but the newest opened a viewer that
+    // never showed anything. The pager mounts every slide and scrolls to the
+    // active one, and the COLD path never scrolled — syncPagerToActive was
+    // called from the warm path and from collapsing the sheet, and nowhere
+    // else. So the track sat at slide 0 while photo() held the tapped photo.
+    //
+    // Slide 0 then renders nothing at all: it is not the active slide, so it
+    // needs a preloaded still, and the preloader only signs active-1, active
+    // and active+1. Measured before the fix: scrollTop 0 against a 429px
+    // track, with images for photos 2, 3 and 4 only.
+    harness = await renderPhotoDetail({ media: plainPhotos, photoId: 'photo-3' });
+
+    const track = pagerTrack();
+    expect(track.clientHeight)
+      .withContext('a zero-height track would make the assertion below vacuous')
+      .toBeGreaterThan(0);
+    expect(track.scrollTop)
+      .withContext('the viewer opened on a slide that renders nothing')
+      .toBe(2 * track.clientHeight);
+  });
+
+  it('opens without scrolling when the newest photo is the one tapped', async () => {
+    // The case that always worked, and the reason the bug read as "only the
+    // hero opens": index 0 needs no scroll. Kept so a fix cannot pass by
+    // scrolling unconditionally.
+    harness = await renderPhotoDetail({ media: plainPhotos, photoId: 'photo-1' });
+
+    expect(pagerTrack().scrollTop).toBe(0);
+  });
+
   it('renders an image for the active slide and its neighbours only', async () => {
     harness = await renderPhotoDetail({ media: fourPhotos, photoId: 'photo-3' });
 

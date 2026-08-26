@@ -11,6 +11,11 @@ import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub, pu
 import { PushService } from '../core/push.service';
 
 /**
+ * F-219's invitations half. The notifications half moved to Activity when the
+ * block left this page — activity.spec.ts pins that a failed fetch never reads
+ * as "Nothing new". The rule is the same on both screens and is enforced on
+ * both; only the surface split.
+ *
  * F-219: the dashboard rendered a failed notifications *or* invitations fetch
  * as "you have none".
  *
@@ -88,17 +93,8 @@ describe('DashboardComponent — failed loads are not empty states', () => {
       (b) => (b as HTMLButtonElement).textContent?.trim() === label,
     ) as HTMLButtonElement | undefined;
 
-  it('shows neither section when both loads succeeded and there is genuinely nothing', async () => {
+  it('shows no invitations section when the load succeeded and there is genuinely nothing', async () => {
     await setup({ notifications: false, invites: false });
-    expect(text()).not.toContain('Notifications');
-    expect(text()).not.toContain('Invitations');
-  });
-
-  it('says so when the notifications fetch failed, instead of hiding the section', async () => {
-    await setup({ notifications: true, invites: false });
-    expect(text()).toContain('Notifications');
-    expect(text()).toContain("Couldn't load your notifications");
-    // The invitations half is independent and succeeded.
     expect(text()).not.toContain('Invitations');
   });
 
@@ -106,20 +102,6 @@ describe('DashboardComponent — failed loads are not empty states', () => {
     await setup({ notifications: false, invites: true });
     expect(text()).toContain('Invitations');
     expect(text()).toContain("Couldn't check your invitations");
-    expect(text()).not.toContain('Notifications');
-  });
-
-  it('reports both failures at once', async () => {
-    await setup({ notifications: true, invites: true });
-    expect(text()).toContain("Couldn't load your notifications");
-    expect(text()).toContain("Couldn't check your invitations");
-  });
-
-  it('retries the notifications fetch through the service', async () => {
-    await setup({ notifications: true, invites: false });
-    button('Try again')!.click();
-    await fixture.whenStable();
-    expect(loadNotifications).toHaveBeenCalled();
   });
 
   it('retries the invitations fetch through the service', async () => {
@@ -135,9 +117,7 @@ describe('DashboardComponent — failed loads are not empty states', () => {
     invitesFailed.set(false);
     fixture.detectChanges();
 
-    expect(text()).not.toContain("Couldn't load your notifications");
     expect(text()).not.toContain("Couldn't check your invitations");
-    expect(text()).not.toContain('Notifications');
     expect(text()).not.toContain('Invitations');
   });
 });
