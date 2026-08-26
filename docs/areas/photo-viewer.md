@@ -8,6 +8,13 @@ photo viewer pages VERTICALLY".
 
 ## The route is the single source of truth
 
+- **The pager must be parked on the active slide by EVERY entry path, not just the warm one**
+  (F-332). The viewer mounts the whole sequence and scrolls to the active photo; a path that
+  forgets to scroll leaves the track on slide 0, which is not the active slide and therefore has
+  no signed still (the preloader covers `active-1/active/active+1` only). The result is a blank
+  screen with **no error**, because nothing failed — and it looks like "only the first photo
+  works", since index 0 needs no scroll. Sync AFTER the sequence loads: `activeIndex` derives from
+  it, so syncing earlier scrolls confidently to zero.
 `activeIndex` derives from `photoId()`, which only the paramMap subscription writes. The gesture is
 an *input* to the route, never a parallel state.
 
