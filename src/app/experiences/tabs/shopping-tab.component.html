@@ -75,7 +75,19 @@
           class="w-full text-left px-4.5 pt-3 pb-3"
         >
           <span class="flex items-baseline justify-between gap-3">
-            <h3 class="text-base font-bold text-gray-900 dark:text-gray-100 truncate">{{ list.name }}</h3>
+            <h3 class="text-base font-bold text-gray-900 dark:text-gray-100 truncate">
+              @if (list.isPrivate) {
+                <!-- Labelled, not just an icon: a padlock alone is a guess. -->
+                <span
+                  class="inline-flex items-center gap-1 align-middle mr-1.5 rounded-full bg-gray-100 dark:bg-gray-800 px-2 py-0.5 text-[11px] font-semibold text-gray-600 dark:text-gray-300"
+                >
+                  <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                  </svg>
+                  Only you
+                </span>
+              }<span data-list-name>{{ list.name }}</span>
+            </h3>
             <span
               class="shrink-0 text-xs"
               [class]="allDone(list) ? 'text-emerald-700 dark:text-emerald-400 font-medium' : 'text-gray-500 dark:text-gray-400'"
@@ -248,6 +260,18 @@
               </svg>
               Add an item
             </button>
+
+            @if (canSetPrivacy(list)) {
+              <div class="border-t border-gray-100 dark:border-gray-800 pt-2">
+                <button
+                  type="button"
+                  (click)="toggleListPrivacy(list)"
+                  class="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2"
+                >
+                  {{ list.isPrivate ? 'Share with the trip' : 'Make it only mine' }}
+                </button>
+              </div>
+            }
 
             @if (list.createdBy === shopping.myUserId()) {
               <div class="border-t border-gray-100 dark:border-gray-800 pt-2 text-right">
@@ -476,6 +500,22 @@
             Create
           </button>
         </div>
+        <!-- Said as a claim about who can see it, not as the word "private"
+             alone: the whole point is that the answer is nobody else. -->
+        <label class="flex items-start gap-2.5 cursor-pointer">
+          <input
+            type="checkbox"
+            [checked]="newListPrivate()"
+            (change)="newListPrivate.set(!newListPrivate())"
+            class="mt-0.5 h-5 w-5 rounded-md border-2 border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500 shrink-0"
+          />
+          <span class="text-sm text-gray-700 dark:text-gray-300">
+            Only I can see this list
+            <span class="block text-xs text-gray-500 dark:text-gray-400">
+              Items on it stay hidden from everyone else on the trip.
+            </span>
+          </span>
+        </label>
         @if (shopping.actionError(); as error) {
           <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ error }}</p>
         }

@@ -29,6 +29,12 @@ export interface ShoppingList {
   id: string;
   name: string;
   createdBy: string;
+  /**
+   * Only `createdBy` can see this list or its items — enforced by RLS through
+   * `can_access_list()`, NOT by this flag. The flag is what the UI draws; a
+   * client that ignored it would still read nothing.
+   */
+  isPrivate: boolean;
   items: ShoppingItem[];
 }
 
@@ -41,6 +47,7 @@ interface ShoppingListRow {
   id: string;
   name: string;
   created_by: string;
+  is_private: boolean;
   shopping_items: {
     id: string;
     name: string;
@@ -183,7 +190,7 @@ export class ShoppingStore {
     const { data, error } = await this.supabase.client
       .from('shopping_lists')
       .select(
-        'id, name, created_by, shopping_items ( id, name, added_by, assigned_to, quantity, unit, checked_at, checked_by, created_at )',
+        'id, name, created_by, is_private, shopping_items ( id, name, added_by, assigned_to, quantity, unit, checked_at, checked_by, created_at )',
       )
       .eq('experience_id', experience.id)
       .order('created_at', { ascending: true });
@@ -214,6 +221,7 @@ export class ShoppingStore {
         id: row.id,
         name: row.name,
         createdBy: row.created_by,
+        isPrivate: row.is_private,
         items: row.shopping_items
           .sort((a, b) => a.created_at.localeCompare(b.created_at))
           .map((item) => ({
@@ -240,7 +248,32 @@ export class ShoppingStore {
    * the id to auto-expand the list it just created, since a freshly made list
    * appearing collapsed and empty invites the question "did that work?".
    */
-  async addList(name: string): Promise<string | null> {
+  /**
+   * Flip a list between private and shared.
+   *
+   * RLS restricts the write to the creator; this is not a client-side check
+   * dressed up as one. A non-creator's UPDATE is filtered to zero rows and
+   * PostgREST answers 204, so the re-read in `load()` is what would put the
+   * old value back on screen rather than a phantom success.
+   */
+  async setListPrivate(listId: string, isPrivate: boolean): Promise<boolean> {
+    this.setActionError(null);
+    const { error } = await this.supabase.client
+      .from('shopping_lists')
+      .update({ is_private: isPrivate })
+      .eq('id', listId);
+    if (error) {
+      await this.reconcile(error);
+      this.setActionError(
+        describeWriteError(error, `Couldn't make that list ${isPrivate ? 'private' : 'shared'}. Try again.`),
+      );
+      return false;
+    }
+    await this.load();
+    return true;
+  }
+
+  async addList(name: string, isPrivate = false): Promise<string | null> {
     const experience = this.context.experience;
     const me = this.authService.userId();
     const trimmed = name.trim();
@@ -251,7 +284,7 @@ export class ShoppingStore {
     this.setActionError(null);
     const { data, error } = await this.supabase.client
       .from('shopping_lists')
-      .insert({ experience_id: experience.id, created_by: me, name: trimmed })
+      .insert({ experience_id: experience.id, created_by: me, name: trimmed, is_private: isPrivate })
       .select('id')
       .single();
     if (error || !data) {

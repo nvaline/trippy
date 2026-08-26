@@ -104,17 +104,31 @@ export class ShoppingTabComponent {
   // ---- new list (FAB → name sheet) -----------------------------------------
 
   protected newListName = '';
+  /** The new list's privacy, chosen before it exists. Reset with the sheet. */
+  protected readonly newListPrivate = signal(false);
   protected readonly newListSheetOpen = signal(false);
   protected readonly addingList = signal(false);
   protected readonly confirmingDeleteListId = signal<string | null>(null);
 
   protected openNewListSheet(): void {
     this.newListName = '';
+    // Reset too: a sheet that remembered "private" from last time would make
+    // the next list secret without saying so.
+    this.newListPrivate.set(false);
     this.newListSheetOpen.set(true);
   }
 
   protected closeNewListSheet(): void {
     this.newListSheetOpen.set(false);
+  }
+
+  /** Only the creator may flip a list; RLS agrees, this just hides a dead control (F-106). */
+  protected canSetPrivacy(list: ShoppingList): boolean {
+    return list.createdBy === this.shopping.myUserId();
+  }
+
+  protected async toggleListPrivacy(list: ShoppingList): Promise<void> {
+    await this.shopping.setListPrivate(list.id, !list.isPrivate);
   }
 
   protected async addList(): Promise<void> {
@@ -123,7 +137,7 @@ export class ShoppingTabComponent {
     }
     this.addingList.set(true);
     try {
-      const newId = await this.shopping.addList(this.newListName);
+      const newId = await this.shopping.addList(this.newListName, this.newListPrivate());
       if (newId) {
         this.newListName = '';
         this.newListSheetOpen.set(false);

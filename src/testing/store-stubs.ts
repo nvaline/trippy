@@ -344,6 +344,7 @@ export function shoppingStoreStub(overrides: Partial<PublicSurface<ShoppingStore
     canCheck: () => false,
     refresh: unused('refresh'),
     addList: unused('addList'),
+    setListPrivate: unused('setListPrivate'),
     deleteList: unused('deleteList'),
     addItem: unused('addItem'),
     deleteItem: unused('deleteItem'),

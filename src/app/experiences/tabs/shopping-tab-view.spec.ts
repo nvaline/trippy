@@ -133,7 +133,12 @@ describe('ShoppingTabComponent', () => {
 
   function expand(name: string): void {
     const sections = Array.from(fixture.nativeElement.querySelectorAll('section')) as HTMLElement[];
-    const section = sections.find((candidate) => candidate.querySelector('h3')?.textContent?.trim() === name)!;
+    // Matched on the NAME element, not the heading's text: a private list's
+    // heading also carries an "Only you" badge, and loosening this to includes()
+    // would match a list whose name is a prefix of another's.
+    const section = sections.find(
+      (candidate) => candidate.querySelector('h3 [data-list-name]')?.textContent?.trim() === name,
+    )!;
     (section.querySelector('button[aria-expanded]') as HTMLButtonElement).click();
     fixture.detectChanges();
   }
@@ -155,6 +160,7 @@ describe('ShoppingTabComponent', () => {
         id: 'l1',
         name: 'General',
         createdBy: 'me',
+        isPrivate: false,
         items: [item({ id: 'i1', name: 'charcoal', assignedTo: 'u2' }), item({ id: 'i2', name: 'ice', assignedTo: 'me' })],
       },
     ]);
@@ -168,7 +174,7 @@ describe('ShoppingTabComponent', () => {
 
   describe('the avatar assignment picker (design 5a)', () => {
     const listWithOne = (assignedTo: string | null): ShoppingList[] => [
-      { id: 'l1', name: 'General', createdBy: 'me', items: [item({ id: 'i1', name: 'charcoal', assignedTo })] },
+      { id: 'l1', name: 'General', createdBy: 'me', isPrivate: false, items: [item({ id: 'i1', name: 'charcoal', assignedTo })] },
     ];
 
     it('renders the assignee initials on the row, or a dashed circle when unassigned', async () => {
@@ -177,6 +183,7 @@ describe('ShoppingTabComponent', () => {
           id: 'l1',
           name: 'General',
           createdBy: 'me',
+          isPrivate: false,
           items: [item({ id: 'i1', name: 'charcoal', assignedTo: 'u2' }), item({ id: 'i2', name: 'ice', assignedTo: null })],
         },
       ]);
@@ -258,8 +265,8 @@ describe('ShoppingTabComponent', () => {
 
   it('only shows list deletion to the list creator', async () => {
     await setup([
-      { id: 'l1', name: 'Mine', createdBy: 'me', items: [] },
-      { id: 'l2', name: 'Theirs', createdBy: 'u2', items: [] },
+      { id: 'l1', name: 'Mine', createdBy: 'me', isPrivate: false, items: [] },
+      { id: 'l2', name: 'Theirs', createdBy: 'u2', isPrivate: false, items: [] },
     ]);
 
     expand('Mine');
@@ -275,7 +282,7 @@ describe('ShoppingTabComponent', () => {
 
   it('lands with every list collapsed — the headers are the overview', async () => {
     await setup([
-      { id: 'l1', name: 'General', createdBy: 'me', items: [item({ id: 'i1', name: 'charcoal' })] },
+      { id: 'l1', name: 'General', createdBy: 'me', isPrivate: false, items: [item({ id: 'i1', name: 'charcoal' })] },
     ]);
 
     expect(checkbox('charcoal')).withContext('items must not render until expanded').toBeNull();
@@ -289,6 +296,7 @@ describe('ShoppingTabComponent', () => {
         id: 'l1',
         name: 'General',
         createdBy: 'me',
+        isPrivate: false,
         items: [
           item({ id: 'i1', name: 'charcoal', assignedTo: 'me', checkedAt: new Date() }),
           item({ id: 'i2', name: 'ice', assignedTo: 'me' }),
@@ -308,7 +316,7 @@ describe('ShoppingTabComponent', () => {
   it('says "No items yet" on an empty list, with no bar to fill', async () => {
     // F-100's shape: an empty list has no progress to report, and a progress
     // claim over nothing is a result invented before it exists.
-    await setup([{ id: 'l1', name: 'General', createdBy: 'me', items: [] }]);
+    await setup([{ id: 'l1', name: 'General', createdBy: 'me', isPrivate: false, items: [] }]);
 
     const header = fixture.nativeElement.querySelector('button[aria-expanded]') as HTMLElement;
     expect(header.textContent).toContain('No items yet');
@@ -321,6 +329,7 @@ describe('ShoppingTabComponent', () => {
         id: 'l1',
         name: 'General',
         createdBy: 'me',
+        isPrivate: false,
         items: [item({ id: 'i1', name: 'charcoal', assignedTo: 'u2', checkedAt: new Date() })],
       },
     ]);
@@ -332,7 +341,7 @@ describe('ShoppingTabComponent', () => {
     // A freshly made list appearing collapsed and empty reads as "did that
     // work?" — it exists to have items added, so it arrives open.
     await setup(
-      [{ id: 'l-new', name: 'Fresh', createdBy: 'me', items: [] }],
+      [{ id: 'l-new', name: 'Fresh', createdBy: 'me', isPrivate: false, items: [] }],
       [],
       () => Promise.resolve('l-new'),
     );
@@ -360,7 +369,7 @@ describe('ShoppingTabComponent', () => {
     }
 
     function listWith(...items: ShoppingItem[]): ShoppingList {
-      return { id: 'l1', name: 'General', createdBy: 'me', items };
+      return { id: 'l1', name: 'General', createdBy: 'me', isPrivate: false, items };
     }
 
     /** The name button that carries the folded-in quantity and opens the editor. */
@@ -522,7 +531,7 @@ describe('ShoppingTabComponent', () => {
       return itemInput().closest('form')!.querySelector('button[type="submit"]') as HTMLButtonElement;
     }
 
-    const emptyGeneral: ShoppingList[] = [{ id: 'l1', name: 'General', createdBy: 'me', items: [] }];
+    const emptyGeneral: ShoppingList[] = [{ id: 'l1', name: 'General', createdBy: 'me', isPrivate: false, items: [] }];
 
     it('titles itself for the list it feeds', async () => {
       await setup(emptyGeneral);
@@ -720,7 +729,7 @@ describe('ShoppingTabComponent', () => {
       // Hiding it would read as "the vocabulary does not have milk"; the point
       // is to tell the user it is already there.
       await setup([
-        { id: 'l1', name: 'General', createdBy: 'me', items: [item({ id: 'i1', name: 'milk' })] },
+        { id: 'l1', name: 'General', createdBy: 'me', isPrivate: false, items: [item({ id: 'i1', name: 'milk' })] },
       ]);
       await openAddSheet('General');
       await typeDraft('mil');
@@ -738,7 +747,7 @@ describe('ShoppingTabComponent', () => {
       // The disabled attribute is presentation; the component enforces it.
       const added: string[] = [];
       await setup(
-        [{ id: 'l1', name: 'General', createdBy: 'me', items: [item({ id: 'i1', name: 'Milk' })] }],
+        [{ id: 'l1', name: 'General', createdBy: 'me', isPrivate: false, items: [item({ id: 'i1', name: 'Milk' })] }],
         [],
         () => Promise.resolve(null),
         (_listId, name) => {
@@ -1086,7 +1095,7 @@ describe('ShoppingTabComponent', () => {
     // Measured rather than asserted on class names, so it survives a refactor
     // that keeps the look and fails one that quietly restores the bulk.
     await setup([
-      { id: 'l1', name: 'General', createdBy: 'me', items: [
+      { id: 'l1', name: 'General', createdBy: 'me', isPrivate: false, items: [
         item({ id: 'i1', name: 'ice' }),
         item({ id: 'i2', name: 'buns' }),
       ] },
@@ -1124,9 +1133,86 @@ describe('ShoppingTabComponent', () => {
     expect(assignHeight).withContext(`a ${assignHeight}px target does not fit a ${rowHeight}px row — neighbours overlap`).toBeLessThanOrEqual(rowHeight);
   });
 
+  describe('private lists', () => {
+    // The database is the boundary — audit:e2e:private-lists proves a fellow
+    // member reads nothing, by re-read rather than by a status code. These pin
+    // the half a probe cannot see: that the UI says which lists are private,
+    // offers the choice, and never shows a control the policy would refuse.
+
+    it('names a private list as such, rather than leaving it a silent state', async () => {
+      await setup([
+        { id: 'l1', name: 'Gifts', createdBy: 'me', isPrivate: true, items: [] },
+        { id: 'l2', name: 'General', createdBy: 'me', isPrivate: false, items: [] },
+      ]);
+
+      const [first, second] = Array.from(
+        fixture.nativeElement.querySelectorAll('section h3'),
+      ) as HTMLElement[];
+      expect(first.textContent).toContain('Only you');
+      expect(first.textContent).toContain('Gifts');
+      expect(second.textContent)
+        .withContext('a shared list carries no badge')
+        .not.toContain('Only you');
+    });
+
+    it('offers the choice when creating, and forgets it afterwards', async () => {
+      // A sheet that remembered "private" would make the NEXT list secret
+      // without saying so — the failure mode worth a spec.
+      const addList = jasmine.createSpy('addList').and.returnValue(Promise.resolve('new'));
+      await setup([], [], addList);
+
+      (fixture.nativeElement.querySelector('button[aria-label="New list"]') as HTMLButtonElement).click();
+      await settle();
+
+      const choice = fixture.nativeElement.querySelector(
+        'input[type="checkbox"]',
+      ) as HTMLInputElement;
+      expect(choice).withContext('the sheet offers privacy at creation').toBeTruthy();
+      choice.click();
+      await settle();
+
+      const name = fixture.nativeElement.querySelector('input[aria-label="New list name"]') as HTMLInputElement;
+      name.value = 'Gifts';
+      name.dispatchEvent(new Event('input'));
+      await settle();
+      (fixture.nativeElement.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+      await settle();
+
+      expect(addList).toHaveBeenCalledWith('Gifts', true);
+
+      // Reopening starts from shared again.
+      (fixture.nativeElement.querySelector('button[aria-label="New list"]') as HTMLButtonElement).click();
+      await settle();
+      expect((fixture.nativeElement.querySelector('input[type="checkbox"]') as HTMLInputElement).checked)
+        .withContext("the next list does not inherit the last one's privacy")
+        .toBeFalse();
+    });
+
+    it("withholds the privacy toggle on somebody else's list", async () => {
+      // F-106: a control the policy would refuse is withdrawn, not disabled and
+      // left to fail. RLS restricts the update to the creator either way.
+      await setup([{ id: 'l1', name: 'Theirs', createdBy: 'u2', isPrivate: false, items: [] }]);
+      await openList('Theirs');
+      expect(fixture.nativeElement.textContent).not.toContain('Make it only mine');
+    });
+
+    it('offers it on your own', async () => {
+      await setup([{ id: 'l1', name: 'Mine', createdBy: 'me', isPrivate: false, items: [] }]);
+      await openList('Mine');
+      expect(fixture.nativeElement.textContent).toContain('Make it only mine');
+    });
+
+    it('says what the toggle will do, not what the list currently is', async () => {
+      await setup([{ id: 'l1', name: 'Gifts', createdBy: 'me', isPrivate: true, items: [] }]);
+      await openList('Gifts');
+      expect(fixture.nativeElement.textContent).toContain('Share with the trip');
+      expect(fixture.nativeElement.textContent).not.toContain('Make it only mine');
+    });
+  });
+
   it('expands and collapses from the header', async () => {
     await setup([
-      { id: 'l1', name: 'General', createdBy: 'me', items: [item({ id: 'i1', name: 'charcoal', assignedTo: 'me' })] },
+      { id: 'l1', name: 'General', createdBy: 'me', isPrivate: false, items: [item({ id: 'i1', name: 'charcoal', assignedTo: 'me' })] },
     ]);
 
     expand('General');
@@ -1156,7 +1242,7 @@ describe('ShoppingTabComponent', () => {
     }
 
     function listWithNamed(...items: ShoppingItem[]): ShoppingList {
-      return { id: 'l1', name: 'General', createdBy: 'me', items };
+      return { id: 'l1', name: 'General', createdBy: 'me', isPrivate: false, items };
     }
 
     it('the quantity editor stays inside the card, with the item name readable', async () => {

@@ -18,7 +18,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.15"
+    PostgrestVersion: "14.17"
   }
   public: {
     Tables: {
@@ -1396,6 +1396,7 @@ export type Database = {
           created_by: string
           experience_id: string
           id: string
+          is_private: boolean
           name: string
         }
         Insert: {
@@ -1403,6 +1404,7 @@ export type Database = {
           created_by: string
           experience_id: string
           id?: string
+          is_private?: boolean
           name: string
         }
         Update: {
@@ -1410,6 +1412,7 @@ export type Database = {
           created_by?: string
           experience_id?: string
           id?: string
+          is_private?: boolean
           name?: string
         }
         Relationships: [
@@ -1660,6 +1663,10 @@ export type Database = {
         Returns: undefined
       }
       bump_funnel_counter: { Args: { p_event: string }; Returns: undefined }
+      can_access_list: {
+        Args: { target_list_id: string; target_user_id: string }
+        Returns: boolean
+      }
       claim_travel_seat: { Args: { p_plan_id: string }; Returns: undefined }
       create_expense: {
         Args: {
@@ -1709,10 +1716,6 @@ export type Database = {
         Args: { target_item_id: string; target_user_id: string }
         Returns: boolean
       }
-      is_list_experience_member: {
-        Args: { target_list_id: string; target_user_id: string }
-        Returns: boolean
-      }
       itinerary_feed_token: {
         Args: { p_experience_id: string }
         Returns: string
@@ -1730,6 +1733,7 @@ export type Database = {
         }[]
       }
       mark_split_paid: { Args: { p_split_id: string }; Returns: undefined }
+      migration_gap: { Args: { p_versions: string[] }; Returns: Json }
       normalize_search_email: { Args: { email: string }; Returns: string }
       nudge_travel_plans: {
         Args: {

@@ -1090,6 +1090,12 @@ create table shopping_lists (
   experience_id uuid not null references experiences (id) on delete cascade,
   created_by uuid not null references profiles (id),
   name text not null,
+  -- A list only its creator can see, items included. NO admin exception (owner
+  -- decision 2026-08-25, "private means private"): a privacy control that
+  -- quietly does not apply to somebody tells the user something false.
+  -- Enforcement is can_access_list(), not this column — hiding the row alone
+  -- would leave the ITEMS readable by every member.
+  is_private boolean not null default false,
   created_at timestamptz not null default now(),
   constraint shopping_lists_name_length check (char_length(name) <= 80),
   constraint shopping_lists_name_not_blank check (btrim(name) <> '')
@@ -1152,33 +1158,38 @@ create index shopping_items_assigned_idx on shopping_items (assigned_to);
 --    same question about an arbitrary user — an item must not be assignable
 --    to a stranger, because assignment triggers a notification and would
 --    otherwise be a spam vector into any profile id.
-create function public.is_list_experience_member(target_list_id uuid, target_user_id uuid)
+create function public.can_access_list(target_list_id uuid, target_user_id uuid)
 returns boolean
 language sql
 security definer set search_path = public
 stable
-as $$
+as $
   select exists (
     select 1
     from shopping_lists sl
     join experience_members em on em.experience_id = sl.experience_id
     where sl.id = target_list_id
       and em.user_id = target_user_id
+      and (sl.is_private is false or sl.created_by = target_user_id)
   );
-$$;
+$;
 -- F-283: the pair both siblings carry. NOT covered by ACCEPTED.md's helper
 -- entry, which accepts the omission only for is_experience_member and
 -- is_experience_admin — those answer solely about auth.uid() and are inert to
 -- anon, while this one takes an explicit target_user_id and so is a live
--- membership oracle: a list id plus a user id discloses that user's membership
--- of the list's experience, bypassing the roster-read policy.
-revoke execute on function public.is_list_experience_member(uuid, uuid) from public, anon;
-grant execute on function public.is_list_experience_member(uuid, uuid) to authenticated;
+-- oracle: a list id plus a user id discloses that user's membership of the
+-- list's experience — and, since private lists, whether they can see a given
+-- one — bypassing the roster-read policy.
+revoke execute on function public.can_access_list(uuid, uuid) from public, anon;
+grant execute on function public.can_access_list(uuid, uuid) to authenticated;
 
 -- Policies.
 create policy "members can view shopping lists"
   on shopping_lists for select to authenticated
-  using (is_experience_member(experience_id));
+  using (
+    is_experience_member(experience_id)
+    and (is_private is false or created_by = auth.uid())
+  );
 create policy "members can create shopping lists"
   on shopping_lists for insert to authenticated
   with check (is_experience_member(experience_id) and created_by = auth.uid());
@@ -1198,29 +1209,29 @@ create policy "creator can delete their shopping list"
 
 create policy "members can view shopping items"
   on shopping_items for select to authenticated
-  using (is_list_experience_member(list_id, auth.uid()));
+  using (can_access_list(list_id, auth.uid()));
 create policy "members can add shopping items"
   on shopping_items for insert to authenticated
   with check (
-    is_list_experience_member(list_id, auth.uid())
+    can_access_list(list_id, auth.uid())
     and added_by = auth.uid()
     -- The anti-spam check described above.
-    and (assigned_to is null or is_list_experience_member(list_id, assigned_to))
+    and (assigned_to is null or can_access_list(list_id, assigned_to))
   );
 -- "Members can update" reads broad; the UPDATE column grant below narrows it
 -- to name and assigned_to. checked_at/checked_by move only through the RPC.
 create policy "members can update shopping items"
   on shopping_items for update to authenticated
-  using (is_list_experience_member(list_id, auth.uid()))
+  using (can_access_list(list_id, auth.uid()))
   with check (
-    is_list_experience_member(list_id, auth.uid())
-    and (assigned_to is null or is_list_experience_member(list_id, assigned_to))
+    can_access_list(list_id, auth.uid())
+    and (assigned_to is null or can_access_list(list_id, assigned_to))
   );
 -- List-scoped, so it takes the same helper its SELECT/INSERT/UPDATE siblings
 -- use rather than reaching for experience_id it does not have (F-324).
 create policy "adder can delete their shopping item"
   on shopping_items for delete to authenticated
-  using (added_by = auth.uid() and is_list_experience_member(list_id, auth.uid()));
+  using (added_by = auth.uid() and can_access_list(list_id, auth.uid()));
 
 -- The column pin. Direct UPDATE may touch name and assignment, nothing
 --    else — list_id and added_by stay immutable to the client role, and the
@@ -1248,7 +1259,7 @@ begin
     raise exception 'Item not found';
   end if;
 
-  if not is_list_experience_member(v_item.list_id, auth.uid()) then
+  if not can_access_list(v_item.list_id, auth.uid()) then
     raise exception 'Not a member of this experience';
   end if;
 
@@ -1517,7 +1528,9 @@ $$;
 -- subquery inside a policy is itself subject to the referenced table's RLS, so
 -- a plain `select ... from ideas` in a policy would rebuild the very
 -- dependency F-193 removes, one level down. Shaped after
--- is_list_experience_member() above, which solved this for shopping lists.
+-- can_access_list() above (is_list_experience_member until private lists
+-- landed) — the same membership join; that one carries a privacy clause on top,
+-- which ideas have no equivalent of.
 create function public.is_idea_experience_member(target_idea_id uuid, target_user_id uuid)
 returns boolean
 language sql
