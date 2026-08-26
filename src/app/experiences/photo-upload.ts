@@ -1,11 +1,23 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../core/database.types';
 import { FULL_IMAGE, THUMBNAIL, downscaleImage } from './image-downscale';
+import { readTakenAt } from './image-metadata';
 
 /** The two objects one photo becomes in storage, ready for a `media` row. */
 export interface PreparedPhoto {
   readonly storagePath: string;
   readonly thumbPath: string | null;
+  /** From the file's own EXIF, or null when it does not say — the ordinary case. */
+  readonly takenAt: Date | null;
+  /**
+   * Oriented, as stored — free from the decode the downscale had to do anyway.
+   *
+   * NULL when the encoder failed and the original was uploaded instead: that
+   * path never produced a decoded bitmap, so there is nothing to report and
+   * guessing from the file would be a different number than the stored pixels.
+   */
+  readonly width: number | null;
+  readonly height: number | null;
 }
 
 export type PhotoUploadResult =
@@ -42,6 +54,14 @@ export async function uploadPhotoObjects(
   experienceId: string,
 ): Promise<PhotoUploadResult> {
   try {
+    // BEFORE the downscale, and the ordering is the whole point: the canvas
+    // re-encode strips EXIF — GPS included — as one of the three properties it
+    // deliberately provides. Reading the one field we want here and carrying it
+    // forward keeps the stored file stripped, so nothing rides along by
+    // accident. Never fatal: a photo whose metadata will not parse is still a
+    // photo, and null is what every row held before this existed.
+    const takenAt = await readTakenAt(file);
+
     // Re-encode before upload: a phone photo stored at full resolution is
     // ~17× the bytes of the 1600px variant, and the timeline paints it into
     // a ~113px grid cell either way (F-164).
@@ -86,7 +106,14 @@ export async function uploadPhotoObjects(
       }
     }
 
-    return { kind: 'prepared', storagePath, thumbPath };
+    return {
+      kind: 'prepared',
+      storagePath,
+      thumbPath,
+      takenAt,
+      width: encoded ? downscaled.width : null,
+      height: encoded ? downscaled.height : null,
+    };
   } catch {
     return { kind: 'failed' };
   }

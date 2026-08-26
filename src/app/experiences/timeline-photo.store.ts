@@ -44,6 +44,12 @@ interface MediaRow {
   uploaded_by: string;
   created_at: string;
   media_type: string;
+  /** From the file's EXIF; null for video, screenshots and every older row. */
+  taken_at: string | null;
+  /** coalesce(taken_at, created_at), generated. The order AND the cursor. */
+  sort_at: string;
+  width: number | null;
+  height: number | null;
 }
 
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
@@ -101,6 +107,15 @@ type UploadOutcome =
       readonly storagePath: string;
       readonly thumbPath: string | null;
       readonly mediaType: 'photo' | 'video';
+      /**
+       * Capture time and size, for photos that carried them. Video gets neither:
+       * there is no re-encode on that path to decode from, and its container
+       * keeps metadata somewhere EXIF parsing cannot reach. Both fall back at
+       * the database — sort_at coalesces to the upload time.
+       */
+      readonly takenAt: Date | null;
+      readonly width: number | null;
+      readonly height: number | null;
     }
   /**
    * The browser could not decode it — HEIC outside Safari, a corrupt file, or
@@ -324,11 +339,21 @@ export class TimelinePhotoStore {
   readonly loadingMore = signal(false);
 
   /** Raw DB `created_at` of the oldest loaded photo — the paging cursor. */
-  private oldestCreatedAt: string | null = null;
+  /**
+   * The keyset cursor: the sort_at of the oldest row loaded.
+   *
+   * It follows the ORDER BY, and has to. Paging on created_at while ordering by
+   * sort_at compares upload times against a capture-ordered list, which skips
+   * and repeats rows at every page boundary — a bug invisible on page one.
+   */
+  private oldestSortAt: string | null = null;
 
   // media_type joins the select, and NO query filters on it any more: the
   // timeline is one chronological stream of photos and videos (F-140).
-  private readonly MEDIA_SELECT = 'id, storage_path, thumb_path, caption, uploaded_by, created_at, media_type';
+  // sort_at is selected because it is the CURSOR, not because anything
+  // renders it: paging reads it off the last row of each page.
+  private readonly MEDIA_SELECT =
+    'id, storage_path, thumb_path, caption, uploaded_by, created_at, media_type, taken_at, sort_at, width, height';
 
   private readonly refreshGate = new RefreshGate(() => void this.loadPhotos());
 
@@ -389,7 +414,7 @@ export class TimelinePhotoStore {
         .from('media')
         .select(this.MEDIA_SELECT)
         .eq('experience_id', experience.id)
-        .order('created_at', { ascending: false })
+        .order('sort_at', { ascending: false })
         .limit(limit),
     );
 
@@ -412,7 +437,7 @@ export class TimelinePhotoStore {
 
     this.allPhotos.set(signed);
     this.hasMore.set(page.hasOlder);
-    this.oldestCreatedAt = page.rows.at(-1)?.created_at ?? null;
+    this.oldestSortAt = page.rows.at(-1)?.sort_at ?? null;
     this.photosLoading.set(false);
     this.everLoaded = true;
     this.photosLoadFailed.set(false);
@@ -436,20 +461,20 @@ export class TimelinePhotoStore {
   /** Pages older photos in, appending to the grid. */
   async loadMore(): Promise<void> {
     const experience = this.context.experience;
-    if (!experience || !this.hasMore() || this.loadingMore() || !this.oldestCreatedAt) {
+    if (!experience || !this.hasMore() || this.loadingMore() || !this.oldestSortAt) {
       return;
     }
 
     this.loadingMore.set(true);
     try {
-      const cursor = this.oldestCreatedAt;
+      const cursor = this.oldestSortAt;
       const page = await fetchPage<MediaRow>((limit) =>
         this.supabase.client
           .from('media')
           .select(this.MEDIA_SELECT)
           .eq('experience_id', experience.id)
-            .lt('created_at', cursor)
-          .order('created_at', { ascending: false })
+            .lt('sort_at', cursor)
+          .order('sort_at', { ascending: false })
           .limit(limit),
       );
 
@@ -468,7 +493,7 @@ export class TimelinePhotoStore {
 
       this.allPhotos.update((existing) => [...existing, ...signed]);
       this.hasMore.set(page.hasOlder);
-      this.oldestCreatedAt = page.rows.at(-1)?.created_at ?? this.oldestCreatedAt;
+      this.oldestSortAt = page.rows.at(-1)?.sort_at ?? this.oldestSortAt;
     } finally {
       this.loadingMore.set(false);
     }
@@ -587,6 +612,11 @@ export class TimelinePhotoStore {
             storage_path: outcome.storagePath,
             thumb_path: outcome.thumbPath,
             media_type: outcome.mediaType,
+            // toISOString, not the Date: PostgREST wants a string, and null
+            // here is the ordinary case rather than a failure.
+            taken_at: outcome.takenAt?.toISOString() ?? null,
+            width: outcome.width,
+            height: outcome.height,
           })),
         );
 
@@ -696,7 +726,11 @@ export class TimelinePhotoStore {
         }
       }
 
-      return { kind: 'prepared', storagePath, thumbPath, mediaType: 'video' };
+      // Video carries no capture time or dimensions here: its metadata lives in
+      // container atoms rather than EXIF, and the poster path never decodes the
+      // file itself. sort_at falls back to the upload time, which is what every
+      // video had before.
+      return { kind: 'prepared', storagePath, thumbPath, mediaType: 'video', takenAt: null, width: null, height: null };
     } catch {
       return { kind: 'failed' };
     } finally {

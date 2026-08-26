@@ -268,9 +268,30 @@ create table media (
   thumb_path text,
   media_type text not null check (media_type in ('photo', 'video')),
   caption text,
+  -- When the photo was TAKEN, read from its own EXIF before the upload
+  -- re-encodes it away (image-metadata.ts). Null is ordinary and permanent for
+  -- video, screenshots, HEIC and every row predating capture. Unwritten until
+  -- 2026-08-26, which is why "chronological" meant upload order for as long as
+  -- it did (F-056).
   taken_at timestamptz,
+  -- Oriented pixel size. Free at capture: downscaleImage already decodes and
+  -- returns them. Lets the VIEWER reserve its box rather than reflow; the grid
+  -- is aspect-square and needs neither.
+  width integer,
+  height integer,
+  -- What "chronological" means, as a real column rather than an expression.
+  -- The timeline pages with a keyset cursor and PostgREST cannot filter on an
+  -- expression, so ordering by coalesce(...) directly would order correctly and
+  -- skip or repeat rows at every page boundary. Generated and stored, so it
+  -- cannot drift from its inputs and needed no backfill.
+  -- NOT NULL because it provably cannot be: created_at is NOT NULL, so the
+  -- coalesce has no null case. Postgres does not infer that for a generated
+  -- column, and without saying it every consumer carried a dead null branch.
+  sort_at timestamptz generated always as (coalesce(taken_at, created_at)) stored not null,
   created_at timestamptz not null default now(),
-  constraint media_caption_length check (caption is null or char_length(caption) <= 500)
+  constraint media_caption_length check (caption is null or char_length(caption) <= 500),
+  constraint media_width_positive check (width is null or width > 0),
+  constraint media_height_positive check (height is null or height > 0)
 );
 
 -- Deleting a comment is a soft delete (see delete_comment() below): the row
@@ -4506,6 +4527,11 @@ create index chat_messages_experience_created_idx
 -- .eq('experience_id').eq('media_type','photo').order('created_at')
 create index media_experience_type_created_idx
   on media (experience_id, media_type, created_at);
+
+-- .eq('experience_id').order('sort_at').lt('sort_at', cursor) — the timeline's
+-- real shape since capture time started deciding the order.
+create index media_experience_sort_idx
+  on media (experience_id, sort_at desc);
 
 -- .eq('media_id').order('created_at'); also covers the media_id cascade.
 create index comments_media_created_idx on comments (media_id, created_at);

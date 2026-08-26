@@ -1084,34 +1084,43 @@ export type Database = {
           caption: string | null
           created_at: string
           experience_id: string
+          height: number | null
           id: string
           media_type: string
+          sort_at: string
           storage_path: string
           taken_at: string | null
           thumb_path: string | null
           uploaded_by: string
+          width: number | null
         }
         Insert: {
           caption?: string | null
           created_at?: string
           experience_id: string
+          height?: number | null
           id?: string
           media_type: string
+          sort_at?: string
           storage_path: string
           taken_at?: string | null
           thumb_path?: string | null
           uploaded_by: string
+          width?: number | null
         }
         Update: {
           caption?: string | null
           created_at?: string
           experience_id?: string
+          height?: number | null
           id?: string
           media_type?: string
+          sort_at?: string
           storage_path?: string
           taken_at?: string | null
           thumb_path?: string | null
           uploaded_by?: string
+          width?: number | null
         }
         Relationships: [
           {
