@@ -31,7 +31,7 @@ describe('NotificationsService (F-143)', () => {
     del = jasmine.createSpy('delete').and.callFake(() => ({ eq: () => Promise.resolve(deleteResult) }));
 
     const from = () => ({
-      select: () => ({ order: () => Promise.resolve({ data: initial, error: null }) }),
+      select: () => ({ order: () => ({ limit: () => Promise.resolve({ data: initial, error: null }) }) }),
       update,
       delete: del,
     });

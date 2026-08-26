@@ -190,7 +190,7 @@ describe('push delivery (WP-A2)', () => {
               client: {
                 from: () => ({
                   select: () => ({
-                    order: () => Promise.resolve({ data: [row('n1', 'friend'), row('n2', 'foe'), row('n3', null)], error: null }),
+                    order: () => ({ limit: () => Promise.resolve({ data: [row('n1', 'friend'), row('n2', 'foe'), row('n3', null)], error: null }) }),
                   }),
                 }),
               },

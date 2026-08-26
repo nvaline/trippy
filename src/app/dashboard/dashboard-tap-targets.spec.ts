@@ -23,8 +23,9 @@ import { PushService } from '../core/push.service';
  *
  * It covers the dashboard because that is the surface this harness can build.
  * The other F-227 sites — photo-detail reactions, the invite modal's friend
- * picker — need their own harnesses; when one exists, the `assertAllTargets`
- * shape below is what it should reuse.
+ * picker — need their own harnesses; when one exists, the shape below is what
+ * it should reuse. `activity-tap-targets.spec.ts` is the first that did, when
+ * the notification controls moved off this screen.
  *
  * 44 px is the WCAG 2.5.5 / Apple HIG floor, and it now has no exemptions:
  * the shared primary button was 36 px at 36 sites when this spec first ran
@@ -107,9 +108,10 @@ describe('DashboardComponent — tap targets meet the 44 px floor', () => {
     // Guards the spec itself: if a stub change empties the dashboard, every
     // assertion below passes vacuously and the floor stops being enforced.
     const names = measuredControls().map((c) => c.name);
-    expect(names).toContain('Mark all read');
-    expect(names).toContain('Mark read');
-    expect(names.some((n) => n.startsWith('Dismiss notification'))).toBeTrue();
+    // The notification controls used to be measured here. They live on Activity
+    // now, and so do their assertions — see activity-tap-targets.spec.ts. They
+    // were moved rather than dropped: deleting them would have retired the
+    // floor for the destructive control F-227 was written about.
     expect(names).toContain('Accept');
     // The FAB (design 6a): measured deliberately, not incidentally — it is the
     // only way to create an experience from this screen now.
@@ -135,17 +137,6 @@ describe('DashboardComponent — tap targets meet the 44 px floor', () => {
           tooSmall.map((c) => `"${c.name}" ${c.width.toFixed(1)}×${c.height.toFixed(1)}`).join(', '),
       )
       .toEqual([]);
-  });
-
-  it('keeps the destructive dismiss at least as large as its neighbour', () => {
-    // The specific mis-tap F-227 called out: dismiss *destroys* the
-    // notification and sits one gap away from the harmless "Mark read".
-    const controls = measuredControls();
-    const dismiss = controls.find((c) => c.name.startsWith('Dismiss notification'))!;
-    const markRead = controls.find((c) => c.name === 'Mark read')!;
-
-    expect(dismiss.width).toBeGreaterThanOrEqual(MIN_TAP_TARGET_PX);
-    expect(dismiss.height).toBeGreaterThanOrEqual(markRead.height);
   });
 
 });
