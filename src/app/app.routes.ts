@@ -147,6 +147,12 @@ export const routes: Routes = [
     loadComponent: () => import('./map/map.component').then((m) => m.MapComponent),
   },
   {
+    path: 'notifications',
+    title: 'Activity · trippy',
+    canActivate: [authGuard],
+    loadComponent: () => import('./activity/activity.component').then((m) => m.ActivityComponent),
+  },
+  {
     path: 'friends',
     title: 'Friends · trippy',
     canActivate: [authGuard],

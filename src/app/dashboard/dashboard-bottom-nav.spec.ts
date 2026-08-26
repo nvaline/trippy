@@ -76,14 +76,23 @@ describe('DashboardComponent — bottom nav and FAB', () => {
     return fixture.nativeElement.querySelector('button[aria-label="New experience"]') as HTMLButtonElement;
   }
 
-  it('offers exactly Calendar, Map and Friends — no Home, because this screen is home', async () => {
+  it('offers exactly Calendar, Map, Friends and Activity — no Home, because this screen is home', async () => {
     await setup();
 
+    // Activity joined when notifications moved off this page. The list is
+    // asserted EXACTLY rather than by containment, so a fifth item cannot be
+    // added without someone deciding a four-item bar should become five.
     const links = navLinks();
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/calendar', '/map', '/friends']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/calendar',
+      '/map',
+      '/friends',
+      '/notifications',
+    ]);
     expect(nav().textContent).toContain('Calendar');
     expect(nav().textContent).toContain('Map');
     expect(nav().textContent).toContain('Friends');
+    expect(nav().textContent).toContain('Activity');
     expect(nav().textContent).not.toContain('Home');
   });
 
