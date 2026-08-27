@@ -74,6 +74,19 @@ data point (2026-08-04, one Gmail inbox) was explicitly recorded as "encouraging
 Outlook is the provider that usually decides these things. **No amount of green DNS would have told
 you.**
 
+And it came back (2026-08-27): Yahoo and Hotmail filing the confirmation mail as spam with
+`check:dns` at 7/7 — F-168 `regressed`. The outcome half now has one lever this repo controls:
+**the link domain**. The mail is From `itrippy.net`; its only link pointed at `supabase.co`, whose
+reputation is shared with every project hosted there, and which Yahoo and Microsoft score. Since
+2026-08-27 the Confirm-signup template links to `/auth/confirm` on our own origin with a
+`{{ .TokenHash }}` (`docs/areas/auth-boundary.md` has the contract and the rollout order). What the
+lever cannot move is domain reputation — a domain registered this month, tiny volume, Resend's
+shared SES pool — and the proof is still a real send to a real Yahoo and a real Hotmail inbox.
+If it still lands in junk, the raw headers are the evidence: `X-Forefront-Antispam-Report`'s
+`SCL:`/`SFV:` values separate a content verdict from a sender-reputation one. Owner-side and in no
+file here: Resend click/open tracking must stay **off** for `itrippy.net` (a tracking rewrite is a
+second link-domain mismatch), a sender display name, and Yahoo's Sender Hub feedback loop.
+
 Same shape for inbound: F-270 stayed open for a day after MX resolved, and closed only on a real
 message seen to arrive. An SMTP `RCPT TO` probe cannot substitute from here — outbound port 25 has
 no TCP handshake on this machine (Gmail's MX included), a local block.

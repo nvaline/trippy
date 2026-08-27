@@ -117,5 +117,9 @@ for the current measured state.
 - [L2501](2026-08.md#L2501) — Run 2026-08-09, for the first time from this machine
 - [L2510](2026-08.md#L2510) — Migration parity IS verified as of 2026-08-09
 - [L2541](2026-08.md#L2541) — The live site is current again as of 2026-08-09
+- [L2559](2026-08.md#L2559) — 2026-08-27: emailed links land on /auth/confirm, because Yahoo and Hotmail were filing the confirmation mail as spa…
+- [L2601](2026-08.md#L2601) — Proven on dev without sending a mail — npm run audit:e2e:email-confirm, 12/12
+- [L2612](2026-08.md#L2612) — The rollout order is the inverse of the migration rule, and it is now a House rule
+- [L2620](2026-08.md#L2620) — What this does not claim. Domain reputation — a domain registered this month, tiny volume,
 
-_106 entries across 1 log file(s)._
+_110 entries across 1 log file(s)._

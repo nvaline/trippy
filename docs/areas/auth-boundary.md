@@ -22,7 +22,8 @@ Non-loopback lookalikes are correctly rejected — `http://evil.localhost:4200/x
 **Why this is F-134 rather than a curiosity:** the publishable key ships in the bundle, so anyone can
 `POST /auth/v1/recover` for a known address with a loopback `redirect_to` and have GoTrue mail that
 person a real recovery link pointed at 127.0.0.1. What bounds it is the fragment (below), not the
-allow-list.
+allow-list — for a template still using `{{ .ConfirmationURL }}`. The Confirm-signup template no
+longer does (2026-08-27, next section), and that changes what rule 3 can deliver.
 
 ## Rules 3 and 4 are one branch of upstream source
 
@@ -51,6 +52,39 @@ v2.195.0 or in current master. Three consequences worth not rediscovering:
   fragments never reach a server. So exploitation needs a loopback service serving JavaScript that
   reads `location.hash`, i.e. code execution on the victim's machine or a local account on a machine
   they share; a port that merely logs requests captures nothing.
+
+## Email links land on the app (2026-08-27), which changes what rule 3 can reach
+
+The Confirm-signup template no longer uses `{{ .ConfirmationURL }}`. It links to
+`{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next={{ .RedirectTo }}`, and
+`ConfirmEmailComponent` (`src/app/auth/confirm-email.component.ts`) exchanges the hash with
+`verifyOtp` — a POST from our JavaScript, on our origin. It shipped because Yahoo and Hotmail were
+filing the mail as spam with every DNS record green, and the link's domain (`supabase.co`) was the
+one content signal in our control; `docs/areas/dns-deliverability.md` has that half. Two things
+follow for *this* boundary:
+
+- **GoTrue never redirects.** The `redirect_to` an attacker can put on a `/signup` or `/recover`
+  request reaches the page only as `next`, and `sameOriginPath()` (`src/app/auth/return-url.ts`)
+  reduces it to a same-origin path against `AuthService.authWebOrigin()` — the same pin every auth
+  email is constructed with — before `safeReturnUrl` runs on what survives. So for every template
+  switched to `TokenHash`, rule 3's loopback admission has nothing to deliver: the token is consumed
+  on `itrippy.net` and the destination is at most a path. The security lane should re-read F-134's
+  `ACCEPTED.md` entry once the recovery template also switches.
+- **The fragment-error path stays.** Links sent before a template switched still point at
+  `/verify` and still work; `authErrorFromUrl` and the guards' `error_description` handling cover
+  them, and cover the Reset-password template until it too switches
+  (`…&type=recovery&next={{ .RedirectTo }}` — `/reset-password` already renders its form on a live
+  session, so that switch needs no code).
+
+`type` is whitelisted (`email`, `signup`, `recovery`) before `verifyOtp` is called. The exchange,
+its once-only property, and the refusal of a signup hash presented as `recovery` are proven on dev
+with no mail by `npm run audit:e2e:email-confirm`, which gets the same `hashed_token` the template
+embeds from the service role's `generateLink`.
+
+**The rollout order is the inverse of the migration rule:** the route deploys first, the dashboard
+template switches second. A template pointing at a route that is not live sends every new link to
+the `**` redirect with its token dropped. Templates are dashboard-only and `check:auth` cannot see
+them, so keep dev's identical to production's.
 
 ## The boundary is deterministic, not drifting
 
