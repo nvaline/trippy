@@ -62,7 +62,7 @@ test('invite tokens are not crawlable', () => {
 });
 
 test('the signed-in surfaces are disallowed', () => {
-  for (const path of ['/dashboard', '/profile', '/experiences/', '/reset-password']) {
+  for (const path of ['/dashboard', '/profile', '/experiences/', '/reset-password', '/auth/']) {
     assert.ok(
       disallowed.includes(path),
       `robots.txt does not Disallow ${path}`,

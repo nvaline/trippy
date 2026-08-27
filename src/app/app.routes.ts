@@ -48,6 +48,21 @@ export const routes: Routes = [
       import('./auth/reset-password.component').then((m) => m.ResetPasswordComponent),
   },
   {
+    // Where an emailed link lands since 2026-08-27: the Confirm-signup
+    // template links here with a `token_hash` instead of to GoTrue's `/verify`
+    // on supabase.co, so the link's domain matches the sender's and a mail
+    // scanner's GET consumes nothing (see AuthService.verifyEmailLink).
+    //
+    // Deliberately unguarded, for reset-password's reason: a guard
+    // short-circuits on a live session, and the component owns the decision
+    // between verifying, failed and "open your link". `scripts/invite-route.test.mjs`
+    // fails if a guard appears here.
+    path: 'auth/confirm',
+    title: 'Confirming your email · trippy',
+    loadComponent: () =>
+      import('./auth/confirm-email.component').then((m) => m.ConfirmEmailComponent),
+  },
+  {
     path: 'dashboard',
     title: 'Your experiences · trippy',
     canActivate: [authGuard],

@@ -72,7 +72,8 @@
     "audit:e2e:push-health": "node audit/probes/suites/push-health-e2e.mjs",
     "audit:e2e:receipt-scan": "node audit/probes/suites/receipt-scan-e2e.mjs",
     "deploys:today": "node scripts/deploys-today.mjs",
-    "audit:e2e:private-lists": "node audit/probes/suites/private-lists-e2e.mjs"
+    "audit:e2e:private-lists": "node audit/probes/suites/private-lists-e2e.mjs",
+    "audit:e2e:email-confirm": "node audit/probes/suites/email-confirm-e2e.mjs"
   },
   "dependencies": {
     "@angular/common": "^21.2.19",

@@ -28,6 +28,10 @@ const BY_CODE: Record<string, string> = {
   email_address_invalid: 'That email address was rejected by our mail provider.',
   over_request_rate_limit: 'Too many attempts — wait a few minutes and try again.',
   over_email_send_rate_limit: 'Too many attempts — wait a few minutes and try again.',
+  // An emailed link's token_hash, exchanged at /auth/confirm: GoTrue answers
+  // 403 otp_expired for both an expired hash and one already used, and the
+  // user's next step is the same either way — get a fresh link.
+  otp_expired: 'This link has expired or was already used.',
   // Supabase's "Secure password change" setting refuses updateUser({password})
   // unless the session is recent. The in-app current-password field usually
   // gets there first; this is what the user sees when it doesn't (F-131).

@@ -27,6 +27,7 @@ Disallow: /friends
 # These carry single-use tokens from an email. Same class as /join/.
 Disallow: /reset-password
 Disallow: /forgot-password
+Disallow: /auth/
 
 # Everything else is deliberately crawlable: / , /login, /signup, /privacy and
 # /terms. The legal pages in particular MUST stay reachable — a store listing
