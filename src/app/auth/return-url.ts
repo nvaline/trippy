@@ -77,6 +77,39 @@ export function isInviteReturnUrl(raw: string | null | undefined): boolean {
   return /^\/join\/[^/]+$/.test(path);
 }
 
+/**
+ * Narrows an ABSOLUTE URL that must be on `origin` to a rooted path — the
+ * `next` parameter an emailed link carries into `/auth/confirm`.
+ *
+ * `{{ .RedirectTo }}` in an email template is the `emailRedirectTo` the client
+ * sent, verbatim: an absolute URL, and one GoTrue admits for any loopback IP
+ * literal regardless of the allow-list (F-134). So the value arriving here may
+ * be `http://127.0.0.1:8080/x`, from a signup someone else initiated for this
+ * address. Two steps: the origin must be exactly the one the link was pinned
+ * to, and what survives is then `safeReturnUrl`'d like every other returnUrl,
+ * so the userinfo, backslash and fragment rejections apply after the strip as
+ * well. A rooted path with no origin resolves onto `origin` and passes to the
+ * second step unchanged, so a template carrying a relative value still works.
+ *
+ * Falls back rather than throwing, for `safeReturnUrl`'s reason: the token was
+ * just exchanged, the person is signed in, and refusing to land them anywhere
+ * because someone else crafted the link would be the wrong trade.
+ */
+export function sameOriginPath(raw: string | null | undefined, origin: string): string {
+  if (!raw) {
+    return DEFAULT_RETURN_URL;
+  }
+  try {
+    const resolved = new URL(raw, origin);
+    if (resolved.origin !== origin) {
+      return DEFAULT_RETURN_URL;
+    }
+    return safeReturnUrl(`${resolved.pathname}${resolved.search}`);
+  } catch {
+    return DEFAULT_RETURN_URL;
+  }
+}
+
 export function safeReturnUrl(raw: string | null | undefined): string {
   if (!raw || STRIPPED_BY_BROWSERS.test(raw) || raw.includes('\\')) {
     return DEFAULT_RETURN_URL;

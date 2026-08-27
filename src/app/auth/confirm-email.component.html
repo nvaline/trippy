@@ -1,0 +1,84 @@
+<div class="min-h-screen bg-white dark:bg-gray-950 flex flex-col justify-center px-8">
+  <div class="max-w-sm mx-auto w-full">
+    <app-brand-mark size="md" class="mb-4" />
+
+    @switch (state()) {
+      @case ('verifying') {
+        <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Confirming your email…</h1>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mt-3" aria-live="polite">
+          One moment — this signs you in.
+        </p>
+      }
+      @case ('failed') {
+        <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">This link didn't work</h1>
+        <p role="alert" class="text-sm text-rose-600 dark:text-rose-400 mt-3">{{ error() }}</p>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mt-3">
+          Links expire, and each one can only be used once.
+        </p>
+
+        @if (isRecovery) {
+          <a
+            routerLink="/forgot-password"
+            class="mt-6 block w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 text-center hover:bg-indigo-700 transition-colors"
+          >
+            Send a new link
+          </a>
+        } @else if (canResend) {
+          <!-- One way out, beside the refusal (F-240). The address is typed
+               rather than read from the link, which carries no email. -->
+          @if (resent()) {
+            <p role="alert" class="text-sm text-emerald-700 dark:text-emerald-400 mt-6">
+              Sent. Check your inbox for a fresh link — it sometimes lands in spam.
+            </p>
+          } @else {
+            <form [formGroup]="resendForm" (ngSubmit)="resend()" class="mt-6 space-y-3">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5" for="email">
+                  The email you signed up with
+                </label>
+                <input
+                  id="email"
+                  type="email"
+                  autocomplete="email"
+                  formControlName="email"
+                  class="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+                @if (resendForm.controls.email.invalid && resendForm.controls.email.touched) {
+                  <p role="alert" class="text-xs text-rose-600 mt-1">Enter the address you signed up with.</p>
+                }
+              </div>
+
+              @if (resendError(); as message) {
+                <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ message }}</p>
+              }
+
+              <button
+                type="submit"
+                [disabled]="resending()"
+                class="w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors disabled:opacity-60"
+              >
+                {{ resending() ? 'Sending…' : 'Send a new confirmation link' }}
+              </button>
+            </form>
+          }
+        }
+
+        <a routerLink="/login" class="block text-center text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mt-4">
+          &larr; Back to sign in
+        </a>
+      }
+      @case ('instructions') {
+        <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Open the link from your email</h1>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mt-3">
+          To finish, open the link we emailed you. It confirms your address and signs you in.
+        </p>
+        <a
+          routerLink="/login"
+          class="mt-6 block w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 text-center hover:bg-indigo-700 transition-colors"
+        >
+          Go to sign in
+        </a>
+      }
+    }
+  </div>
+</div>

@@ -66,6 +66,11 @@ const FORMS = [
   { file: 'auth/forgot-password.component.html', what: 'request a reset link', covered: AUTH },
   { file: 'auth/reset-password.component.html', what: 'set a new password', covered: AUTH },
   {
+    file: 'auth/confirm-email.component.html',
+    what: 'ask for a fresh confirmation link after a refused one',
+    covered: 'src/app/auth/confirm-email.component.spec.ts',
+  },
+  {
     file: 'experiences/new-experience.component.html',
     what: 'create an experience',
     covered: 'src/app/experiences/new-experience-rejection.spec.ts',

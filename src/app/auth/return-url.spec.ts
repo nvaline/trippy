@@ -1,4 +1,4 @@
-import { safeReturnUrl } from './return-url';
+import { safeReturnUrl, sameOriginPath } from './return-url';
 
 /**
  * Every rejected string here is a real way to change the host of
@@ -73,5 +73,57 @@ describe('safeReturnUrl', () => {
   it('keeps an @ inside a path, which is legal and harmless there', () => {
     // Only leading userinfo changes the host; a later @ is just a path char.
     expect(safeReturnUrl('/experiences/a@b')).toBe('/experiences/a@b');
+  });
+});
+
+/**
+ * The `next` parameter of an emailed link is `{{ .RedirectTo }}` — the
+ * ABSOLUTE `emailRedirectTo` the app sent, which GoTrue admits for any
+ * loopback literal regardless of the allow-list (F-134). So the origin check
+ * is the load-bearing line, and `safeReturnUrl`'s rejections must still apply
+ * to whatever survives it.
+ */
+describe('sameOriginPath', () => {
+  const ORIGIN = 'https://itrippy.net';
+
+  it('keeps the path and query of a link pinned to the origin', () => {
+    expect(sameOriginPath('https://itrippy.net/join/abc', ORIGIN)).toBe('/join/abc');
+    expect(sameOriginPath('https://itrippy.net/reset-password?returnUrl=%2Fjoin%2Fabc', ORIGIN)).toBe(
+      '/reset-password?returnUrl=%2Fjoin%2Fabc',
+    );
+    expect(sameOriginPath('https://itrippy.net/', ORIGIN)).toBe('/');
+  });
+
+  it('rejects every other origin, loopback included (F-134)', () => {
+    expect(sameOriginPath('http://127.0.0.1:8080/x', ORIGIN)).toBe('/dashboard');
+    expect(sameOriginPath('http://[::1]:8080/x', ORIGIN)).toBe('/dashboard');
+    expect(sameOriginPath('https://attacker.example/dashboard', ORIGIN)).toBe('/dashboard');
+    expect(sameOriginPath('https://itrippy.net.attacker.example/x', ORIGIN)).toBe('/dashboard');
+    // Same host is not the same origin: scheme and port both count.
+    expect(sameOriginPath('http://itrippy.net/x', ORIGIN)).toBe('/dashboard');
+    expect(sameOriginPath('https://itrippy.net:8443/x', ORIGIN)).toBe('/dashboard');
+  });
+
+  it('rejects the shapes that change the host once parsed', () => {
+    expect(sameOriginPath('https://itrippy.net@attacker.example/x', ORIGIN)).toBe('/dashboard');
+    expect(sameOriginPath('//attacker.example/x', ORIGIN)).toBe('/dashboard');
+    expect(sameOriginPath('/\\attacker.example', ORIGIN)).toBe('/dashboard');
+    expect(sameOriginPath('javascript:alert(1)', ORIGIN)).toBe('/dashboard');
+  });
+
+  it('accepts a rooted path with no origin, resolved onto the pinned one', () => {
+    expect(sameOriginPath('/dashboard?x=1', ORIGIN)).toBe('/dashboard?x=1');
+    expect(sameOriginPath('/join/abc', ORIGIN)).toBe('/join/abc');
+  });
+
+  it('drops fragments, which is where the old callback delivered its params', () => {
+    expect(sameOriginPath('https://itrippy.net/join/abc#access_token=x', ORIGIN)).toBe('/join/abc');
+  });
+
+  it('falls back on empty, missing and unparseable values', () => {
+    expect(sameOriginPath('', ORIGIN)).toBe('/dashboard');
+    expect(sameOriginPath(null, ORIGIN)).toBe('/dashboard');
+    expect(sameOriginPath(undefined, ORIGIN)).toBe('/dashboard');
+    expect(sameOriginPath('https://', ORIGIN)).toBe('/dashboard');
   });
 });

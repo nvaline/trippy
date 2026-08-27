@@ -303,6 +303,10 @@ searching a rule's own wording often will not hit. Per-feature rationale lives i
 
 - **The migration reaches production before the client does** (F-146). A client deployed first calls RPCs
   and reads columns that do not exist yet; the reverse only trails, which is the safe direction.
+- **An email template that points at a client route switches only after that route is live on
+  production** — the inverse of the rule above. A template pointing at a route that is not
+  deployed sends every new link to the `**` redirect with its token dropped (2026-08-27,
+  `/auth/confirm`; build log). Templates are dashboard-only and `check:auth` cannot see them.
 - **One realtime binding on an unpublished table silences the ENTIRE channel** (F-286), while
   `subscribe()` still reports `SUBSCRIBED`. Every bound table needs an `alter publication
   supabase_realtime add table` in `schema.sql`; a guard enforces it.

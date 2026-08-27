@@ -19,6 +19,21 @@ import { environment } from '../../environments/environment';
 const NATIVE_AUTH_WEB_ORIGIN = 'https://itrippy.net';
 
 /**
+ * The `type` an emailed link may carry into `/auth/confirm`, i.e. what the
+ * dashboard templates are allowed to emit: `email` (the Confirm-signup
+ * template, per Supabase's own example — GoTrue's `email` type matches a
+ * signup confirmation token), `signup` (its older spelling), and `recovery`
+ * (the Reset-password template, if and when it switches). Anything else in
+ * the URL is refused before `verifyOtp` is ever called.
+ */
+export type EmailLinkType = 'email' | 'signup' | 'recovery';
+const EMAIL_LINK_TYPES: readonly string[] = ['email', 'signup', 'recovery'];
+
+export function isEmailLinkType(value: string | null | undefined): value is EmailLinkType {
+  return typeof value === 'string' && EMAIL_LINK_TYPES.includes(value);
+}
+
+/**
  * The session's view of the signed-in user.
  *
  * Deliberately has no payment handles: they are readable only through
@@ -447,14 +462,51 @@ export class AuthService {
    * unchecked path is still safe.
    */
   private emailRedirectTo(redirectPath: string): string {
-    // Option A (WP-A3): on a native build, pin to the web origin so the link
-    // is one GoTrue accepts and a universal link can reclaim; on web this is
-    // exactly window.location.origin as before. Reuses WP-A5's native flag —
-    // no Capacitor import reaches the web bundle. This is the ONE origin-pin
-    // for every auth email (signup, resend, reset), so the whole surface moves
-    // together.
-    const origin = environment.nativePlatform ? NATIVE_AUTH_WEB_ORIGIN : window.location.origin;
-    return new URL(safeReturnUrl(redirectPath), origin).toString();
+    return new URL(safeReturnUrl(redirectPath), this.authWebOrigin()).toString();
+  }
+
+  /**
+   * The origin every auth email link is pinned to — and therefore the only
+   * origin `/auth/confirm` accepts an onward `next` from.
+   *
+   * Option A (WP-A3): on a native build, pin to the web origin so the link is
+   * one GoTrue accepts and a universal link can reclaim; on web this is exactly
+   * window.location.origin. Reuses WP-A5's native flag — no Capacitor import
+   * reaches the web bundle. This is the ONE origin-pin for every auth email
+   * (signup, resend, reset) and for the landing that reads them back, so the
+   * whole surface moves together.
+   */
+  authWebOrigin(): string {
+    return environment.nativePlatform ? NATIVE_AUTH_WEB_ORIGIN : window.location.origin;
+  }
+
+  /**
+   * Exchanges an emailed link's `token_hash` for a session — the client half
+   * of an email template that links to `/auth/confirm` on our own origin
+   * instead of to GoTrue's `/verify` on `supabase.co`.
+   *
+   * Why the template changed (2026-08-27): confirmation mail was landing in
+   * spam at Yahoo and Hotmail with every DNS record green. The one content
+   * signal in our control was the link domain — From `itrippy.net`, link to
+   * `supabase.co` — and Supabase's own guidance is a `{{ .TokenHash }}` link on
+   * the app's domain. Two things follow. The token is now consumed by THIS
+   * call, a POST from our JavaScript, so a mail scanner's GET on the link
+   * (Microsoft Safe Links) fetches the app shell and spends nothing — the
+   * old GET-driven `/verify` was consumed by the prefetch. And GoTrue never
+   * redirects anywhere: `redirect_to` reaches the page only as a `next`
+   * parameter, which `sameOriginPath` reduces to a same-origin path.
+   *
+   * On success the session lands through `onAuthStateChange` like any other
+   * sign-in; if a different account was signed in on this tab it is replaced,
+   * which for a link whose owner just proved control of the inbox is the
+   * outcome intended. Old links already in inboxes still point at `/verify`
+   * and still work — the fragment-error path stays for them.
+   */
+  async verifyEmailLink(tokenHash: string, type: EmailLinkType): Promise<void> {
+    const { error } = await this.supabase.client.auth.verifyOtp({ token_hash: tokenHash, type });
+    if (error) {
+      throw error;
+    }
   }
 
   /**

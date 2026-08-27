@@ -48,6 +48,21 @@ test('the routes that should be guarded still are', () => {
   }
 });
 
+test('the email-link landings have no guard, for a reason of their own', () => {
+  // A guard short-circuits on a live session, and reads no error at all on
+  // its allow branch (F-130): a signed-in user opening someone else's expired
+  // recovery link saw the new-password form for the WRONG account. The same
+  // shape applies to /auth/confirm, where the token exchange itself decides
+  // who ends up signed in. Both components own the decision instead.
+  for (const path of ['reset-password', 'auth/confirm']) {
+    assert.doesNotMatch(
+      routeBlock(path),
+      /canActivate/,
+      `${path} grew a guard — its component's own state machine is what stands in for one`,
+    );
+  }
+});
+
 test('the invite page can render without a session', () => {
   // The component is what stands in the gap the guard used to fill: it must
   // branch on the session rather than assume one, and must not attempt a join
