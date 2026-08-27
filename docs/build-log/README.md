@@ -121,5 +121,6 @@ for the current measured state.
 - [L2601](2026-08.md#L2601) — Proven on dev without sending a mail — npm run audit:e2e:email-confirm, 12/12
 - [L2612](2026-08.md#L2612) — The rollout order is the inverse of the migration rule, and it is now a House rule
 - [L2620](2026-08.md#L2620) — What this does not claim. Domain reputation — a domain registered this month, tiny volume,
+- [L2634](2026-08.md#L2634) — Same day, found mid-test: the return-path MX had been gone for sixteen days with check:dns green (F-333).
 
-_110 entries across 1 log file(s)._
+_111 entries across 1 log file(s)._

@@ -47,6 +47,10 @@ const EXPECTED = {
   dkimHost: `resend._domainkey.${DOMAIN}`,
   returnPathHost: `send.${DOMAIN}`,
   returnPathInclude: 'amazonses.com',
+  // The third record Resend verifies. Region measured 2026-08-04 and read off
+  // Resend's Domains page 2026-08-27; the region is the only part that could
+  // ever legitimately differ.
+  returnPathMxExchange: 'feedback-smtp.us-east-1.amazonses.com',
   apexSpfInclude: 'amazonses.com',
   dmarcHost: `_dmarc.${DOMAIN}`,
   dmarcPolicies: ['none', 'quarantine', 'reject'],
@@ -164,6 +168,44 @@ const spfOf = (records) => records?.find((r) => r.toLowerCase().startsWith('v=sp
  * So the shape is established before the host is trusted: exactly one scheme,
  * exactly one `@`, and no second URI hiding in the local part.
  */
+/**
+ * The return-path MX verdict (section 2b), pure so the test can pin the state
+ * that went unnoticed. `records` is `mx()`'s shape — `["10 host"]`, `null` for
+ * an absence every resolver agrees on, `undefined` for a lookup that already
+ * failed loudly (no second complaint for that). Returns a problem string, or
+ * null when the record is what Resend expects. Exchange comparison ignores case
+ * and a trailing dot, both of which resolvers vary on.
+ */
+export function returnPathMxProblem(records, host, expectedExchange) {
+  if (records === undefined) {
+    return null;
+  }
+  if (records === null || records.length === 0) {
+    return (
+      `MX is missing on the return path: ${host} has no MX record (F-333 — present 2026-08-04,\n` +
+      `    absent 2026-08-27, with this check green in between because it never asked).\n` +
+      `    Resend marks the domain failed without it, SES cannot collect bounces or complaints,\n` +
+      `    and a Return-Path domain that accepts no mail is a spam signal at Yahoo and Microsoft.\n` +
+      `    Add MX on host "send" (NOT "send.${DOMAIN}" — Squarespace's Name field is zone-relative):\n` +
+      `      priority 10, value ${expectedExchange}\n` +
+      `    Leave the apex MX (ImprovMX) alone; that is the receiving half.`
+    );
+  }
+  const wanted = expectedExchange.toLowerCase().replace(/\.$/, '');
+  const exchanges = records.map((r) =>
+    r.trim().split(/\s+/).slice(1).join(' ').toLowerCase().replace(/\.$/, ''),
+  );
+  if (!exchanges.includes(wanted)) {
+    return (
+      `MX on the return path does not point at ${expectedExchange}:\n` +
+      `      ${records.join('\n      ')}\n` +
+      `    Take the exact value from Resend's Domains page for ${DOMAIN} — the region is the one\n` +
+      `    part that can legitimately differ, and if it has, update EXPECTED rather than DNS.`
+    );
+  }
+  return null;
+}
+
 export function parseRuaUri(raw) {
   const uri = (raw ?? '').trim();
   if (!uri) {
@@ -258,6 +300,32 @@ async function main() {
     }
   }
   
+  // --- 2b. MX on the return path — the record that vanished unnoticed ---------
+  //
+  // Resend verifies THREE records for the domain: the DKIM key, the SPF on
+  // `send`, and an MX on `send` pointing at SES's feedback endpoint. That MX is
+  // where receivers deliver bounces and complaints for every message we send —
+  // the envelope sender is at send.itrippy.net — and a Return-Path domain that
+  // accepts no mail is a reputation negative in its own right (Yahoo's sender
+  // requirements ask for valid DNS on the sending domain).
+  //
+  // It was measured present on 2026-08-04 and was GONE from the authoritative
+  // nameservers on 2026-08-27 — most likely removed on 2026-08-11 when the apex
+  // MX for ImprovMX went in — and this check read green for sixteen days
+  // because it never asked. Same shape as F-278: a check watching the wrong
+  // set. The owner re-added it the same day (F-333); this section is what
+  // notices next time. The verdict is a pure function so the test can pin the
+  // live absence as its first case.
+  {
+    const hosts = await mx(EXPECTED.returnPathHost);
+    const problem = returnPathMxProblem(hosts, EXPECTED.returnPathHost, EXPECTED.returnPathMxExchange);
+    if (problem) {
+      problems.push(problem);
+    } else if (hosts) {
+      checked.push(`MX on the return path is ${EXPECTED.returnPathMxExchange}`);
+    }
+  }
+
   // --- 3. SPF at the apex -----------------------------------------------------
   //
   // Defensive rather than load-bearing: nothing sends with an envelope of

@@ -126,3 +126,46 @@ test('an ordinary mailbox parses — it is the authorization step that refuses g
   assert.equal(parsed.error, undefined);
   assert.equal(parsed.host, 'gmail.com');
 });
+
+// --- section 2b: the return-path MX (F-333) ---------------------------------
+//
+// The record was absent for sixteen days while this check read green, because
+// no section asked. These pin the verdict function on the live states: the
+// absence as measured 2026-08-27, and the record as Resend's Domains page
+// prints it. The pass case is the guard-the-guard half — a verdict that
+// complains about everything would satisfy the absence test on its own.
+import { returnPathMxProblem } from './check-dns.mjs';
+
+const RP_HOST = 'send.itrippy.net';
+const RP_EXCHANGE = 'feedback-smtp.us-east-1.amazonses.com';
+
+test('the absence measured on 2026-08-27 is reported, naming the host and the record to add', () => {
+  const problem = returnPathMxProblem(null, RP_HOST, RP_EXCHANGE);
+  assert.match(problem, /MX is missing on the return path/);
+  assert.ok(problem.includes(RP_HOST), 'names the host');
+  assert.ok(problem.includes(`value ${RP_EXCHANGE}`), 'names the record to add');
+  assert.match(problem, /host "send"/, 'warns off the fully-qualified Name that strands a record (F-278)');
+});
+
+test('the record as Resend expects it passes', () => {
+  assert.equal(returnPathMxProblem([`10 ${RP_EXCHANGE}`], RP_HOST, RP_EXCHANGE), null);
+});
+
+test('a trailing dot or different case is the same exchange', () => {
+  assert.equal(returnPathMxProblem([`10 ${RP_EXCHANGE.toUpperCase()}.`], RP_HOST, RP_EXCHANGE), null);
+  assert.equal(returnPathMxProblem([`10 ${RP_EXCHANGE}`], RP_HOST, `${RP_EXCHANGE}.`), null);
+});
+
+test('an MX pointing somewhere else is reported with what was found', () => {
+  const problem = returnPathMxProblem(['10 mx1.improvmx.com'], RP_HOST, RP_EXCHANGE);
+  assert.match(problem, /does not point at/);
+  assert.ok(problem.includes('10 mx1.improvmx.com'), 'shows the record that is there');
+});
+
+test('an empty answer is an absence, not a pass', () => {
+  assert.match(returnPathMxProblem([], RP_HOST, RP_EXCHANGE), /MX is missing/);
+});
+
+test('a lookup that already failed loudly adds no second complaint', () => {
+  assert.equal(returnPathMxProblem(undefined, RP_HOST, RP_EXCHANGE), null);
+});

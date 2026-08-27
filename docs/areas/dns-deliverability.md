@@ -63,6 +63,32 @@ Two things follow, both now asserted by `scripts/check-dns.test.mjs`:
   split in two, each half broken in the way the other would have fixed, with everything green.
   `check:dns` now asserts nothing is stranded at a double-suffixed twin of any host it expects.
 
+## Trap 3: the record nobody asserted (F-333, 2026-08-27)
+
+Resend verifies **three** records — the DKIM key, the SPF TXT on `send`, and an **MX on `send`**
+pointing at `feedback-smtp.us-east-1.amazonses.com`, which is where receivers deliver bounces and
+complaints for everything we send. `check:dns` asserted the first two. The MX was measured present
+on 2026-08-04, was gone from the authoritative nameservers on 2026-08-27, and the check read 7/7
+for the sixteen days between — most likely lost on 2026-08-11 when the ImprovMX MX went in at the
+apex. Found only because Resend's Domains page flipped the domain to *failed*, which is not a signal
+this repo can see. Consequences while it was absent: Resend could stop sending, SES collected no
+bounces, and a Return-Path domain that accepts no mail is a reputation negative at Yahoo and
+Microsoft in its own right — a plausible contributor to the spam placement being chased that day.
+Re-added by the owner; **section 2b now asserts it**, with the verdict a pure function whose test
+pins the live absence.
+
+Two Resend-side facts learned the same day, both dashboard-only:
+
+- **Configuring "Enable tracking metrics" — even to look — registers a tracking subdomain** (here
+  `no-reply.itrippy.net`, expecting a CNAME to `links1.resend-dns.com`) and flips the domain to
+  *partially verified* until that CNAME exists. There is no control to remove it, only to change
+  it. With **Click tracking and Open tracking both off** it is inert: nothing is rewritten and no
+  pixel is inserted, so leave the CNAME un-added and accept the status. Adding the CNAME to make
+  the status green buys nothing; turning tracking *on* would route every link through a host that
+  must then resolve, which is the link-domain mismatch all over again.
+- **The From display name is Supabase's** `smtp_sender_name` (Authentication → Emails → SMTP
+  Settings), not a Resend setting. Set to `trippy` on production 2026-08-27.
+
 ## Deliverability closed in two halves, by different evidence
 
 The **measurable** half — SPF, DKIM and DMARC present, aligned, and the `rua` destination actually
