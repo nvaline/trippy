@@ -85,7 +85,10 @@ shared SES pool — and the proof is still a real send to a real Yahoo and a rea
 If it still lands in junk, the raw headers are the evidence: `X-Forefront-Antispam-Report`'s
 `SCL:`/`SFV:` values separate a content verdict from a sender-reputation one. Owner-side and in no
 file here: Resend click/open tracking must stay **off** for `itrippy.net` (a tracking rewrite is a
-second link-domain mismatch), a sender display name, and Yahoo's Sender Hub feedback loop.
+second link-domain mismatch — it is off by default, and a received mail's link pointing straight at
+its destination is the proof); the sender display name, which is **Supabase's** `smtp_sender_name`
+(Authentication → Emails → SMTP Settings), not a Resend setting; and Yahoo's Sender Hub feedback
+loop.
 
 Same shape for inbound: F-270 stayed open for a day after MX resolved, and closed only on a real
 message seen to arrive. An SMTP `RCPT TO` probe cannot substitute from here — outbound port 25 has
