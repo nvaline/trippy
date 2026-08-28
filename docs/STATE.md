@@ -3,7 +3,7 @@
 **Generated — do not edit.** Run `npm run state` to refresh; it takes a few minutes because it
 runs the real suite and a real production build. Anything less would be an estimate.
 
-Measured on **DESKTOP-MD20NM9** (win32), 2026-08-28, at commit `3a54809`.
+Measured on **DESKTOP-MD20NM9** (win32), 2026-08-28, at commit `84b5423`.
 
 A measurement names its machine because the two differ — see CLAUDE.md, "The two machines".
 Every number here is true of that commit on that machine and nothing more; re-run rather than
@@ -13,7 +13,7 @@ measure it, and the reason is given.
 | | measured | how |
 |---|---|---|
 | Specs | 1507 | `npm run test:ci` |
-| Script tests | 236 | `npm run test:scripts` |
+| Script tests | 246 | `npm run test:scripts` |
 | Bundle (initial) | 615.96 kB raw / 153.68 kB transfer | `npm run build` |
 | Migrations in the repo | 80 | `supabase/migrations/*.sql` |
 | Indexes declared | 32 | `grep -c '^create index' supabase/schema.sql` |

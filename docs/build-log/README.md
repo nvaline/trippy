@@ -143,5 +143,13 @@ for the current measured state.
 - [L2854](2026-08.md#L2854) — Whose 401 it was decided whether a fix inside the function could work at all, and that is the
 - [L2866](2026-08.md#L2866) — Measured four ways on production before touching anything, because "CORS" is a guess until it
 - [L2874](2026-08.md#L2874) — Why nobody noticed, which is the more useful half
+- [L2897](2026-08.md#L2897) — 2026-08-28: production is watched by a real browser, and the watcher now watches itself
+- [L2903](2026-08.md#L2903) — The browser. .github/workflows/smoke.yml runs Chromium against production every 12 hours and
+- [L2914](2026-08.md#L2914) — The CSP one is the point. uptime.yml compares the served header byte-for-byte against
+- [L2919](2026-08.md#L2919) — Verified by reproduction, which is the only way a monitor is verified
+- [L2926](2026-08.md#L2926) — Playwright is deliberately not a dependency
+- [L2934](2026-08.md#L2934) — The half nobody knew about
+- [L2949](2026-08.md#L2949) — Also corrected, and the same disease as F-072 that morning
+- [L2957](2026-08.md#L2957) — What is still open, at LOW
 
-_132 entries across 1 log file(s)._
+_140 entries across 1 log file(s)._

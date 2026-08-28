@@ -61,6 +61,10 @@ on:
 # reviewable in a diff instead of discoverable only by asking the API.
 permissions:
   contents: read
+  # Added 2026-08-28 for the last step, which reads this workflow's own run
+  # history. Read-only, and the narrowest scope that can answer "when did the
+  # deep checks last run" — see that step for why the question needed asking.
+  actions: read
 
 jobs:
   probe:
@@ -324,3 +328,59 @@ jobs:
             echo "::error::production has a migration this repo does not ($gap) — SQL was applied by hand (F-176/F-177). Reconcile before pushing anything else"
             exit 1
           }
+
+      # How long was production unwatched before this run? (F-171, 2026-08-28.)
+      #
+      # Every check above answers "is production healthy". None of them can
+      # answer "is this workflow still running", and that is not hypothetical:
+      # measured from the runs API on 2026-08-28, the gap between scheduled runs
+      # averaged 49 minutes over 2026-08-23..26 and then 502 minutes over the
+      # next two days, worst 685. A tenfold collapse of the only deep watcher
+      # production has, and nothing said a word — because a workflow that does
+      # not run emits no signal, which is the exact shape of F-171.
+      #
+      # This cannot detect an ongoing gap. Nothing running can. What it does is
+      # make the gap LOUD on the next run that happens, so the degradation is
+      # discovered by a report rather than by someone counting rows in the API
+      # three weeks later.
+      #
+      # Thresholds are measured, not chosen: 3 hours warns (comfortably above
+      # the 49-minute healthy median, so a normal bad hour is silent), and 12
+      # hours fails. 12h sits just above the worst gap actually observed (685
+      # min), so this is not an alarm that fires daily by construction — it
+      # fires when the scheduler is worse than it has ever been, which is when
+      # somebody should know.
+      #
+      # `if: always()` because a failing check above is the moment you MOST want
+      # to know how stale this window is. The read-only token needs `actions:
+      # read`, declared at the top; gh is preinstalled on the runner.
+      #
+      # What it is NOT: an outage detector. The fast path is UptimeRobot, every
+      # 5 minutes from outside GitHub, and it is unaffected by anything here —
+      # though note those monitors are KEYWORD matches on `<app-root>` and a
+      # Supabase health ping, so they cover availability, not correctness.
+      - name: the deep checks are actually running
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh api \
+            "repos/${{ github.repository }}/actions/workflows/uptime.yml/runs?per_page=1&status=completed" \
+            --jq '.workflow_runs[0].run_started_at // empty')
+
+          if [ -z "$previous" ]; then
+            echo "no previous completed run — nothing to compare against"
+            exit 0
+          fi
+
+          gap=$(( ( $(date -u +%s) - $(date -u -d "$previous" +%s) ) / 60 ))
+          echo "previous run started $previous — $gap minutes ago"
+
+          if [ "$gap" -gt 720 ]; then
+            echo "::error::production went ${gap} minutes without the deep checks (ceiling 720). GitHub's scheduler is dropping this workflow, not failing it — UptimeRobot's 5-minute availability checks are unaffected, but the CSP, migration-gap, backup-freshness and push-liveness checks only run here (F-171)"
+            exit 1
+          fi
+
+          if [ "$gap" -gt 180 ]; then
+            echo "::warning::${gap} minutes since the last deep check (healthy median is ~49). GitHub deprioritises scheduled workflows; watch for this becoming the norm"
+          fi

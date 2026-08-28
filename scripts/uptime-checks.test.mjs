@@ -127,6 +127,33 @@ test('the migration parity check reports both directions', () => {
   assert.match(workflow, /rpc\/migration_gap/, 'it must call the function, not infer parity from something else');
 });
 
+test('the workflow measures its own cadence', () => {
+  // The half of F-171 nothing watched: this file answers "is production
+  // healthy" eight ways and could not answer "did I run". Measured 2026-08-28
+  // from the runs API, the gap between scheduled runs went from a 49-minute
+  // mean over 2026-08-23..26 to 502 minutes (worst 685) over the two days
+  // after — the only deep watcher production has, degraded tenfold, in
+  // silence, because a workflow that does not run emits no signal.
+  //
+  // It cannot detect an ongoing gap; nothing running can. It makes the gap loud
+  // on the next run that does happen, which is the difference between finding
+  // out from a report and finding out by counting API rows weeks later.
+  assert.match(
+    workflow,
+    /actions\/workflows\/uptime\.yml\/runs/,
+    'nothing reads this workflow\'s own run history — the cadence is unmeasured again',
+  );
+  assert.match(workflow, /actions: read/, 'the runs API read needs the actions: read scope declared');
+
+  // Both tiers, and both numbers. They are measured rather than picked: 12h
+  // sits just above the worst gap ever observed, so it is not an alarm that
+  // fires daily by construction, and 3h sits comfortably above the healthy
+  // median so a normal bad hour stays silent. Dropping either tier loses the
+  // distinction between "GitHub is slow" and "GitHub has stopped".
+  assert.match(workflow, /-gt 720/, 'the hard ceiling on the blind window is gone');
+  assert.match(workflow, /-gt 180/, 'the warning tier is gone, so degradation is invisible until it is total');
+});
+
 test('the redirect rules are tested in both directions', () => {
   // A deep route must serve the app; a missing asset must 404 (F-267). Together
   // they prove the rules are ORDERED correctly, which neither shows alone — and

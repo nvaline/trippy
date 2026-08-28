@@ -1,0 +1,95 @@
+name: Smoke
+
+# The browser F-171 has been open for.
+#
+# `uptime.yml` is the browser-free watcher and does a lot: it pulls the hashed
+# main-*.js and styles-*.css out of the served index.html and fetches them,
+# compares the CSP byte-for-byte against public/_headers, and reads four
+# database signals. What it cannot do is run the app. The three UptimeRobot
+# monitors are shallower still — two are KEYWORD matches on `<app-root>`, a
+# string that is in index.html whether or not one line of Angular ever runs.
+#
+# So this exists for one class of failure: production serving a perfect
+# index.html and every asset with a 200, and not coming up. A bootstrap that
+# throws, a lazy chunk the router cannot resolve, a stylesheet the CSP refuses
+# after loading it. scripts/smoke-production.mjs has the four checks and why
+# each is separate; both of its failure modes were reproduced against a
+# deliberately broken mirror of production before this was written (the
+# stylesheet link removed, and main-*.js 404ing) and each failed the checks it
+# claims and no others.
+#
+# CADENCE: every 12 hours, deliberately low. Two facts decided it. First,
+# GitHub does not honour the cron anyway — uptime.yml asks for 15 minutes and
+# got a mean gap of 49 minutes over 2026-08-23..26 and 502 minutes over the two
+# days after, measured from the runs API. A tighter number here would be
+# fiction. Second, this costs real minutes on a private repo where the CI job
+# is already the largest consumer, and the fast path (UptimeRobot, 5 minutes,
+# from outside GitHub) is unaffected by anything here. This is the DEEP, SLOW
+# check; run it by hand with `gh workflow run smoke.yml` whenever a deploy
+# matters.
+#
+# WHAT A GREEN RUN DOES NOT MEAN: nobody signs in. There is no production
+# account to use that is not a real person's, so this proves the app boots and
+# renders for a signed-out visitor and nothing beyond that.
+
+on:
+  schedule:
+    - cron: '0 */12 * * *'
+  workflow_dispatch:
+  # A change to the check itself should exercise it, the same way uptime.yml
+  # runs when uptime.yml changes. Otherwise the first real run of a broken
+  # edit is a 3am false alarm.
+  push:
+    paths:
+      - '.github/workflows/smoke.yml'
+      - 'scripts/smoke-production.mjs'
+
+# F-191, same reasoning as every other workflow here: the read-only token is a
+# repository SETTING, which lives in no file and is one click from write.
+# Declaring it makes the grant reviewable in a diff.
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    # A hung browser must fail the job rather than burn the budget. The script
+    # bounds each wait at 20s; this is the backstop for everything else.
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Do not leave the token in .git/config for the rest of the job — and
+          # this job runs a browser, which makes it the last one that should.
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      # Playwright is installed HERE rather than being a devDependency, and the
+      # reason is not tidiness. package.json is a Netlify build input, so adding
+      # it would spend one of the three daily production deploys on a change no
+      # user can see, and it would enter the tree that `npm audit
+      # --audit-level=moderate` gates on for every future PR. Installed into
+      # RUNNER_TEMP so the repo's own node_modules is never created: this job
+      # needs no repo dependency at all.
+      #
+      # --ignore-scripts for the same reason ci.yml uses it (F-191): no install
+      # script runs in a job holding a token. The browser download is an
+      # explicit command below rather than a postinstall, which is exactly the
+      # shape that makes --ignore-scripts safe here.
+      - name: install a pinned Playwright
+        run: npm install --prefix "$RUNNER_TEMP/pw" --ignore-scripts playwright@1.55.0
+
+      - name: install Chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/browsers
+        run: "$RUNNER_TEMP/pw/node_modules/.bin/playwright install --with-deps chromium"
+
+      - name: production boots in a real browser
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/browsers
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/pw/node_modules/playwright/index.mjs
+        run: node scripts/smoke-production.mjs
