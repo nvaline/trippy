@@ -19,7 +19,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { Subscription } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
-import { describeWriteError } from '../core/supabase-error';
+import { describeRpcWriteError, describeWriteError } from '../core/supabase-error';
 import { REACTION_EMOJI, toMediaType } from '../core/db-enums';
 import { ExperienceService } from '../dashboard/experience.service';
 import {
@@ -1074,7 +1074,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
     this.settingCover.set(false);
 
     if (error) {
-      this.coverError.set("Couldn't set that as the cover. Try again.");
+      this.coverError.set(describeRpcWriteError(error, "Couldn't set that as the cover. Try again."));
       return;
     }
 
@@ -1215,7 +1215,7 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
             .insert({ media_id: this.photoId(), user_id: userId, emoji: tally.emoji });
 
       if (error) {
-        this.reactionError.set("Couldn't save that reaction. Try again.");
+        this.reactionError.set(describeWriteError(error, "Couldn't save that reaction. Try again."));
         return;
       }
 
@@ -1457,8 +1457,8 @@ export class PhotoDetailComponent implements OnInit, OnDestroy {
       this.signedUrls.forget(objects);
 
       await this.router.navigate(['/experiences', this.experienceId, 'timeline']);
-    } catch {
-      this.deletePhotoError.set("Couldn't delete this photo. Try again.");
+    } catch (err) {
+      this.deletePhotoError.set(describeWriteError(err, "Couldn't delete this photo. Try again."));
       this.deletingPhoto.set(false);
       this.confirmingPhotoDelete.set(false);
     }

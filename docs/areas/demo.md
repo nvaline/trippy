@@ -2,8 +2,23 @@
 
 A portfolio visitor clicks **Demo the app** and is signed in *as* Alex Rivera — a fictional person
 with five fictional friends and a year of seeded trips — and can change nothing. Shipped in two
-halves: the server half (2026-08-27: schema, the `demo-session` function, the seeder) and the client
-half (route, banner, interceptor). Roadmap id MZ-41, implemented as a signed-in fixed account rather
+halves on 2026-08-27: the server half (schema, the `demo-session` function, the seeder) and the
+client half (`/demo`, the banner, one fetch interceptor, pre-checks where a dialog opens first).
+Entry: `https://itrippy.net/demo`, or the third link on the welcome screen.
+
+## The client half, in one paragraph
+
+`DemoService` (no dependencies) holds the flag; `AuthService` asks `is_demo_user()` once per
+session change and is its only writer. `createInterceptingFetch` (`supabase-fetch.ts`) answers every
+non-read request with a synthetic **423 `demo_read_only`** before it leaves the browser — the rule is
+`isDemoBlockedRequest` in `demo-requests.ts`, whose read-RPC list is derived from what the client
+calls and guarded against the schema. The three describers turn that code, or the trigger's own
+`P0001 demo_read_only`, into one sentence: *Demo is read-only — create an account to do this.*
+Pre-checks exist only where the interceptor would arrive too late (an OS picker, a sheet that mints
+on open, the push permission prompt); the map's background geocode skips; notification read state is
+tab-local; theme stays local and resets on exit. `/demo` never replaces a real session silently.
+Walked on dev 2026-08-27: entry, a refusal on the dashboard invite, the FAB and the chat composer,
+theme change without a request, exit with the key cleared. Roadmap id MZ-41, implemented as a signed-in fixed account rather
 than the sessionless page the roadmap first sketched, because "the same feel a user would have with
 their friends" needs a session the stores can load.
 

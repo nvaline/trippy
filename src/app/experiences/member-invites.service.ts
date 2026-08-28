@@ -112,7 +112,9 @@ export class MemberInvitesService {
     });
 
     if (error || !data) {
-      throw new Error("Couldn't accept the invitation. Try again.");
+      // The raw error, so the caller's describer can name the demo account's
+      // refusal (2026-08-27) — a wrapped Error would hide the code.
+      throw error ?? new Error("Couldn't accept the invitation. Try again.");
     }
 
     await this.loadMyInvites();
@@ -123,7 +125,7 @@ export class MemberInvitesService {
     const { error } = await this.supabase.client.from('experience_member_invites').delete().eq('id', inviteId);
 
     if (error) {
-      throw new Error("Couldn't decline the invitation. Try again.");
+      throw error;
     }
 
     await this.loadMyInvites();
@@ -171,7 +173,7 @@ export class MemberInvitesService {
     });
 
     if (error) {
-      throw new Error("Couldn't send the invitation. Try again.");
+      throw error;
     }
   }
 
@@ -179,7 +181,7 @@ export class MemberInvitesService {
     const { error } = await this.supabase.client.from('experience_member_invites').delete().eq('id', inviteId);
 
     if (error) {
-      throw new Error("Couldn't cancel the invitation. Try again.");
+      throw error;
     }
   }
 }

@@ -129,5 +129,9 @@ for the current measured state.
 - [L2701](2026-08.md#L2701) — One rollout lesson, learned before it cost anything
 - [L2706](2026-08.md#L2706) — The seeder (npm run demo:seed -- --project dev|production --i-mean-it) is the one script
 - [L2715](2026-08.md#L2715) — Accepted, with scope (audit/ACCEPTED.md)
+- [L2719](2026-08.md#L2719) — Demo mode, client half (2026-08-27)
+- [L2740](2026-08.md#L2740) — Pre-checks only where the interceptor arrives too late
+- [L2752](2026-08.md#L2752) — DemoService has no dependencies, on purpose
+- [L2760](2026-08.md#L2760) — /demo never replaces a real session silently
 
-_118 entries across 1 log file(s)._
+_122 entries across 1 log file(s)._
