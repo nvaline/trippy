@@ -39,9 +39,14 @@ schema exists, policies make it impossible to use — belongs in your report **a
 - **`documents` was cut from scope on 2026-08-02** and its table dropped by the `drop_documents`
   migration. `CLAUDE.md` records the decision. Never report it missing.
 - **Expenses is built** as of 2026-08-03 — MVP item 3 is done, including splitting and balances.
-- Post-MVP deferrals are listed in `CLAUDE.md` (AI receipt scanning, captions/search/highlights,
-  face grouping, stories, memory books, planning tools). Reporting these as "missing" is
-  noise; reporting that one has become *cheap* because its prerequisite now exists is useful.
+- Post-MVP deferrals are listed in `CLAUDE.md` (AI captions/search/highlights, face grouping,
+  stories, memory books, planning tools). Reporting these as "missing" is noise; reporting that
+  one has become *cheap* because its prerequisite now exists is useful.
+- **AI receipt scanning is NOT one of them — it shipped 2026-08-17**: the `receipt-scan` Edge
+  Function, OpenAI `gpt-4o-mini`, rate-limited per user, failing open to manual entry. The
+  deferral bullet above still named it on 2026-08-28, three weeks after the fact, which is F-072
+  and F-197 recurring against a different feature: a shipped feature with third-party network
+  egress parked on a "never report these" list. Audit it like anything else that is built.
 - **`maps` is NOT deferred — it is built** (`/map`, Leaflet + Nominatim geocoding), and so are the
   calendar, friends graph and four themes. This line listed maps as deferred until 2026-08-05,
   which told this lane to skip the one shipped feature with third-party network egress. That was
