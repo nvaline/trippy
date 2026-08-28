@@ -555,6 +555,7 @@ runs in CI beside `check:auth`). Reasoning and the two traps that got through a 
 |---|---|---|---|
 | DKIM | `resend._domainkey` | Resend's public key | **The load-bearing one.** It signs `d=itrippy.net`, which is what makes DMARC pass by *alignment* |
 | SPF (return path) | `send` | `v=spf1 include:amazonses.com ~all` | Resend's envelope sender, via SES — this is the SPF receivers actually check |
+| MX (return path) | `send` | `10 feedback-smtp.us-east-1.amazonses.com` | The third record Resend verifies: where bounces and complaints for our mail go. **Vanished ~2026-08-11 and stayed absent for 16 days with `check:dns` green** because nothing asserted it (F-333); section 2b does now |
 | SPF (apex) | `@` | `v=spf1 include:amazonses.com ~all` | Defensive; nothing sends with an `@itrippy.net` envelope today |
 | DMARC | `_dmarc` | `v=DMARC1; p=none; rua=…; fo=1` | `p=none` is deliberate while reports accumulate |
 | MX | `@` | `10 mx1.improvmx.com`, `20 mx2.improvmx.com` | **Receiving** (F-270). The privacy policy and terms name `privacy@itrippy.net` four times; with no MX, delivery falls back to the apex A record — Netlify's web edge, which speaks no SMTP — so all of it bounced |
