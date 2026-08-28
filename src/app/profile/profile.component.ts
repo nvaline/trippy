@@ -16,6 +16,8 @@ import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 import { nonBlankValidator } from '../auth/non-blank.validator';
 import { describeWriteError } from '../core/supabase-error';
 import { PushService } from '../core/push.service';
+import { DemoService } from '../core/demo.service';
+import { DEMO_REFUSAL } from '../core/demo-requests';
 import { ModalDirective } from '../shared/modal.directive';
 import { AccountDeletionService } from './account-deletion.service';
 import { ThemeService, type ThemePreference } from '../core/theme.service';
@@ -206,6 +208,7 @@ export class ProfileComponent {
 
   protected readonly uploadingAvatar = signal(false);
   protected readonly avatarError = signal<string | null>(null);
+  private readonly demo = inject(DemoService);
 
   /**
    * Typographic brand marks (letter on tint) — no image assets. PayPal gets a
@@ -355,6 +358,12 @@ export class ProfileComponent {
     const file = input.files?.[0];
     input.value = '';
     if (!file) {
+      return;
+    }
+    // Demo mode: refused before the image is downscaled or uploaded — the
+    // storage policy would refuse the upload anyway; this is the sentence.
+    if (this.demo.isDemo()) {
+      this.avatarError.set(DEMO_REFUSAL);
       return;
     }
 
@@ -750,6 +759,12 @@ this.displayNameDirty.set(currentDisplay !== suggestedName(currentFirst, current
     // the call that cannot be taken back, and a disabled button is a UI state
     // rather than a guarantee.
     if (this.deleting() || !this.deleteWordMatches() || this.deleteStep() !== 'confirm') {
+      return;
+    }
+    // Demo mode: delete_my_account() refuses the shared account by name, and
+    // the interceptor never sends the call; this is the sentence in place.
+    if (this.demo.isDemo()) {
+      this.deleteError.set(DEMO_REFUSAL);
       return;
     }
 

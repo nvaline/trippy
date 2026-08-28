@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
+import { DemoService } from './demo.service';
 import { NotificationsService } from './notifications.service';
 import { SupabaseService } from './supabase.service';
 
@@ -57,9 +58,16 @@ export class PushService {
    */
   readonly deniedJustNow = signal(false);
 
-  /** The dashboard affordance renders exactly when asking is possible. */
+  private readonly demo = inject(DemoService);
+
+  /**
+   * The dashboard affordance renders exactly when asking is possible. Not in
+   * demo: the browser's permission prompt would fire before the interceptor
+   * could refuse the registration, and a demo visitor's device should not be
+   * asked to subscribe to a fictional person's notifications.
+   */
   readonly canOffer = computed(
-    () => this.supported && this.permission() === 'default' && !!this.authService.userId(),
+    () => this.supported && this.permission() === 'default' && !!this.authService.userId() && !this.demo.isDemo(),
   );
 
   readonly enabled = computed(() => this.supported && this.permission() === 'granted');
@@ -84,7 +92,9 @@ export class PushService {
 
     navigator.serviceWorker.addEventListener('message', (event) => this.onWorkerMessage(event));
 
-    if (this.permission() === 'granted' && this.authService.userId()) {
+    // A browser that granted permission for a REAL account earlier would
+    // otherwise re-register its endpoint under the demo uid at boot.
+    if (this.permission() === 'granted' && this.authService.userId() && !this.demo.isDemo()) {
       void this.reconcile();
     }
   }

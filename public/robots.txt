@@ -29,6 +29,10 @@ Disallow: /reset-password
 Disallow: /forgot-password
 Disallow: /auth/
 
+# Starting the demo mints a session and counts against a daily ceiling; a
+# crawler that executes JavaScript would spend it. Humans reach it by link.
+Disallow: /demo
+
 # Everything else is deliberately crawlable: / , /login, /signup, /privacy and
 # /terms. The legal pages in particular MUST stay reachable — a store listing
 # and third-party integrations both require a publicly fetchable policy URL.

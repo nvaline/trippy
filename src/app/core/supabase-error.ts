@@ -1,3 +1,5 @@
+import { DEMO_READ_ONLY_CODE, DEMO_REFUSAL } from './demo-requests';
+
 /** Postgres check_violation. */
 const CHECK_VIOLATION = '23514';
 
@@ -135,7 +137,24 @@ const RAISED_EXCEPTION = 'P0001';
  * the row you tried to create is already there; the profile-username case is the
  * one place that is not a staleness question, and that caller does not ask.
  */
+/**
+ * The demo account's refusal, from whichever layer answered: the client
+ * interceptor (`code: demo_read_only`, a 423), or the database trigger
+ * reaching the client directly (`P0001` whose message is `demo_read_only`).
+ * Not a staleness question — nothing on screen is out of date — so
+ * `isStaleStateError` says no and the stores show the sentence rather than
+ * re-reading.
+ */
+export function isDemoRefusal(error: unknown): boolean {
+  const code = errorCode(error);
+  const message = errorMessage(error);
+  return code === DEMO_READ_ONLY_CODE || (code === RAISED_EXCEPTION && message.includes(DEMO_READ_ONLY_CODE));
+}
+
 export function isStaleStateError(error: unknown): boolean {
+  if (isDemoRefusal(error)) {
+    return false;
+  }
   const code = errorCode(error);
   return code === UNIQUE_VIOLATION || code === RAISED_EXCEPTION || isMissingRowError(error);
 }
@@ -152,6 +171,9 @@ export function isStaleStateError(error: unknown): boolean {
  * raises one, and none here does.
  */
 export function describeRpcWriteError(error: unknown, fallback: string): string {
+  if (isDemoRefusal(error)) {
+    return DEMO_REFUSAL;
+  }
   if (errorCode(error) === RAISED_EXCEPTION) {
     return errorMessage(error) || fallback;
   }
@@ -179,6 +201,11 @@ export function describeRpcWriteError(error: unknown, fallback: string): string 
  * subject of F-287.
  */
 export function describeWriteError(error: unknown, fallback: string): string {
+  // First, so no other branch can claim it: the demo refusal is the one
+  // message here that is actionable in exactly one way.
+  if (isDemoRefusal(error)) {
+    return DEMO_REFUSAL;
+  }
   // Matched on the *constraint*, not on 23505 alone, and that distinction is
   // the whole reason this is three lines rather than one. Other unique
   // violations are reachable — a friend request already sent, an invite that

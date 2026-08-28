@@ -3,11 +3,12 @@ import { RouterOutlet } from '@angular/router';
 import { ThemeService } from './core/theme.service';
 import { VersionGateService } from './core/version-gate.service';
 import { DeadEndComponent } from './shared/dead-end.component';
+import { DemoBannerComponent } from './demo/demo-banner.component';
 
 @Component({
   selector: 'app-root',
   templateUrl: './app.component.html',
-  imports: [RouterOutlet, DeadEndComponent],
+  imports: [RouterOutlet, DeadEndComponent, DemoBannerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AppComponent {

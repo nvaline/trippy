@@ -1,0 +1,16 @@
+@if (demo.isDemo()) {
+  <div
+    role="status"
+    class="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-indigo-600 px-4 py-2 text-center text-xs text-white"
+  >
+    <span>You're exploring a demo as <strong>Alex</strong>. Nothing you do here is saved.</span>
+    <span class="flex items-center gap-3">
+      <button type="button" (click)="createAccount()" [disabled]="leaving()" class="font-semibold underline underline-offset-2 hover:text-indigo-100 disabled:opacity-60">
+        Create your account
+      </button>
+      <button type="button" (click)="exit()" [disabled]="leaving()" class="text-indigo-100 hover:text-white disabled:opacity-60">
+        Exit demo
+      </button>
+    </span>
+  </div>
+}

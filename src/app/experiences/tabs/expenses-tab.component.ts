@@ -18,6 +18,8 @@ import { Expense, ExpensesStore } from '../expenses.store';
 import { PaymentLink, normalizeZelleContact, paymentLinks, paymentNote } from '../payment-links';
 import { ModalDirective } from '../../shared/modal.directive';
 import { ReceiptScanService } from '../../core/receipt-scan.service';
+import { DemoService } from '../../core/demo.service';
+import { DEMO_REFUSAL } from '../../core/demo-requests';
 
 @Component({
   selector: 'app-expenses-tab',
@@ -314,6 +316,7 @@ export class ExpensesTabComponent {
   // AI receipt scanning. A suggestion that pre-fills the fields above; it fails
   // open to manual entry, never blocking the form.
   private readonly receiptScan = inject(ReceiptScanService);
+  private readonly demo = inject(DemoService);
   protected readonly scanning = signal(false);
   protected readonly scanError = signal<string | null>(null);
 
@@ -323,6 +326,12 @@ export class ExpensesTabComponent {
     // Clear the value so re-picking the SAME file fires change again.
     input.value = '';
     if (!file) {
+      return;
+    }
+    // Demo mode: a paid call, refused here before the image is even read.
+    // The interceptor and the meter both refuse it too; this is the sentence.
+    if (this.demo.isDemo()) {
+      this.scanError.set(DEMO_REFUSAL);
       return;
     }
 

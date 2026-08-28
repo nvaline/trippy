@@ -63,6 +63,15 @@ export const routes: Routes = [
       import('./auth/confirm-email.component').then((m) => m.ConfirmEmailComponent),
   },
   {
+    // Demo mode (2026-08-27): signs the visitor in as the shared read-only
+    // account. Unguarded for /auth/confirm's reason — the component decides
+    // between starting, "you're already signed in", and failed — and because
+    // a real session must never be replaced silently.
+    path: 'demo',
+    title: 'Demo · trippy',
+    loadComponent: () => import('./demo/demo-start.component').then((m) => m.DemoStartComponent),
+  },
+  {
     path: 'dashboard',
     title: 'Your experiences · trippy',
     canActivate: [authGuard],

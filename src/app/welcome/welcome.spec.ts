@@ -42,12 +42,20 @@ describe('WelcomeComponent', () => {
     expect(ctaHrefs()[1]).toBe('/login');
   });
 
-  it('never points both calls to action at the same place', () => {
+  it('never points two calls to action at the same place', () => {
     // The actual defect. Stated as its own assertion so a future edit that
-    // makes them agree again fails here by name.
+    // makes them agree again fails here by name. Three since demo mode
+    // (2026-08-27): signup, login, and the demo — each its own destination.
     const hrefs = ctaHrefs();
-    expect(hrefs.length).toBe(2);
-    expect(new Set(hrefs).size).toBe(2);
+    expect(hrefs.length).toBe(3);
+    expect(new Set(hrefs).size).toBe(3);
+  });
+
+  it('offers the demo last, and as a link', () => {
+    // Deliberately the quietest of the three: it is for a visitor arriving
+    // from the portfolio, not the primary way in for someone with friends
+    // already here.
+    expect(ctaHrefs()[2]).toBe('/demo');
   });
 
   it('labels the primary action as account creation', () => {

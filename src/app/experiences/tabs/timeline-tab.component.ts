@@ -4,6 +4,8 @@ import { ExperienceContext } from '../experience-context';
 import { TimelinePhotoStore } from '../timeline-photo.store';
 import { ModalDirective } from '../../shared/modal.directive';
 import { groupPhotosByDay, photoLinkLabel, timelineDayView } from './timeline-grouping';
+import { DemoService } from '../../core/demo.service';
+import { DEMO_REFUSAL } from '../../core/demo-requests';
 
 /**
  * Whether to offer "Take a photo" as a distinct choice.
@@ -90,11 +92,33 @@ export class TimelineTabComponent {
    * and it would put a tap in front of every desktop upload for nothing.
    */
   protected onAddMedia(): void {
+    if (this.refuseInDemo()) {
+      return;
+    }
     if (this.canUseCamera) {
       this.sourceSheetOpen.set(true);
     } else {
       this.libraryInput()?.nativeElement.click();
     }
+  }
+
+  private readonly demo = inject(DemoService);
+
+  /**
+   * Demo mode's refusal for the one action here the interceptor cannot catch
+   * in time: an OS file dialog opens before any request exists, so a demo
+   * visitor would pick photos that then fail to upload. Refused at the tap
+   * instead, in the tab's own alert line — the store's `photoError` is the
+   * store's to set.
+   */
+  protected readonly demoRefusal = signal<string | null>(null);
+
+  private refuseInDemo(): boolean {
+    if (!this.demo.isDemo()) {
+      return false;
+    }
+    this.demoRefusal.set(DEMO_REFUSAL);
+    return true;
   }
 
   protected closeSourceSheet(): void {
@@ -109,11 +133,17 @@ export class TimelineTabComponent {
    */
   protected pickFromLibrary(): void {
     this.sourceSheetOpen.set(false);
+    if (this.refuseInDemo()) {
+      return;
+    }
     this.libraryInput()?.nativeElement.click();
   }
 
   protected takePhoto(): void {
     this.sourceSheetOpen.set(false);
+    if (this.refuseInDemo()) {
+      return;
+    }
     this.cameraInput()?.nativeElement.click();
   }
 

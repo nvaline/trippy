@@ -1,7 +1,9 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../../environments/environment';
 import type { Database } from './database.types';
+import { DemoService } from './demo.service';
+import { demoRefusalResponse, isDemoBlockedRequest } from './demo-requests';
 
 /**
  * A 401 from PostgREST or storage means the JWT is gone or expired — the
@@ -59,6 +61,15 @@ export class SupabaseService {
    */
   readonly rowGoneAt = signal(0);
 
+  /**
+   * Demo mode's one client-side seam. In demo, every request that is not a
+   * read is answered here with a refusal before it leaves the browser — see
+   * `demo-requests.ts` for the rule and for why this is UX, not the boundary.
+   * `DemoService` has no dependencies, so injecting it here creates no cycle
+   * with `AuthService`, which is what sets it.
+   */
+  private readonly demo = inject(DemoService);
+
   readonly client: SupabaseClient<Database> = createClient<Database>(
     environment.supabaseUrl,
     environment.supabasePublishableKey,
@@ -70,8 +81,14 @@ export class SupabaseService {
         // "Try again" strings of which only 7 route through a shared helper
         // (F-122), so per-site handling was never going to hold.
         fetch: async (input, init) => {
-          const response = await fetch(input, init);
           const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+          if (this.demo.isDemo()) {
+            const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+            if (isDemoBlockedRequest(url, method)) {
+              return demoRefusalResponse();
+            }
+          }
+          const response = await fetch(input, init);
           if (isSessionLoss(url, response.status)) {
             this.onSessionLoss();
           } else if (looksLikeMissingRow(url, response.status)) {
