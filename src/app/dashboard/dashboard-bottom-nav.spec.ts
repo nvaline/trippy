@@ -6,7 +6,7 @@ import { ExperienceService } from './experience.service';
 import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
 import { FriendRequestSummary } from '../friends/friends';
-import { MemberInvitesService } from '../experiences/member-invites.service';
+import { MemberInvitesService } from '../experiences/shell/member-invites.service';
 import { NotificationsService } from '../core/notifications.service';
 import { experienceServiceStub, friendsServiceStub, memberInvitesServiceStub, pushServiceStub } from '../../testing/store-stubs';
 import { PushService } from '../core/push.service';

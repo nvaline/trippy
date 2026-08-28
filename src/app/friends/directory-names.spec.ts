@@ -3,7 +3,7 @@ import { blocksServiceStub } from '../../testing/store-stubs';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { FriendsService } from './friends.service';
-import { MemberInvitesService } from '../experiences/member-invites.service';
+import { MemberInvitesService } from '../experiences/shell/member-invites.service';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
 

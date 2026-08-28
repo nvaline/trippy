@@ -5,7 +5,7 @@ import { signal } from '@angular/core';
 import { FriendsService } from './friends.service';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
-import { REFRESH_MIN_INTERVAL_MS } from '../experiences/refresh-gate';
+import { REFRESH_MIN_INTERVAL_MS } from '../experiences/shared/refresh-gate';
 
 /**
  * `FriendsService` was the outlier to both of the app's state conventions

@@ -9,7 +9,7 @@ import { describeRpcWriteError, describeWriteError } from '../core/supabase-erro
 import { NotificationsService } from '../core/notifications.service';
 import { PushService } from '../core/push.service';
 import { FriendsService } from '../friends/friends.service';
-import { MemberInvitesService } from '../experiences/member-invites.service';
+import { MemberInvitesService } from '../experiences/shell/member-invites.service';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
 import { ExperienceLoadStateComponent } from '../shared/experience-load-state.component';
 import {

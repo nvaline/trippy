@@ -11,7 +11,7 @@
 // The finding's own framing was "class, not instance", and this is the class
 // written down. Its check is literally the grep the finding used, inverted:
 //
-//   grep -n "Try again" src/app/experiences/*.store.ts | grep -v describe
+//   grep -n "Try again" src/app/experiences/**/*.store.ts | grep -v describe
 //
 // A static check rather than a spec per handler, for the same reason
 // modal-dismiss.test.mjs is: twenty handlers across five stores would be twenty

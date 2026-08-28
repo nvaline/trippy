@@ -22,7 +22,7 @@ import { ModalDirective } from '../shared/modal.directive';
 import { AccountDeletionService } from './account-deletion.service';
 import { ThemeService, type ThemePreference } from '../core/theme.service';
 import { initialsForName } from '../dashboard/experience';
-import { handleProblem, profileUrl, zelleContactProblem, type PaymentProvider } from '../experiences/payment-links';
+import { handleProblem, profileUrl, zelleContactProblem, type PaymentProvider } from '../experiences/expenses/payment-links';
 import { BlocksService } from '../friends/blocks.service';
 
 type HandleProvider = PaymentProvider | 'zelle';

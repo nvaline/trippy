@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { AuthService } from './auth.service';
 import { SupabaseService } from './supabase.service';
-import { AVATAR, downscaleImage } from '../experiences/image-downscale';
+import { AVATAR, downscaleImage } from '../experiences/shared/image-downscale';
 import { AVATAR_FIXTURE, avatarPhotoFile } from '../../testing/avatar-fixture';
 
 /**

@@ -1,6 +1,6 @@
-import type { SplitMethod } from '../experiences/expense-math';
+import type { SplitMethod } from '../experiences/expenses/expense-math';
 import type { MemberRole } from '../dashboard/experience';
-import { SHOPPING_UNITS, type ShoppingUnit } from '../experiences/shopping-quantity';
+import { SHOPPING_UNITS, type ShoppingUnit } from '../experiences/shopping/shopping-quantity';
 
 /**
  * Narrowing for columns the database constrains but does not type.

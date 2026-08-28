@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ExperienceService } from './experience.service';
 import { SupabaseService } from '../core/supabase.service';
-import { SignedUrlCache } from '../experiences/signed-url-cache';
+import { SignedUrlCache } from '../experiences/shared/signed-url-cache';
 import { AuthService } from '../core/auth.service';
 import { tinyJpegFile } from '../../testing/tiny-jpeg';
 

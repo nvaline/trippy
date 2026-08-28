@@ -2,11 +2,11 @@ import { WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
-import { PhotoDetailComponent } from '../app/experiences/photo-detail.component';
+import { PhotoDetailComponent } from '../app/experiences/photo/photo-detail.component';
 import { AuthService } from '../app/core/auth.service';
 import { SupabaseService } from '../app/core/supabase.service';
 import { ExperienceService } from '../app/dashboard/experience.service';
-import { SignedUrlCache } from '../app/experiences/signed-url-cache';
+import { SignedUrlCache } from '../app/experiences/shared/signed-url-cache';
 import { BlocksService } from '../app/friends/blocks.service';
 import { blocksServiceStub } from './store-stubs';
 

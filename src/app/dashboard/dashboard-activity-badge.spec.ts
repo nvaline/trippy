@@ -5,7 +5,7 @@ import { DashboardComponent } from './dashboard.component';
 import { ExperienceService } from './experience.service';
 import { AuthService } from '../core/auth.service';
 import { FriendsService } from '../friends/friends.service';
-import { MemberInvitesService } from '../experiences/member-invites.service';
+import { MemberInvitesService } from '../experiences/shell/member-invites.service';
 import { AppNotification, NotificationsService } from '../core/notifications.service';
 import {
   experienceServiceStub,

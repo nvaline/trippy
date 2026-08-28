@@ -1,9 +1,9 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { clearOnUserChange } from '../core/user-scoped';
-import { RefreshGate } from '../experiences/refresh-gate';
-import { SignedUrlCache } from '../experiences/signed-url-cache';
-import { uploadPhotoObjects } from '../experiences/photo-upload';
+import { RefreshGate } from '../experiences/shared/refresh-gate';
+import { SignedUrlCache } from '../experiences/shared/signed-url-cache';
+import { uploadPhotoObjects } from '../experiences/timeline/photo-upload';
 import {
   Experience,
   ExperienceMember,
