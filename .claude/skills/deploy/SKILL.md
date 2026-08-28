@@ -172,21 +172,47 @@ What this section does *not* cover: the Netlify dashboard state (build image, de
 notifications, member list) lives in no file here — same class of unrecorded config as the
 Supabase dashboard, same drift risk.
 
-Monitoring (F-171), as of 2026-08-04, cadence re-measured 2026-08-05:
-`.github/workflows/uptime.yml` checks that the apex serves `<app-root>`, the CSP header is present,
-production Supabase auth is healthy (catches the free-tier week-of-inactivity pause), and a deep
-route survives the SPA fallback. Alerting is GitHub's failed-workflow email to the repo owner.
+Monitoring (F-171). **Three layers, and they answer different questions** — this section described
+only the first and described it as it was on 2026-08-04, which had been wrong since 2026-08-10.
 
-**It is scheduled every 15 minutes and does not run every 15 minutes.** Measured over its first
-16.4 hours: **9 runs where the cron implies 66** — 14% — with gaps of 45 to 158 minutes, median
-138. GitHub deprioritises scheduled workflows on free accounts. So the honest promise is *an
-outage is noticed in about two hours*, not fifteen minutes, and the worst observed blind window
-was over two and a half hours. Tightening the cron would not help; the schedule is already four
-times what gets delivered. This file said "probes every 15 minutes" until it was measured — the
-kind of claim that reads as a fact and is really a request.
+**`.github/workflows/uptime.yml` — the deep, browser-free checks.** Eight of them, and every one is
+a *content* check: it pulls the hashed `main-*.js` and `styles-*.css` out of the served
+`index.html` and fetches them (status and content-type, not size); compares the served CSP
+**byte-for-byte** against `public/_headers`; proves the redirect rules in both directions (a deep
+route serves the app, a missing `/assets/` path 404s); and reads four database signals through
+`anon`-executable RPCs — client error volume, backup freshness, push liveness, and migration
+parity against this checkout. It said `<app-root>` and "the CSP header is present" until
+2026-08-10; three of its five steps then could not fail while the origin resolved.
+`scripts/uptime-checks.test.mjs` exists to stop that drift recurring.
+
+**`.github/workflows/smoke.yml` — the browser (2026-08-28).** `scripts/smoke-production.mjs` runs
+Chromium against production and asserts the four things a curl cannot: a rendered element that
+only exists after Angular bootstraps; two computed properties of it, so an unstyled render fails
+even when the stylesheet returns 200; console errors, uncaught exceptions and
+`securitypolicyviolation` events; and `/login`, for a second lazy chunk through the SPA rewrite.
+It **never signs in** — there is no production account that is not a real person's — so a green
+run means the app boots and renders for a signed-out visitor, and nothing more. Every 12 hours
+plus `gh workflow run smoke.yml`, which is the one to run by hand after a deploy that matters.
+Playwright is installed in the job rather than added to `package.json`, because `package.json` is
+a build input and this must not cost a deploy.
+
+**UptimeRobot — the fast, shallow layer** (below). Five minutes, from outside GitHub.
+
+**The cron is a request, not a promise, and the gap moves.** Measured from the runs API:
+uptime.yml's mean gap between scheduled runs was **49 minutes over 2026-08-23..26** and **502
+minutes, worst 685, over 2026-08-26..28** — a tenfold collapse that nothing reported, because a
+workflow that does not run emits no signal. Its last step now measures this itself and says so
+(warn above 3h, fail above 12h). Tightening the cron does not help; the schedule is already several
+times what gets delivered. Re-measure rather than trusting any number here:
+
+```
+gh api "repos/nvaline/trippy/actions/workflows/uptime.yml/runs?per_page=100" \
+  --jq '.workflow_runs[].run_started_at'
+```
 
 The other standing limit: **scheduled workflows die silently after 60 days without repo activity**.
-Both together are why the real 5-minute checks below exist.
+Both together are why the 5-minute checks below exist — and why they are the availability layer
+rather than the correctness one.
 
 **UptimeRobot (5-minute checks) — `scripts/setup-uptimerobot.mjs`.** Defined as code, not clicked,
 because dashboard-only configuration is the drift this file complains about everywhere else:
