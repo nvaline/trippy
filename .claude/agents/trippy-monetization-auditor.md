@@ -68,7 +68,7 @@ exactly that way.
   F-253 (the seed row this lane inherits) argues the viable paid line is the resource that costs
   real money, and it is the right argument aimed at a stale number: F-164's ~630 MB/trip was
   measured before its own fix shipped, and the 1600px downscaler
-  (`src/app/experiences/image-downscale.ts`) puts a photo trip near **40 MB**, i.e. well under a
+  (`src/app/experiences/shared/image-downscale.ts`) puts a photo trip near **40 MB**, i.e. well under a
   cent a month (F-256). So a storage cap today gates nothing worth paying to lift. The hook
   returns when **F-140 ships video**, which skips the downscaler — re-measure at that point, and
   treat that row landing as the signal to re-run this lane.

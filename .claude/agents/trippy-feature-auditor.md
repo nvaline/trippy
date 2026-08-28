@@ -61,7 +61,7 @@ Build it mechanically before forming any opinion:
 ```bash
 grep -nE "^create table" supabase/schema.sql
 grep -rhoE "\.from\('[a-z_]+'\)|\.rpc\('[a-z_]+'" src --include=*.ts | sort | uniq -c | sort -rn
-ls src/app/*/ src/app/experiences/tabs/
+ls src/app/*/ src/app/experiences/*/
 grep -rn "routerLink" src --include=*.html | grep -oE 'routerLink="[^"]+"' | sort -u
 ```
 

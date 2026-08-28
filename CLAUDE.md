@@ -192,7 +192,7 @@ Four things that affect work happening now:
   `client_requirements`; see the additive-first rule in the tripwires below.
 ## Open decisions
 
-- **Payment provider integrations** — deep-links shipped 2026-08-03 (`src/app/experiences/payment-links.ts`); still **no** direct payment API integration, since each provider's policies/APIs vary and trippy deliberately handles no funds and no credentials. See the payment-link entry in `audit/ACCEPTED.md` for what leaves the app.
+- **Payment provider integrations** — deep-links shipped 2026-08-03 (`src/app/experiences/expenses/payment-links.ts`); still **no** direct payment API integration, since each provider's policies/APIs vary and trippy deliberately handles no funds and no credentials. See the payment-link entry in `audit/ACCEPTED.md` for what leaves the app.
 - **AI provider** — **chosen 2026-08-17: OpenAI** (`gpt-4o-mini` vision) for the first AI feature,
   **receipt scanning**. The `receipt-scan` Edge Function (the third one) takes a downscaled receipt
   photo, extracts `{merchant, total, date}` with structured output, and returns a draft the

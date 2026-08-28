@@ -81,7 +81,7 @@ Realtime *races* belong to `trippy-collab-auditor`; a realtime bug you can prove
 
 The dimension where a bug costs users real money or trust.
 
-**Integer-cents discipline.** `src/app/experiences/expense-math.ts` is the only module allowed to do
+**Integer-cents discipline.** `src/app/experiences/expenses/expense-math.ts` is the only module allowed to do
 money arithmetic, in integer cents throughout.
 - No float arithmetic on money elsewhere — grep `* 100`, `/ 100`, `.toFixed(2)`, `parseFloat`
   outside that module and the two conversion boundaries.

@@ -200,7 +200,7 @@ actually covers what accumulates.
 **2f. Third-party egress.** Every byte leaving the app to a party that is not Supabase.
 Nominatim geocoding (user-typed location text), OpenStreetMap tiles, `picsum.photos` cover
 placeholders, and the Venmo/Cash App/PayPal deep links in
-`src/app/experiences/payment-links.ts`. For each: what user data is in the URL, is it in the
+`src/app/experiences/expenses/payment-links.ts`. For each: what user data is in the URL, is it in the
 referrer, can a crafted value inject into the destination? `ACCEPTED.md` covers the *decision* to
 use these — you own whether the *implementation* leaks more than the decision assumed.
 
