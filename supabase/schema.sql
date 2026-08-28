@@ -1062,6 +1062,13 @@ declare
   v_user_count int;
   v_global_count int;
 begin
+  -- Demo mode (2026-08-27): the meter runs as service role on the demo user's
+  -- behalf, so the deny_demo_writes trigger cannot see it. Refused before the
+  -- lock and before any row — a refused demo costs nothing.
+  if public.is_demo_user(p_user_id) then
+    return 'demo';
+  end if;
+
   -- Serialize the meter; held to transaction end, so count-then-insert is atomic
   -- against every concurrent caller (F-301). Contention is nil.
   perform pg_advisory_xact_lock(hashtext('receipt_scan_meter'));
@@ -1395,6 +1402,15 @@ declare
 begin
   if a = b then
     raise exception 'Cannot send a friend request to yourself';
+  end if;
+  -- Demo mode (2026-08-27): the demo uid is visible in every demo session and
+  -- the insert policy pins only requested_by, so without this anyone could
+  -- plant a pending request — under any display name — that every subsequent
+  -- visitor sees. The seeder's own friendships pass: it has no uid.
+  if auth.uid() is not null and (public.is_demo_user(a) or public.is_demo_user(b)) then
+    raise exception 'demo_read_only'
+      using errcode = 'P0001',
+            hint = 'Demo accounts cannot be friended.';
   end if;
   new.user_id_1 := least(a, b);
   new.user_id_2 := greatest(a, b);
@@ -3208,6 +3224,11 @@ as $$
   join public.profiles p on p.id = u.id
   where public.normalize_search_email(u.email) = public.normalize_search_email(p_query)
     and u.id <> auth.uid()
+    -- Demo mode (2026-08-27): the cast cannot be friended (see
+    -- normalize_friendship_pair), so a hit would be a dead end, and a banned
+    -- account should never appear as a person to reach.
+    and not public.is_demo_user(u.id)
+    and (u.banned_until is null or u.banned_until < now())
   limit 1;
 $$;
 
@@ -3381,15 +3402,27 @@ create policy "avatar images are readable by authenticated users"
 
 create policy "users can upload their own avatar"
   on storage.objects for insert to authenticated
-  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and not public.is_demo_user()
+  );
 
 create policy "users can update their own avatar"
   on storage.objects for update to authenticated
-  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and not public.is_demo_user()
+  );
 
 create policy "users can delete their own avatar"
   on storage.objects for delete to authenticated
-  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and not public.is_demo_user()
+  );
 
 -- ============================================================
 -- storage: media bucket (experience photos/videos). Files are stored
@@ -3430,7 +3463,11 @@ create policy "members can view experience media files"
 
 create policy "members can upload experience media files"
   on storage.objects for insert to authenticated
-  with check (bucket_id = 'media' and is_experience_member((storage.foldername(name))[1]::uuid));
+  with check (
+    bucket_id = 'media'
+    and is_experience_member((storage.foldername(name))[1]::uuid)
+    and not public.is_demo_user()
+  );
 
 -- Keyed off media.uploaded_by (via storage_path) rather than
 -- storage.objects' own owner/owner_id column, since this app already
@@ -3466,6 +3503,7 @@ create policy "experience organiser can delete its media files"
   using (
     bucket_id = 'media'
     and is_experience_admin((storage.foldername(storage.objects.name))[1]::uuid)
+    and not public.is_demo_user()
   );
 
 -- Matches *either* stored path, because a photo is two objects: the full image
@@ -3487,6 +3525,7 @@ create policy "uploader can delete their media file"
   on storage.objects for delete to authenticated
   using (
     bucket_id = 'media'
+    and not public.is_demo_user()
     and exists (
       select 1 from public.media
       where (media.storage_path = storage.objects.name or media.thumb_path = storage.objects.name)
@@ -3520,6 +3559,15 @@ declare
 begin
   if v_user is null then
     raise exception 'Not authenticated';
+  end if;
+  -- Demo mode (2026-08-27): the one write the deny_demo_writes trigger cannot
+  -- see is the delete from auth.users at the end. The public-table writes above
+  -- it WOULD abort first, but a guard that depends on statement order is a
+  -- guard nobody can see.
+  if public.is_demo_user(v_user) then
+    raise exception 'demo_read_only'
+      using errcode = 'P0001',
+            hint = 'The demo account cannot be deleted. Create an account to have one of your own.';
   end if;
 
   -- Owned experiences: transfer to the earliest-joined remaining member, or
@@ -4456,7 +4504,10 @@ create table public.funnel_counters (
       'invite_preview_valid',
       'invite_preview_expired',
       'invite_preview_invalid',
-      'invite_join'
+      'invite_join',
+      -- Demo mode (2026-08-27): one bump per demo start, the number that says
+      -- how much egress the portfolio is buying before the bill does.
+      'demo_start'
     )
   ),
   constraint funnel_counters_count_sane check (count >= 0)
@@ -4808,3 +4859,158 @@ revoke execute on function public.notify_creator_of_report() from public, anon, 
 create trigger content_reports_notify_creator
   after insert on content_reports
   for each row execute function public.notify_creator_of_report();
+
+-- ============================================================================
+-- Demo mode (added 2026-08-27): a shared, fixed, READ-ONLY account (MZ-41)
+-- ============================================================================
+--
+-- A portfolio visitor clicks "Demo the app" and is signed in AS a fictional
+-- person with fictional friends and seeded trips — a real session, real reads,
+-- not one write. The account is shared by every visitor at once, so the
+-- boundary is the database: "a rule enforced only in TypeScript is not
+-- enforced" (audit/AUDITOR-CONVENTIONS.md).
+--
+-- Why a TRIGGER and not a policy clause: every write RPC is `security definer`,
+-- and a definer function never passes through a policy (F-193). A BEFORE
+-- INSERT/UPDATE/DELETE trigger fires INSIDE those functions too, so one function
+-- attached to every table is the whole boundary. Two functions reach past it and
+-- carry their own check: delete_my_account (auth.users) and record_receipt_scan
+-- (runs as service role on the demo user's behalf). Storage has no trigger, so
+-- its six write policies say `not public.is_demo_user()` themselves.
+--
+-- Who is exempt: the service role and pg_cron have no auth.uid(), so the seeder
+-- (scripts/demo-seed.mjs), the sweeper and backups pass. The GUC
+-- `trippy.demo_seeding = 'on'` is a second bypass for a future SQL-side refresh
+-- job; the uid check is the boundary, the GUC a convenience, and nobody should
+-- reorder them. client_reports is the one table WITHOUT the trigger: anon may
+-- insert there already, and a demo visitor's browser errors are worth having.
+--
+-- Not a column on profiles: profiles is readable by every signed-in user
+-- (audit/ACCEPTED.md), whose acceptance says to revisit when it gains a column
+-- that is not display-facing.
+--
+-- Guarded by scripts/demo-write-boundary.test.mjs, which derives the table list
+-- from this file and fails when one lacks the trigger.
+
+create table public.demo_accounts (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  role text not null,
+  created_at timestamptz not null default now(),
+  constraint demo_accounts_role_known check (role in ('protagonist', 'cast'))
+);
+
+-- Exactly one person the visitor becomes, per project.
+create unique index demo_accounts_one_protagonist
+  on public.demo_accounts (role)
+  where role = 'protagonist';
+
+-- RLS on, ZERO policies, and the revoke declared so a restore cannot re-grant
+-- Supabase's defaults (F-215). Written only by the seeder.
+alter table public.demo_accounts enable row level security;
+revoke select, insert, update, delete on table public.demo_accounts from anon, authenticated;
+
+-- The one read the client makes: "am I the demo?". Any signed-in user may ask
+-- about any uid — demo accounts are meant to be identifiable.
+create function public.is_demo_user(p_user_id uuid default auth.uid())
+returns boolean
+language sql
+stable
+security definer set search_path = ''
+as $$
+  select exists (select 1 from public.demo_accounts d where d.user_id = p_user_id);
+$$;
+
+revoke execute on function public.is_demo_user(uuid) from public, anon;
+grant execute on function public.is_demo_user(uuid) to authenticated;
+
+-- P0001 with the literal message `demo_read_only`: describeRpcWriteError
+-- surfaces raised-exception text verbatim, so the sentence reaches the user
+-- even where the client's own interceptor is bypassed.
+create function public.deny_demo_writes()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  if coalesce(current_setting('trippy.demo_seeding', true), '') = 'on' then
+    return coalesce(new, old);
+  end if;
+  if auth.uid() is not null and public.is_demo_user(auth.uid()) then
+    raise exception 'demo_read_only'
+      using errcode = 'P0001',
+            hint = 'The demo account cannot change anything. Create an account to do this.';
+  end if;
+  return coalesce(new, old);
+end;
+$$;
+
+revoke execute on function public.deny_demo_writes() from public, anon, authenticated;
+
+create trigger deny_demo_writes before insert or update or delete on public.profiles for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.experiences for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.experience_members for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.experience_invites for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.media for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.comments for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.deleted_comments for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.reactions for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.expenses for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.expense_splits for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.chat_messages for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.ideas for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.idea_votes for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.itinerary_items for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.itinerary_item_attendees for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.notifications for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.device_push_tokens for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.push_send_runs for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.client_requirements for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.receipt_scans for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.shopping_lists for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.shopping_items for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.friendships for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.user_blocks for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.experience_member_invites for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.experience_member_removals for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.deleted_chat_messages for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.chat_message_reactions for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.itinerary_feed_tokens for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.travel_plans for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.travel_seat_claims for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.travel_nudges for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.storage_sweep_runs for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.backup_runs for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.funnel_counters for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.content_reports for each row execute procedure public.deny_demo_writes();
+create trigger deny_demo_writes before insert or update or delete on public.demo_accounts for each row execute procedure public.deny_demo_writes();
+
+-- Counting demo starts, and capping them. The funnel already counts invite
+-- events by day with no identifiers (audit/ACCEPTED.md); `demo_start` is the
+-- same shape. The ceiling is not about money — a start is one generateLink, no
+-- email — but about abuse volume against the function and GoTrue; the
+-- demo-session Edge Function fails closed on any verdict but 'ok'.
+create function public.record_demo_start()
+returns text
+language plpgsql
+security definer set search_path = ''
+as $$
+declare
+  max_per_day constant int := 2000;
+  v_today int;
+begin
+  perform pg_advisory_xact_lock(hashtext('demo_start_meter'));
+
+  select fc.count into v_today
+    from public.funnel_counters fc
+    where fc.day = current_date and fc.event = 'demo_start';
+  if coalesce(v_today, 0) >= max_per_day then
+    return 'limited';
+  end if;
+
+  perform public.bump_funnel_counter('demo_start');
+  return 'ok';
+end;
+$$;
+
+revoke execute on function public.record_demo_start() from public, anon, authenticated;
+grant execute on function public.record_demo_start() to service_role;

@@ -95,3 +95,15 @@ test('the meter is service-role only (the grief-DoS gate)', () => {
       'fails closed to manual entry.',
   );
 });
+
+test('the meter refuses the demo account before the lock and before any row (demo mode, 2026-08-27)', () => {
+  // The meter runs as SERVICE ROLE on the demo user's behalf, so the
+  // deny_demo_writes trigger — which keys on auth.uid() — cannot see it. This
+  // check is the only thing between a published demo session and the OpenAI
+  // bill. Before the lock, so a refused demo neither serialises nor records.
+  const check = body.search(/public\.is_demo_user\(p_user_id\)/);
+  const lock = body.search(/pg_advisory_xact_lock/);
+  assert.ok(check !== -1, 'record_receipt_scan no longer refuses a demo account');
+  assert.ok(check < lock, 'the demo refusal must precede the advisory lock');
+  assert.match(body, /return 'demo'/, "the demo verdict is no longer 'demo' — receipt-scan/index.ts maps that string to 403");
+});

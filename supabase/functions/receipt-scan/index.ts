@@ -69,6 +69,12 @@ Deno.serve(async (request) => {
   if (verdict === 'user_limited' || verdict === 'global_limited') {
     return json({ error: 'rate_limited', retryable: false, scope: verdict }, 429);
   }
+  // Demo mode (2026-08-27): the shared read-only account. The meter refused it
+  // before the lock and recorded nothing; the client shows its one-line
+  // refusal for this code, and pre-checks so the picker never opens in demo.
+  if (verdict === 'demo') {
+    return json({ error: 'demo_read_only', retryable: false }, 403);
+  }
 
   const openaiKey = Deno.env.get('OPENAI_API_KEY');
   if (!openaiKey) {
