@@ -57,7 +57,10 @@ export function isDemoBlockedRequest(url: string, method: string | undefined): b
 
   let path: string;
   try {
-    path = new URL(url, 'https://placeholder.invalid').pathname;
+    // A base only so a relative URL parses. Not an https host on purpose:
+    // check:deploy reconciles every `https://host` in src/ against the CSP,
+    // and a placeholder origin would read as a real one (F-086's guard).
+    path = new URL(url, 'http://localhost').pathname;
   } catch {
     return true;
   }
