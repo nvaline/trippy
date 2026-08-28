@@ -10,7 +10,7 @@ link as `db:push`, so **check `db:which` first**.
 Full story: `docs/build-log/2026-08.md` — the "Edge Functions" section heading and the entries under
 it, plus "Push delivery, web channel" and "Itinerary events export to calendars".
 
-## The four functions
+## The five functions
 
 | function | caller | verify_jwt |
 |---|---|---|
@@ -18,6 +18,12 @@ it, plus "Push delivery, web channel" and "Itinerary events export to calendars"
 | `push-sender` | a `notifications` insert webhook | on, plus its own caller check |
 | `receipt-scan` | a signed-in user | on; `auth.getUser(token)` |
 | `itinerary-feed` | a calendar poller, unauthenticated | **off** (`--no-verify-jwt`) |
+| `demo-session` | a stranger with the publishable key, by design | on (the gateway admits the publishable key — measured on dev); **no caller check**, see below |
+
+**Three caller shapes, not two, since 2026-08-27.** `demo-session` admits a stranger because there
+is no user yet — making one is the point. What bounds it is elsewhere: `record_demo_start()` counts
+every attempt and caps them, the account it mints a token for is inert on every table, and it
+returns only a one-shot `hashed_token`, never a session. `docs/areas/demo.md` has the contract.
 
 ## Rules every function inherits
 
@@ -92,6 +98,13 @@ It is a **suggestion the user edits, never an auto-save**; it is **rate-limited 
 `receipt_scans`, recording the attempt *before* the paid call so a failing loop burns the ceiling and
 not the bill (a paid call reachable by any member is a cost-DoS); and it **fails open to manual**
 everywhere — no key, rate limit or AI error leaves the form manual.
+
+**`demo-session`** — mints a magic-link `hashed_token` for the demo protagonist, looked up **by id**
+from `demo_accounts` (a visitor who changed the account's email through GoTrue must not break the
+demo for everyone after them). Metered before any auth work; 503 when there is no protagonist or the
+account is banned; 405 on anything but POST. Boundary suite: `audit:e2e:demo-session`. **Deploy
+`receipt-scan` before the demo account exists on a project**: the pre-demo function ignored the
+meter's `'demo'` verdict and proceeded to OpenAI.
 
 **`itinerary-feed`** — see `docs/areas/itinerary.md`. The one public function; the URL is the entire
 boundary, every refusal is an identical 404, and its fail-first was run by mutating and redeploying
