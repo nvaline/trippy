@@ -43,6 +43,7 @@ const SOURCE = join(
   'src',
   'app',
   'experiences',
+  'expenses',
   'payment-links.ts',
 );
 const source = readFileSync(SOURCE, 'utf8');

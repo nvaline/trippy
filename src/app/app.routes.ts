@@ -2,7 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard, guestGuard } from './auth/auth.guard';
 import { loginTitle } from './auth/login-title';
 import { joinTitle } from './join/join-title';
-import { experiencesLoaded } from './experiences/experiences-loaded.resolver';
+import { experiencesLoaded } from './experiences/shell/experiences-loaded.resolver';
 
 // Every top-level route is lazy. Eagerly importing them put all seven page
 // components — and, via MapComponent, the whole of Leaflet — into the initial
@@ -100,61 +100,61 @@ export const routes: Routes = [
     path: 'experiences/new',
     title: 'New experience · trippy',
     canActivate: [authGuard],
-    loadComponent: () => import('./experiences/new-experience.component').then((m) => m.NewExperienceComponent),
+    loadComponent: () => import('./experiences/new/new-experience.component').then((m) => m.NewExperienceComponent),
   },
   {
     path: 'experiences/:id/photos/:photoId',
     title: 'Photo · trippy',
     canActivate: [authGuard],
     resolve: { experiencesLoaded },
-    loadComponent: () => import('./experiences/photo-detail.component').then((m) => m.PhotoDetailComponent),
+    loadComponent: () => import('./experiences/photo/photo-detail.component').then((m) => m.PhotoDetailComponent),
   },
   {
     path: 'experiences/:id',
     canActivate: [authGuard],
     resolve: { experiencesLoaded },
-    loadComponent: () => import('./experiences/experience-detail.component').then((m) => m.ExperienceDetailComponent),
+    loadComponent: () => import('./experiences/shell/experience-detail.component').then((m) => m.ExperienceDetailComponent),
     children: [
       { path: '', redirectTo: 'timeline', pathMatch: 'full' },
       {
         path: 'chat',
         title: 'Chat · trippy',
-        loadComponent: () => import('./experiences/tabs/chat-tab.component').then((m) => m.ChatTabComponent),
+        loadComponent: () => import('./experiences/chat/chat-tab.component').then((m) => m.ChatTabComponent),
       },
       {
         path: 'timeline',
         title: 'Timeline · trippy',
         loadComponent: () =>
-          import('./experiences/tabs/timeline-tab.component').then((m) => m.TimelineTabComponent),
+          import('./experiences/timeline/timeline-tab.component').then((m) => m.TimelineTabComponent),
       },
       {
         path: 'itinerary',
         title: 'Itinerary · trippy',
         loadComponent: () =>
-          import('./experiences/tabs/itinerary-tab.component').then((m) => m.ItineraryTabComponent),
+          import('./experiences/itinerary/itinerary-tab.component').then((m) => m.ItineraryTabComponent),
       },
       {
         path: 'ideas',
         title: 'Ideas · trippy',
-        loadComponent: () => import('./experiences/tabs/ideas-tab.component').then((m) => m.IdeasTabComponent),
+        loadComponent: () => import('./experiences/ideas/ideas-tab.component').then((m) => m.IdeasTabComponent),
       },
       {
         path: 'expenses',
         title: 'Expenses · trippy',
         loadComponent: () =>
-          import('./experiences/tabs/expenses-tab.component').then((m) => m.ExpensesTabComponent),
+          import('./experiences/expenses/expenses-tab.component').then((m) => m.ExpensesTabComponent),
       },
       {
         path: 'shopping',
         title: 'Shopping · trippy',
         loadComponent: () =>
-          import('./experiences/tabs/shopping-tab.component').then((m) => m.ShoppingTabComponent),
+          import('./experiences/shopping/shopping-tab.component').then((m) => m.ShoppingTabComponent),
       },
       {
         path: 'getting-there',
         title: 'Getting there · trippy',
         loadComponent: () =>
-          import('./experiences/tabs/getting-there-tab.component').then((m) => m.GettingThereTabComponent),
+          import('./experiences/travel/getting-there-tab.component').then((m) => m.GettingThereTabComponent),
       },
     ],
   },

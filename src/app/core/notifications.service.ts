@@ -4,7 +4,7 @@ import { AuthService } from './auth.service';
 import { DemoService } from './demo.service';
 import { clearOnUserChange } from './user-scoped';
 import { BlocksService } from '../friends/blocks.service';
-import { RefreshGate } from '../experiences/refresh-gate';
+import { RefreshGate } from '../experiences/shared/refresh-gate';
 
 /** One notification, as the dashboard renders it. */
 export interface AppNotification {

@@ -4,13 +4,13 @@ import { BlocksService } from './blocks.service';
 import { FriendsService } from './friends.service';
 import { AuthService } from '../core/auth.service';
 import { SupabaseService } from '../core/supabase.service';
-import { ExperienceContext } from '../experiences/experience-context';
-import { ExperienceChatStore } from '../experiences/experience-chat.store';
-import { IdeasStore } from '../experiences/ideas.store';
-import { ItineraryStore } from '../experiences/itinerary.store';
-import { TimelinePhotoStore } from '../experiences/timeline-photo.store';
-import { SignedUrlCache } from '../experiences/signed-url-cache';
-import { MemberInvitesService } from '../experiences/member-invites.service';
+import { ExperienceContext } from '../experiences/shell/experience-context';
+import { ExperienceChatStore } from '../experiences/chat/experience-chat.store';
+import { IdeasStore } from '../experiences/ideas/ideas.store';
+import { ItineraryStore } from '../experiences/itinerary/itinerary.store';
+import { TimelinePhotoStore } from '../experiences/timeline/timeline-photo.store';
+import { SignedUrlCache } from '../experiences/shared/signed-url-cache';
+import { MemberInvitesService } from '../experiences/shell/member-invites.service';
 import { blocksServiceStub, itineraryStoreStub } from '../../testing/store-stubs';
 
 /**

@@ -60,7 +60,7 @@ test('the client offers to upload exactly what the bucket will take', () => {
   // The third layer of F-140. The bucket and the copy can agree perfectly
   // while the file picker still refuses to show the user any video file.
   const accepted = mediaBucketMimeTypes();
-  const template = read('src/app/experiences/tabs/timeline-tab.component.html');
+  const template = read('src/app/experiences/timeline/timeline-tab.component.html');
   const accepts = [...template.matchAll(/accept="([^"]+)"/g)].map((match) => match[1]);
 
   assert.ok(accepts.length > 0, 'no file input found in the timeline template');
@@ -78,7 +78,7 @@ test('no timeline query filters the stream down to photos', () => {
   // The remaining layer. A bucket that takes video and a picker that offers it
   // still show nothing if the read side pins media_type — which is how F-140
   // stayed invisible: each layer looked reasonable alone.
-  const store = read('src/app/experiences/timeline-photo.store.ts');
+  const store = read('src/app/experiences/timeline/timeline-photo.store.ts');
 
   assert.doesNotMatch(
     store,

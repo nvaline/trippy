@@ -11,7 +11,7 @@
 // The finding's own framing was "class, not instance", and this is the class
 // written down. Its check is literally the grep the finding used, inverted:
 //
-//   grep -n "Try again" src/app/experiences/*.store.ts | grep -v describe
+//   grep -n "Try again" src/app/experiences/**/*.store.ts | grep -v describe
 //
 // A static check rather than a spec per handler, for the same reason
 // modal-dismiss.test.mjs is: twenty handlers across five stores would be twenty
@@ -49,10 +49,25 @@ function code(path) {
     .join('\n');
 }
 
+/**
+ * Every `*.store.ts` under `experiences/`, at any depth.
+ *
+ * RECURSIVE, and that is not incidental. This scan was flat, which was correct
+ * for exactly as long as the stores sat directly in `experiences/`. The moment
+ * they moved into per-feature subdirectories the filter would have matched
+ * nothing — no directory name ends in `.store.ts` — and the main assertion
+ * below would have passed against ZERO files while reading as green. That is
+ * the "broken toward finding nothing demands nothing" failure, on the guard
+ * that enforces F-287. Hence the floor in the first test.
+ */
 function storeFiles() {
-  return readdirSync(STORES)
-    .filter((entry) => entry.endsWith('.store.ts'))
-    .map((entry) => join(STORES, entry));
+  const found = [];
+  for (const entry of readdirSync(STORES, { withFileTypes: true, recursive: true })) {
+    if (entry.isFile() && entry.name.endsWith('.store.ts')) {
+      found.push(join(entry.parentPath ?? entry.path, entry.name));
+    }
+  }
+  return found;
 }
 
 /**
@@ -76,6 +91,25 @@ function enclosingFunction(lines, index) {
   }
   return null;
 }
+
+test('the scan finds the stores at all (guard the guard)', () => {
+  // The floor this file lacked. Everything below reasons about the CONTENTS of
+  // these files, so a scan returning [] makes every one of those assertions
+  // vacuous — green, and enforcing nothing. Stated as its own named test so
+  // the failure says "the scan found 0 stores" rather than surfacing three
+  // files later as a confusing complaint about a stale exemption.
+  const files = storeFiles();
+  assert.ok(
+    files.length >= 8,
+    `found ${files.length} *.store.ts under experiences/ — the scan is broken, not the app`,
+  );
+  for (const name of ['itinerary.store.ts', 'expenses.store.ts', 'timeline-photo.store.ts']) {
+    assert.ok(
+      files.some((file) => file.endsWith(name)),
+      `${name} exists but the scan missed it`,
+    );
+  }
+});
 
 test('every write-path failure message goes through the error policy', () => {
   const offenders = [];

@@ -56,8 +56,8 @@ const ROOT = 'src/app';
  * the template-driven ones.
  */
 const AUTH = 'src/app/auth/auth-form-rejection.spec.ts';
-const PHOTO = 'src/app/experiences/photo-detail-form-rejection.spec.ts';
-const IDEAS = 'src/app/experiences/tabs/ideas-form-rejection.spec.ts';
+const PHOTO = 'src/app/experiences/photo/photo-detail-form-rejection.spec.ts';
+const IDEAS = 'src/app/experiences/ideas/ideas-form-rejection.spec.ts';
 const PROFILE = 'src/app/profile/profile-form-rejection.spec.ts';
 
 const FORMS = [
@@ -71,34 +71,34 @@ const FORMS = [
     covered: 'src/app/auth/confirm-email.component.spec.ts',
   },
   {
-    file: 'experiences/new-experience.component.html',
+    file: 'experiences/new/new-experience.component.html',
     what: 'create an experience',
-    covered: 'src/app/experiences/new-experience-rejection.spec.ts',
+    covered: 'src/app/experiences/new/new-experience-rejection.spec.ts',
   },
   {
-    file: 'experiences/experience-detail.component.html',
+    file: 'experiences/shell/experience-detail.component.html',
     what: 'edit an experience',
-    covered: 'src/app/experiences/experience-edit-form-rejection.spec.ts',
+    covered: 'src/app/experiences/shell/experience-edit-form-rejection.spec.ts',
   },
-  { file: 'experiences/photo-detail.component.html', what: 'edit a caption', covered: PHOTO },
-  { file: 'experiences/photo-detail.component.html', what: 'edit a comment', covered: PHOTO },
-  { file: 'experiences/photo-detail.component.html', what: 'add a comment', covered: PHOTO },
+  { file: 'experiences/photo/photo-detail.component.html', what: 'edit a caption', covered: PHOTO },
+  { file: 'experiences/photo/photo-detail.component.html', what: 'edit a comment', covered: PHOTO },
+  { file: 'experiences/photo/photo-detail.component.html', what: 'add a comment', covered: PHOTO },
   {
-    file: 'experiences/tabs/itinerary-tab.component.html',
+    file: 'experiences/itinerary/itinerary-tab.component.html',
     what: 'add an itinerary event',
-    covered: 'src/app/experiences/tabs/itinerary-add-form.spec.ts',
+    covered: 'src/app/experiences/itinerary/itinerary-add-form.spec.ts',
   },
-  { file: 'experiences/tabs/ideas-tab.component.html', what: 'schedule an idea', covered: IDEAS },
-  { file: 'experiences/tabs/ideas-tab.component.html', what: 'suggest an idea', covered: IDEAS },
+  { file: 'experiences/ideas/ideas-tab.component.html', what: 'schedule an idea', covered: IDEAS },
+  { file: 'experiences/ideas/ideas-tab.component.html', what: 'suggest an idea', covered: IDEAS },
   {
-    file: 'experiences/tabs/expenses-tab.component.html',
+    file: 'experiences/expenses/expenses-tab.component.html',
     what: 'add an expense',
-    covered: 'src/app/experiences/tabs/expenses-add-form.spec.ts',
+    covered: 'src/app/experiences/expenses/expenses-add-form.spec.ts',
   },
   {
-    file: 'experiences/tabs/chat-tab.component.html',
+    file: 'experiences/chat/chat-tab.component.html',
     what: 'send a chat message',
-    covered: 'src/app/experiences/tabs/chat-composer.spec.ts',
+    covered: 'src/app/experiences/chat/chat-composer.spec.ts',
   },
   {
     file: 'profile/profile.component.html',
@@ -112,19 +112,19 @@ const FORMS = [
     covered: 'src/app/friends/friends-search-rejection.spec.ts',
   },
   {
-    file: 'experiences/tabs/shopping-tab.component.html',
+    file: 'experiences/shopping/shopping-tab.component.html',
     what: 'add a shopping list',
-    covered: 'src/app/experiences/tabs/shopping-form-rejection.spec.ts',
+    covered: 'src/app/experiences/shopping/shopping-form-rejection.spec.ts',
   },
   {
-    file: 'experiences/tabs/shopping-tab.component.html',
+    file: 'experiences/shopping/shopping-tab.component.html',
     what: 'add a shopping item',
-    covered: 'src/app/experiences/tabs/shopping-form-rejection.spec.ts',
+    covered: 'src/app/experiences/shopping/shopping-form-rejection.spec.ts',
   },
   {
-    file: 'experiences/tabs/getting-there-tab.component.html',
+    file: 'experiences/travel/getting-there-tab.component.html',
     what: 'add a travel plan',
-    covered: 'src/app/experiences/tabs/getting-there-form-rejection.spec.ts',
+    covered: 'src/app/experiences/travel/getting-there-form-rejection.spec.ts',
   },
 ];
 

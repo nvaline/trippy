@@ -133,5 +133,11 @@ for the current measured state.
 - [L2740](2026-08.md#L2740) — Pre-checks only where the interceptor arrives too late
 - [L2752](2026-08.md#L2752) — DemoService has no dependencies, on purpose
 - [L2760](2026-08.md#L2760) — /demo never replaces a real session silently
+- [L2773](2026-08.md#L2773) — 2026-08-28: experiences/ is organized by feature, and tabs/ is gone.
+- [L2787](2026-08.md#L2787) — shared/ has a rule, so it cannot become the junk drawer every shared/ becomes
+- [L2798](2026-08.md#L2798) — The one thing that would have broken silently, and the reason this landed in three commits
+- [L2814](2026-08.md#L2814) — The move itself (commit 2) was 153 files and 586 relative imports, rewritten by resolving
+- [L2830](2026-08.md#L2830) — The check that mattered: the spec COUNT. 1507 specs across 177 spec files, before and after.
+- [L2835](2026-08.md#L2835) — Deliberately not rewritten
 
-_122 entries across 1 log file(s)._
+_128 entries across 1 log file(s)._

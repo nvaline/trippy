@@ -3,7 +3,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { AuthService } from '../core/auth.service';
 import { clearOnUserChange } from '../core/user-scoped';
 import { BlocksService } from './blocks.service';
-import { RefreshGate } from '../experiences/refresh-gate';
+import { RefreshGate } from '../experiences/shared/refresh-gate';
 import { colorForId, initialsForName, presentableName } from '../dashboard/experience';
 import {
   FriendRequestSummary,

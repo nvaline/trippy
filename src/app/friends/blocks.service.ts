@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { SupabaseService } from '../core/supabase.service';
 import { AuthService } from '../core/auth.service';
 import { clearOnUserChange } from '../core/user-scoped';
-import { RefreshGate } from '../experiences/refresh-gate';
+import { RefreshGate } from '../experiences/shared/refresh-gate';
 import { colorForId, initialsForName, presentableName } from '../dashboard/experience';
 
 /** Someone the signed-in user has blocked, as the profile's Blocked list renders them. */

@@ -24,9 +24,9 @@ the part most such documents skip — lists the specific things in *this* app th
 
 ```
 src/app/core/theme.service.ts                        5   localStorage + matchMedia
-src/app/experiences/experience-detail.component.ts   3   scroll measurement, visibilitychange
-src/app/experiences/tabs/itinerary-tab.component.ts  2
-src/app/experiences/experience-detail.store.ts       1
+src/app/experiences/shell/experience-detail.component.ts   3   scroll measurement, visibilitychange
+src/app/experiences/itinerary/itinerary-tab.component.ts  2
+src/app/experiences/shell/experience-detail.store.ts       1
 src/app/core/auth.service.ts                         1
 ```
 

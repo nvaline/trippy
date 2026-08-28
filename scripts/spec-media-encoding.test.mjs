@@ -59,7 +59,7 @@ const ENCODERS = [
  */
 const EXEMPT = new Map([
   [
-    'src/app/experiences/image-downscale.spec.ts',
+    'src/app/experiences/shared/image-downscale.spec.ts',
     'It tests the downscaler, whose entire job is to re-encode. Committed bytes ' +
       'would remove the thing under test. It also needs per-case sources — ' +
       'varying dimensions, orientation and EXIF — which one fixture cannot supply.',
@@ -89,7 +89,7 @@ test('the walk found the spec files that obviously exist', () => {
   // forever, which is the direction that costs weeks.
   assert.ok(files.length > 100, `only ${files.length} spec/testing files found — the walk is wrong`);
   for (const expected of [
-    'src/app/experiences/image-downscale.spec.ts',
+    'src/app/experiences/shared/image-downscale.spec.ts',
     'src/app/core/avatar-upload.spec.ts',
     'src/testing/tiny-jpeg.ts',
   ]) {

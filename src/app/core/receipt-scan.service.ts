@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from './supabase.service';
-import { FULL_IMAGE, downscaleImage } from '../experiences/image-downscale';
+import { FULL_IMAGE, downscaleImage } from '../experiences/shared/image-downscale';
 
 /** The fields a scanned receipt pre-fills — each independently nullable. */
 export interface ReceiptDraft {

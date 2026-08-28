@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { assertPasswordAcceptable } from './pwned-password';
-import { AVATAR, downscaleImage } from '../experiences/image-downscale';
+import { AVATAR, downscaleImage } from '../experiences/shared/image-downscale';
 import { Router } from '@angular/router';
 import type { Session } from '@supabase/supabase-js';
 import { safeReturnUrl } from '../auth/return-url';

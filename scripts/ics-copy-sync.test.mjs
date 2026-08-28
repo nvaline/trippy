@@ -1,6 +1,6 @@
 // The ICS builder exists twice, and this is what makes that safe.
 //
-// `src/app/experiences/itinerary-ics.ts` is the canonical copy — the item
+// `src/app/experiences/itinerary/itinerary-ics.ts` is the canonical copy — the item
 // modal's "Add to calendar" bundles it. The `itinerary-feed` Edge Function
 // serves the same format from Deno, which cannot import across the repo into
 // `src/`, so it carries a physical copy. Two implementations of RFC 5545
@@ -16,7 +16,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const CANONICAL = 'src/app/experiences/itinerary-ics.ts';
+const CANONICAL = 'src/app/experiences/itinerary/itinerary-ics.ts';
 const COPY = 'supabase/functions/itinerary-feed/ics.ts';
 
 /** Line endings excepted: git checks out CRLF on Windows and LF on the Mac. */

@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
  */
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
-const source = readFileSync(join(HERE, '..', 'src', 'app', 'experiences', 'signed-url-cache.ts'), 'utf8');
+const source = readFileSync(join(HERE, '..', 'src', 'app', 'experiences', 'shared', 'signed-url-cache.ts'), 'utf8');
 
 /** One hour, in the seconds the constant is expressed in. */
 const EXPECTED_SECONDS = 60 * 60;
@@ -55,8 +55,8 @@ test('the render sites repair on error, and never with an inline handler', () =>
   // The CSP forbids inline handlers and check:deploy asserts it, so this has to
   // stay an Angular binding.
   for (const template of [
-    join('src', 'app', 'experiences', 'tabs', 'timeline-tab.component.html'),
-    join('src', 'app', 'experiences', 'photo-detail.component.html'),
+    join('src', 'app', 'experiences', 'timeline', 'timeline-tab.component.html'),
+    join('src', 'app', 'experiences', 'photo', 'photo-detail.component.html'),
   ]) {
     const html = readFileSync(join(HERE, '..', template), 'utf8');
     assert.match(html, /\(error\)="[a-zA-Z.]*repair/i, `${template} no longer repairs an expired signed URL`);

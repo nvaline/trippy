@@ -1,6 +1,6 @@
 # The photo viewer
 
-`src/app/experiences/photo-detail.component.{ts,html}` — the immersive full-bleed viewer (design
+`src/app/experiences/photo/photo-detail.component.{ts,html}` — the immersive full-bleed viewer (design
 1i), paging **vertically** between a trip's photos.
 
 Full story: `docs/build-log/2026-08.md`, "The photo detail screen is an immersive viewer" and "The

@@ -26,7 +26,7 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const REPO = join(HERE, '..');
 
 const schema = readFileSync(join(REPO, 'supabase', 'schema.sql'), 'utf8');
-const store = readFileSync(join(REPO, 'src', 'app', 'experiences', 'timeline-photo.store.ts'), 'utf8');
+const store = readFileSync(join(REPO, 'src', 'app', 'experiences', 'timeline', 'timeline-photo.store.ts'), 'utf8');
 
 /** Comments stripped first — the house rule, and this file quotes the number in prose. */
 const schemaCode = schema.replace(/--[^\n]*/g, '');
