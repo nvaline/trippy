@@ -28,10 +28,47 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 // KB, ~300 KB base64); anything far larger is not a receipt this feature took.
 const MAX_IMAGE_CHARS = 8_000_000;
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+// CORS, and this function shipped without it — so it has never once worked
+// from a browser (2026-08-28, F-334). The client calls it through
+// `functions.invoke`, which sends an `Authorization` header; that header is not
+// CORS-safelisted, so the browser MUST preflight, and a preflight carries no
+// credentials by design. The gateway FORWARDS OPTIONS to the function (it
+// blocks unauthenticated POSTs itself, but not this), so the preflight reached
+// the caller check below, `auth.getUser('')` found no user, and the function
+// returned its own 401 — which the browser reads as "preflight refused" and
+// never sends the real request.
+//
+// Hence the OPTIONS branch sits BEFORE the caller check: that ordering is the
+// entire fix. And the headers go on EVERY response, not just the preflight —
+// otherwise the preflight passes and the browser then refuses to read the
+// reply, which is the same failure one step later.
+//
+// Duplicated from demo-session rather than shared: Deno functions cannot
+// import across directories (the ics.ts precedent copies and guards the copy),
+// and `scripts/function-cors.test.mjs` asserts both copies exist by deriving
+// the browser-called set from `functions.invoke(` in src/app.
+const ALLOWED_ORIGINS = new Set(['https://itrippy.net', 'https://www.itrippy.net', 'http://localhost:4200']);
+
+function corsHeaders(request: Request): Record<string, string> {
+  const origin = request.headers.get('Origin') ?? '';
+  return {
+    'Access-Control-Allow-Origin': ALLOWED_ORIGINS.has(origin) ? origin : 'https://itrippy.net',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
 
 Deno.serve(async (request) => {
+  const cors = corsHeaders(request);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: cors });
+  }
+
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey, { auth: { persistSession: false } });
 

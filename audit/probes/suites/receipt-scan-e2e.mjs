@@ -85,6 +85,36 @@ const seed = (id, n) => admin.from('receipt_scans').insert(Array.from({ length: 
 try {
   await clearAll();
 
+  // ---- the browser can reach it at all (F-334) ----------------------------
+  //
+  // FIRST, because it is the assertion whose absence let a broken feature ship
+  // and stay shipped for eleven days. Everything below this point runs from
+  // Node, and **Node does not preflight** — so every one of those checks passed
+  // against a function no browser could call. The client invokes this through
+  // `functions.invoke`, which sends an Authorization header, which is not
+  // CORS-safelisted, which forces an OPTIONS preflight that carries no
+  // credentials. Before the fix the function's own caller check answered that
+  // preflight with 401 and the browser never sent the real request.
+  //
+  // This issues exactly what a browser issues. It proves the DEPLOYED artifact
+  // answers — which the static guard (scripts/function-cors.test.mjs) cannot.
+  {
+    const res = await fetch(FN, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://itrippy.net',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization, content-type',
+      },
+    });
+    const allowOrigin = res.headers.get('access-control-allow-origin');
+    check(
+      'a browser preflight is answered, so the app can call this at all (F-334)',
+      res.status === 204 && !!allowOrigin,
+      `${res.status}, allow-origin: ${allowOrigin ?? 'MISSING'}`,
+    );
+  }
+
   // ---- a real user, under the limits, reaches the AI step ----------------
   // Robust to whether OPENAI_API_KEY is configured: without it the step
   // returns not_configured (503); with it, a 200 draft (a 1x1 pixel yields all
