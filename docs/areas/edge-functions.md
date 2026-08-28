@@ -25,6 +25,38 @@ is no user yet — making one is the point. What bounds it is elsewhere: `record
 every attempt and caps them, the account it mints a token for is inert on every table, and it
 returns only a one-shot `hashed_token`, never a session. `docs/areas/demo.md` has the contract.
 
+## A function a BROWSER calls must answer the preflight, before its caller check
+
+F-334, and it cost eleven days of a shipped feature. `functions.invoke` sends an `Authorization`
+header; that header is not CORS-safelisted, so the browser **must** send an `OPTIONS` preflight —
+and **a preflight carries no credentials by design.** Any caller check reached first therefore
+refuses every browser call. `receipt-scan` shipped without a branch and never once worked from a
+browser; `demo-session` got one the day it shipped only because `/demo`'s first browser walk died
+without it.
+
+So: the `OPTIONS` branch goes **before** `auth.getUser` / the secret-key check, and the CORS
+headers go on **every** response — a preflight-only fix passes the preflight and then has the
+browser refuse to *read* the reply, which is the same failure one step later.
+
+**The gateway forwards `OPTIONS` to your function.** Worth not rediscovering, because it decides
+whether a fix inside the function can work at all. It blocks an unauthenticated `POST` itself, but
+not the preflight — measured on production:
+
+| request | body | whose |
+|---|---|---|
+| `OPTIONS /receipt-scan` | `{"error":"unauthorized"}` | **the function's** |
+| `POST /receipt-scan` (no auth) | `{"code":"UNAUTHORIZED_NO_AUTH_HEADER"}` | the gateway's |
+| `OPTIONS /no-such-function` | `{"code":"NOT_FOUND"}` | the gateway's |
+
+A 401 on a preflight is your own code talking.
+
+**Node does not preflight, so a Node boundary suite cannot see this.** All eight
+`audit:e2e:receipt-scan` assertions passed for eleven days against a function no browser could
+reach — F-168's shape. Both browser-called suites now issue a real `OPTIONS` against the deployed
+artifact, and `scripts/function-cors.test.mjs` derives the browser-called set from
+`functions.invoke(` in `src/app` so the next one is enrolled automatically. The guard reads source
+and the suites read the deployment; you need both.
+
 ## Rules every function inherits
 
 - **The service-role key is injected by the platform**, so it never enters git, CI or a bundle. That

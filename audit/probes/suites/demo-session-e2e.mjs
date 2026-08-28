@@ -104,6 +104,28 @@ try {
   const get = await callDemoSession('GET');
   check('a GET is refused with 405', get.status === 405, `status ${get.status}`);
 
+  // The browser preflight (F-334's class). This function got its CORS handler
+  // the day it shipped, because /demo's first browser walk died without one —
+  // receipt-scan was not so lucky and went eleven days broken. Asserted here so
+  // both browser-called functions prove it against the DEPLOYED artifact, not
+  // just in the static guard.
+  {
+    const res = await fetch(`${DEV_URL}/functions/v1/demo-session`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'http://localhost:4200',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization, content-type',
+      },
+    });
+    const allowOrigin = res.headers.get('access-control-allow-origin');
+    check(
+      'a browser preflight is answered, so the app can start a demo at all (F-334)',
+      res.status === 204 && !!allowOrigin,
+      `${res.status}, allow-origin: ${allowOrigin ?? 'MISSING'}`,
+    );
+  }
+
   // No protagonist → 503, never a token for nobody. Removed and restored
   // by re-read: a probe whose setup half-fails still satisfies its assertion.
   const { error: delError } = await admin.from('demo_accounts').delete().eq('user_id', protagonist.user_id);

@@ -139,5 +139,9 @@ for the current measured state.
 - [L2814](2026-08.md#L2814) — The move itself (commit 2) was 153 files and 586 relative imports, rewritten by resolving
 - [L2830](2026-08.md#L2830) — The check that mattered: the spec COUNT. 1507 specs across 177 spec files, before and after.
 - [L2835](2026-08.md#L2835) — Deliberately not rewritten
+- [L2840](2026-08.md#L2840) — 2026-08-28: AI receipt scanning had never once worked from a browser (F-334).
+- [L2854](2026-08.md#L2854) — Whose 401 it was decided whether a fix inside the function could work at all, and that is the
+- [L2866](2026-08.md#L2866) — Measured four ways on production before touching anything, because "CORS" is a guess until it
+- [L2874](2026-08.md#L2874) — Why nobody noticed, which is the more useful half
 
-_128 entries across 1 log file(s)._
+_132 entries across 1 log file(s)._
