@@ -90,6 +90,11 @@ splits would corrupt what everyone else owes.
 
 ## Account deletion
 
+**The demo account can do none of what this file describes** (2026-08-27): no name or handle
+writes, no avatar, no password change, no blocking, no reporting, no role change, no ownership
+transfer, and `delete_my_account()` refuses it by name before touching `auth.users` — the shared
+account would otherwise be one click from ending the feature for everyone. `docs/areas/demo.md`.
+
 **`profiles` has no foreign key to `auth.users`, and that absence IS the mechanism.** Deletion
 destroys the auth user and leaves the profile as a scrubbed shell, so the ~26 other FKs to
 `profiles(id)` never come into play. Do not restore that FK — `promised-capabilities.test.mjs` fails

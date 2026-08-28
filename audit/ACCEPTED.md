@@ -1207,3 +1207,57 @@ plaintext in a policyless, client-revoked table today), that is a hardening, not
 entry.
 
 **Date:** 2026-08-21. **Lanes:** security, collab, production.
+
+## The demo account's GoTrue self-service is not blocked
+
+**What:** Demo mode (2026-08-27) signs every portfolio visitor in as one shared account. Anyone
+holding such a session can, through GoTrue directly, set a password on it, enrol an MFA factor, or
+issue a global sign-out. None of this is prevented.
+
+**Why:** none of it grants a write. `deny_demo_writes` makes the account inert on every public table
+whoever holds a session and however they got it; the storage policies and the receipt meter refuse
+the uid, not the session. A password lets a visitor sign in later as the same inert account, which
+the `demo-session` function already does for anyone. MFA on the account changes nothing the app
+checks. A global sign-out ends other visitors' sessions within the hour, and they click *Demo the
+app* again. An email change cannot complete: secure email change needs the old inbox to confirm and
+`demo@itrippy.local` has none — and `demo-session` looks the protagonist up by **id**, so even a
+completed change would not break the demo for the next visitor.
+
+**Scope:** covers self-service on the *demo* auth user only. It does **not** accept any of those
+actions granting a write, and it does not accept the same for any real account.
+
+**Revisit when:** GoTrue grows a per-user "no self-service" switch or a before-user-updated hook, or
+if the demo is ever allowed to write (MZ-42's per-visitor sandbox).
+
+## The demo uid is public by construction
+
+**What:** every demo session reveals the protagonist's user id (it is `session.user.id`), and the
+cast's ids are in every roster the demo sees.
+
+**Why:** they are meant to be identifiable; `is_demo_user(uuid)` answers for any uid on purpose.
+What a known uid could be used for is closed off individually: a friend request naming it is
+refused by `normalize_friendship_pair`, a member invite needs an accepted friendship, `search_users`
+never returns the cast, and the account can be written to by nobody. Knowing the id buys a read the
+demo already gives away.
+
+**Scope:** the ids only. Not the cast's emails (`*.demo@itrippy.local` is a convention, not a
+secret, but nothing returns them), and not any real user's id.
+
+**Revisit when:** a new write path keys on a target uid without a membership or friendship check —
+the pattern that would make a public uid a lever.
+
+## The client's demo interceptor is UX, not the boundary
+
+**What:** in demo mode the client short-circuits every non-read request in `SupabaseService`'s fetch
+wrapper with a synthetic `demo_read_only` refusal, and pre-checks a handful of actions. Neither is
+security, and the ledger will not carry a finding for a path that "bypasses" them.
+
+**Why:** the boundary is the trigger, the storage policies and the function guards, proven by
+`audit:e2e:demo` attempting every write kind against the live database without the client. The
+interceptor exists so a visitor sees one sentence instead of a server error, and so no request is
+spent on a refusal the app already knows the answer to.
+
+**Scope:** covers the client half being bypassable. It does **not** accept any server-side path
+admitting a demo write — that is a finding, HIGH, whichever layer it is found in.
+
+**Revisit when:** never; this is a statement of which layer is load-bearing.

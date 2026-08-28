@@ -430,6 +430,32 @@ export type Database = {
           },
         ]
       }
+      demo_accounts: {
+        Row: {
+          created_at: string
+          role: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "demo_accounts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       device_push_tokens: {
         Row: {
           created_at: string
@@ -1709,6 +1735,7 @@ export type Database = {
         }[]
       }
       hours_since_last_backup: { Args: never; Returns: number }
+      is_demo_user: { Args: { p_user_id?: string }; Returns: boolean }
       is_experience_admin: {
         Args: { target_experience_id: string }
         Returns: boolean
@@ -1796,6 +1823,7 @@ export type Database = {
         Args: { p_hours?: number }
         Returns: number
       }
+      record_demo_start: { Args: never; Returns: string }
       record_receipt_scan: { Args: { p_user_id: string }; Returns: string }
       register_push_token: {
         Args: { p_keys: Json; p_platform: string; p_token: string }

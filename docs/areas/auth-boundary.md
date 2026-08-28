@@ -76,7 +76,11 @@ follow for *this* boundary:
   (`…&type=recovery&next={{ .RedirectTo }}` — `/reset-password` already renders its form on a live
   session, so that switch needs no code).
 
-`type` is whitelisted (`email`, `signup`, `recovery`) before `verifyOtp` is called. The exchange,
+`type` is whitelisted (`email`, `signup`, `recovery`) before `verifyOtp` is called. **Demo mode
+uses the same exchange without the URL** (2026-08-27): the `demo-session` function mints a
+`magiclink` `hashed_token` for the shared demo account and the client calls `verifyOtp` directly —
+the `/auth/confirm` whitelist is deliberately not widened to `magiclink`, and no `redirect_to` is
+involved at all, so rule 3 has nothing to say about it. `docs/areas/demo.md`. The exchange,
 its once-only property, and the refusal of a signup hash presented as `recovery` are proven on dev
 with no mail by `npm run audit:e2e:email-confirm`, which gets the same `hashed_token` the template
 embeds from the service role's `generateLink`.

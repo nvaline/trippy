@@ -73,7 +73,10 @@
     "audit:e2e:receipt-scan": "node audit/probes/suites/receipt-scan-e2e.mjs",
     "deploys:today": "node scripts/deploys-today.mjs",
     "audit:e2e:private-lists": "node audit/probes/suites/private-lists-e2e.mjs",
-    "audit:e2e:email-confirm": "node audit/probes/suites/email-confirm-e2e.mjs"
+    "audit:e2e:email-confirm": "node audit/probes/suites/email-confirm-e2e.mjs",
+    "audit:e2e:demo": "node audit/probes/suites/demo-e2e.mjs",
+    "audit:e2e:demo-session": "node audit/probes/suites/demo-session-e2e.mjs",
+    "demo:seed": "node scripts/demo-seed.mjs"
   },
   "dependencies": {
     "@angular/common": "^21.2.19",

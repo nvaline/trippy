@@ -23,8 +23,8 @@ planning tools. **AI receipt scanning shipped 2026-08-17** — see the AI provid
 decisions and the `receipt-scan` Edge Function.
 
 Built beyond the MVP list: a **map** view (`/map`, Leaflet + Nominatim geocoding — see
-`audit/ACCEPTED.md`), a **calendar** view, a **friends** graph, and four **themes** including
-"trippy". Maps used to sit in the deferred list above, which quietly told the feature auditor not
+`audit/ACCEPTED.md`), a **calendar** view, a **friends** graph, four **themes** including
+"trippy", and a read-only **demo mode** (2026-08-27, `docs/areas/demo.md`). Maps used to sit in the deferred list above, which quietly told the feature auditor not
 to look at a shipped feature with third-party network egress.
 
 Cut from scope (2026-08-02): shared documents per experience (originally MVP item 5) — decided
@@ -279,7 +279,8 @@ describes the code as it stands rather than how it got there.
 | `docs/areas/shopping.md` | lists, quantities, assignment, Shop mode |
 | `docs/areas/travel-plans.md` | the travel board, seats and nudges |
 | `docs/areas/profile-identity.md` | names, handles, security, blocking, deletion, roles |
-| `docs/areas/edge-functions.md` | the four functions, caller checks, secrets, the cron path |
+| `docs/areas/edge-functions.md` | the five functions, caller shapes, secrets, the cron path |
+| `docs/areas/demo.md` | the read-only demo account and its seeder |
 | `docs/areas/auth-boundary.md` | the auth URL config, redirect boundary, F-134 |
 | `docs/areas/password-policy.md` | passwords, HIBP, auth rate limits |
 | `docs/areas/dns-deliverability.md` | DNS, DMARC, mail that is not arriving |
@@ -314,6 +315,9 @@ searching a rule's own wording often will not hit. Per-feature rationale lives i
   definer` helper, or you rebuild the dependency one level down.
 - **A definer function never passes through a policy** (F-193), so a membership check inside it is
   the entire boundary. Omit it and any signed-in user reaches every row.
+- **Only a trigger reaches inside a definer function.** A per-caller refusal in a policy clause
+  leaves every `security definer` write path open — `deny_demo_writes` is a BEFORE trigger on every
+  table for that reason (build log 2026-08-27).
 - **Revoking EXECUTE does not stop a trigger firing** — Postgres checks it at CREATE time.
 - **`db:check-live` sees columns, policies and indexes, never grants.** Prove a grant with
   `has_function_privilege`/`has_table_privilege` read directly against both projects.
@@ -479,6 +483,8 @@ runbook:
 - **Never dry-run by forwarding the flag** (`npm run db:push -- --dry-run`). npm swallows it and the
   migration pushes for real; that once hit production. Use `npm run db:push:dry`, and trust it only
   if you see both the `DRY RUN` banner and `"dryRun": true`.
+- **Deploy a function before the migration that widens a verdict it reads** — `receipt-scan`
+  treated the meter's new `'demo'` as pass-through and reached OpenAI on dev (build log 2026-08-27).
 - **A migration that changes a table also changes the TypeScript** — run `npm run db:gen-types` in
   the same commit, and keep `supabase/schema.sql` in sync in that commit too (`npm run db:check-sync`
   enforces the latter; CI runs it).
@@ -555,6 +561,7 @@ runs in CI beside `check:auth`). Reasoning and the two traps that got through a 
 |---|---|---|---|
 | DKIM | `resend._domainkey` | Resend's public key | **The load-bearing one.** It signs `d=itrippy.net`, which is what makes DMARC pass by *alignment* |
 | SPF (return path) | `send` | `v=spf1 include:amazonses.com ~all` | Resend's envelope sender, via SES — this is the SPF receivers actually check |
+| MX (return path) | `send` | `10 feedback-smtp.us-east-1.amazonses.com` | The third record Resend verifies: where bounces and complaints go. **Vanished ~2026-08-11, unasserted for 16 days with `check:dns` green** (F-333); section 2b asserts it now |
 | SPF (apex) | `@` | `v=spf1 include:amazonses.com ~all` | Defensive; nothing sends with an `@itrippy.net` envelope today |
 | DMARC | `_dmarc` | `v=DMARC1; p=none; rua=…; fo=1` | `p=none` is deliberate while reports accumulate |
 | MX | `@` | `10 mx1.improvmx.com`, `20 mx2.improvmx.com` | **Receiving** (F-270). The privacy policy and terms name `privacy@itrippy.net` four times; with no MX, delivery falls back to the apex A record — Netlify's web edge, which speaks no SMTP — so all of it bounced |
@@ -638,14 +645,10 @@ deliberately — do not "fix" that), the ledger's history, and the dev accounts.
 ```
 npm run audit:probe            # baseline RLS suite — dev only, always
 npm run audit:e2e:account-deletion  # account deletion, on an account it creates and destroys (F-243)
-npm run audit:probe:security   # the 2026-08-05 security fixes (F-185/186/187)
-npm run audit:probe:edit       # update_experience — the edit-experience RPC (F-142)
-npm run audit:probe:itinerary-edit  # itinerary item edit: pinned columns + chat rewrite (F-145)
 npm run audit:e2e:edit-permissions  # 3 accounts: a member who is not the creator cannot edit
 npm run audit:e2e:notifications # 2 accounts: notification triggers, and the cascade guard
-npm run audit:e2e:member-removal # 3 accounts: removal is recorded and blocks the token rejoin (F-190)
 npm run audit:e2e:role-management # 3 accounts: member↔admin roles + ownership transfer (F-144)
-npm run monitors:setup:dry     # UptimeRobot monitors, printed without calling anything
+npm run audit:e2e:demo         # the demo account cannot write — every kind attempted, re-read
 npm run audit:check-ledger     # validates the index + audit/rounds/ + audit/fixes/; also in CI
 ```
 

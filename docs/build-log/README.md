@@ -121,5 +121,13 @@ for the current measured state.
 - [L2601](2026-08.md#L2601) — Proven on dev without sending a mail — npm run audit:e2e:email-confirm, 12/12
 - [L2612](2026-08.md#L2612) — The rollout order is the inverse of the migration rule, and it is now a House rule
 - [L2620](2026-08.md#L2620) — What this does not claim. Domain reputation — a domain registered this month, tiny volume,
+- [L2634](2026-08.md#L2634) — Same day, found mid-test: the return-path MX had been gone for sixteen days with check:dns green (F-333).
+- [L2649](2026-08.md#L2649) — 2026-08-27: demo mode, server half — a shared read-only account, its boundary, its seeder, and a fifth Edge Functio…
+- [L2660](2026-08.md#L2660) — The boundary is a trigger, and that was the whole design question
+- [L2678](2026-08.md#L2678) — The sign-in is the /auth/confirm exchange without the URL
+- [L2689](2026-08.md#L2689) — Proven on dev, the way the House rules ask
+- [L2701](2026-08.md#L2701) — One rollout lesson, learned before it cost anything
+- [L2706](2026-08.md#L2706) — The seeder (npm run demo:seed -- --project dev|production --i-mean-it) is the one script
+- [L2715](2026-08.md#L2715) — Accepted, with scope (audit/ACCEPTED.md)
 
-_110 entries across 1 log file(s)._
+_118 entries across 1 log file(s)._
