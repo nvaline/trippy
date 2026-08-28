@@ -34,10 +34,35 @@
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+// CORS, because the caller is a BROWSER with no session: supabase-js sends a
+// preflight OPTIONS, the gateway forwards it here untouched (measured: my own
+// 405 came back on it), and a preflight answered without these headers fails
+// the whole call before any request body is sent. The other functions never
+// needed this — cron and webhooks do not preflight — which is why the first
+// browser walk of /demo died with "Couldn't start the demo" while the node
+// probe was green. Origins are the two the app is served from; a stranger
+// from elsewhere gets the request refused by the browser, not by us.
+const ALLOWED_ORIGINS = new Set(['https://itrippy.net', 'https://www.itrippy.net', 'http://localhost:4200']);
+
+function corsHeaders(request: Request): Record<string, string> {
+  const origin = request.headers.get('Origin') ?? '';
+  return {
+    'Access-Control-Allow-Origin': ALLOWED_ORIGINS.has(origin) ? origin : 'https://itrippy.net',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
 
 Deno.serve(async (request) => {
+  const cors = corsHeaders(request);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: cors });
+  }
   if (request.method !== 'POST') {
     return json({ error: 'method_not_allowed' }, 405);
   }
