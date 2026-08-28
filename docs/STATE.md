@@ -3,7 +3,7 @@
 **Generated — do not edit.** Run `npm run state` to refresh; it takes a few minutes because it
 runs the real suite and a real production build. Anything less would be an estimate.
 
-Measured on **DESKTOP-MD20NM9** (win32), 2026-08-27, at commit `521ba0b` **(working tree dirty)**.
+Measured on **DESKTOP-MD20NM9** (win32), 2026-08-27, at commit `f124a8e`.
 
 A measurement names its machine because the two differ — see CLAUDE.md, "The two machines".
 Every number here is true of that commit on that machine and nothing more; re-run rather than
@@ -12,9 +12,9 @@ measure it, and the reason is given.
 
 | | measured | how |
 |---|---|---|
-| Specs | 1480 | `npm run test:ci` |
-| Script tests | **UNMEASURED** — Command failed: npm run test:scripts | `npm run test:scripts` |
-| Bundle (initial) | 611.57 kB raw / 152.33 kB transfer | `npm run build` |
+| Specs | 1507 | `npm run test:ci` |
+| Script tests | 229 | `npm run test:scripts` |
+| Bundle (initial) | 615.97 kB raw / 153.66 kB transfer | `npm run build` |
 | Migrations in the repo | 80 | `supabase/migrations/*.sql` |
 | Indexes declared | 32 | `grep -c '^create index' supabase/schema.sql` |
 | Ledger findings | 333 (286 fixed, 37 open, 6 obsolete, 2 accepted, 2 regressed) | `npm run audit:check-ledger` |

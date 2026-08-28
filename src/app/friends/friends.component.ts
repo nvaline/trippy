@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { FriendsService } from './friends.service';
 import { UserSearchResult } from './friends';
+import { describeWriteError } from '../core/supabase-error';
 
 // Deliberately simple/permissive: this only gates when the app bothers to
 // call search_users, not a full RFC 5322 validator. The RPC itself requires
@@ -89,7 +90,12 @@ export class FriendsComponent {
     try {
       await action();
     } catch (err) {
-      this.actionError.set(err instanceof Error ? err.message : "Couldn't complete that action. Try again.");
+      // Through the describer: the demo account's refusal gets its sentence
+      // (2026-08-27); a service's own Error keeps its message; the rest the
+      // fallback.
+      this.actionError.set(
+        err instanceof Error ? err.message : describeWriteError(err, "Couldn't complete that action. Try again."),
+      );
     } finally {
       this.pendingActionIds.update((ids) => {
         const next = new Set(ids);

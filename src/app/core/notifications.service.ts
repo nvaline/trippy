@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
+import { DemoService } from './demo.service';
 import { clearOnUserChange } from './user-scoped';
 import { BlocksService } from '../friends/blocks.service';
 import { RefreshGate } from '../experiences/refresh-gate';
@@ -46,6 +47,7 @@ export const NOTIFICATION_LIMIT = 50;
 export class NotificationsService {
   private readonly supabase = inject(SupabaseService);
   private readonly authService = inject(AuthService);
+  private readonly demo = inject(DemoService);
   private readonly blocks = inject(BlocksService);
 
   /** Every loaded row, blocked actors included — private, the AS-10 seam. */
@@ -148,6 +150,13 @@ export class NotificationsService {
     // on the next load.
     this.patch(id, { readAt });
 
+    // Demo mode: read state lives in this tab only. Opening a notification is
+    // not something to refuse — it is reading — so the write is simply not
+    // sent, and the next visitor's demo starts with the same unread rows.
+    if (this.demo.isDemo()) {
+      return;
+    }
+
     const { error } = await this.supabase.client
       .from('notifications')
       .update({ read_at: readAt.toISOString() })
@@ -173,6 +182,11 @@ export class NotificationsService {
    * be a lie.
    */
   async dismiss(id: string): Promise<boolean> {
+    // Demo mode: same as markRead — this tab only, nothing sent.
+    if (this.demo.isDemo()) {
+      this._notifications.update((list) => list.filter((n) => n.id !== id));
+      return true;
+    }
     const { error } = await this.supabase.client.from('notifications').delete().eq('id', id);
     if (error) {
       return false;

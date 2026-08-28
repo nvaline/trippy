@@ -1,39 +1,9 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../../environments/environment';
 import type { Database } from './database.types';
-
-/**
- * A 401 from PostgREST or storage means the JWT is gone or expired — the
- * session is dead, whatever the calling store thought it was doing.
- *
- * Endpoints under `/auth/v1/` are excluded on purpose: those are auth-js's own
- * traffic, including its token refreshes, and it already raises its own events
- * for them. Treating a failed refresh here as well would react twice to one
- * thing. A wrong password is a 400, so it can never be mistaken for this.
- */
-function isSessionLoss(url: string, status: number): boolean {
-  return status === 401 && !url.includes('/auth/v1/');
-}
-
-/**
- * A response shaped like "the thing you wrote against isn't there any more".
- *
- * **403** is an RLS refusal (`42501`). Once an experience is deleted its
- * `experience_members` rows go with it, so every policy on the page stops
- * matching at once. **409** is a constraint conflict, of which the relevant one
- * is `23503` — a foreign key pointing at a parent row that has been removed,
- * which is what posting a comment on a deleted photo produces.
- *
- * This is deliberately a **hint, not a conclusion.** It cannot read the body to
- * check the SQLSTATE without consuming it, and 409 also covers unique
- * violations that mean nothing of the sort. So it only asks a listener to go and
- * *verify*; a false positive costs one GET and changes nothing on screen. That
- * asymmetry is what makes it safe to key on status alone.
- */
-function looksLikeMissingRow(url: string, status: number): boolean {
-  return (status === 403 || status === 409) && !url.includes('/auth/v1/');
-}
+import { DemoService } from './demo.service';
+import { createInterceptingFetch } from './supabase-fetch';
 
 @Injectable({ providedIn: 'root' })
 export class SupabaseService {
@@ -59,6 +29,15 @@ export class SupabaseService {
    */
   readonly rowGoneAt = signal(0);
 
+  /**
+   * Demo mode's one client-side seam. In demo, every request that is not a
+   * read is answered here with a refusal before it leaves the browser — see
+   * `demo-requests.ts` for the rule and for why this is UX, not the boundary.
+   * `DemoService` has no dependencies, so injecting it here creates no cycle
+   * with `AuthService`, which is what sets it.
+   */
+  private readonly demo = inject(DemoService);
+
   readonly client: SupabaseClient<Database> = createClient<Database>(
     environment.supabaseUrl,
     environment.supabasePublishableKey,
@@ -68,17 +47,14 @@ export class SupabaseService {
         // including ones nobody has written yet. The alternative — teaching
         // each call site to recognise a dead session — was measured at 35
         // "Try again" strings of which only 7 route through a shared helper
-        // (F-122), so per-site handling was never going to hold.
-        fetch: async (input, init) => {
-          const response = await fetch(input, init);
-          const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-          if (isSessionLoss(url, response.status)) {
-            this.onSessionLoss();
-          } else if (looksLikeMissingRow(url, response.status)) {
-            this.rowGoneAt.update((n) => n + 1);
-          }
-          return response;
-        },
+        // (F-122), so per-site handling was never going to hold. The logic
+        // lives in supabase-fetch.ts, pure, so it has a spec of its own —
+        // this class cannot be built in one without a real client.
+        fetch: createInterceptingFetch({
+          isDemo: () => this.demo.isDemo(),
+          onSessionLoss: () => this.onSessionLoss(),
+          onRowGone: () => this.rowGoneAt.update((n) => n + 1),
+        }),
       },
     },
   );

@@ -24,5 +24,8 @@
     </app-dead-end>
   </div>
 } @else {
+  <!-- Demo mode's standing notice. The component renders nothing unless the
+       session is the demo account, so every other build sees the outlet alone. -->
+  <app-demo-banner />
   <router-outlet />
 }

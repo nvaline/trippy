@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { describeCountdown } from '../calendar/calendar-months';
 import { AuthService } from '../core/auth.service';
+import { describeRpcWriteError, describeWriteError } from '../core/supabase-error';
 import { NotificationsService } from '../core/notifications.service';
 import { PushService } from '../core/push.service';
 import { FriendsService } from '../friends/friends.service';
@@ -202,8 +203,10 @@ export class DashboardComponent implements OnInit {
       // before the detail page's resolver looks it up.
       await this.experienceService.load();
       this.router.navigate(['/experiences', experienceId]);
-    } catch {
-      this.inviteError.set("Couldn't accept the invitation. Try again.");
+    } catch (err) {
+      // Through the describer: the demo account's refusal gets its sentence,
+      // anything else the fallback.
+      this.inviteError.set(describeRpcWriteError(err, "Couldn't accept the invitation. Try again."));
     } finally {
       this.endResponding(inviteId);
     }
@@ -216,8 +219,8 @@ export class DashboardComponent implements OnInit {
     this.inviteError.set(null);
     try {
       await this.memberInvitesService.decline(inviteId);
-    } catch {
-      this.inviteError.set("Couldn't decline the invitation. Try again.");
+    } catch (err) {
+      this.inviteError.set(describeWriteError(err, "Couldn't decline the invitation. Try again."));
     } finally {
       this.endResponding(inviteId);
     }

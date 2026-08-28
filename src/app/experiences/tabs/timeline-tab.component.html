@@ -1,6 +1,9 @@
 @if (photos.photoError()) {
   <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ photos.photoError() }}</p>
 }
+@if (demoRefusal(); as message) {
+  <p role="alert" class="text-xs text-rose-600 dark:text-rose-400 mb-3 text-center">{{ message }}</p>
+}
 @if (photos.uploadingPhotos()) {
   <!-- The old upload button's text carried "Uploading n / m…"; the camera FAB
        is icon-only, so the progress reads out here instead. -->

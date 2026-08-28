@@ -1,4 +1,5 @@
 import { MIN_PASSWORD_LENGTH } from './password-policy';
+import { DEMO_READ_ONLY_CODE, DEMO_REFUSAL } from './demo-requests';
 
 /**
  * Turns a failed auth call into something a user can act on, falling back to
@@ -32,6 +33,9 @@ const BY_CODE: Record<string, string> = {
   // 403 otp_expired for both an expired hash and one already used, and the
   // user's next step is the same either way — get a fresh link.
   otp_expired: 'This link has expired or was already used.',
+  // Demo mode: the interceptor refuses `PUT /auth/v1/user` (password, email)
+  // with this code, and auth-js hands it back as `code`.
+  [DEMO_READ_ONLY_CODE]: DEMO_REFUSAL,
   // Supabase's "Secure password change" setting refuses updateUser({password})
   // unless the session is recent. The in-app current-password field usually
   // gets there first; this is what the user sees when it doesn't (F-131).

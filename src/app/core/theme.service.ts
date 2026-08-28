@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { AuthService } from './auth.service';
+import { DemoService } from './demo.service';
 import { toThemePreference, type ThemePreference } from './theme-preference';
 // Re-exported so existing importers (and future ones reaching for the obvious
 // place) don't need to know the type moved to break an import cycle.
@@ -14,6 +15,7 @@ function readStoredPreference(): ThemePreference {
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly authService = inject(AuthService);
+  private readonly demo = inject(DemoService);
   private readonly media = window.matchMedia('(prefers-color-scheme: dark)');
 
   private readonly _preference = signal<ThemePreference>(readStoredPreference());
@@ -56,8 +58,26 @@ export class ThemeService {
   setPreference(preference: ThemePreference): void {
     this._preference.set(preference);
     localStorage.setItem(STORAGE_KEY, preference);
+    // Demo mode: the theme is the one thing a visitor may change, and it must
+    // not outlive the demo. Local only — the server would refuse the write
+    // anyway (deny_demo_writes on profiles), and `clearForDemoExit` undoes it.
+    if (this.demo.isDemo()) {
+      return;
+    }
     this.authService.updateThemePreference(preference).catch((err) => {
       console.error('Failed to save theme preference', err);
     });
+  }
+
+  /**
+   * Demo exit. The stored key is deliberately NOT cleared on an ordinary
+   * sign-out (audit/ACCEPTED.md) — a person's own theme should greet them on
+   * their next sign-in. A demo visitor's choice is nobody's, so here it goes.
+   * The seeded profile theme re-applies through the effect above on the next
+   * demo start, which is what makes each visitor's demo begin the same way.
+   */
+  clearForDemoExit(): void {
+    localStorage.removeItem(STORAGE_KEY);
+    this._preference.set('system');
   }
 }

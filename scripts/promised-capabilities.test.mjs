@@ -349,3 +349,29 @@ test('the counters hold nothing that identifies anyone', () => {
     );
   }
 });
+
+/**
+ * The privacy policy describes demo mode iff the demo account exists.
+ *
+ * Demo mode signs a visitor into a SHARED, fictional account — a model the
+ * policy's "your email, your display name, your password" bullet does not
+ * describe, and the terms' "keep your password to yourself" clause
+ * contradicts. The `demo_accounts` table exists only for this feature, so its
+ * presence is the tell: the feature without the paragraph is a policy that
+ * hides an account model; the paragraph without the feature over-claims.
+ */
+test('the privacy policy describes demo mode if and only if the demo account exists', () => {
+  const schema = read('supabase/schema.sql');
+  const policy = read('src/app/legal/privacy.component.html');
+
+  const featureExists = /create table public\.demo_accounts/.test(schema);
+  const policyDescribesDemo = /Demo mode/.test(policy);
+
+  assert.equal(
+    policyDescribesDemo,
+    featureExists,
+    featureExists
+      ? 'demo_accounts exists but the privacy policy has no "Demo mode" paragraph — a shared fictional account, undisclosed'
+      : 'the privacy policy describes demo mode but demo_accounts does not exist',
+  );
+});

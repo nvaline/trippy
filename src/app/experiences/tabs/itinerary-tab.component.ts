@@ -27,6 +27,7 @@ import { environment } from '../../../environments/environment';
 import { TravelPlansStore } from '../travel-plans.store';
 import { TravelDayEvent, boardTime, travelEventDetail, travelEventTitle, travelEventsOn, formatBoardTime } from '../travel-board';
 import { ActivatedRoute, Router } from '@angular/router';
+import { describeRpcWriteError } from '../../core/supabase-error';
 
 interface ItineraryLayoutEntry {
   item: ItineraryItem;
@@ -604,9 +605,10 @@ export class ItineraryTabComponent {
     }
     try {
       this.feedUrl.set(this.feedUrlFor(await this.itinerary.feedToken()));
-    } catch {
-      // One wording for every failure: nothing here is separately actionable.
-      this.feedError.set("Couldn't get your calendar link. Try again.");
+    } catch (err) {
+      // One wording for every failure — except the demo account's, whose
+      // refusal is the one thing here that IS actionable (create an account).
+      this.feedError.set(describeRpcWriteError(err, "Couldn't get your calendar link. Try again."));
     }
   }
 

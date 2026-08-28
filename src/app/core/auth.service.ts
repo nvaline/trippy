@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import type { Session } from '@supabase/supabase-js';
 import { safeReturnUrl } from '../auth/return-url';
 import { SupabaseService } from './supabase.service';
+import { DemoService } from './demo.service';
 import { toThemePreference, type ThemePreference } from './theme-preference';
 import { environment } from '../../environments/environment';
 
@@ -179,12 +180,14 @@ export class AuthService {
   constructor() {
     this._ready = this.supabase.client.auth.getSession().then(({ data }) => {
       this._session.set(data.session);
+      void this.syncDemo(data.session);
       return this.syncProfile(data.session);
     });
 
     this.supabase.client.auth.onAuthStateChange((_event, session) => {
       const had = this._session() !== null;
       this._session.set(session);
+      void this.syncDemo(session);
       this._ready = this.syncProfile(session);
 
       // Only a real transition out of a session, so the null -> null of a cold
@@ -219,6 +222,56 @@ export class AuthService {
         this.refreshInFlight = false;
       });
     });
+  }
+
+  // ---- demo mode --------------------------------------------------------
+  //
+  // The shared read-only account (docs/areas/demo.md). `DemoService` holds
+  // the flag and has no dependencies; this is its only writer.
+
+  private readonly demo = inject(DemoService);
+
+  /** True when the session is the demo account. */
+  readonly isDemo = this.demo.isDemo;
+
+  /**
+   * Asks the database whether the session is a demo account. One bool, once
+   * per session change; a signed-out state or a failed ask both read as "not
+   * demo" — the server refuses the account's writes regardless, so a wrong
+   * `false` here costs a visitor a server error instead of the sentence, and
+   * a wrong `true` is impossible.
+   */
+  private async syncDemo(session: Session | null): Promise<void> {
+    if (!session) {
+      this.demo.set(false);
+      return;
+    }
+    const { data } = await this.supabase.client.rpc('is_demo_user', { p_user_id: session.user.id });
+    // The session may have changed hands while the ask was in flight.
+    if (this._session()?.user.id === session.user.id) {
+      this.demo.set(data === true);
+    }
+  }
+
+  /**
+   * Starts a demo: the `demo-session` function mints a magic-link
+   * `hashed_token` for the demo account and this exchanges it — the same
+   * `verifyOtp` `/auth/confirm` uses, minus the URL. Throws the function's
+   * error (its `context.status` is 429 when the daily ceiling is reached and
+   * 503 when the demo is switched off) or GoTrue's.
+   */
+  async startDemo(): Promise<void> {
+    const { data, error } = await this.supabase.client.functions.invoke<{ token_hash: string }>('demo-session');
+    if (error || !data?.token_hash) {
+      throw error ?? new Error('demo_unavailable');
+    }
+    const { error: exchangeError } = await this.supabase.client.auth.verifyOtp({
+      token_hash: data.token_hash,
+      type: 'magiclink',
+    });
+    if (exchangeError) {
+      throw exchangeError;
+    }
   }
 
   private async redirectToLogin(): Promise<void> {

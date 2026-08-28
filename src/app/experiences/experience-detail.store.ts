@@ -417,8 +417,10 @@ export class ExperienceDetailStore {
       const invite = await this.experienceService.getOrCreateInviteLink(this.experience.id);
       this.inviteLink.set(invite.url);
       this.inviteExpiresAt.set(invite.expiresAt);
-    } catch {
-      this.inviteError.set('Could not create an invite link. Please try again.');
+    } catch (err) {
+      // Through the describer, so the demo account's refusal (it may read a
+      // live link but not mint one) says so instead of "try again".
+      this.inviteError.set(describeWriteError(err, 'Could not create an invite link. Please try again.'));
     } finally {
       this.inviteLoading.set(false);
     }

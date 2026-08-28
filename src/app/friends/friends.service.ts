@@ -242,7 +242,9 @@ export class FriendsService {
     });
 
     if (error) {
-      throw new Error("Couldn't send friend request. Try again.");
+      // The raw error, so the caller's describer can name the demo account's
+      // refusal (2026-08-27) — a wrapped Error would hide the code.
+      throw error;
     }
 
     await this.load();
@@ -257,7 +259,7 @@ export class FriendsService {
     });
 
     if (error) {
-      throw new Error("Couldn't accept friend request. Try again.");
+      throw error;
     }
 
     await this.load();
@@ -279,7 +281,7 @@ export class FriendsService {
     const { error } = await this.supabase.client.from('friendships').delete().eq('id', friendshipId);
 
     if (error) {
-      throw new Error("Couldn't complete that action. Try again.");
+      throw error;
     }
 
     await this.load();
