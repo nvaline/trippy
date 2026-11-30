@@ -68,6 +68,9 @@ const ALERT_WHEN_MISSING = 'ALERT_NOT_EXISTS';
 // .env.audit would imply it is one.
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_8fMvSPx1myYVRW7nF7M5Sw_x_--TAWO';
 const SUPABASE_PROJECT = 'mbbgexgpxcljjukjkgav';
+// Dev's, for its keep-alive only — likewise publishable, from environment.development.ts.
+const DEV_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_rEN6iJin-cezdCfn705_8A_Z5iXShzT';
+const DEV_SUPABASE_PROJECT = 'iyajwrexifaeqqnkepvy';
 
 /**
  * Three of the workflow's four checks. The CSP one is absent on purpose —
@@ -116,6 +119,31 @@ const MONITORS = [
     url: `https://${SUPABASE_PROJECT}.supabase.co/auth/v1/health`,
     type: MONITOR_TYPE.http,
     customHttpHeaders: { apikey: SUPABASE_PUBLISHABLE_KEY },
+  },
+  // Portfolio-mode KEEP-ALIVES (2026-11-30), one per project. Supabase pauses
+  // a free project after a week without *database* activity, and the auth
+  // health check above may not count — GoTrue can answer it without touching
+  // Postgres. These are real queries: a GET to a definer RPC that anon may
+  // EXECUTE (hours_since_last_backup, audit/ACCEPTED.md), run every 5 minutes
+  // from outside GitHub. Not uptime.yml: GitHub disables scheduled workflows
+  // on a public repo after 60 days without a commit, which is exactly the
+  // state a portfolio repo settles into. Not the nightly backup either: it is
+  // tied to one desktop being on.
+  //
+  // The key rides in the query string because UptimeRobot only sends custom
+  // headers on paid plans for some monitor types; PostgREST accepts `apikey`
+  // either way. Both keys are publishable and ship in the client bundle.
+  // Plain HTTP, not keyword: the point is the query happening, and dev's
+  // answer (999999, never backed up there) is as good as production's.
+  {
+    friendlyName: 'trippy — production database keep-alive',
+    url: `https://${SUPABASE_PROJECT}.supabase.co/rest/v1/rpc/hours_since_last_backup?apikey=${SUPABASE_PUBLISHABLE_KEY}`,
+    type: MONITOR_TYPE.http,
+  },
+  {
+    friendlyName: 'trippy — dev database keep-alive',
+    url: `https://${DEV_SUPABASE_PROJECT}.supabase.co/rest/v1/rpc/hours_since_last_backup?apikey=${DEV_SUPABASE_PUBLISHABLE_KEY}`,
+    type: MONITOR_TYPE.http,
   },
 ];
 
