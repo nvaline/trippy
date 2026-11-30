@@ -156,16 +156,16 @@ for the current measured state.
 
 - [L10](2026-11.md#L10) — 2026-11-30: the nightly backup wakes the machine instead of trusting catch-up (F-169, #130).
 - [L21](2026-11.md#L21) — 2026-11-30: the Angular patch upgrade, and why the overrides are keyed by version (#131). New
-- [L31](2026-11.md#L31) — Open, and it matters more now
-- [L37](2026-11.md#L37) — 2026-11-30: portfolio mode — trippy is a resume piece, and the only bill is the domain. The
-- [L44](2026-11.md#L44) — Signups close at the server, and the UI reads the server rather than a build flag (#132–#134)
-- [L58](2026-11.md#L58) — Receipt scanning is switched off by removing the key, and the form says so (#134)
-- [L66](2026-11.md#L66) — The repo went public after a full-history secret scan
-- [L75](2026-11.md#L75) — Supabase Free pauses idle projects, so both databases are queried every 5 minutes
-- [L85](2026-11.md#L85) — The demo was re-seeded and walked on production, which found two defects (#135)
-- [L96](2026-11.md#L96) — The billing, measured rather than taken on trust
-- [L105](2026-11.md#L105) — Netlify's credits, finally measured, and they change the deploy rule
-- [L114](2026-11.md#L114) — What it costs to undo, all without code
-- [L123](2026-11.md#L123) — Still open: the #131 build-ignore skip above; the elevated wevtutil for the task log; and
+- [L31](2026-11.md#L31) — And it did not deploy: a cold build cache makes the build-ignore skip everything (fixed in
+- [L44](2026-11.md#L44) — 2026-11-30: portfolio mode — trippy is a resume piece, and the only bill is the domain. The
+- [L51](2026-11.md#L51) — Signups close at the server, and the UI reads the server rather than a build flag (#132–#134)
+- [L65](2026-11.md#L65) — Receipt scanning is switched off by removing the key, and the form says so (#134)
+- [L73](2026-11.md#L73) — The repo went public after a full-history secret scan
+- [L82](2026-11.md#L82) — Supabase Free pauses idle projects, so both databases are queried every 5 minutes
+- [L92](2026-11.md#L92) — The demo was re-seeded and walked on production, which found two defects (#135)
+- [L103](2026-11.md#L103) — The billing, measured rather than taken on trust
+- [L112](2026-11.md#L112) — Netlify's credits, finally measured, and they change the deploy rule
+- [L121](2026-11.md#L121) — What it costs to undo, all without code
+- [L130](2026-11.md#L130) — Still open: #135 (the two demo defects and the cold-cache fix) waits on tomorrow's deploy; the
 
 _153 entries across 2 log file(s)._

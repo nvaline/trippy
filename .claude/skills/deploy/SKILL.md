@@ -300,7 +300,11 @@ Owner policy, set after a day that published **eleven**. Three levers, in order 
    never name a build input (`src`, `public`, `angular.json`, `package*.json`, `netlify.toml`,
    `.nvmrc`, `tsconfig*`, `tailwind.config`, `.gitattributes`), each pin mutation-verified. A build
    the rule cancels appears in the deploy API as state **`error`** with *"Canceled build due to no
-   content change"* — the rule working, not a failure.
+   content change"* — usually the rule working, not a failure. **Not always:** when Netlify has no
+   build cache to restore it passes `$CACHED_COMMIT_REF` equal to `$COMMIT_REF`, the diff is empty,
+   and a commit that changed the app is skipped too — #131 (2026-11-30), three months after the
+   last real build. #135 makes the rule build on equal refs and `check-deploy-config.mjs` require
+   that; after any merge that should have built, still read the deploy API rather than assuming.
 2. **Merge trains**: app-touching PRs merge in at most three windows a day; a fourth green PR waits
    or folds into an unmerged one. Database rollouts ride the same train as their client half
    (database first, as ever).
