@@ -17,7 +17,7 @@ import { ReceiptScanService, ReceiptDraft } from '../../core/receipt-scan.servic
  */
 describe('add expense — scanning a receipt', () => {
   let fixture: ComponentFixture<ExpensesTabComponent>;
-  let scanResult: ReceiptDraft | null;
+  let scanResult: ReceiptDraft | 'unavailable' | null;
 
   const me: ExperienceMember = { id: 'me', displayName: 'Me', initials: 'ME', color: 'bg-indigo-500', role: 'member' };
 
@@ -99,5 +99,16 @@ describe('add expense — scanning a receipt', () => {
     expect(field('expense-description').value).toBe('');
     // The form is still there and usable — scanning never blocks manual entry.
     expect(fixture.nativeElement.querySelector('form')).not.toBeNull();
+  });
+
+  it('with no AI configured, says scanning is off rather than blaming the photo', async () => {
+    scanResult = 'unavailable';
+    await pickReceipt();
+
+    const alerts = alertText();
+    expect(alerts.some((t) => /switched off/i.test(t))).toBeTrue();
+    expect(alerts.some((t) => /couldn't read that receipt/i.test(t))).toBeFalse();
+    expect(alerts.some((t) => /enter the details manually/i.test(t))).toBeTrue();
+    expect(field('expense-description').value).toBe('');
   });
 });

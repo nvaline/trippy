@@ -28,18 +28,33 @@
       }
       @case ('busy') {
         <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">The demo is busy right now</h1>
-        <p role="alert" class="text-sm text-gray-500 dark:text-gray-400 mt-3">
-          It has hit its daily limit, or it's switched off for a moment. Try again later — or create your own account, which takes about a minute.
-        </p>
-        <a
-          routerLink="/signup"
-          class="mt-6 block w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 text-center hover:bg-indigo-700 transition-colors"
-        >
-          Create account
-        </a>
-        <button type="button" (click)="start()" class="block w-full text-center text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mt-4">
-          Try the demo again
-        </button>
+        @if (signupsOpen()) {
+          <p role="alert" class="text-sm text-gray-500 dark:text-gray-400 mt-3">
+            It has hit its daily limit, or it's switched off for a moment. Try again later — or create your own account, which takes about a minute.
+          </p>
+          <a
+            routerLink="/signup"
+            class="mt-6 block w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 text-center hover:bg-indigo-700 transition-colors"
+          >
+            Create account
+          </a>
+          <button type="button" (click)="start()" class="block w-full text-center text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mt-4">
+            Try the demo again
+          </button>
+        } @else {
+          <!-- Portfolio mode: no account to offer instead, so retrying is the
+               primary action. -->
+          <p role="alert" class="text-sm text-gray-500 dark:text-gray-400 mt-3">
+            It has hit its daily limit, or it's switched off for a moment. Try again a little later.
+          </p>
+          <button
+            type="button"
+            (click)="start()"
+            class="mt-6 block w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 text-center hover:bg-indigo-700 transition-colors"
+          >
+            Try the demo again
+          </button>
+        }
       }
       @case ('failed') {
         <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Couldn't start the demo</h1>

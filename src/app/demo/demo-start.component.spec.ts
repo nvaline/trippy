@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { DemoStartComponent } from './demo-start.component';
 import { AuthService } from '../core/auth.service';
+import { SignupAvailability } from '../core/signup-availability';
 
 /**
  * `/demo` decides between starting, "you're already signed in", busy and
@@ -117,6 +118,25 @@ describe('DemoStartComponent', () => {
       expect(text()).withContext(String(status)).toContain('The demo is busy right now');
       expect(fixture.nativeElement.querySelector('a[href="/signup"]')).not.toBeNull();
     }
+  });
+
+  it('busy with signups closed (portfolio mode): no account offered, retry leads', async () => {
+    startRejects = { name: 'FunctionsHttpError', message: 'x', context: { status: 429 } };
+    build();
+    TestBed.inject(SignupAvailability).set(false);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(text()).toContain('The demo is busy right now');
+    expect(fixture.nativeElement.querySelector('a[href="/signup"]')).toBeNull();
+    expect(text()).not.toContain('create your own account');
+
+    const retry = (fixture.nativeElement as HTMLElement).querySelector('button') as HTMLButtonElement;
+    expect(retry.textContent).toContain('Try the demo again');
+    const before = starts;
+    retry.click();
+    await fixture.whenStable();
+    expect(starts).toBe(before + 1);
   });
 
   it('anything else is a failure with a retry that calls again', async () => {
