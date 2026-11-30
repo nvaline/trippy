@@ -82,8 +82,12 @@ function readEnvironment(path) {
 const EXPECTED = {
   production: {
     environment: 'src/environments/environment.ts',
-    // Signups were re-enabled 2026-08-04 when hosting shipped (F-118 rollout).
-    disable_signup: false,
+    // Signups were re-enabled 2026-08-04 when hosting shipped (F-118 rollout),
+    // and CLOSED 2026-11-30 for portfolio mode: the demo stays live, existing
+    // accounts still sign in, nobody new joins. The UI reads this same live
+    // setting (src/app/core/signup-availability.ts), so reopening is the
+    // dashboard toggle plus this line — no deploy.
+    disable_signup: true,
     // Confirmations ON. `mailer_autoconfirm: true` would mean an unverified
     // address could hold an account — and it is the setting that decides
     // whether signup discloses `user_already_exists` (F-135).

@@ -509,7 +509,7 @@ rollout history are in `docs/areas/auth-boundary.md`.
 
 | | Site URL | Redirect URLs | new signups | confirm email | SMTP | secure password change | JWT expiry |
 |---|---|---|---|---|---|---|---|
-| production `mbbgexgpxcljjukjkgav` | `https://itrippy.net` | `https://itrippy.net/**` | **on** | on | **Resend** (`no-reply@itrippy.net`) | on (2026-08-03, **not re-verified**) | 3600s (assumed) |
+| production `mbbgexgpxcljjukjkgav` | `https://itrippy.net` | `https://itrippy.net/**` | **off** (portfolio, 2026-11-30) | on | **Resend** (`no-reply@itrippy.net`) | on (2026-08-03, **not re-verified**) | 3600s (assumed) |
 | dev `iyajwrexifaeqqnkepvy` | `http://localhost:4200` | `http://localhost:4200/` | on | **off** | built-in (shared) | **on** (dashboard, 2026-08-07) | **3600s** (probed) |
 
 **This table is asserted, not just written down (F-179).** `npm run check:auth` measures every row
