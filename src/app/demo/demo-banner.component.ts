@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { DemoService } from '../core/demo.service';
 import { ThemeService } from '../core/theme.service';
+import { SignupAvailability } from '../core/signup-availability';
 
 /**
  * The standing fact at the top of every demo screen: this is a demo, nothing
@@ -27,6 +28,7 @@ export class DemoBannerComponent {
   private readonly themeService = inject(ThemeService);
   private readonly router = inject(Router);
   protected readonly demo = inject(DemoService);
+  protected readonly signupsOpen = inject(SignupAvailability).open;
 
   protected readonly leaving = signal(false);
 

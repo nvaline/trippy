@@ -4,6 +4,7 @@ import { DemoBannerComponent } from './demo-banner.component';
 import { AuthService } from '../core/auth.service';
 import { DemoService } from '../core/demo.service';
 import { ThemeService } from '../core/theme.service';
+import { SignupAvailability } from '../core/signup-availability';
 
 /**
  * The banner is the standing fact of demo mode and the two ways out. It must
@@ -76,5 +77,18 @@ describe('DemoBannerComponent', () => {
 
     expect(order).toEqual(['clearTheme', 'signOut']);
     expect(navigateByUrl).toHaveBeenCalledOnceWith('/signup');
+  });
+
+  it('withdraws "create your account" while signups are closed (portfolio mode), keeping exit', () => {
+    build();
+    TestBed.inject(SignupAvailability).set(false);
+    demo.set(true);
+    fixture.detectChanges();
+
+    const labels = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).map(
+      (b) => b.textContent?.trim(),
+    );
+    expect(labels).not.toContain('Create your account');
+    expect(labels).toContain('Exit demo');
   });
 });

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
+import { SignupAvailability } from '../core/signup-availability';
 
 type State = 'starting' | 'signed-in' | 'busy' | 'failed';
 
@@ -29,6 +30,9 @@ type State = 'starting' | 'signed-in' | 'busy' | 'failed';
 export class DemoStartComponent {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+
+  // Portfolio mode: the busy state offers an account only while one can be made.
+  protected readonly signupsOpen = inject(SignupAvailability).open;
 
   protected readonly state = signal<State>('starting');
   protected readonly accountEmail = computed(() => this.authService.session()?.user.email ?? null);
