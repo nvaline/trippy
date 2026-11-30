@@ -7,6 +7,7 @@ import { nonBlankValidator } from './non-blank.validator';
 import { isInviteReturnUrl, returnUrlParams, safeReturnUrl } from './return-url';
 import { MIN_PASSWORD_LENGTH } from '../core/password-policy';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
+import { SIGNUPS_CLOSED_MESSAGE, SignupAvailability } from '../core/signup-availability';
 
 /** Long enough that a second press is a considered one, short enough not to strand anyone. */
 const RESEND_COOLDOWN_SECONDS = 45;
@@ -33,6 +34,11 @@ export class SignupComponent implements OnDestroy {
     // Mirrors the dashboard's minimum; the server still enforces its own.
     password: ['', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]],
   });
+
+  // Portfolio mode: the live `disable_signup`, read once at boot. Closed
+  // replaces the form with the reason and the way that still works (the demo).
+  protected readonly signupsOpen = inject(SignupAvailability).open;
+  protected readonly closedMessage = SIGNUPS_CLOSED_MESSAGE;
 
   protected readonly submitting = signal(false);
   protected readonly showPassword = signal(false);

@@ -14,6 +14,8 @@ import { ErrorReporter } from './core/error-reporter';
 import { PushService } from './core/push.service';
 import { VersionGateService } from './core/version-gate.service';
 import { staleChunkNavigationErrorHandler } from './core/stale-chunk-recovery';
+import { SignupAvailability, readSignupsOpen } from './core/signup-availability';
+import { environment } from '../environments/environment';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -47,6 +49,15 @@ export const appConfig: ApplicationConfig = {
     // forced-upgrade overlay, rather than hanging boot on a DB round trip.
     provideAppInitializer(() => {
       void inject(VersionGateService).check();
+    }),
+    // Portfolio mode: are new accounts open? Read from GoTrue's live
+    // `disable_signup`, so re-opening is a dashboard toggle with no deploy.
+    // Fire-and-forget and fails open — see signup-availability.ts.
+    provideAppInitializer(() => {
+      const availability = inject(SignupAvailability);
+      void readSignupsOpen(environment.supabaseUrl, environment.supabasePublishableKey).then((open) =>
+        availability.set(open),
+      );
     }),
   ],
 };

@@ -10,6 +10,20 @@
       <p class="text-sm font-medium text-indigo-600 dark:text-indigo-400 mb-1">You've been invited to join an experience.</p>
     }
 
+    @if (!signupsOpen() && !awaitingConfirmation()) {
+      <!-- Portfolio mode: signups are closed at GoTrue. Say why, and offer the
+           door that still opens — never a form that can only be refused. -->
+      <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">New accounts are closed</h1>
+      <p class="text-sm text-gray-600 dark:text-gray-400 mt-4 mb-6">{{ closedMessage }}</p>
+      <a
+        routerLink="/demo"
+        class="block w-full text-center bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
+      >Explore the demo</a>
+      <p class="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
+        Already have an account?
+        <a routerLink="/login" [queryParams]="onwardParams" class="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">Sign in</a>
+      </p>
+    } @else {
     <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Create your account</h1>
 
     @if (awaitingConfirmation()) {
@@ -202,6 +216,7 @@
         Already have an account?
         <a routerLink="/login" [queryParams]="onwardParams" class="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">Sign in</a>
       </p>
+    }
     }
   </div>
 </div>

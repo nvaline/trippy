@@ -30,13 +30,25 @@
             </p>
           }
 
-          <a
-            [routerLink]="['/signup']"
-            [queryParams]="{ returnUrl: returnUrl() }"
-            class="block w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors mb-3"
-          >
-            Create an account to join
-          </a>
+          @if (signupsOpen()) {
+            <a
+              [routerLink]="['/signup']"
+              [queryParams]="{ returnUrl: returnUrl() }"
+              class="block w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors mb-3"
+            >
+              Create an account to join
+            </a>
+          } @else {
+            <!-- Portfolio mode: existing members can still accept by signing
+                 in below; a newcomer gets the reason and the demo. -->
+            <p class="text-sm text-gray-500 dark:text-gray-400 mb-3">{{ closedMessage }}</p>
+            <a
+              routerLink="/demo"
+              class="block w-full bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors mb-3"
+            >
+              Explore the demo
+            </a>
+          }
           <a
             [routerLink]="['/login']"
             [queryParams]="{ returnUrl: returnUrl() }"

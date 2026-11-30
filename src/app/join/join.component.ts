@@ -5,6 +5,7 @@ import { SupabaseService } from '../core/supabase.service';
 import { ExperienceService } from '../dashboard/experience.service';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
 import { DeadEndComponent } from '../shared/dead-end.component';
+import { SIGNUPS_CLOSED_MESSAGE, SignupAvailability } from '../core/signup-availability';
 
 /** What `preview_experience_invite` answers, for someone who may have no account. */
 interface InvitePreview {
@@ -54,6 +55,11 @@ export class JoinComponent implements OnInit {
    * would have written, so signing up lands back here and the join completes.
    */
   protected readonly returnUrl = computed(() => `/join/${this.token() ?? ''}`);
+
+  // Portfolio mode: a stranger cannot create the account the invite asks for,
+  // so the screen says so instead of offering a signup that will be refused.
+  protected readonly signupsOpen = inject(SignupAvailability).open;
+  protected readonly closedMessage = SIGNUPS_CLOSED_MESSAGE;
 
   async ngOnInit(): Promise<void> {
     const token = this.route.snapshot.paramMap.get('token');
