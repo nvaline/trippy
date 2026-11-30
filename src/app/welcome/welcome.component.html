@@ -41,28 +41,42 @@
            to drift. rounded-xl rather than the rounded-lg button family on
            purpose — this control is 60 px tall, and 8 px corners on it read as
            a mistake at that scale. -->
-      <a
-        routerLink="/signup"
-        class="block w-full text-center bg-indigo-600 text-white text-lg font-semibold rounded-xl p-4 mb-2 hover:bg-indigo-700 transition-colors"
-      >
-        Create account
-      </a>
+      @if (signupsOpen()) {
+        <a
+          routerLink="/signup"
+          class="block w-full text-center bg-indigo-600 text-white text-lg font-semibold rounded-xl p-4 mb-2 hover:bg-indigo-700 transition-colors"
+        >
+          Create account
+        </a>
+      } @else {
+        <!-- Portfolio mode: with signups closed the demo IS the primary path
+             in, so it takes the primary slot, and the sentence says why. -->
+        <a
+          routerLink="/demo"
+          class="block w-full text-center bg-indigo-600 text-white text-lg font-semibold rounded-xl p-4 mb-2 hover:bg-indigo-700 transition-colors"
+        >
+          Explore the demo
+        </a>
+      }
       <a
         routerLink="/login"
         class="block w-full text-center text-indigo-600 dark:text-indigo-400 text-base font-medium rounded-xl p-4 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
       >
         I already have an account
       </a>
-      <!-- Demo mode (2026-08-27): a link, like the two above — the destination
-           lives in the template and the class stays data-only (F-094). Quiet
-           on purpose: the demo is for a visitor from the portfolio, not the
-           primary path in. -->
-      <a
-        routerLink="/demo"
-        class="block w-full text-center text-sm text-gray-500 dark:text-gray-400 rounded-xl p-3 mt-1 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
-      >
-        Or take a look around — demo the app
-      </a>
+      @if (signupsOpen()) {
+        <!-- Demo mode (2026-08-27): a link, like the two above — the
+             destination lives in the template and the class stays data-only
+             (F-094). Quiet on purpose while signups are open. -->
+        <a
+          routerLink="/demo"
+          class="block w-full text-center text-sm text-gray-500 dark:text-gray-400 rounded-xl p-3 mt-1 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+        >
+          Or take a look around — demo the app
+        </a>
+      } @else {
+        <p class="text-center text-sm text-gray-500 dark:text-gray-400 mt-2">{{ closedMessage }}</p>
+      }
 
       <p class="text-center text-xs text-gray-500 dark:text-gray-400 mt-6">
         <a routerLink="/privacy" class="hover:text-gray-600 dark:hover:text-gray-300 transition-colors">Privacy</a>

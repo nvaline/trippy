@@ -5,6 +5,7 @@ import { AuthService } from '../core/auth.service';
 import { describeAuthError } from '../core/auth-error';
 import { isInviteReturnUrl, returnUrlParams, safeReturnUrl } from './return-url';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
+import { SIGNUPS_CLOSED_MESSAGE, SignupAvailability } from '../core/signup-availability';
 
 @Component({
   selector: 'app-login',
@@ -38,6 +39,10 @@ export class LoginComponent {
   // definition cannot sign in — so this screen leads with Create an account
   // instead of "Welcome back" (F-245).
   protected readonly fromInvite = isInviteReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
+  // Portfolio mode: with signups closed, both "Create an account" links would
+  // lead only to a refusal — they become the reason plus the demo.
+  protected readonly signupsOpen = inject(SignupAvailability).open;
+  protected readonly closedMessage = SIGNUPS_CLOSED_MESSAGE;
 
   /**
    * One primary action per screen.

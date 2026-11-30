@@ -10,17 +10,23 @@
            named without a backend that reads the token unauthenticated, so
            this says only what the URL actually proves. -->
       <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">You're invited</h1>
-      <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
-        Create an account to join. Already on trippy? Sign in below.
-      </p>
+      @if (signupsOpen()) {
+        <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
+          Create an account to join. Already on trippy? Sign in below.
+        </p>
 
-      <a
-        routerLink="/signup"
-        [queryParams]="onwardParams"
-        class="block w-full text-center bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
-      >Create an account</a>
+        <a
+          routerLink="/signup"
+          [queryParams]="onwardParams"
+          class="block w-full text-center bg-indigo-600 text-white text-sm font-semibold rounded-lg px-4 py-3 hover:bg-indigo-700 transition-colors"
+        >Create an account</a>
 
-      <p class="text-center text-xs text-gray-500 dark:text-gray-400 my-6">Already have an account?</p>
+        <p class="text-center text-xs text-gray-500 dark:text-gray-400 my-6">Already have an account?</p>
+      } @else {
+        <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
+          {{ closedMessage }} Already on trippy? Sign in below.
+        </p>
+      }
     } @else {
       <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Sign in</h1>
       <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Welcome back — enter your details.</p>
@@ -81,7 +87,12 @@
     @if (!fromInvite) {
       <p class="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
         New to trippy?
-        <a routerLink="/signup" [queryParams]="onwardParams" class="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">Create an account</a>
+        @if (signupsOpen()) {
+          <a routerLink="/signup" [queryParams]="onwardParams" class="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">Create an account</a>
+        } @else {
+          <!-- Portfolio mode: new accounts are closed; the demo is the way in. -->
+          <a routerLink="/demo" class="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">Explore the demo</a>
+        }
       </p>
 
       <!-- Hidden on the invite path: it points at `/` and drops the token, a

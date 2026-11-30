@@ -1,5 +1,6 @@
 import { MIN_PASSWORD_LENGTH } from './password-policy';
 import { DEMO_READ_ONLY_CODE, DEMO_REFUSAL } from './demo-requests';
+import { SIGNUPS_CLOSED_MESSAGE } from './signup-availability';
 
 /**
  * Turns a failed auth call into something a user can act on, falling back to
@@ -21,7 +22,9 @@ const BY_CODE: Record<string, string> = {
   user_already_exists: 'An account with this email already exists. Sign in instead.',
   weak_password: `That password is too weak — use at least ${MIN_PASSWORD_LENGTH} characters.`,
   same_password: 'Your new password must be different from the current one.',
-  signup_disabled: 'Sign-ups are currently closed.',
+  // Portfolio mode: reached only when the settings read failed open and the
+  // form was shown anyway — so it says what the closed screen would have.
+  signup_disabled: SIGNUPS_CLOSED_MESSAGE,
   // The mail provider hard-rejected the address. On /forgot-password this is
   // deliberately never shown — surfacing it there is an enumeration oracle,
   // because GoTrue only attempts delivery for addresses that exist (F-133).

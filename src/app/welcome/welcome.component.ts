@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
+import { SIGNUPS_CLOSED_MESSAGE, SignupAvailability } from '../core/signup-availability';
 
 /** One promise from the MVP, as the landing screen states it. */
 interface WelcomeFeature {
@@ -32,6 +33,10 @@ interface WelcomeFeature {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class WelcomeComponent {
+  // Portfolio mode: with signups closed the demo takes the primary slot.
+  protected readonly signupsOpen = inject(SignupAvailability).open;
+  protected readonly closedMessage = SIGNUPS_CLOSED_MESSAGE;
+
   /** Tints match the dashboard's shortcut row, so the two screens rhyme. */
   protected readonly features: readonly WelcomeFeature[] = [
     {
