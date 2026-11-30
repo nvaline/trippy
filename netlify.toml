@@ -57,7 +57,15 @@
   # there are changes and when it errors — and it does error when
   # $CACHED_COMMIT_REF is absent, which happens on a first build and can happen
   # on a shallow clone. "I could not tell" must mean "build", never "skip".
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':(exclude)audit' ':(exclude)docs' ':(exclude)*.md' ':(exclude)supabase' ':(exclude)scripts' ':(exclude).github' ':(exclude).claude' ':(exclude)ios' ':(exclude)android'"
+  #
+  # The `test` in front closes the hole that one cannot see: when Netlify has
+  # no build cache to restore (it expires after a quiet spell), it sets
+  # $CACHED_COMMIT_REF to $COMMIT_REF itself, the diff is empty, and the build
+  # is SKIPPED as "no content change" — whatever the commit changed. That is
+  # what cancelled #131, a dependency security fix, three months after the last
+  # real build (2026-11-30; replayed locally: only equal refs exit 0). Equal
+  # refs therefore build. Rare deploys make this the common case, not an edge.
+  ignore = "test \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':(exclude)audit' ':(exclude)docs' ':(exclude)*.md' ':(exclude)supabase' ':(exclude)scripts' ':(exclude).github' ':(exclude).claude' ':(exclude)ios' ':(exclude)android'"
 
 [context.deploy-preview]
   command = "npm run build -- --configuration development"
