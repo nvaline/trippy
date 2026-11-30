@@ -152,4 +152,20 @@ for the current measured state.
 - [L2949](2026-08.md#L2949) — Also corrected, and the same disease as F-072 that morning
 - [L2957](2026-08.md#L2957) — What is still open, at LOW
 
-_140 entries across 1 log file(s)._
+## 2026-11.md
+
+- [L10](2026-11.md#L10) — 2026-11-30: the nightly backup wakes the machine instead of trusting catch-up (F-169, #130).
+- [L21](2026-11.md#L21) — 2026-11-30: the Angular patch upgrade, and why the overrides are keyed by version (#131). New
+- [L31](2026-11.md#L31) — Open, and it matters more now
+- [L37](2026-11.md#L37) — 2026-11-30: portfolio mode — trippy is a resume piece, and the only bill is the domain. The
+- [L44](2026-11.md#L44) — Signups close at the server, and the UI reads the server rather than a build flag (#132–#134)
+- [L58](2026-11.md#L58) — Receipt scanning is switched off by removing the key, and the form says so (#134)
+- [L66](2026-11.md#L66) — The repo went public after a full-history secret scan
+- [L75](2026-11.md#L75) — Supabase Free pauses idle projects, so both databases are queried every 5 minutes
+- [L85](2026-11.md#L85) — The demo was re-seeded and walked on production, which found two defects (#135)
+- [L96](2026-11.md#L96) — The billing, measured rather than taken on trust
+- [L105](2026-11.md#L105) — Netlify's credits, finally measured, and they change the deploy rule
+- [L114](2026-11.md#L114) — What it costs to undo, all without code
+- [L123](2026-11.md#L123) — Still open: the #131 build-ignore skip above; the elevated wevtutil for the task log; and
+
+_153 entries across 2 log file(s)._

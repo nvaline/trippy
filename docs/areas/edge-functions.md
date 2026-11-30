@@ -129,7 +129,11 @@ ciphertext) and fans out to `device_push_tokens`.
 It is a **suggestion the user edits, never an auto-save**; it is **rate-limited per user** via
 `receipt_scans`, recording the attempt *before* the paid call so a failing loop burns the ceiling and
 not the bill (a paid call reachable by any member is a cost-DoS); and it **fails open to manual**
-everywhere — no key, rate limit or AI error leaves the form manual.
+everywhere — no key, rate limit or AI error leaves the form manual. **No key is the current state**
+(portfolio mode, 2026-11-30: `OPENAI_API_KEY` unset on both projects). The function then answers
+`503 {error:'not_configured'}`, and the client tells that apart from a failure — functions-js puts
+the `Response` on the error's `.context`, which `isNotConfigured()` reads — so the form says scanning
+is switched off instead of inviting a retry. Turning it back on is `supabase secrets set` per project.
 
 **`demo-session`** — mints a magic-link `hashed_token` for the demo protagonist, looked up **by id**
 from `demo_accounts` (a visitor who changed the account's email through GoTrue must not break the

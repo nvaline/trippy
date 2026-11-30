@@ -146,6 +146,20 @@ Two dashboard columns are not exposed by `/auth/v1/settings`:
 Both are dashboard looks. Production's row is the one carrying unverified claims, and it is the row
 that matters.
 
+## Signups closed (portfolio mode, 2026-11-30)
+
+Production's *Allow new users to sign up* is **off**; dev's stays on for development. Existing
+accounts sign in, reset passwords and confirm email changes as before — `disable_signup` refuses
+only the creation of a user, which is also why `/demo` (a magic-link token for an existing user)
+is unaffected. Three places agree, and must keep agreeing or `auth-config.yml` goes red daily: the
+dashboard toggle, `EXPECTED.production.disable_signup: true` in `scripts/check-auth-config.mjs`, and
+the `CLAUDE.md` table.
+
+The client does not carry its own copy of the setting. `readSignupsOpen()`
+(`src/app/core/signup-availability.ts`) reads `disable_signup` from `/auth/v1/settings` at boot and
+**fails open**, and `signup_disabled` from GoTrue maps to the same sentence, so a failed read costs
+one refused submit, never a wrong door. Reopening is the toggle plus the `EXPECTED` line — no build.
+
 ## History behind the production row
 
 The **F-118 rollout, executed 2026-08-04**: Site URL flipped from the deliberate

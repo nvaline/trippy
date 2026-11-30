@@ -222,8 +222,14 @@ npm run monitors:setup:dry   # print the monitors, call nothing, no key needed
 npm run monitors:setup       # create whatever is missing, then read back and verify
 ```
 
-Three URLs at the free plan's 300s floor: the apex, a deep route through the SPA fallback, and
-production Supabase auth (with the `apikey` request header — that endpoint answers 401 without it).
+Five monitors at the free plan's 300s floor: the apex, a deep route through the SPA fallback,
+production Supabase auth (with the `apikey` request header — that endpoint answers 401 without it),
+and — since portfolio mode, 2026-11-30 — a **database keep-alive per project**:
+`GET /rest/v1/rpc/hours_since_last_backup?apikey=<publishable key>`, a stable anon-callable function
+that runs a real query. Supabase Free pauses a project after 7 days of low activity, GoTrue's
+`/health` is not database activity, and **GitHub disables scheduled workflows in a public repo after
+60 days without repository activity**, so neither the auth monitor nor `uptime.yml` can be the
+keep-alive. The key rides in the query string because a plain HTTP monitor sends no headers.
 The page checks are **keyword** monitors asserting `<app-root>`, not plain HTTP checks: the failure
 worth catching is a 200 serving the wrong thing, which is exactly what F-181's superseded chunks and
 a broken SPA fallback both look like. It refuses to run if no alert contact is Active — a monitor
@@ -231,7 +237,7 @@ that watches in silence is indistinguishable from never having set one up.
 
 **Idempotent by URL, not by name.** The apex had been monitored by hand as `itrippy.net`, and name
 matching would have created a second monitor on the same URL rather than noticing. It is gone now
-(deleted 2026-08-05 and replaced by the keyword version), so **all three monitors are the ones this
+(deleted 2026-08-05 and replaced by the keyword version), so **every monitor is one this
 script defines** and the account holds nothing that only exists in the dashboard — which was the
 point. The URL matching stays: it is what makes a hand-made monitor visible to the script instead
 of silently duplicated, and what lets this file remain the record of what is watched.
@@ -305,9 +311,24 @@ Owner policy, set after a day that published **eleven**. Three levers, in order 
    Deliberately no CI enforcement: that would put a full-access Netlify PAT in GitHub secrets
    (F-191's posture), to gate an action only the person merging performs.
 
-Two measured facts that correct this file's own history: **branch/preview builds are not
-occurring** as of 2026-08-12 (13 production builds that day, zero other contexts — the
-branch-deploys-are-on paragraph above describes 2026-08-04 state), and **the "~15 credits,
-300/month" arithmetic is stale** — 62 published production deploys stood in August with the site
-still deploying. The true per-deploy cost is an open owner measurement on Netlify's credits page;
-the 3/day cap is policy independent of it.
+Measured facts that correct this file's own history: **branch/preview builds are not occurring**
+as of 2026-08-12 (13 production builds that day, zero other contexts — the branch-deploys-are-on
+paragraph above describes 2026-08-04 state), and the "~15 credits, 300/month" arithmetic was
+**never stale** — August's 62 deploys ran on the paid Personal plan's 1,000 credits.
+
+## On the Free plan (portfolio mode, from 2026-12-11)
+
+The credits page for the cycle starting 2026-11-11 measured **15 credits per production deploy**
+(3 deploys = 45), plus 10.1 for 50,529 web requests and 4.8 for bandwidth — so ~24 credits a cycle
+before any deploy, against Free's 300. That leaves **about 18 deploys per billing cycle (11th to
+10th)**, and **Free pauses the site when credits run out** — for a portfolio link, that is the
+outage. The 3-a-day cap still applies; the per-cycle count is the one that can now take the site
+down. `deploys:today` prints the calendar month's total, which is close enough to watch; the
+credits page is the authority.
+
+How to read the plan state without the dashboard: the account object from
+`GET /api/v1/accounts` carries `type_slug` (`credit-personal` vs the free slug),
+`scheduled_downgrade_date` (a pending downgrade, null otherwise), `auto_topup_enabled` and
+`plan_credits`. Web requests are mostly the monitors below — the two page monitors at 5 minutes
+plus `uptime.yml` — so adding page monitors spends credits; the database keep-alives hit Supabase,
+not Netlify, and cost nothing here.

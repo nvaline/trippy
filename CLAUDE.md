@@ -192,6 +192,9 @@ Four things that affect work happening now:
   `client_requirements`; see the additive-first rule in the tripwires below.
 ## Open decisions
 
+- **Portfolio mode** — **decided 2026-11-30**: trippy is a resume piece, not a product. The demo
+  stays live, new signups are closed, and the domain is the only bill. Everything is reversible
+  without code — "What trippy costs" below names the levers; the story is build log 2026-11.
 - **Payment provider integrations** — deep-links shipped 2026-08-03 (`src/app/experiences/expenses/payment-links.ts`); still **no** direct payment API integration, since each provider's policies/APIs vary and trippy deliberately handles no funds and no credentials. See the payment-link entry in `audit/ACCEPTED.md` for what leaves the app.
 - **AI provider** — **chosen 2026-08-17: OpenAI** (`gpt-4o-mini` vision) for the first AI feature,
   **receipt scanning**. The `receipt-scan` Edge Function (the third one) takes a downscaled receipt
@@ -203,7 +206,7 @@ Four things that affect work happening now:
   reachable by any member is a cost-DoS — F-296/F-173), recording the attempt *before* the paid
   call so a failing loop burns the ceiling not the bill; and it **fails open to manual** everywhere
   (no key, rate limit, AI error → the form stays manual). `OPENAI_API_KEY` is a function secret
-  (owner-set). The privacy policy names OpenAI, guarded by a biconditional. Search/highlights remain
+  (owner-set; **unset on both projects since 2026-11-30**, so the form says scanning is off). The privacy policy names OpenAI, guarded by a biconditional. Search/highlights remain
   unchosen. `audit:e2e:receipt-scan` proves the boundary (auth/rate-limit/bad-image) without the key.
 - **Auth migration** — **done for email/password** (`docs/auth-roadmap.md`, phases 0/1/4 shipped
   2026-08-03): magic link is gone, sign-in is email + password, with signup, password reset and
@@ -393,41 +396,24 @@ searching a rule's own wording often will not hit. Per-feature rationale lives i
 
 ## What trippy costs
 
-Measured 2026-08-11, prices fetched the same day. Both rot, so both are dated — that is the whole
-subject of F-256, which was filed because a recommendation had been priced against a 15.8× stale
-number.
+**Portfolio mode since 2026-11-30: every plan is free and the domain is the only bill.** Each row is
+a billing page to reverse, not code. Prices rot, so they are dated (F-256):
 
-**Per unit, measured:**
-
-| | size | note |
+| | now | what it costs you to know |
 |---|---|---|
-| a photo | **~194 KB** | 175 KB at 1600px + 19 KB thumbnail, both from `image-downscale.ts` |
-| an avatar | **~18 KB** | since 2026-08-11. It was **1.58 MB** — see below |
-| the whole database | **~360 kB** | production dump, 51 rows across 27 tables |
+| **Supabase** | Free (was Pro) | **pauses after 7 idle days** — UptimeRobot queries both databases every 5 minutes so it never is; no Supabase backups, so this desktop's nightly `db:backup` is the only copy; 500 MB db, 1 GB storage, **5 GB egress**; at most 2 active free projects per owner |
+| **Netlify** | Free from 2026-12-11 (was Personal) | **300 credits a cycle, and the site pauses when they run out** — see the deploy tripwire |
+| **GitHub** | Free when the prepaid Pro year ends | the repo is **public**, which is what keeps branch protection and Actions free |
+| **OpenAI** | no key, no balance | `receipt-scan` answers `not_configured`; the form says scanning is off |
+| `itrippy.net` | kept by choice | the one cost |
 
-**The plans, fetched 2026-08-11:**
+**Going live again:** signups toggle on plus `EXPECTED.disable_signup: false`; a new
+`OPENAI_API_KEY`; then re-upgrade whichever limit binds first.
 
-| | free | paid |
-|---|---|---|
-| **Netlify** | "0 forever", **300 credits** | Personal **$9/mo**, 1,000 credits |
-| **Supabase** | 500 MB db, **1 GB storage**, **5 GB egress** | Pro **$25/mo**, 8 GB db, 100 GB storage, 250 GB egress, daily backups, leaked-password protection |
-
-At ~15 credits a deploy that is ~20 free deploys a month against ~66 — and the deploy ceiling is the
-only one this project has ever actually hit (the 2026-08-05 freeze).
-
-**Which resource binds first, and it is not the obvious one.** 1 GB of storage is ~5,400 photos,
-which is a long way off. **Egress is the real ceiling**: 5 GB/month against ~194 KB a photo is
-~27,000 photo views, and the `avatars` bucket is **public**, so avatars are served at full size on
-every render with no signed URL in the way.
-
-That is what made the avatar defect expensive rather than untidy. At the measured 1.58 MB, 5 GB of
-egress was **~3,160 avatar fetches** — about **260 loads** of a dashboard showing a twelve-person
-trip. Downscaling them moved that ceiling by ~99%.
-
-**What the $25 would buy, since three open findings point at the same line item:** Supabase Pro
-is simultaneously F-139's leaked-password toggle (which we built ourselves instead), F-169's daily
-backups, and 250 GB of egress. Netlify's $9 buys deploy headroom. Neither is needed at current
-volume; both are recorded so the decision is arithmetic rather than a feeling.
+**Egress binds first, not storage.** A photo is ~194 KB (1600px + thumbnail, `image-downscale.ts`),
+so 1 GB holds ~5,400 but 5 GB of egress is only ~27,000 views. The `avatars` bucket is **public**
+and served at full size on every render — at the old 1.58 MB an avatar exhausted egress in ~260
+dashboard loads, which is why avatars are downscaled to ~18 KB. Keep them that way.
 
 ## Supabase projects
 
@@ -440,8 +426,9 @@ build uses the other.
 | **production** | `mbbgexgpxcljjukjkgav` | `environment.ts`, i.e. `ng build` |
 
 Dev has its own auth users, unrelated to any production account. Production's user table was
-emptied on 2026-08-03 (`docs/auth-roadmap.md` Phase 0), and signups were re-enabled 2026-08-04
-when hosting shipped — so **production holds real user data from the first signup on**. Every
+emptied on 2026-08-03 (`docs/auth-roadmap.md` Phase 0), signups were re-enabled 2026-08-04
+when hosting shipped and closed 2026-11-30 with every account kept — so **production holds real
+user data**. Every
 "zero users, so low stakes" judgement in older findings (F-139's INFO severity, for one) dates
 from before that flip and should be re-read accordingly.
 
@@ -457,17 +444,17 @@ any of that work.
 These rules stay here because the cost of not knowing them is paid before anyone thinks to open a
 runbook:
 
-- **The deploy budget is 3 published production deploys per day** (owner policy, 2026-08-12), and
-  it is measured, not remembered: run **`npm run deploys:today`** before merging any PR that
-  touches a build input — it exits 1 when the budget is spent. Batch app-touching merges into at
-  most three trains; a fourth green PR waits for tomorrow or folds into an unmerged one.
-  Docs/audit/scripts/supabase-only merges are **free** — `netlify.toml`'s build-ignore skips them,
-  and a skipped build shows in the deploy API as state `error` with *"Canceled build due to no
-  content change"*, which is the rule working, not a failure. The old arithmetic here ("~15
-  credits, 300/month") is measurably stale — 62 deploys had published in August with the site
-  still deploying — so the real per-deploy cost is an open owner measurement (Netlify's credits
-  page); the 3/day cap stands regardless. A deploy that builds but does not publish still means
-  the 2026-08-05 lock pattern is back — see the **`deploy`** skill.
+- **On Netlify Free the deploy limit that bites is per cycle, not per day.** Measured 2026-11-30 on
+  the credits page: **15 credits a production deploy** plus ~24 a cycle of requests and bandwidth,
+  against 300 — about **18 deploys per billing cycle (the 11th to the 10th)**, after which the site
+  pauses. The owner's **3 a day** (2026-08-12) still applies inside that. Run **`npm run
+  deploys:today`** before merging any PR that touches a build input: it exits 1 when the day is
+  spent and prints the month's total, now the number to watch. Batch app-touching merges; a green
+  PR waits or folds into an unmerged one. Docs/audit/scripts/supabase-only merges are **free** —
+  `netlify.toml`'s build-ignore skips them, and a skipped build shows in the deploy API as state
+  `error` with *"Canceled build due to no content change"*, the rule working. (August's 62 deploys
+  ran on the paid plan's 1,000 credits.) A deploy that builds but does not publish means the
+  2026-08-05 lock pattern is back — see the **`deploy`** skill.
 - **Never add `!` to `public/_redirects`.** A forced rewrite would serve HTML in place of the
   `/.well-known/apple-app-site-association` file.
 - **Never re-enable `inlineCritical` in `angular.json`** while the CSP stands — Beasties rewrites
@@ -604,8 +591,8 @@ trusting the table:
 gh run view <id> --log | grep -A 6 "GITHUB_TOKEN Permissions"
 ```
 
-**`main` is protected as of 2026-08-11, and CI is no longer advisory** — the GitHub Pro upgrade
-removed the blocker this line described for weeks. The shape, and why each part is what it is:
+**`main` is protected as of 2026-08-11, and CI is no longer advisory** — first through GitHub Pro,
+and since 2026-11-30 because the repo is **public**, which gets protection on the Free plan. The shape, and why each part is what it is:
 
 - **Required checks: `verify` and `timezone-check`** — CI's two jobs, and *only* those. `check`
   (auth-config) and `probe` (uptime) are scheduled workflows that do not run on pull requests, so
