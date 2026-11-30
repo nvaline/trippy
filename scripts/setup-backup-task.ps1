@@ -17,6 +17,14 @@
 #   * StartWhenAvailable: a night the machine slept runs on wake instead of
 #     silently skipping -- the alarm threshold (48h) tolerates one miss, so
 #     this flag is what keeps an ordinary sleep schedule from paging.
+#   * WakeToRun as well (2026-11-30): StartWhenAvailable alone proved
+#     unreliable. It caught up on wake on 11-24 and 11-25, then silently did
+#     not on the next three wakes (11-26, 11-27, 11-30), with the user logged
+#     on throughout and no condition gating it -- the backup went 120h stale
+#     and the uptime alarm fired for three days. Waking the machine at the
+#     scheduled time stops depending on the catch-up path at all; the
+#     catch-up stays as the fallback. Needs the power plan's "Allow wake
+#     timers" on (powercfg /q SCHEME_CURRENT SUB_SLEEP RTCWAKE -> index 1).
 #   * INTERACTIVE logon by default: runs while the user is logged on, which
 #     includes a locked screen -- the overnight reality of this desktop -- and
 #     needs no elevation to register. The gap (a reboot nobody logged into) is
@@ -51,7 +59,7 @@ $logonNote = if ($ServiceMode) { 'S4U -- runs without logon; registering needs a
 
 Write-Host "task:     $taskName"
 Write-Host "runs:     powershell.exe $actionArgs"
-Write-Host "schedule: daily at $time, catches up after a missed start"
+Write-Host "schedule: daily at $time, wakes the machine to run, catches up after a missed start"
 Write-Host "as:       $env:USERNAME ($logonNote)"
 
 if ($DryRun) {
@@ -67,7 +75,7 @@ if ($DryRun) {
 
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $actionArgs
 $trigger = New-ScheduledTaskTrigger -Daily -At $time
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2)
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType $logonType -RunLevel Limited
 
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
