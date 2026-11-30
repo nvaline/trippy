@@ -606,8 +606,8 @@ export class ItineraryTabComponent {
     try {
       this.feedUrl.set(this.feedUrlFor(await this.itinerary.feedToken()));
     } catch (err) {
-      // One wording for every failure — except the demo account's, whose
-      // refusal is the one thing here that IS actionable (create an account).
+      // One wording for every failure — except the demo account's, which says
+      // why rather than inviting a retry that can never succeed.
       this.feedError.set(describeRpcWriteError(err, "Couldn't get your calendar link. Try again."));
     }
   }

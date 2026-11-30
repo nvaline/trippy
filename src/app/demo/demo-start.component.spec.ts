@@ -19,6 +19,9 @@ describe('DemoStartComponent', () => {
   const session = signal<{ user: { email: string } } | null>(null);
   const isDemo = signal(false);
 
+  /** Defaults to already-settled; the race spec replaces it. */
+  let demoSettled: Promise<void> = Promise.resolve();
+
   function build(): void {
     starts = 0;
     signOuts = 0;
@@ -30,6 +33,9 @@ describe('DemoStartComponent', () => {
           provide: AuthService,
           useValue: {
             ready: Promise.resolve(),
+            get demoSettled() {
+              return demoSettled;
+            },
             session,
             isDemo,
             startDemo: () => {
@@ -58,6 +64,27 @@ describe('DemoStartComponent', () => {
     session.set(null);
     isDemo.set(false);
     startRejects = null;
+    demoSettled = Promise.resolve();
+  });
+
+  it('a returning demo visitor is not mistaken for someone else while the demo ask is in flight', async () => {
+    // The production failure: `ready` resolves with the stored demo session
+    // before is_demo_user() has answered, so isDemo() still reads false.
+    session.set({ user: { email: 'demo@itrippy.local' } });
+    isDemo.set(false);
+    let settle!: () => void;
+    demoSettled = new Promise<void>((resolve) => (settle = resolve));
+
+    build();
+    await Promise.resolve();
+    isDemo.set(true);
+    settle();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(text()).not.toContain("You're already signed in");
+    expect(starts).toBe(0);
+    expect(navigateByUrl).toHaveBeenCalledOnceWith('/dashboard');
   });
 
   it('starts the demo and lands on the dashboard', async () => {

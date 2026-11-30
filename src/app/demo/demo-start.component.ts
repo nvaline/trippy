@@ -43,6 +43,9 @@ export class DemoStartComponent {
 
   private async begin(): Promise<void> {
     await this.authService.ready;
+    // isDemo() is answered by a separate database ask that `ready` does not
+    // wait for — branch on it only once it has settled (see demoSettled).
+    await this.authService.demoSettled;
     if (this.authService.session() && !this.authService.isDemo()) {
       this.state.set('signed-in');
       return;

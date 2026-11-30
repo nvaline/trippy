@@ -180,14 +180,14 @@ export class AuthService {
   constructor() {
     this._ready = this.supabase.client.auth.getSession().then(({ data }) => {
       this._session.set(data.session);
-      void this.syncDemo(data.session);
+      this._demoSettled = this.syncDemo(data.session).catch(() => undefined);
       return this.syncProfile(data.session);
     });
 
     this.supabase.client.auth.onAuthStateChange((_event, session) => {
       const had = this._session() !== null;
       this._session.set(session);
-      void this.syncDemo(session);
+      this._demoSettled = this.syncDemo(session).catch(() => undefined);
       this._ready = this.syncProfile(session);
 
       // Only a real transition out of a session, so the null -> null of a cold
@@ -233,6 +233,22 @@ export class AuthService {
 
   /** True when the session is the demo account. */
   readonly isDemo = this.demo.isDemo;
+
+  private _demoSettled: Promise<void> = Promise.resolve();
+
+  /**
+   * Resolves once `isDemo()` reflects the *current* session.
+   *
+   * Deliberately not folded into `ready`: every guard awaits `ready`, and the
+   * demo ask is a database round trip most routes never need. But a decision
+   * that branches on `isDemo()` right after boot must await this — `/demo`
+   * didn't, so a returning visitor still holding the demo session read as
+   * "already signed in as someone else" and was asked to sign out of
+   * demo@itrippy.local (found on production, 2026-11-30). Never rejects.
+   */
+  get demoSettled(): Promise<void> {
+    return this._demoSettled;
+  }
 
   /**
    * Asks the database whether the session is a demo account. One bool, once

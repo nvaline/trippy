@@ -292,6 +292,19 @@ if (ignoreLine) {
         `    error becomes a silently skipped deploy.`,
     );
   }
+  // Netlify sets $CACHED_COMMIT_REF to $COMMIT_REF when it has no build cache
+  // to restore, and a diff of a commit against itself is empty — exit 0, skip,
+  // whatever the commit changed. That cancelled #131 (a dependency security
+  // fix) on 2026-11-30, three months after the last real build. So the rule
+  // must refuse to skip when the two refs are equal, before it ever diffs.
+  if (!/^test \\?"?\$CACHED_COMMIT_REF\\?"? != \\?"?\$COMMIT_REF\\?"? && git diff --quiet /.test(rule)) {
+    problems.push(
+      `netlify.toml's ignore rule does not build when $CACHED_COMMIT_REF equals $COMMIT_REF.\n` +
+        `    Netlify sets them equal when it has no build cache, the diff is then empty, and\n` +
+        `    the build is skipped whatever changed — how #131 never deployed. Lead with\n` +
+        `    test "$CACHED_COMMIT_REF" != "$COMMIT_REF" && git diff --quiet …`,
+    );
+  }
   if (/\|\||;\s*(true|exit 0)/.test(rule)) {
     problems.push(
       `netlify.toml's ignore rule swallows a failure into exit 0, which turns "I could not\n` +
@@ -299,7 +312,7 @@ if (ignoreLine) {
     );
   }
 
-  checked.push('build-skip rule excludes only non-deploying paths, and fails toward building');
+  checked.push('build-skip rule excludes only non-deploying paths, fails toward building, and builds on a cold cache');
 }
 
 // --- Report -----------------------------------------------------------------

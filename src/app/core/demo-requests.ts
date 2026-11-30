@@ -31,7 +31,14 @@ export const DEMO_READ_RPCS: ReadonlySet<string> = new Set([
   'experience_storage_bytes',
 ]);
 
-export const DEMO_REFUSAL = 'Demo is read-only — create an account to do this.';
+/**
+ * True whether signups are open or closed. It used to end "create an account
+ * to do this", which became a dead end the day signups closed (portfolio mode,
+ * 2026-11-30) — and every write the visitor tries lands on this sentence. The
+ * describers that return it are pure functions, so the account offer lives in
+ * the demo banner instead, which reads the live signup setting.
+ */
+export const DEMO_REFUSAL = 'Demo is read-only — explore freely, but nothing here can be saved.';
 
 /** The PostgREST error code the refusal carries, matched by the describers. */
 export const DEMO_READ_ONLY_CODE = 'demo_read_only';
