@@ -90,6 +90,16 @@ jobs:
       # have fixed none of them: the CLI pins @modelcontextprotocol/sdk exactly,
       # and every version it pins wants the vulnerable @hono/node-server range.
       #
+      # 2026-11-30, the same shape again: CLI 21 ships glob 13 / minimatch 10
+      # (pacote's chain -- ng add/update, never the build), both newly flagged,
+      # and audit offered only Angular 22, which is blocked on Node. The
+      # overrides are VERSION-KEYED (glob@^13, minimatch@^10) because eslint
+      # and karma hold glob 7 / minimatch 3, which a bare override would break.
+      # Not nested under "@angular/cli": npm 11 accepts that, but the npm 10
+      # this job runs rejects the resulting lock in `npm ci` (EUSAGE, "lock
+      # file's glob@14.0.7 does not satisfy glob@13.0.7") -- measured. Drop
+      # both with the move to Angular 22.
+      #
       # Zero is the number that makes this gate worth having. If it stops being
       # zero, fix the tree rather than raising this threshold.
       - run: npm audit --audit-level=moderate
