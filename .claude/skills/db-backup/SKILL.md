@@ -33,6 +33,15 @@ for the mirror. Everything lands in `~\trippy-backups\`, which holds real user e
 hashes and photos — **treat that folder like production itself**, and it is the thing to copy
 offsite, encrypted, when an offsite destination is chosen (still open).
 
+**On Supabase Free (portfolio mode, from 2026-11-30) this is the only backup there is.** Free gets
+no automatic backups — Supabase's own FAQ says to dump with the CLI and keep copies offsite — so
+there is no platform restore to fall back on, and the nightly task below is the whole safety net.
+Free also **pauses** a project after 7 days of low activity; a paused project can be resumed from
+the dashboard for up to a year after it paused (Supabase docs, read 2026-11-30), and after that only
+a downloaded backup restores it. A paused production also fails the backup itself, which the
+dead-man's switch would report. UptimeRobot's database keep-alives (the `deploy` skill) keep both
+projects active.
+
 The rehearsal dumps dev first, restores the production dump into dev, verifies **every table's
 row count** against the manifest, then restores dev from its own dump and verifies the round-trip
 — two full restores per run, dev ends byte-identical (`db:check-live` green afterwards). Restore

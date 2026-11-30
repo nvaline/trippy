@@ -4,7 +4,9 @@ A portfolio visitor clicks **Demo the app** and is signed in *as* Alex Rivera �
 with five fictional friends and a year of seeded trips — and can change nothing. Shipped in two
 halves on 2026-08-27: the server half (schema, the `demo-session` function, the seeder) and the
 client half (`/demo`, the banner, one fetch interceptor, pre-checks where a dialog opens first).
-Entry: `https://itrippy.net/demo`, or the third link on the welcome screen.
+Entry: `https://itrippy.net/demo`. Since portfolio mode (2026-11-30, build log 2026-11) the demo
+**is** the product's front door: it is the welcome screen's primary button, and every closed signup
+door points at it.
 
 ## The client half, in one paragraph
 
@@ -13,14 +15,30 @@ session change and is its only writer. `createInterceptingFetch` (`supabase-fetc
 non-read request with a synthetic **423 `demo_read_only`** before it leaves the browser — the rule is
 `isDemoBlockedRequest` in `demo-requests.ts`, whose read-RPC list is derived from what the client
 calls and guarded against the schema. The three describers turn that code, or the trigger's own
-`P0001 demo_read_only`, into one sentence: *Demo is read-only — create an account to do this.*
-Pre-checks exist only where the interceptor would arrive too late (an OS picker, a sheet that mints
+`P0001 demo_read_only`, into one sentence: *Demo is read-only — explore freely, but nothing here can
+be saved.* It must stay true whether signups are open or closed — it used to end "create an account
+to do this", a dead end once they closed — because the describers are pure functions that cannot
+read the signup setting. Pre-checks exist only where the interceptor would arrive too late (an OS picker, a sheet that mints
 on open, the push permission prompt); the map's background geocode skips; notification read state is
-tab-local; theme stays local and resets on exit. `/demo` never replaces a real session silently.
+tab-local; theme stays local and resets on exit. `/demo` never replaces a real session silently,
+and it decides only after `AuthService.demoSettled` — `ready` resolves before the `is_demo_user()`
+ask answers, and branching on `ready` alone told a returning demo visitor to sign out of the demo
+(found on production 2026-11-30). `demoSettled` is deliberately not part of `ready`, which every
+guard awaits.
 Walked on dev 2026-08-27: entry, a refusal on the dashboard invite, the FAB and the chat composer,
 theme change without a request, exit with the key cleared. Roadmap id MZ-41, implemented as a signed-in fixed account rather
 than the sessionless page the roadmap first sketched, because "the same feel a user would have with
 their friends" needs a session the stores can load.
+
+## With signups closed
+
+`SignupAvailability` holds the live `disable_signup` read (`/auth/v1/settings`, once at boot, fails
+open), so the demo's account offers follow the dashboard toggle with no deploy: the banner shows
+*Create your account* only while signups are open, and the busy state (daily ceiling or switched
+off) offers *Try the demo again* instead of an account. `demo-session` signs in an **existing**
+user, so `disable_signup` does not affect it — proven on dev with the toggle off before production
+closed. Supabase Free pauses an idle project after 7 days, and a paused project is a dead demo link;
+UptimeRobot's database keep-alives (the `deploy` skill) are what stop that.
 
 ## The contract
 
