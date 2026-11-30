@@ -340,6 +340,10 @@ export class ExpensesTabComponent {
     const draft = await this.receiptScan.scan(file);
     this.scanning.set(false);
 
+    if (draft === 'unavailable') {
+      this.scanError.set('Receipt scanning is switched off — enter the details manually.');
+      return;
+    }
     if (!draft) {
       this.scanError.set("Couldn't read that receipt — enter the details manually.");
       return;

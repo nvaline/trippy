@@ -27,7 +27,11 @@ export interface ReceiptDraft {
 export class ReceiptScanService {
   private readonly supabase = inject(SupabaseService);
 
-  async scan(file: Blob): Promise<ReceiptDraft | null> {
+  /**
+   * A draft, `'unavailable'` when the function has no AI configured at all, or
+   * `null` for every other failure (unreadable image, rate limit, AI error).
+   */
+  async scan(file: Blob): Promise<ReceiptDraft | 'unavailable' | null> {
     const downscaled = await downscaleImage(file, FULL_IMAGE);
     if (downscaled.kind !== 'encoded') {
       return null;
@@ -38,11 +42,17 @@ export class ReceiptScanService {
     }
 
     // A non-2xx (rate-limited, not_configured, ai_error) surfaces as `error`
-    // with `data` null — all of which mean "couldn't read it, enter manually".
+    // with `data` null. All of them mean "enter it manually" — but
+    // not_configured (no OPENAI_API_KEY: portfolio mode, 2026-11-30) is not
+    // "couldn't read THAT receipt", and saying so would send the user off to
+    // retake a photo that was never the problem. That one says what it is.
     const { data, error } = await this.supabase.client.functions.invoke<ReceiptDraft>('receipt-scan', {
       body: { image },
     });
-    if (error || !data) {
+    if (error) {
+      return (await isNotConfigured(error)) ? 'unavailable' : null;
+    }
+    if (!data) {
       return null;
     }
     return {
@@ -50,6 +60,24 @@ export class ReceiptScanService {
       amountCents: typeof data.amountCents === 'number' ? data.amountCents : null,
       date: typeof data.date === 'string' ? data.date : null,
     };
+  }
+}
+
+/**
+ * functions-js hands a non-2xx back as an error whose `context` is the raw
+ * Response; the function's 503 body is `{ error: 'not_configured' }`. Anything
+ * unexpected in that shape reads as "not this case" — the generic fallback.
+ */
+export async function isNotConfigured(error: unknown): Promise<boolean> {
+  const context = typeof error === 'object' && error !== null ? (error as { context?: unknown }).context : null;
+  if (!(context instanceof Response) || context.status !== 503) {
+    return false;
+  }
+  try {
+    const body: unknown = await context.clone().json();
+    return typeof body === 'object' && body !== null && (body as { error?: unknown }).error === 'not_configured';
+  } catch {
+    return false;
   }
 }
 
